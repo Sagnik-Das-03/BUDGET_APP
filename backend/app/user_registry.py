@@ -49,8 +49,10 @@ class UserRegistry:
 
     def _load(self) -> dict:
         if not self.path.exists():
-            return {"active": None, "users": []}
-        return json.loads(self.path.read_text())
+            return {"active": None, "users": [], "accounts": []}
+        data = json.loads(self.path.read_text())
+        data.setdefault("accounts", [])
+        return data
 
     def _save(self, data: dict) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -222,6 +224,107 @@ class UserRegistry:
         if data.get("active") == username:
             data["active"] = data["users"][0]["username"] if data["users"] else None
         self._save(data)
+
+    # ---------- accounts ----------
+    # A real login, separate from `admin` and from a tenant's own (optional,
+    # legacy) password - see the module-level docstring addition below. One
+    # account can own several tenants (`users` entries with an `"account"`
+    # field matching it); logging into the account once is what lets you
+    # switch between ALL of them with no further per-tenant password prompt.
+
+    def list_accounts(self) -> list[dict]:
+        return self._load()["accounts"]
+
+    def get_account(self, username: str) -> Optional[dict]:
+        return next((a for a in self.list_accounts() if a["username"] == username), None)
+
+    def account_exists(self, username: str) -> bool:
+        return self.get_account(username) is not None
+
+    def add_account(self, username: str, password: Optional[str] = None) -> None:
+        self.validate_username(username)
+        data = self._load()
+        if any(a["username"] == username for a in data["accounts"]):
+            raise ValueError(f"Account {username!r} already exists")
+        entry = {"username": username}
+        if password:
+            entry["password_hash"] = _hash_password(password)
+        data["accounts"].append(entry)
+        self._save(data)
+
+    def verify_account_password(self, username: str, password: str) -> bool:
+        """Same "no password set yet = open" convention as verify_password -
+        an account just created (e.g. by the one-time tenant migration) isn't
+        locked out before its owner has had a chance to set a real password
+        for it from Settings."""
+        a = self.get_account(username)
+        if not a:
+            return False
+        if not a.get("password_hash"):
+            return True
+        return _verify_password(password, a["password_hash"])
+
+    def set_account_password(self, username: str, password: str) -> None:
+        data = self._load()
+        for a in data["accounts"]:
+            if a["username"] == username:
+                a["password_hash"] = _hash_password(password)
+                self._save(data)
+                return
+        raise ValueError(f"Account {username!r} not found")
+
+    def account_for_tenant(self, username: str) -> Optional[str]:
+        u = self.get_user(username)
+        return u.get("account") if u else None
+
+    def tenants_for_account(self, account_username: str) -> list[dict]:
+        return [u for u in self.list_users() if u.get("account") == account_username]
+
+    def set_tenant_account(self, username: str, account_username: str) -> None:
+        """One-time assignment (the tenant migration below, or a future
+        "move this profile under an account" admin action) - clears any
+        password_hash on the tenant at the same time, since an account-owned
+        tenant is gated by the account's login instead (see
+        app/api/users.py's activate_user)."""
+        data = self._load()
+        for u in data["users"]:
+            if u["username"] == username:
+                u["account"] = account_username
+                u.pop("password_hash", None)
+                self._save(data)
+                return
+        raise ValueError(f"User {username!r} not found")
+
+    # ---------- LAN auth (HTTP Basic gate on the whole app) ----------
+    # Separate from both accounts and tenants - this isn't "who's data am I
+    # looking at", it's "is this request even allowed to talk to the server
+    # at all" (see app/auth.py's require_auth). Used to live as plaintext
+    # AUTH_USERNAME/AUTH_PASSWORD in .env, compared directly - moved here,
+    # hashed, for the same reason every other credential in this file is:
+    # a stray `cat .env`/screenshot/backup shouldn't hand over a working
+    # password. AUTH_USERNAME/AUTH_PASSWORD in .env are now consulted only
+    # once, to migrate an existing setup automatically (see app/main.py's
+    # on_startup) - set/change it from here on with the `set-lan-password`
+    # CLI command instead.
+
+    def get_lan_auth(self) -> Optional[dict]:
+        return self._load().get("lan_auth")
+
+    def set_lan_auth(self, username: str, password: str) -> None:
+        data = self._load()
+        data["lan_auth"] = {"username": username, "password_hash": _hash_password(password)}
+        self._save(data)
+
+    def clear_lan_auth(self) -> None:
+        data = self._load()
+        data.pop("lan_auth", None)
+        self._save(data)
+
+    def verify_lan_auth(self, username: str, password: str) -> bool:
+        auth = self.get_lan_auth()
+        if not auth:
+            return False
+        return hmac.compare_digest(username, auth["username"]) and _verify_password(password, auth["password_hash"])
 
     def ensure_admin_exists(self) -> bool:
         """First-run bootstrap: if the registry doesn't exist yet, a brand

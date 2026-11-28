@@ -409,8 +409,15 @@ def regenerate_viewer_manifest(sheets: GoogleSheetsService, manifest_spreadsheet
     The password hash (PBKDF2-HMAC-SHA256, salted - see
     user_registry.py's _hash_password) is published as-is, never the
     plaintext - same reasoning as storing it in the registry in the first
-    place. A user with no desktop password published an empty string, and
-    the phone then requires none to switch to them either, mirroring
+    place. A tenant that belongs to an Account (see UserRegistry.
+    set_tenant_account) has no password_hash of its OWN anymore - its own
+    account's login replaces it on desktop (app/api/users.py's
+    activate_user) - so Android, which only ever understands "one password
+    per viewer name" and has no concept of an account, is published that
+    ACCOUNT's password hash instead, applied uniformly to every tenant it
+    owns. A tenant with neither (account-less, no password, or an account
+    with no password of its own yet) published an empty string, and the
+    phone then requires none to switch to them either, mirroring
     UserRegistry.verify_password's own "no password = open" behavior."""
     grid: list[list] = []
     header_rows0 = [(len(grid), 3)]
@@ -421,7 +428,11 @@ def regenerate_viewer_manifest(sheets: GoogleSheetsService, manifest_spreadsheet
         spreadsheet_id = u.get("spreadsheet_id") or _recover_spreadsheet_id_from_own_db(u)
         if not spreadsheet_id:
             continue
-        grid.append([u["username"], spreadsheet_id, u.get("password_hash", "")])
+        password_hash = u.get("password_hash", "")
+        if not password_hash and u.get("account"):
+            account = registry.get_account(u["account"])
+            password_hash = (account or {}).get("password_hash", "")
+        grid.append([u["username"], spreadsheet_id, password_hash])
     _rewrite_tab(sheets, manifest_spreadsheet_id, "Viewers", grid, header_rows0, [], [])
 
 

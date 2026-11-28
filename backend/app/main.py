@@ -7,8 +7,8 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api import (
-    accounts, appearance, budgets, categories, conflicts, dashboard, imports, llm, saved_views,
-    savings_goal, sync, transactions, users,
+    account_login, accounts, appearance, budgets, categories, conflicts, dashboard, data_export, imports, llm,
+    saved_views, savings_goal, sync, transactions, users,
 )
 from app.auth import require_auth
 from app.config import settings
@@ -65,6 +65,8 @@ app.include_router(appearance.router, dependencies=_auth)
 app.include_router(llm.router, dependencies=_auth)
 app.include_router(saved_views.router, dependencies=_auth)
 app.include_router(users.router, dependencies=_auth)
+app.include_router(account_login.router, dependencies=_auth)
+app.include_router(data_export.router, dependencies=_auth)
 
 
 def _ensure_defaults() -> None:
@@ -77,6 +79,20 @@ def _ensure_defaults() -> None:
 def on_startup() -> None:
     init_db()
     _ensure_defaults()
+
+    # One-time: an existing setup's AUTH_USERNAME/AUTH_PASSWORD in .env
+    # (plaintext) is migrated into the registry's hashed lan_auth entry (see
+    # app/user_registry.py's set_lan_auth) the first time it's seen, so
+    # upgrading never silently turns this gate off. Only runs while nothing's
+    # been migrated yet - once set, change it with the `set-lan-password` CLI
+    # command instead, not by editing .env (require_auth no longer reads
+    # settings.auth_username/auth_password at all - see app/auth.py).
+    if settings.auth_enabled and registry.get_lan_auth() is None:
+        registry.set_lan_auth(settings.auth_username, settings.auth_password)
+        logger.warning(
+            "Migrated AUTH_USERNAME/AUTH_PASSWORD from .env into the registry, hashed - "
+            "you can remove them from .env now; use `set-lan-password` to change this going forward."
+        )
 
     # users_registry.json was missing ENTIRELY this run (not just missing a
     # few users), so the engine above is bound to a bare, just-created

@@ -107,21 +107,49 @@ function ReadOnlyUserSwitcher() {
 function DesktopUserSwitcher() {
   const queryClient = useQueryClient();
   const users = useQuery({ queryKey: ['users'], queryFn: () => api.listUsers() });
+  // 401 just means "no account logged in yet this session" - not worth
+  // retrying, and NOT an error state for the rest of this component.
+  const accountMe = useQuery({ queryKey: ['accountMe'], queryFn: () => api.accountMe(), retry: false });
   const [creating, setCreating] = useState(false);
   const [newUsername, setNewUsername] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
   const [seedDemo, setSeedDemo] = useState(false);
 
-  // A user with a password isn't switched into immediately on selection -
-  // this holds which one is pending a password prompt first.
-  const [pendingUsername, setPendingUsername] = useState<string | null>(null);
+  // Holds a tenant that needs a password prompt before switching - either
+  // its OWN (account-less, e.g. admin) or, for a tenant that belongs to an
+  // Account not yet logged into this session, that account's login
+  // password instead (switching then needs no further per-tenant password
+  // at all - see app/api/users.py's activate_user).
+  const [pendingTenant, setPendingTenant] = useState<{ username: string; account: string | null } | null>(null);
   const [switchPassword, setSwitchPassword] = useState('');
+  const [switchError, setSwitchError] = useState<string | null>(null);
+  const [switching, setSwitching] = useState(false);
 
-  const activate = useMutation({
-    mutationFn: ({ username, password }: { username: string; password?: string }) => api.activateUser(username, password),
-    onSuccess: () => window.location.reload(),
-  });
+  async function doActivate(username: string, password?: string) {
+    setSwitching(true);
+    setSwitchError(null);
+    try {
+      await api.activateUser(username, password);
+      window.location.reload();
+    } catch (e) {
+      setSwitchError((e as Error).message || 'Could not switch');
+      setSwitching(false);
+    }
+  }
+
+  async function doAccountLoginThenActivate(account: string, username: string, password: string) {
+    setSwitching(true);
+    setSwitchError(null);
+    try {
+      await api.accountLogin(account, password);
+      await api.activateUser(username);
+      window.location.reload();
+    } catch (e) {
+      setSwitchError((e as Error).message || 'Could not switch');
+      setSwitching(false);
+    }
+  }
 
   const create = useMutation({
     mutationFn: () => api.createUser({
@@ -143,19 +171,44 @@ function DesktopUserSwitcher() {
   function selectUser(username: string) {
     if (username === active) return;
     const target = users.data?.find((u) => u.username === username);
-    if (target?.has_password) {
-      setPendingUsername(username);
+    if (!target) return;
+    setSwitchError(null);
+    if (target.account) {
+      // Already logged into THIS tenant's account earlier this session?
+      // Switch straight through - no per-tenant password exists anymore.
+      if (accountMe.data?.username === target.account) {
+        doActivate(username);
+      } else {
+        setPendingTenant({ username, account: target.account });
+        setSwitchPassword('');
+      }
+    } else if (target.has_password) {
+      setPendingTenant({ username, account: null });
       setSwitchPassword('');
     } else {
-      activate.mutate({ username });
+      doActivate(username);
+    }
+  }
+
+  function submitPending() {
+    if (!pendingTenant) return;
+    if (pendingTenant.account) {
+      doAccountLoginThenActivate(pendingTenant.account, pendingTenant.username, switchPassword);
+    } else {
+      doActivate(pendingTenant.username, switchPassword);
     }
   }
 
   return (
     <div className="flex flex-col gap-1.5">
+      {active && (
+        <p className="truncate text-xs text-muted-foreground">
+          Welcome, <span className="font-medium text-foreground">{active}</span>
+        </p>
+      )}
       <div className="flex items-center gap-1.5">
         <UserIcon className="size-3.5 shrink-0 text-muted-foreground" />
-        <Select value={active} onValueChange={selectUser} disabled={activate.isPending}>
+        <Select value={active} onValueChange={selectUser} disabled={switching}>
           <SelectTrigger size="sm" className="h-7 flex-1 text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             {(users.data ?? []).map((u) => <SelectItem key={u.username} value={u.username}>{u.username}</SelectItem>)}
@@ -166,27 +219,28 @@ function DesktopUserSwitcher() {
         </Button>
       </div>
 
-      {pendingUsername && (
+      {pendingTenant && (
         <div className="flex flex-col gap-1.5 rounded-md border p-2">
-          <p className="text-xs text-muted-foreground">Password for {pendingUsername}</p>
+          <p className="text-xs text-muted-foreground">
+            {pendingTenant.account ? `Log in to account "${pendingTenant.account}"` : `Password for ${pendingTenant.username}`}
+          </p>
           <Input
             type="password"
             className="h-7 text-xs"
             autoFocus
             value={switchPassword}
             onChange={(e) => setSwitchPassword(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') activate.mutate({ username: pendingUsername, password: switchPassword }); }}
+            onKeyDown={(e) => { if (e.key === 'Enter') submitPending(); }}
           />
           <div className="flex gap-1.5">
-            <Button
-              size="sm" className="h-7 flex-1 text-xs" disabled={activate.isPending}
-              onClick={() => activate.mutate({ username: pendingUsername, password: switchPassword })}
-            >
+            <Button size="sm" className="h-7 flex-1 text-xs" disabled={switching} onClick={submitPending}>
               Switch
             </Button>
-            <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setPendingUsername(null)}>Cancel</Button>
+            <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => { setPendingTenant(null); setSwitchError(null); }}>
+              Cancel
+            </Button>
           </div>
-          {activate.isError && <p className="text-xs text-destructive">{(activate.error as Error).message}</p>}
+          {switchError && <p className="text-xs text-destructive">{switchError}</p>}
         </div>
       )}
 

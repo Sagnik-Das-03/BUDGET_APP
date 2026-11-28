@@ -1,5 +1,5 @@
 import type {
-  Account, AppUser, AskResponse, Budget, BudgetAlert, BudgetVsActual, Category, CategoryDrilldownNode,
+  Account, AccountInfo, AppUser, AskResponse, Budget, BudgetAlert, BudgetVsActual, Category, CategoryDrilldownNode,
   CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow,
   EssentialSplit, Highlights, ImportCommitResult, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
   MonthlyBreakdownRow, QuickAddResult, RecurringIncomeSuggestion, SavedView, SavingsGoalProgress, SavingsStreak,
@@ -222,6 +222,32 @@ export const api = {
     request<{ renamed: boolean; username: string }>(`/api/users/${encodeURIComponent(username)}/rename`, {
       method: 'POST', body: JSON.stringify({ new_username: newUsername, admin_password: adminPassword || null }),
     }),
+
+  // ---------- account login ----------
+  // A real login, separate from admin and from a tenant's own (now legacy)
+  // per-profile password - one account can own several tenants (AppUser.account),
+  // switching into any of them needs this login instead of that tenant's own
+  // password. Session lives in an httpOnly cookie the browser sends automatically,
+  // so there's nothing to store client-side beyond the query cache below.
+  accountLogin: (username: string, password: string) =>
+    request<AccountInfo>('/api/account/login', { method: 'POST', body: JSON.stringify({ username, password }) }),
+  accountLogout: () => request<{ logged_out: boolean }>('/api/account/logout', { method: 'POST' }),
+  accountMe: () => request<AccountInfo>('/api/account/me'),
+  accountSetPassword: (username: string, newPassword: string, oldPassword?: string) =>
+    request<{ updated: boolean }>(`/api/account/${encodeURIComponent(username)}/set_password`, {
+      method: 'POST', body: JSON.stringify({ new_password: newPassword, old_password: oldPassword || null }),
+    }),
+
+  // ---------- tenant data export/import ----------
+  // Whole-tenant backup independent of Sheets sync - see backend's
+  // app/export_import.py for exactly what's included (no spreadsheet id or
+  // credentials, just categories/accounts/budgets/savings goal/transactions).
+  exportTenantDataUrl: '/api/export',
+  importTenantData: (data: Record<string, unknown>) =>
+    request<{
+      categories: number; accounts: number; budgets: number; savings_goals: number;
+      transactions_created: number; transactions_skipped_existing: number;
+    }>('/api/export/import', { method: 'POST', body: JSON.stringify({ data }) }),
   setUserTags: (username: string, tags: string[]) =>
     request<{ tags: string[] }>(`/api/users/${encodeURIComponent(username)}/tags`, {
       method: 'PUT', body: JSON.stringify({ tags }),

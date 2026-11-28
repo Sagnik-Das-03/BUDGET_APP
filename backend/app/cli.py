@@ -12,6 +12,7 @@ from app.repositories.transactions import TransactionRepository
 from app.sheets.adapter import GoogleSheetsService
 from app.sync import scheduler
 from app.sync.reports import apply_password_resets_from_backup, restore_registry_from_backup
+from app.user_registry import registry
 from app.utils import period_key_for
 
 app = typer.Typer(help="Budget Tracker CLI")
@@ -88,6 +89,33 @@ def sync_now():
     scheduler.reload_for_active_user()
     result = scheduler.run_once()
     typer.echo(result)
+
+
+@app.command("set-lan-password")
+def set_lan_password(
+    username: str = typer.Option(..., "--username", "-u"),
+    password: str = typer.Option(..., "--password", "-p", prompt=True, hide_input=True, confirmation_prompt=True),
+):
+    """Sets (or changes) the hashed LAN-wide HTTP Basic Auth credentials -
+    see app/auth.py and app/user_registry.py's get_lan_auth/set_lan_auth.
+    Replaces editing AUTH_USERNAME/AUTH_PASSWORD in .env directly, so this
+    credential is never stored in plaintext anywhere on disk. Run with no
+    --password to be prompted (and not echoed) instead of putting it on the
+    command line, where shell history would keep a plaintext copy."""
+    _bootstrap()
+    registry.set_lan_auth(username, password)
+    typer.echo(f"LAN auth credentials set for username {username!r}.")
+
+
+@app.command("clear-lan-password")
+def clear_lan_password():
+    """Turns LAN-wide HTTP Basic Auth back off entirely (same as never
+    having set it) - for recovering from a forgotten password, since
+    unlike a tenant/account password there's no separate admin-reset path
+    for this one; it gates the whole server, admin included."""
+    _bootstrap()
+    registry.clear_lan_auth()
+    typer.echo("LAN auth credentials cleared - the server is open again.")
 
 
 @app.command("restore-registry")

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Trash2, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { fmtMoney } from '../lib/format';
@@ -37,6 +37,12 @@ export function Settings() {
   const invalidate = (key: string) => queryClient.invalidateQueries({ queryKey: [key] });
 
   const activeUser = users.data?.find((u) => u.is_active);
+  // Only meaningful once activeUser.account is set - that tenant's own
+  // password is dropped/ignored at switch time (see app/api/users.py's
+  // activate_user), so this reads whether the ACCOUNT itself has one yet.
+  const accountMe = useQuery({
+    queryKey: ['accountMe'], queryFn: () => api.accountMe(), retry: false, enabled: !!activeUser?.account,
+  });
   const [currentPassword, setCurrentPassword] = useState('');
   const [newAccountPassword, setNewAccountPassword] = useState('');
   const setPassword = useMutation({
@@ -45,6 +51,16 @@ export function Settings() {
       invalidate('users');
       setCurrentPassword('');
       setNewAccountPassword('');
+    },
+  });
+  const [currentAccountPassword, setCurrentAccountPassword] = useState('');
+  const [newAccountLoginPassword, setNewAccountLoginPassword] = useState('');
+  const setAccountPassword = useMutation({
+    mutationFn: () => api.accountSetPassword(activeUser!.account!, newAccountLoginPassword, currentAccountPassword || undefined),
+    onSuccess: () => {
+      invalidate('accountMe');
+      setCurrentAccountPassword('');
+      setNewAccountLoginPassword('');
     },
   });
 
@@ -186,6 +202,19 @@ export function Settings() {
     },
   });
 
+  const importFileRef = useRef<HTMLInputElement>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const importData = useMutation({
+    mutationFn: (data: Record<string, unknown>) => api.importTenantData(data),
+    onSuccess: () => {
+      setImportError(null);
+      queryClient.invalidateQueries({ queryKey: ['transactions'] });
+      queryClient.invalidateQueries({ queryKey: ['categories'] });
+      queryClient.invalidateQueries({ queryKey: ['accounts'] });
+    },
+  });
+  const importResult = importData.data;
+
   const goalByCategory: Record<string, number> = {};
   budgets.data?.filter((b) => !b.period_key).forEach((b) => { goalByCategory[b.category] = b.goal_amount; });
 
@@ -193,42 +222,81 @@ export function Settings() {
     <div className="flex flex-col gap-8">
       <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Account{activeUser ? ` — ${activeUser.username}` : ''}</CardTitle>
-          <CardDescription>
-            {activeUser?.has_password
-              ? 'Change the password for this profile. You need the current one to set a new one.'
-              : 'This profile has no password yet - anyone with access to this computer can switch into it. Set one to require it on switch.'}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-wrap items-end gap-2.5">
-          {activeUser?.has_password && (
+      {activeUser?.account ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Account — {activeUser.account}</CardTitle>
+            <CardDescription>
+              {accountMe.data?.has_password
+                ? `Change the login password for account "${activeUser.account}" - shared by every tenant under it.`
+                : `Account "${activeUser.account}" has no password yet - anyone with access to this computer can log into it and switch between all its tenants. Set one to require it.`}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap items-end gap-2.5">
+            {accountMe.data?.has_password && (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="current-account-password">Current password</Label>
+                <Input
+                  id="current-account-password" type="password" className="w-48"
+                  value={currentAccountPassword} onChange={(e) => setCurrentAccountPassword(e.target.value)}
+                />
+              </div>
+            )}
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="current-password">Current password</Label>
+              <Label htmlFor="new-account-login-password">New password</Label>
               <Input
-                id="current-password" type="password" className="w-48"
-                value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)}
+                id="new-account-login-password" type="password" className="w-48"
+                value={newAccountLoginPassword} onChange={(e) => setNewAccountLoginPassword(e.target.value)}
               />
             </div>
-          )}
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="new-account-password">New password</Label>
-            <Input
-              id="new-account-password" type="password" className="w-48"
-              value={newAccountPassword} onChange={(e) => setNewAccountPassword(e.target.value)}
-            />
-          </div>
-          <Button
-            disabled={!activeUser || newAccountPassword.length < 4 || setPassword.isPending}
-            onClick={() => setPassword.mutate()}
-          >
-            {activeUser?.has_password ? 'Change password' : 'Set password'}
-          </Button>
-          {setPassword.isSuccess && <span className="text-sm text-green-600">Saved.</span>}
-          {setPassword.isError && <span className="text-sm text-destructive">{(setPassword.error as Error).message}</span>}
-        </CardContent>
-      </Card>
+            <Button
+              disabled={newAccountLoginPassword.length < 4 || setAccountPassword.isPending}
+              onClick={() => setAccountPassword.mutate()}
+            >
+              {accountMe.data?.has_password ? 'Change password' : 'Set password'}
+            </Button>
+            {setAccountPassword.isSuccess && <span className="text-sm text-green-600">Saved.</span>}
+            {setAccountPassword.isError && <span className="text-sm text-destructive">{(setAccountPassword.error as Error).message}</span>}
+          </CardContent>
+        </Card>
+      ) : (
+        <Card>
+          <CardHeader>
+            <CardTitle>Account{activeUser ? ` — ${activeUser.username}` : ''}</CardTitle>
+            <CardDescription>
+              {activeUser?.has_password
+                ? 'Change the password for this profile. You need the current one to set a new one.'
+                : 'This profile has no password yet - anyone with access to this computer can switch into it. Set one to require it on switch.'}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap items-end gap-2.5">
+            {activeUser?.has_password && (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="current-password">Current password</Label>
+                <Input
+                  id="current-password" type="password" className="w-48"
+                  value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)}
+                />
+              </div>
+            )}
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="new-account-password">New password</Label>
+              <Input
+                id="new-account-password" type="password" className="w-48"
+                value={newAccountPassword} onChange={(e) => setNewAccountPassword(e.target.value)}
+              />
+            </div>
+            <Button
+              disabled={!activeUser || newAccountPassword.length < 4 || setPassword.isPending}
+              onClick={() => setPassword.mutate()}
+            >
+              {activeUser?.has_password ? 'Change password' : 'Set password'}
+            </Button>
+            {setPassword.isSuccess && <span className="text-sm text-green-600">Saved.</span>}
+            {setPassword.isError && <span className="text-sm text-destructive">{(setPassword.error as Error).message}</span>}
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>
@@ -504,6 +572,58 @@ export function Settings() {
             <Input type="text" placeholder="New account name" value={newAcctName} onChange={(e) => setNewAcctName(e.target.value)} className="w-48" />
             <Button size="sm" disabled={!newAcctName.trim()} onClick={() => addAccount.mutate()}>Add Account</Button>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Export / import this profile's data</CardTitle>
+          <CardDescription>
+            A backup independent of Google Sheets sync - categories, accounts, budgets, savings goal and
+            transactions, as a plain JSON file you keep yourself. Never includes your spreadsheet id or
+            Sheets credentials. Importing skips any transaction already present (matched by its own ID),
+            so re-importing the same file twice is safe.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap items-center gap-2.5">
+          <Button variant="outline" size="sm" asChild>
+            <a href={api.exportTenantDataUrl} download>Download export</a>
+          </Button>
+          <input
+            ref={importFileRef}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              importData.reset();
+              setImportError(null);
+              const reader = new FileReader();
+              reader.onload = () => {
+                try {
+                  const data = JSON.parse(reader.result as string);
+                  importData.mutate(data);
+                } catch {
+                  setImportError('That file is not valid JSON.');
+                }
+              };
+              reader.readAsText(file);
+              e.target.value = '';
+            }}
+          />
+          <Button variant="outline" size="sm" disabled={importData.isPending} onClick={() => importFileRef.current?.click()}>
+            {importData.isPending ? 'Importing…' : 'Import from file'}
+          </Button>
+          {importResult && (
+            <span className="text-xs text-muted-foreground">
+              Imported {importResult.transactions_created} new transaction{importResult.transactions_created === 1 ? '' : 's'}
+              {importResult.transactions_skipped_existing > 0 && ` (${importResult.transactions_skipped_existing} already present, skipped)`}.
+            </span>
+          )}
+          {(importError || importData.isError) && (
+            <span className="text-xs text-destructive">{importError || (importData.error as Error).message}</span>
+          )}
         </CardContent>
       </Card>
 

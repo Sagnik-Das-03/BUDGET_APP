@@ -1,10 +1,11 @@
 import uuid
 from typing import Optional
 
-from fastapi import APIRouter, Body, HTTPException
+from fastapi import APIRouter, Body, Cookie, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
+from app.account_session import verify_token
 from app.config import settings
 from app.db import create_empty_db, db_file_size, delete_db_file, session_for, switch_active_db
 from app.demo_data import seed_demo_data
@@ -25,6 +26,12 @@ class UserOut(BaseModel):
     db_size_bytes: int
     has_password: bool
     tags: list[str] = []
+    # None for admin and any other account-less tenant (still gated by its
+    # own has_password, exactly as before) - set for a tenant that belongs
+    # to an Account instead (see app/user_registry.py's set_tenant_account),
+    # which the frontend uses to show "log into this account" rather than a
+    # per-tenant password prompt.
+    account: Optional[str] = None
 
 
 class CreateUserIn(BaseModel):
@@ -93,7 +100,7 @@ def _to_out(entry: dict, active: str) -> UserOut:
     return UserOut(
         username=entry["username"], is_active=entry["username"] == active,
         db_size_bytes=db_file_size(entry["db_file"]), has_password=bool(entry.get("password_hash")),
-        tags=entry.get("tags", []),
+        tags=entry.get("tags", []), account=entry.get("account"),
     )
 
 
@@ -164,11 +171,26 @@ def create_user(payload: CreateUserIn):
 
 
 @router.post("/{username}/activate", response_model=UserOut)
-def activate_user(username: str, payload: ActivateIn = ActivateIn()):
+def activate_user(
+    username: str, payload: ActivateIn = ActivateIn(),
+    account_session: Optional[str] = Cookie(default=None),
+):
     db_file = registry.get_db_file(username)
     if not db_file:
         raise HTTPException(404, f"User {username!r} not found")
-    if not registry.verify_password(username, payload.password or ""):
+
+    # A tenant that belongs to an Account is gated by that account's own
+    # login (see app/account_session.py) instead of a per-tenant password -
+    # set_tenant_account() already clears password_hash on assignment, so
+    # falling through to verify_password for one of these would always
+    # succeed with an EMPTY password (same "no password = open" rule a
+    # brand new account-less profile gets), silently bypassing the account
+    # login entirely.
+    owning_account = registry.account_for_tenant(username)
+    if owning_account:
+        if verify_token(account_session) != owning_account:
+            raise HTTPException(403, f"Log in to account {owning_account!r} first")
+    elif not registry.verify_password(username, payload.password or ""):
         raise HTTPException(403, "Incorrect password")
     # Registry updated BEFORE switching the live engine: switch_active_db()
     # triggers scheduler.reload_for_active_user(), which reads
@@ -180,7 +202,7 @@ def activate_user(username: str, payload: ActivateIn = ActivateIn()):
     switch_active_db(db_file)
     return UserOut(
         username=username, is_active=True, db_size_bytes=db_file_size(db_file),
-        has_password=registry.has_password(username),
+        has_password=registry.has_password(username), account=owning_account,
     )
 
 

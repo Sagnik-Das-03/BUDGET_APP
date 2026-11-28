@@ -4,6 +4,22 @@ export interface AppUser {
   db_size_bytes: number;
   has_password: boolean;
   tags: string[];
+  // Set when this tenant belongs to an Account (see lib/api.ts's account*
+  // methods) - gated by that account's own login instead of its own
+  // (now-unused) per-tenant password. Absent for admin and any other
+  // account-less profile, which still uses has_password as before.
+  account?: string | null;
+}
+
+export interface AccountTenant {
+  username: string;
+  is_active: boolean;
+}
+
+export interface AccountInfo {
+  username: string;
+  has_password: boolean;
+  tenants: AccountTenant[];
 }
 
 export interface UserStat {
