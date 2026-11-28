@@ -29,6 +29,7 @@ export interface UserStat {
   transaction_count: number;
   has_password: boolean;
   tags: string[];
+  account?: string | null;
 }
 
 export interface UserStats {

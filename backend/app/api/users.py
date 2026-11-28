@@ -70,6 +70,7 @@ class UserStatOut(BaseModel):
     transaction_count: int
     has_password: bool
     tags: list[str] = []
+    account: Optional[str] = None
 
 
 class UserStatsOut(BaseModel):
@@ -127,6 +128,7 @@ def user_stats():
             username=u["username"], is_active=u["username"] == active,
             db_size_bytes=db_file_size(u["db_file"]), transaction_count=count,
             has_password=bool(u.get("password_hash")), tags=u.get("tags", []),
+            account=u.get("account"),
         ))
     return UserStatsOut(
         total_users=len(out), total_size_bytes=sum(u.db_size_bytes for u in out),
@@ -218,20 +220,32 @@ def set_password(username: str, payload: SetPasswordIn):
 
 
 @router.post("/{username}/rename")
-def rename_user(username: str, payload: RenameUserIn):
+def rename_user(username: str, payload: RenameUserIn, account_session: Optional[str] = Cookie(default=None)):
     """Changes only the display name - the underlying db_file is an opaque
     identifier (see create_user() above) that never changes, so this is a
-    pure registry edit, no file touched. Gated like create/delete (not
-    set_password/clear_password's own-account or admin-reset logic) since
-    this is an identity change, not a credential one. "admin" itself can't
-    be renamed - _require_admin()'s gate is hardcoded to that exact
-    username (ADMIN_USERNAME), so renaming it would silently disable the
-    gate for every future create/delete/rename instead of erroring."""
-    _require_admin(payload.admin_password)
+    pure registry edit, no file touched. "admin" itself can't be renamed -
+    _require_admin()'s gate is hardcoded to that exact username
+    (ADMIN_USERNAME), so renaming it would silently disable the gate for
+    every future create/delete instead of erroring.
+
+    Gated differently depending on who owns this tenant: one that belongs
+    to an Account is renamed by logging into THAT account (same login that
+    now gates switching into it at all - see activate_user), not by admin;
+    renaming the account itself is a separate, admin-gated action (see
+    app/api/account_login.py). An account-less tenant (just admin, in
+    practice) falls back to the old admin-password gate."""
     if not registry.exists(username):
         raise HTTPException(404, f"User {username!r} not found")
     if username.lower() == ADMIN_USERNAME.lower():
         raise HTTPException(409, "The admin account can't be renamed")
+
+    owning_account = registry.account_for_tenant(username)
+    if owning_account:
+        if verify_token(account_session) != owning_account:
+            raise HTTPException(403, f"Log in to account {owning_account!r} first")
+    else:
+        _require_admin(payload.admin_password)
+
     try:
         registry.rename_user(username, payload.new_username)
     except ValueError as e:

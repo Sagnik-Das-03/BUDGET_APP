@@ -1,11 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Plus, User as UserIcon } from 'lucide-react';
+import { Check, ChevronsUpDown, LogOut, User as UserIcon } from 'lucide-react';
 import { api, request } from '../lib/api';
 import { useCapabilities } from '../lib/useCapabilities';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Checkbox } from '@/components/ui/checkbox';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 // The Android host (see android/app/src/main/python/server.py's
@@ -104,183 +105,214 @@ function ReadOnlyUserSwitcher() {
 // component's own local state) is scoped to whichever user was active when
 // it was created, so a full reload is the only way to guarantee none of the
 // previous user's data lingers on screen after the switch.
+//
+// Account-first: the picker lists Accounts (plus any account-less tenant,
+// i.e. admin) - not raw profile names - since switching between PROFILES
+// only makes sense once you're logged into the Account that owns them (see
+// app/api/users.py's activate_user, which gates an account-owned tenant by
+// that login, not a per-tenant password anymore). Each account row expands
+// independently - picking a DIFFERENT account than the one currently logged
+// in just shows ITS OWN password field right there, no need to log out of
+// the first one before trying another (logging into the new one simply
+// overwrites the session cookie); an explicit "Log out" link is there too,
+// for leaving no account logged in on a shared computer.
 function DesktopUserSwitcher() {
   const queryClient = useQueryClient();
   const users = useQuery({ queryKey: ['users'], queryFn: () => api.listUsers() });
+  const loginAccounts = useQuery({ queryKey: ['loginAccounts'], queryFn: () => api.listLoginAccounts() });
   // 401 just means "no account logged in yet this session" - not worth
   // retrying, and NOT an error state for the rest of this component.
   const accountMe = useQuery({ queryKey: ['accountMe'], queryFn: () => api.accountMe(), retry: false });
-  const [creating, setCreating] = useState(false);
-  const [newUsername, setNewUsername] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [adminPassword, setAdminPassword] = useState('');
-  const [seedDemo, setSeedDemo] = useState(false);
 
-  // Holds a tenant that needs a password prompt before switching - either
-  // its OWN (account-less, e.g. admin) or, for a tenant that belongs to an
-  // Account not yet logged into this session, that account's login
-  // password instead (switching then needs no further per-tenant password
-  // at all - see app/api/users.py's activate_user).
-  const [pendingTenant, setPendingTenant] = useState<{ username: string; account: string | null } | null>(null);
-  const [switchPassword, setSwitchPassword] = useState('');
-  const [switchError, setSwitchError] = useState<string | null>(null);
-  const [switching, setSwitching] = useState(false);
+  const [open, setOpen] = useState(false);
+  // Which account's row is expanded - independent of which account (if any)
+  // is actually logged in, so picking a different one than the current
+  // session always just shows ITS OWN password field, never blocked by the
+  // other login.
+  const [expandedAccount, setExpandedAccount] = useState<string | null>(null);
+  const [pendingTenantPw, setPendingTenantPw] = useState<string | null>(null);
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  async function doActivate(username: string, password?: string) {
-    setSwitching(true);
-    setSwitchError(null);
+  function resetForms() {
+    setPassword('');
+    setError(null);
+  }
+
+  async function doActivate(username: string, pw?: string) {
+    setBusy(true);
+    setError(null);
     try {
-      await api.activateUser(username, password);
+      await api.activateUser(username, pw);
       window.location.reload();
     } catch (e) {
-      setSwitchError((e as Error).message || 'Could not switch');
-      setSwitching(false);
+      setError((e as Error).message || 'Could not switch');
+      setBusy(false);
     }
   }
 
-  async function doAccountLoginThenActivate(account: string, username: string, password: string) {
-    setSwitching(true);
-    setSwitchError(null);
+  async function doAccountLogin(account: string) {
+    setBusy(true);
+    setError(null);
     try {
       await api.accountLogin(account, password);
-      await api.activateUser(username);
-      window.location.reload();
+      await queryClient.invalidateQueries({ queryKey: ['accountMe'] });
+      resetForms();
+      setBusy(false);
     } catch (e) {
-      setSwitchError((e as Error).message || 'Could not switch');
-      setSwitching(false);
+      setError((e as Error).message || 'Could not log in');
+      setBusy(false);
     }
   }
 
-  const create = useMutation({
-    mutationFn: () => api.createUser({
-      username: newUsername.trim(), password: newPassword, seedDemoData: seedDemo,
-      adminPassword: adminPassword || undefined,
-    }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['users'] });
-      setCreating(false);
-      setNewUsername('');
-      setNewPassword('');
-      setAdminPassword('');
-      setSeedDemo(false);
-    },
-  });
+  async function doLogout(account: string) {
+    await api.accountLogout();
+    queryClient.setQueryData(['accountMe'], undefined);
+    queryClient.invalidateQueries({ queryKey: ['accountMe'] });
+    if (expandedAccount === account) setExpandedAccount(null);
+  }
 
-  const active = users.data?.find((u) => u.is_active)?.username ?? '';
+  function toggleAccount(account: string) {
+    resetForms();
+    setPendingTenantPw(null);
+    setExpandedAccount((prev) => (prev === account ? null : account));
+  }
 
-  function selectUser(username: string) {
-    if (username === active) return;
-    const target = users.data?.find((u) => u.username === username);
-    if (!target) return;
-    setSwitchError(null);
-    if (target.account) {
-      // Already logged into THIS tenant's account earlier this session?
-      // Switch straight through - no per-tenant password exists anymore.
-      if (accountMe.data?.username === target.account) {
-        doActivate(username);
-      } else {
-        setPendingTenant({ username, account: target.account });
-        setSwitchPassword('');
-      }
-    } else if (target.has_password) {
-      setPendingTenant({ username, account: null });
-      setSwitchPassword('');
+  function toggleStandaloneTenant(u: { username: string; has_password: boolean }) {
+    resetForms();
+    setExpandedAccount(null);
+    if (pendingTenantPw === u.username) {
+      setPendingTenantPw(null);
+    } else if (u.has_password) {
+      setPendingTenantPw(u.username);
     } else {
-      doActivate(username);
+      doActivate(u.username);
     }
   }
 
-  function submitPending() {
-    if (!pendingTenant) return;
-    if (pendingTenant.account) {
-      doAccountLoginThenActivate(pendingTenant.account, pendingTenant.username, switchPassword);
-    } else {
-      doActivate(pendingTenant.username, switchPassword);
-    }
-  }
+  const activeTenant = users.data?.find((u) => u.is_active);
+  const standaloneTenants = (users.data ?? []).filter((u) => !u.account);
 
   return (
-    <div className="flex flex-col gap-1.5">
-      {active && (
-        <p className="truncate text-xs text-muted-foreground">
-          Welcome, <span className="font-medium text-foreground">{active}</span>
-        </p>
-      )}
-      <div className="flex items-center gap-1.5">
-        <UserIcon className="size-3.5 shrink-0 text-muted-foreground" />
-        <Select value={active} onValueChange={selectUser} disabled={switching}>
-          <SelectTrigger size="sm" className="h-7 flex-1 text-xs"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            {(users.data ?? []).map((u) => <SelectItem key={u.username} value={u.username}>{u.username}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <Button variant="ghost" size="icon" className="size-7 shrink-0" aria-label="New user" onClick={() => setCreating((c) => !c)}>
-          <Plus className="size-3.5" />
-        </Button>
-      </div>
+    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (!o) { resetForms(); setExpandedAccount(null); setPendingTenantPw(null); } }}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className="flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left text-xs hover:bg-accent/50"
+        >
+          <UserIcon className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-medium">{activeTenant?.username ?? 'Select profile'}</span>
+            {activeTenant && activeTenant.tags.length > 0 && (
+              <span className="mt-0.5 flex flex-wrap gap-1">
+                {activeTenant.tags.map((t) => (
+                  <Badge key={t} variant="outline" className="h-4 px-1.5 text-[9px] font-normal">{t}</Badge>
+                ))}
+              </span>
+            )}
+          </span>
+          <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-64 p-2" align="start" side="top">
+        <div className="flex flex-col gap-0.5">
+          {(loginAccounts.data ?? []).map((a) => {
+            const isLoggedIn = accountMe.data?.username === a.username;
+            const isExpanded = expandedAccount === a.username;
+            return (
+              <div key={a.username}>
+                <button
+                  type="button"
+                  className="flex w-full items-center justify-between rounded px-2 py-1.5 text-xs hover:bg-accent/50"
+                  onClick={() => toggleAccount(a.username)}
+                >
+                  <span className="font-medium">{a.username}</span>
+                  {isLoggedIn && <Badge variant="outline" className="h-4 px-1.5 text-[9px] font-normal">logged in</Badge>}
+                </button>
+                {isExpanded && (
+                  <div className="ml-2 mt-0.5 flex flex-col gap-1 border-l py-1 pl-2">
+                    {isLoggedIn ? (
+                      <>
+                        {(accountMe.data?.tenants ?? []).length === 0 ? (
+                          <p className="text-xs italic text-muted-foreground">No profiles yet - add one from Settings.</p>
+                        ) : (
+                          accountMe.data!.tenants.map((t) => (
+                            <button
+                              key={t.username}
+                              type="button"
+                              disabled={busy}
+                              className="flex items-center justify-between rounded px-1.5 py-1 text-left text-xs hover:bg-accent/50 disabled:opacity-50"
+                              onClick={() => doActivate(t.username)}
+                            >
+                              <span>{t.username}</span>
+                              {t.is_active && <Check className="size-3 text-muted-foreground" />}
+                            </button>
+                          ))
+                        )}
+                        <button
+                          type="button"
+                          className="flex items-center gap-1.5 px-1.5 py-1 text-left text-xs text-muted-foreground hover:text-destructive"
+                          onClick={() => doLogout(a.username)}
+                        >
+                          <LogOut className="size-3" />Log out of {a.username}
+                        </button>
+                      </>
+                    ) : (
+                      <div className="flex flex-col gap-1.5">
+                        <Input
+                          type="password"
+                          className="h-7 text-xs"
+                          autoFocus
+                          placeholder="Password"
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          onKeyDown={(e) => { if (e.key === 'Enter') doAccountLogin(a.username); }}
+                        />
+                        <Button size="sm" className="h-7 text-xs" disabled={busy} onClick={() => doAccountLogin(a.username)}>
+                          Log in
+                        </Button>
+                      </div>
+                    )}
+                    {error && <p className="text-xs text-destructive">{error}</p>}
+                  </div>
+                )}
+              </div>
+            );
+          })}
 
-      {pendingTenant && (
-        <div className="flex flex-col gap-1.5 rounded-md border p-2">
-          <p className="text-xs text-muted-foreground">
-            {pendingTenant.account ? `Log in to account "${pendingTenant.account}"` : `Password for ${pendingTenant.username}`}
-          </p>
-          <Input
-            type="password"
-            className="h-7 text-xs"
-            autoFocus
-            value={switchPassword}
-            onChange={(e) => setSwitchPassword(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') submitPending(); }}
-          />
-          <div className="flex gap-1.5">
-            <Button size="sm" className="h-7 flex-1 text-xs" disabled={switching} onClick={submitPending}>
-              Switch
-            </Button>
-            <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => { setPendingTenant(null); setSwitchError(null); }}>
-              Cancel
-            </Button>
-          </div>
-          {switchError && <p className="text-xs text-destructive">{switchError}</p>}
+          {standaloneTenants.map((u) => (
+            <div key={u.username}>
+              <button
+                type="button"
+                className="flex w-full items-center justify-between rounded px-2 py-1.5 text-xs hover:bg-accent/50"
+                onClick={() => toggleStandaloneTenant(u)}
+              >
+                <span className="font-medium">{u.username}</span>
+                {u.is_active && <Check className="size-3 text-muted-foreground" />}
+              </button>
+              {pendingTenantPw === u.username && (
+                <div className="ml-2 mt-0.5 flex flex-col gap-1.5 border-l py-1 pl-2">
+                  <Input
+                    type="password"
+                    className="h-7 text-xs"
+                    autoFocus
+                    placeholder="Password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') doActivate(u.username, password); }}
+                  />
+                  <Button size="sm" className="h-7 text-xs" disabled={busy} onClick={() => doActivate(u.username, password)}>
+                    Switch
+                  </Button>
+                  {error && <p className="text-xs text-destructive">{error}</p>}
+                </div>
+              )}
+            </div>
+          ))}
         </div>
-      )}
-
-      {creating && (
-        <div className="flex flex-col gap-1.5 rounded-md border p-2">
-          <Input
-            className="h-7 text-xs"
-            placeholder="Username"
-            value={newUsername}
-            onChange={(e) => setNewUsername(e.target.value)}
-          />
-          <Input
-            type="password"
-            className="h-7 text-xs"
-            placeholder="Password"
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-          />
-          <Input
-            type="password"
-            className="h-7 text-xs"
-            placeholder="Admin password (only if one is set)"
-            value={adminPassword}
-            onChange={(e) => setAdminPassword(e.target.value)}
-          />
-          <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Checkbox checked={seedDemo} onCheckedChange={(c) => setSeedDemo(c === true)} className="size-3.5" />
-            Fill with demo data
-          </label>
-          <Button
-            size="sm" className="h-7 text-xs"
-            disabled={!newUsername.trim() || newPassword.length < 4 || create.isPending}
-            onClick={() => create.mutate()}
-          >
-            Create user
-          </Button>
-          {create.isError && <p className="text-xs text-destructive">{(create.error as Error).message}</p>}
-        </div>
-      )}
-    </div>
+      </PopoverContent>
+    </Popover>
   );
 }
 

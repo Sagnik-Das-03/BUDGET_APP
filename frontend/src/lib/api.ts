@@ -233,6 +233,23 @@ export const api = {
     request<AccountInfo>('/api/account/login', { method: 'POST', body: JSON.stringify({ username, password }) }),
   accountLogout: () => request<{ logged_out: boolean }>('/api/account/logout', { method: 'POST' }),
   accountMe: () => request<AccountInfo>('/api/account/me'),
+  // Not listAccounts() - that name's already taken by the unrelated
+  // financial "Account" concept (Primary/Savings, see /api/accounts).
+  listLoginAccounts: () => request<{ username: string }[]>('/api/account'),
+  createAccount: (username: string, adminPassword?: string) =>
+    request<{ username: string }>('/api/account', {
+      method: 'POST', body: JSON.stringify({ username, admin_password: adminPassword || null }),
+    }),
+  renameAccount: (username: string, newUsername: string, adminPassword?: string) =>
+    request<{ renamed: boolean; username: string }>(`/api/account/${encodeURIComponent(username)}/rename`, {
+      method: 'POST', body: JSON.stringify({ new_username: newUsername, admin_password: adminPassword || null }),
+    }),
+  // Adding a PROFILE under an account - only works once logged into it this
+  // session (the browser's own account_session cookie), no admin password.
+  createTenant: (account: string, username: string, seedDemoData?: boolean) =>
+    request<{ username: string; db_size_bytes: number }>(`/api/account/${encodeURIComponent(account)}/tenants`, {
+      method: 'POST', body: JSON.stringify({ username, seed_demo_data: seedDemoData ?? false }),
+    }),
   accountSetPassword: (username: string, newPassword: string, oldPassword?: string) =>
     request<{ updated: boolean }>(`/api/account/${encodeURIComponent(username)}/set_password`, {
       method: 'POST', body: JSON.stringify({ new_password: newPassword, old_password: oldPassword || null }),

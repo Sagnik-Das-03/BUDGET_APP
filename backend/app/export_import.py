@@ -9,20 +9,25 @@ two different tenants' databases.
 Deliberately narrower than "everything in this tenant's database": no chat
 history (AskCorrection/ChatThread/ChatMessage - conversation data, not
 financial data), no SyncLog/SyncMeta/MonthlyPeriod (sync bookkeeping,
-regenerated automatically from the imported transactions' own dates), no
-SavedView (a saved filter, not data). Soft-deleted transactions are excluded
-too - an export reflects what you'd currently see in the app, not its
-trash."""
+regenerated automatically from the imported transactions' own dates).
+Saved views ARE included (just name + the same filters JSON the
+Transactions page saves) so a reusable filter travels along with the data
+it filters - matched and upserted by name on import (see
+SavedViewRepository.upsert), same as every other named thing here, rather
+than by id, which means nothing portable across two different tenants'
+databases. Soft-deleted transactions are excluded - an export reflects
+what you'd currently see in the app, not its trash."""
 from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import SavingsGoal, TransactionSource, TransactionType
+from app.models import SavedView, SavingsGoal, TransactionSource, TransactionType
 from app.repositories.accounts import AccountRepository
 from app.repositories.budgets import BudgetRepository
 from app.repositories.categories import CategoryRepository
+from app.repositories.saved_views import SavedViewRepository
 from app.repositories.savings_goal import SavingsGoalRepository
 from app.repositories.transactions import TransactionRepository
 
@@ -64,6 +69,10 @@ def export_tenant_data(session: Session, tenant_username: str) -> dict[str, Any]
             {"period_key": g.period_key, "goal_amount": g.goal_amount}
             for g in session.scalars(select(SavingsGoal))
         ],
+        "saved_views": [
+            {"name": v.name, "filters": v.filters}
+            for v in session.scalars(select(SavedView))
+        ],
         "transactions": [
             {
                 "transaction_id": t.transaction_id, "date": t.date.isoformat(), "description": t.description,
@@ -89,6 +98,7 @@ def import_tenant_data(session: Session, data: dict[str, Any]) -> dict[str, int]
     acct_repo = AccountRepository(session)
     budget_repo = BudgetRepository(session)
     goal_repo = SavingsGoalRepository(session)
+    view_repo = SavedViewRepository(session)
     tx_repo = TransactionRepository(session)
 
     for c in data.get("categories", []):

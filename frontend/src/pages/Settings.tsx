@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { Trash2, X } from 'lucide-react';
+import { Check, Loader2, Pencil, Plus, Tag, Trash2, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { fmtMoney } from '../lib/format';
 import { useConfirmDialog } from '../lib/useConfirmDialog';
@@ -63,6 +63,65 @@ export function Settings() {
       setNewAccountLoginPassword('');
     },
   });
+
+  // Adding/renaming a PROFILE under your own account, and editing the
+  // ACTIVE profile's own tags - all self-service, no admin password needed
+  // (see app/api/account_login.py's create_tenant and app/api/users.py's
+  // rename_user, both gated by the account_session cookie this browser
+  // already carries once logged in).
+  const [newProfileUsername, setNewProfileUsername] = useState('');
+  const addProfile = useMutation({
+    mutationFn: () => api.createTenant(activeUser!.account!, newProfileUsername.trim()),
+    onSuccess: () => {
+      invalidate('users');
+      invalidate('userStats');
+      invalidate('accountMe');
+      setNewProfileUsername('');
+    },
+  });
+
+  const [renamingProfile, setRenamingProfile] = useState<string | null>(null);
+  const [renameProfileValue, setRenameProfileValue] = useState('');
+  const renameProfile = useMutation({
+    mutationFn: ({ username, newUsername }: { username: string; newUsername: string }) => api.renameUser(username, newUsername),
+    onSuccess: () => {
+      invalidate('users');
+      invalidate('userStats');
+      invalidate('accountMe');
+      setRenamingProfile(null);
+    },
+  });
+  function startRenameProfile(username: string) {
+    setRenamingProfile(username);
+    setRenameProfileValue(username);
+    renameProfile.reset();
+  }
+  function submitRenameProfile(username: string) {
+    const next = renameProfileValue.trim();
+    if (!next || next === username) {
+      setRenamingProfile(null);
+      return;
+    }
+    renameProfile.mutate({ username, newUsername: next });
+  }
+
+  const [tagsValue, setTagsValue] = useState('');
+  const [editingOwnTags, setEditingOwnTags] = useState(false);
+  const setOwnTags = useMutation({
+    mutationFn: (tags: string[]) => api.setUserTags(activeUser!.username, tags),
+    onSuccess: () => {
+      invalidate('users');
+      setEditingOwnTags(false);
+    },
+  });
+  function startEditOwnTags() {
+    setTagsValue((activeUser?.tags ?? []).join(', '));
+    setEditingOwnTags(true);
+    setOwnTags.reset();
+  }
+  function submitOwnTags() {
+    setOwnTags.mutate(tagsValue.split(',').map((t) => t.trim()).filter(Boolean));
+  }
 
   const [spreadsheetIdInput, setSpreadsheetIdInput] = useState('');
   useEffect(() => {
@@ -294,6 +353,121 @@ export function Settings() {
             </Button>
             {setPassword.isSuccess && <span className="text-sm text-green-600">Saved.</span>}
             {setPassword.isError && <span className="text-sm text-destructive">{(setPassword.error as Error).message}</span>}
+          </CardContent>
+        </Card>
+      )}
+
+      {activeUser?.account && (
+        <Card>
+          <CardHeader>
+            <CardTitle>My profiles ({activeUser.account})</CardTitle>
+            <CardDescription>
+              Every profile under your account, and this one's own tags - organizational labels only, shown
+              in the switcher.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              {(accountMe.data?.tenants ?? []).map((t) => (
+                <div key={t.username} className="flex items-center justify-between rounded-md border px-3 py-2">
+                  {renamingProfile === t.username ? (
+                    <div className="flex items-center gap-1">
+                      <Input
+                        autoFocus value={renameProfileValue} className="h-7 w-40" disabled={renameProfile.isPending}
+                        onChange={(e) => setRenameProfileValue(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') submitRenameProfile(t.username);
+                          if (e.key === 'Escape') setRenamingProfile(null);
+                        }}
+                      />
+                      <Button
+                        variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-foreground"
+                        disabled={renameProfile.isPending} onClick={() => submitRenameProfile(t.username)} aria-label="Save new name"
+                      >
+                        {renameProfile.isPending ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
+                      </Button>
+                      <Button
+                        variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-destructive"
+                        disabled={renameProfile.isPending} onClick={() => setRenamingProfile(null)} aria-label="Cancel rename"
+                      >
+                        <X className="size-3.5" />
+                      </Button>
+                    </div>
+                  ) : (
+                    <span className="flex items-center gap-1.5 text-sm font-medium">
+                      {t.username}
+                      {t.is_active && <Badge variant="secondary">active</Badge>}
+                    </span>
+                  )}
+                  {renamingProfile !== t.username && (
+                    <Button
+                      variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-foreground"
+                      onClick={() => startRenameProfile(t.username)} aria-label={`Rename ${t.username}`}
+                    >
+                      <Pencil className="size-3.5" />
+                    </Button>
+                  )}
+                </div>
+              ))}
+              {renameProfile.isError && <p className="text-xs text-destructive">{(renameProfile.error as Error).message}</p>}
+            </div>
+
+            <div className="flex items-end gap-2">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="new-profile-username">Add a profile</Label>
+                <Input
+                  id="new-profile-username" className="w-48" placeholder="Username"
+                  value={newProfileUsername} onChange={(e) => setNewProfileUsername(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' && newProfileUsername.trim()) addProfile.mutate(); }}
+                />
+              </div>
+              <Button disabled={!newProfileUsername.trim() || addProfile.isPending} onClick={() => addProfile.mutate()}>
+                <Plus className="size-4" />Add
+              </Button>
+            </div>
+            {addProfile.isError && <p className="text-xs text-destructive">{(addProfile.error as Error).message}</p>}
+
+            <div className="border-t pt-4">
+              <Label className="mb-1.5 block text-sm">Tags for {activeUser.username}</Label>
+              {editingOwnTags ? (
+                <div className="flex items-center gap-1">
+                  <Input
+                    autoFocus value={tagsValue} className="h-7 w-48" disabled={setOwnTags.isPending}
+                    placeholder="family, work, ..."
+                    onChange={(e) => setTagsValue(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') submitOwnTags();
+                      if (e.key === 'Escape') setEditingOwnTags(false);
+                    }}
+                  />
+                  <Button
+                    variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-foreground"
+                    disabled={setOwnTags.isPending} onClick={submitOwnTags} aria-label="Save tags"
+                  >
+                    {setOwnTags.isPending ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
+                  </Button>
+                  <Button
+                    variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-destructive"
+                    disabled={setOwnTags.isPending} onClick={() => setEditingOwnTags(false)} aria-label="Cancel editing tags"
+                  >
+                    <X className="size-3.5" />
+                  </Button>
+                </div>
+              ) : (
+                <button type="button" className="flex flex-wrap items-center gap-1 text-left" onClick={startEditOwnTags}>
+                  {(activeUser.tags.length > 0)
+                    ? activeUser.tags.map((t) => (
+                      <Badge key={t} variant="outline" className="text-[10px] font-normal text-muted-foreground">{t}</Badge>
+                    ))
+                    : (
+                      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground/60 hover:text-muted-foreground">
+                        <Tag className="size-3" /> Add tags
+                      </span>
+                    )}
+                </button>
+              )}
+              {setOwnTags.isError && <p className="mt-1 text-xs text-destructive">{(setOwnTags.error as Error).message}</p>}
+            </div>
           </CardContent>
         </Card>
       )}

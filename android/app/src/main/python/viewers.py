@@ -43,6 +43,7 @@ from app.db import create_empty_db, session_for, switch_active_db
 from app.repositories.app_settings import SPREADSHEET_ID_KEY, AppSettingRepository
 from app.repositories.budgets import BudgetRepository
 from app.repositories.categories import CategoryRepository
+from app.repositories.saved_views import SavedViewRepository
 from app.repositories.savings_goal import SavingsGoalRepository
 from app.sheets.adapter import GoogleSheetsService
 from app.sync.engine import pull
@@ -98,17 +99,21 @@ def _parse_amount(value: str) -> Optional[float]:
 def _apply_config(session, rows: list[list[str]]) -> None:
     """Applies the "Config" tab (backend/app/sync/reports.py's
     regenerate_config_tab) to this viewer's local database: category color/
-    counts_as_expense/is_essential, per-category budgets, and the savings
-    goal. Without this, every category pull() creates via get_or_create()
-    defaults to counts_as_expense=True/is_essential=True (see
-    CategoryRepository), and no Budget/SavingsGoal rows exist locally at
-    all - exactly why Budget Utilization showed "-" and Essential Spend
-    showed 100% before this existed. Same section-scanning approach as the
-    tab itself (not a fixed-row table): a title row switches which section
-    follows, then a header row, then data rows."""
+    counts_as_expense/is_essential, per-category budgets, the savings goal,
+    and saved views (name + the same filters JSON the desktop Transactions
+    page saves - this phone has no "add view" UI either, same reasoning as
+    everything else here, but can still apply/compare whatever's already
+    been saved on desktop). Without the first three, every category pull()
+    creates via get_or_create() defaults to counts_as_expense=True/
+    is_essential=True (see CategoryRepository), and no Budget/SavingsGoal
+    rows exist locally at all - exactly why Budget Utilization showed "-"
+    and Essential Spend showed 100% before this existed. Same section-
+    scanning approach as the tab itself (not a fixed-row table): a title row
+    switches which section follows, then a header row, then data rows."""
     cat_repo = CategoryRepository(session)
     budget_repo = BudgetRepository(session)
     goal_repo = SavingsGoalRepository(session)
+    view_repo = SavedViewRepository(session)
 
     section: Optional[str] = None
     for row in rows:
@@ -122,7 +127,10 @@ def _apply_config(session, rows: list[list[str]]) -> None:
         if first.startswith("Savings Goal"):
             section = "savings_goal"
             continue
-        if first in ("Category", "Period", "App Configuration") or not first:
+        if first == "Saved Views":
+            section = "saved_views"
+            continue
+        if first in ("Category", "Period", "Name", "App Configuration") or not first:
             continue  # header row, or the tab's title row, or blank - not data
 
         if section == "categories" and len(row) >= 4:
@@ -141,6 +149,8 @@ def _apply_config(session, rows: list[list[str]]) -> None:
             amount = _parse_amount(row[1])
             if amount is not None:
                 goal_repo.set_goal(amount, row[0] or None)
+        elif section == "saved_views" and len(row) >= 2 and row[0] and row[1]:
+            view_repo.upsert(row[0], row[1])
 
 
 def _db_file_for(name: str) -> str:

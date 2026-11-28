@@ -390,6 +390,18 @@ def regenerate_config_tab(session: Session, sheets: GoogleSheetsService, spreads
     for g in savings_goals:
         grid.append([g.period_key or "", g.goal_amount])
     currency_ranges.append((goals_start0, len(grid), 1, 2))
+    grid.append([])
+
+    # Just name + the raw filters JSON (category/account ids, search, type -
+    # see SavedViewRepository) - a read-only consumer with no database of
+    # its own (the Android host) applies these exactly like the desktop
+    # Transactions page does, and the export/import bundle carries the same
+    # shape (see app/export_import.py).
+    grid.append(["Saved Views"])
+    header_rows0.append((len(grid), 2))
+    grid.append(["Name", "Filters (JSON)"])
+    for v in session.scalars(select(SavedView)):
+        grid.append([v.name, v.filters])
 
     _rewrite_tab(sheets, spreadsheet_id, "Config", grid, header_rows0, currency_ranges, [])
 

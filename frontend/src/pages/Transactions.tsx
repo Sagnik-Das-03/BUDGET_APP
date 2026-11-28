@@ -126,9 +126,9 @@ export function Transactions() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
   const [quickAddText, setQuickAddText] = useState('');
-  const savedViewsQuery = useQuery({
-    queryKey: ['savedViews'], queryFn: () => api.listSavedViews(), enabled: !readOnly,
-  });
+  // Not gated on !readOnly - applying/comparing a saved view is read-only
+  // too (only creating/deleting one is desktop-only, gated further below).
+  const savedViewsQuery = useQuery({ queryKey: ['savedViews'], queryFn: () => api.listSavedViews() });
   const savedViews = savedViewsQuery.data ?? [];
   const [compareIds, setCompareIds] = useState<Set<number>>(new Set());
 
@@ -569,7 +569,7 @@ const saveView = useMutation({
         )}
       </div>
 
-      {!readOnly && savedViews.length > 0 && (
+      {savedViews.length > 0 && (
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <span className="text-xs text-muted-foreground">Saved views (check 2+ to compare):</span>
           {savedViews.map((v) => (
@@ -581,9 +581,11 @@ const saveView = useMutation({
                 className="size-3.5"
               />
               <button type="button" className="hover:underline" onClick={() => applyView(v)}>{v.name}</button>
-              <button type="button" aria-label={`Delete ${v.name}`} className="text-muted-foreground hover:text-destructive" onClick={() => deleteView(v.id)}>
-                <X className="size-3" />
-              </button>
+              {!readOnly && (
+                <button type="button" aria-label={`Delete ${v.name}`} className="text-muted-foreground hover:text-destructive" onClick={() => deleteView(v.id)}>
+                  <X className="size-3" />
+                </button>
+              )}
             </div>
           ))}
         </div>

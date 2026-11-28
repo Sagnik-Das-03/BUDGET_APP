@@ -273,6 +273,28 @@ class UserRegistry:
                 return
         raise ValueError(f"Account {username!r} not found")
 
+    def rename_account(self, old_username: str, new_username: str) -> None:
+        """Every tenant's own `account` field is a plain username string, not
+        a stable id - renaming the account without also rewriting those
+        would orphan all its tenants, each still pointing at a name that no
+        longer resolves to anything (silently falling back to being
+        "unowned" for login-gating purposes, which would let anyone switch
+        into them with no login at all - see app/api/users.py's
+        activate_user)."""
+        self.validate_username(new_username)
+        data = self._load()
+        if not any(a["username"] == old_username for a in data["accounts"]):
+            raise ValueError(f"Account {old_username!r} not found")
+        if old_username != new_username and any(a["username"] == new_username for a in data["accounts"]):
+            raise ValueError(f"Account {new_username!r} already exists")
+        for a in data["accounts"]:
+            if a["username"] == old_username:
+                a["username"] = new_username
+        for u in data["users"]:
+            if u.get("account") == old_username:
+                u["account"] = new_username
+        self._save(data)
+
     def account_for_tenant(self, username: str) -> Optional[str]:
         u = self.get_user(username)
         return u.get("account") if u else None

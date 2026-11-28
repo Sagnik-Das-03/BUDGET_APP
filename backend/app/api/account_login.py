@@ -7,13 +7,19 @@ is what lets the frontend switch between every tenant an account owns with
 no further password prompt (app/api/users.py's activate_user checks the
 session cookie this sets, not a per-tenant password, for any tenant with an
 `account` field)."""
+import uuid
 from typing import Optional
 
 import fastapi
 from fastapi import APIRouter, HTTPException, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.account_session import TOKEN_TTL_SECONDS, create_token, verify_token
+from app.api.users import _require_admin
+from app.db import create_empty_db, db_file_size, session_for
+from app.demo_data import seed_demo_data
+from app.repositories.accounts import AccountRepository
+from app.repositories.categories import CategoryRepository
 from app.sync.scheduler import publish_viewer_manifest
 from app.user_registry import registry
 
@@ -30,6 +36,30 @@ class AccountLoginIn(BaseModel):
 class AccountSetPasswordIn(BaseModel):
     old_password: Optional[str] = None
     new_password: str
+
+
+class AccountListEntry(BaseModel):
+    username: str
+
+
+class CreateAccountIn(BaseModel):
+    username: str = Field(min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$")
+    admin_password: Optional[str] = None
+
+
+class RenameAccountIn(BaseModel):
+    new_username: str = Field(min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$")
+    admin_password: Optional[str] = None
+
+
+class CreateTenantIn(BaseModel):
+    username: str = Field(min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$")
+    seed_demo_data: bool = False
+
+
+class TenantCreatedOut(BaseModel):
+    username: str
+    db_size_bytes: int
 
 
 class TenantOut(BaseModel):
@@ -51,6 +81,76 @@ def _account_out(username: str) -> AccountOut:
         for u in registry.tenants_for_account(username)
     ]
     return AccountOut(username=username, has_password=bool(account and account.get("password_hash")), tenants=tenants)
+
+
+@router.get("", response_model=list[AccountListEntry])
+def list_accounts():
+    """Just names, no password hashes - same low sensitivity tier as
+    GET /api/users (every tenant's name), which this sits right next to on
+    the new /login screen."""
+    return [AccountListEntry(username=a["username"]) for a in registry.list_accounts()]
+
+
+@router.post("", response_model=AccountListEntry)
+def create_account(payload: CreateAccountIn):
+    """Admin creates the Account itself - a brand new Account starts with
+    no tenants and no password (open, same "set one later" convention as
+    everywhere else); its owner adds their own profiles via
+    POST /{username}/tenants below, once logged in, rather than admin
+    creating those directly."""
+    _require_admin(payload.admin_password)
+    if registry.account_exists(payload.username):
+        raise HTTPException(409, f"Account {payload.username!r} already exists")
+    registry.add_account(payload.username)
+    return AccountListEntry(username=payload.username)
+
+
+@router.post("/{username}/rename")
+def rename_account(username: str, payload: RenameAccountIn):
+    """Admin-gated, same tier as create - renaming the LOGIN, not any one
+    profile (see app/api/users.py's rename_user for that, gated by the
+    account's own login instead). registry.rename_account() also rewrites
+    every tenant's `account` field so none of them are silently orphaned."""
+    _require_admin(payload.admin_password)
+    if not registry.account_exists(username):
+        raise HTTPException(404, f"Account {username!r} not found")
+    try:
+        registry.rename_account(username, payload.new_username)
+    except ValueError as e:
+        raise HTTPException(409, str(e)) from e
+    publish_viewer_manifest()
+    return {"renamed": True, "username": payload.new_username}
+
+
+@router.post("/{username}/tenants", response_model=TenantCreatedOut)
+def create_tenant(username: str, payload: CreateTenantIn, account_session: Optional[str] = fastapi.Cookie(default=None)):
+    """The account owner adding their OWN new profile, once logged in - not
+    an admin action at all. No password on the new tenant (the account's
+    own login already gates switching into it - see activate_user), unlike
+    the admin-only, account-less create_user() in app/api/users.py this
+    otherwise mirrors (same empty-db bootstrap)."""
+    if verify_token(account_session) != username:
+        raise HTTPException(403, f"Log in to account {username!r} first")
+    if registry.exists(payload.username):
+        raise HTTPException(409, f"User {payload.username!r} already exists")
+
+    db_file = f"{uuid.uuid4().hex}.db"
+    create_empty_db(db_file)
+    with session_for(db_file) as session:
+        try:
+            CategoryRepository(session).ensure_defaults()
+            AccountRepository(session).ensure_default()
+            if payload.seed_demo_data:
+                seed_demo_data(session)
+            session.commit()
+        except Exception:
+            session.rollback()
+            raise
+
+    registry.add_user(payload.username, db_file)
+    registry.set_tenant_account(payload.username, username)
+    publish_viewer_manifest()
+    return TenantCreatedOut(username=payload.username, db_size_bytes=db_file_size(db_file))
 
 
 @router.post("/login", response_model=AccountOut)
