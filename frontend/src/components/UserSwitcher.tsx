@@ -203,6 +203,9 @@ function DesktopUserSwitcher() {
         >
           <UserIcon className="size-3.5 shrink-0 text-muted-foreground" />
           <span className="min-w-0 flex-1">
+            {activeTenant?.account && (
+              <span className="block truncate text-[10px] text-muted-foreground">{activeTenant.account}</span>
+            )}
             <span className="block truncate font-medium">{activeTenant?.username ?? 'Select profile'}</span>
             {activeTenant && activeTenant.tags.length > 0 && (
               <span className="mt-0.5 flex flex-wrap gap-1">

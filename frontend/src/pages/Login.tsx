@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Check, ShieldCheck, User as UserIcon, Wallet } from 'lucide-react';
+import { ShieldCheck, User as UserIcon, Wallet } from 'lucide-react';
 import { api } from '../lib/api';
 import { markLoginGatePassed } from '../lib/loginGate';
 import { Button } from '@/components/ui/button';
@@ -22,6 +22,7 @@ function AccountSection() {
   const [tenants, setTenants] = useState<{ username: string; is_active: boolean }[] | null>(null);
   const [mustSetPassword, setMustSetPassword] = useState(false);
   const [newPassword, setNewPassword] = useState('');
+  const [noProfiles, setNoProfiles] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -30,7 +31,30 @@ function AccountSection() {
     setPassword('');
     setTenants(null);
     setMustSetPassword(false);
+    setNoProfiles(false);
     setError(null);
+  }
+
+  // No profile-picker screen - goes straight in to whichever of the
+  // account's own profiles was last active, or the first one otherwise.
+  // Switching to a DIFFERENT one of your own profiles is the nav's own
+  // switcher's job once you're actually in, not something to pick here.
+  async function enterAccount(tenantList: { username: string; is_active: boolean }[]) {
+    const target = tenantList.find((t) => t.is_active) ?? tenantList[0];
+    if (!target) {
+      setNoProfiles(true);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await api.activateUser(target.username);
+      markLoginGatePassed();
+      window.location.href = '/';
+    } catch (e) {
+      setError((e as Error).message || 'Could not switch');
+      setBusy(false);
+    }
   }
 
   async function logIn() {
@@ -39,9 +63,13 @@ function AccountSection() {
     setError(null);
     try {
       const result = await api.accountLogin(account, password);
-      setTenants(result.tenants);
-      setMustSetPassword(password === DEFAULT_PASSWORD);
-      setBusy(false);
+      if (password === DEFAULT_PASSWORD) {
+        setTenants(result.tenants);
+        setMustSetPassword(true);
+        setBusy(false);
+      } else {
+        await enterAccount(result.tenants);
+      }
     } catch (e) {
       setError((e as Error).message || 'Could not log in');
       setBusy(false);
@@ -49,30 +77,22 @@ function AccountSection() {
   }
 
   async function finishSetPassword() {
-    if (!account) return;
+    if (!account || !tenants) return;
     setBusy(true);
     setError(null);
     try {
       await api.accountSetPassword(account, newPassword, DEFAULT_PASSWORD);
       setMustSetPassword(false);
-      setBusy(false);
+      await enterAccount(tenants);
     } catch (e) {
       setError((e as Error).message || 'Could not set password');
       setBusy(false);
     }
   }
 
-  async function pickTenant(username: string) {
-    setBusy(true);
-    setError(null);
-    try {
-      await api.activateUser(username);
-      markLoginGatePassed();
-      window.location.href = '/';
-    } catch (e) {
-      setError((e as Error).message || 'Could not switch');
-      setBusy(false);
-    }
+  function skipSetPassword() {
+    setMustSetPassword(false);
+    if (tenants) enterAccount(tenants);
   }
 
   if (!account) {
@@ -94,7 +114,7 @@ function AccountSection() {
     );
   }
 
-  if (tenants && mustSetPassword) {
+  if (mustSetPassword) {
     return (
       <div className="flex flex-col gap-2.5">
         <p className="text-sm">
@@ -106,7 +126,7 @@ function AccountSection() {
           onKeyDown={(e) => { if (e.key === 'Enter' && newPassword.length >= 4) finishSetPassword(); }}
         />
         <Button disabled={newPassword.length < 4 || busy} onClick={finishSetPassword}>Set password</Button>
-        <button type="button" className="text-xs text-muted-foreground underline" onClick={() => setMustSetPassword(false)}>
+        <button type="button" className="text-xs text-muted-foreground underline" onClick={skipSetPassword}>
           Skip for now
         </button>
         {error && <p className="text-xs text-destructive">{error}</p>}
@@ -114,23 +134,12 @@ function AccountSection() {
     );
   }
 
-  if (tenants) {
+  if (noProfiles) {
     return (
       <div className="flex flex-col gap-1.5">
-        <p className="text-xs text-muted-foreground">Profiles under &quot;{account}&quot;:</p>
-        {tenants.map((t) => (
-          <button
-            key={t.username} type="button" disabled={busy}
-            className="flex items-center justify-between rounded-md border px-3 py-2 text-left text-sm hover:bg-accent/50 disabled:opacity-50"
-            onClick={() => pickTenant(t.username)}
-          >
-            <span>{t.username}</span>
-            {t.is_active && <Check className="size-4 text-muted-foreground" />}
-          </button>
-        ))}
-        {tenants.length === 0 && (
-          <p className="text-sm text-muted-foreground">No profiles yet - add one from Settings once you're in.</p>
-        )}
+        <p className="text-sm text-muted-foreground">
+          <strong>{account}</strong> has no profiles yet - ask its owner to add one, or an admin to check it was set up right.
+        </p>
         {error && <p className="text-xs text-destructive">{error}</p>}
         <button type="button" className="mt-1 text-left text-xs text-muted-foreground underline" onClick={() => pickAccount('')}>
           Back

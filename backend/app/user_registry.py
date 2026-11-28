@@ -3,6 +3,7 @@ import hmac
 import json
 import re
 import secrets
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -232,13 +233,24 @@ class UserRegistry:
     # field matching it); logging into the account once is what lets you
     # switch between ALL of them with no further per-tenant password prompt.
 
-    def list_accounts(self) -> list[dict]:
-        return self._load()["accounts"]
+    def list_accounts(self, include_deleted: bool = False) -> list[dict]:
+        accounts = self._load()["accounts"]
+        if include_deleted:
+            return accounts
+        return [a for a in accounts if not a.get("deleted_at")]
 
-    def get_account(self, username: str) -> Optional[dict]:
-        return next((a for a in self.list_accounts() if a["username"] == username), None)
+    def get_account(self, username: str, include_deleted: bool = False) -> Optional[dict]:
+        return next(
+            (a for a in self.list_accounts(include_deleted=include_deleted) if a["username"] == username), None,
+        )
 
     def account_exists(self, username: str) -> bool:
+        """Soft-deleted doesn't count as existing - every normal call site
+        (login, verify_account_password, create_tenant's gate, ...) then
+        automatically treats a trashed account as gone with no changes of
+        their own needed. Use get_account(username, include_deleted=True)
+        directly for the Admin trash view/restore/permanent-delete, which
+        deliberately need to see it anyway."""
         return self.get_account(username) is not None
 
     def add_account(self, username: str, password: Optional[str] = None) -> None:
@@ -293,6 +305,45 @@ class UserRegistry:
         for u in data["users"]:
             if u.get("account") == old_username:
                 u["account"] = new_username
+        self._save(data)
+
+    def soft_delete_account(self, username: str) -> None:
+        """Marks the account deleted (hidden from login/the switcher/account
+        listings - see list_accounts/get_account/account_exists above) but
+        touches NOTHING else - every tenant it owns, and their data, stays
+        exactly as it was on disk, recoverable with restore_account below.
+        Permanently removing it (app/api/account_login.py's
+        permanently_delete_account) is a separate, deliberate second step,
+        same two-step shape as a transaction's own Trash."""
+        data = self._load()
+        for a in data["accounts"]:
+            if a["username"] == username:
+                if a.get("deleted_at"):
+                    return  # already trashed - no-op, not an error
+                a["deleted_at"] = datetime.now(timezone.utc).isoformat()
+                self._save(data)
+                return
+        raise ValueError(f"Account {username!r} not found")
+
+    def restore_account(self, username: str) -> None:
+        data = self._load()
+        for a in data["accounts"]:
+            if a["username"] == username:
+                a.pop("deleted_at", None)
+                self._save(data)
+                return
+        raise ValueError(f"Account {username!r} not found")
+
+    def remove_account(self, username: str) -> None:
+        """Removes the Account entry itself only - the caller is responsible
+        for first removing (or reassigning) every tenant it owns (see
+        app/api/account_login.py's delete_account, which deletes each one's
+        .db file the same way app/api/users.py's delete_user does for a
+        single tenant) - this never touches `users` or any file on disk."""
+        data = self._load()
+        if not any(a["username"] == username for a in data["accounts"]):
+            raise ValueError(f"Account {username!r} not found")
+        data["accounts"] = [a for a in data["accounts"] if a["username"] != username]
         self._save(data)
 
     def account_for_tenant(self, username: str) -> Optional[str]:

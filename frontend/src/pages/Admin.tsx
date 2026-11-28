@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Check, Folder, FolderTree, KeyRound, List, Loader2, Pencil, Trash2, User, X } from 'lucide-react';
+import { Check, Folder, FolderTree, List, Loader2, Pencil, Trash2, User, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { useConfirmDialog } from '../lib/useConfirmDialog';
 import { Button } from '@/components/ui/button';
@@ -8,7 +8,6 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 
 function fmtBytes(n: number): string {
@@ -28,6 +27,10 @@ export function Admin() {
   const { confirm, dialog } = useConfirmDialog();
   const stats = useQuery({ queryKey: ['userStats'], queryFn: () => api.getUserStats() });
   const loginAccounts = useQuery({ queryKey: ['loginAccounts'], queryFn: () => api.listLoginAccounts() });
+  const trashedAccounts = useQuery({
+    queryKey: ['loginAccounts', 'trash'], queryFn: () => api.listLoginAccounts(true),
+    select: (all) => all.filter((a) => a.deleted_at),
+  });
   const [treeViewMode, setTreeViewMode] = useState<'tree' | 'list'>('tree');
   const [adminPassword, setAdminPassword] = useState('');
 
@@ -43,6 +46,39 @@ export function Admin() {
     queryClient.invalidateQueries({ queryKey: ['userStats'] });
     queryClient.invalidateQueries({ queryKey: ['users'] });
     queryClient.invalidateQueries({ queryKey: ['loginAccounts'] });
+  }
+
+  const deleteAccount = useMutation({
+    mutationFn: (username: string) => api.deleteAccount(username, adminPassword || undefined),
+    onSuccess: invalidateUserQueries,
+  });
+
+  const restoreAccount = useMutation({
+    mutationFn: (username: string) => api.restoreAccount(username, adminPassword || undefined),
+    onSuccess: invalidateUserQueries,
+  });
+
+  const permanentlyDeleteAccount = useMutation({
+    mutationFn: (username: string) => api.deleteAccountPermanent(username, adminPassword || undefined),
+    onSuccess: invalidateUserQueries,
+  });
+
+  async function handleDeleteAccount(username: string, profileCount: number) {
+    const ok = await confirm(
+      `Move account "${username}" (and its ${profileCount} profile${profileCount === 1 ? '' : 's'}) to the trash? ` +
+      'Nothing is deleted - it can be restored from the trash below at any time.',
+      { title: 'Delete account', confirmLabel: 'Move to trash' },
+    );
+    if (ok) deleteAccount.mutate(username);
+  }
+
+  async function handlePermanentlyDeleteAccount(username: string, profileCount: number) {
+    const ok = await confirm(
+      `Permanently delete account "${username}" and all ${profileCount} of its profile${profileCount === 1 ? '' : 's'}? ` +
+      'This cannot be undone - every transaction in each profile is gone for good.',
+      { title: 'Permanently delete', confirmLabel: 'Delete forever' },
+    );
+    if (ok) permanentlyDeleteAccount.mutate(username);
   }
 
   // Admin creates/renames ACCOUNTS only - adding or renaming a PROFILE under
@@ -65,16 +101,6 @@ export function Admin() {
     },
   });
 
-  const del = useMutation({
-    mutationFn: (username: string) => api.deleteUser(username, adminPassword || undefined),
-    onSuccess: invalidateUserQueries,
-  });
-
-  const clearPassword = useMutation({
-    mutationFn: (username: string) => api.clearUserPassword(username, adminPassword || undefined),
-    onSuccess: invalidateUserQueries,
-  });
-
   const admin = stats.data?.users.find((u) => u.username.toLowerCase() === 'admin');
   const changeAdminPw = useMutation({
     mutationFn: () => api.setUserPassword(admin!.username, nextAdminPw, currentAdminPw || undefined),
@@ -88,22 +114,6 @@ export function Admin() {
       setNextAdminPw('');
     },
   });
-
-  async function handleDelete(username: string) {
-    const ok = await confirm(
-      `Permanently delete "${username}" and all of its data? This can't be undone.`,
-      { title: 'Delete user', confirmLabel: 'Delete' },
-    );
-    if (ok) del.mutate(username);
-  }
-
-  async function handleClearPassword(username: string) {
-    const ok = await confirm(
-      `Remove the password for "${username}"? Anyone will be able to switch into that profile without one until a new password is set.`,
-      { title: 'Reset password', confirmLabel: 'Remove password' },
-    );
-    if (ok) clearPassword.mutate(username);
-  }
 
   function startRenameAccount(username: string) {
     setRenamingAccount(username);
@@ -219,6 +229,14 @@ export function Admin() {
                           >
                             <Pencil className="size-3" />
                           </button>
+                          <button
+                            type="button" className="text-muted-foreground/50 hover:text-destructive disabled:opacity-40"
+                            disabled={tenants.some((t) => t.is_active) || deleteAccount.isPending}
+                            title={tenants.some((t) => t.is_active) ? "Can't delete an account with the active profile" : 'Delete account'}
+                            onClick={() => handleDeleteAccount(account, tenants.length)} aria-label={`Delete account ${account}`}
+                          >
+                            <Trash2 className="size-3" />
+                          </button>
                         </span>
                       )}
                       <span className="text-xs font-normal text-muted-foreground">{fmtBytes(totalBytes)}</span>
@@ -275,69 +293,47 @@ export function Admin() {
 
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[1fr_320px]">
         <div>
-          <Card className="p-0">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>User</TableHead>
-                  <TableHead>Transactions</TableHead>
-                  <TableHead>Disk usage</TableHead>
-                  <TableHead>Password</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {users.map((u) => (
-                  <TableRow key={u.username}>
-                    <TableCell className="font-medium">
-                      <div className="flex items-center gap-1.5">
-                        {u.username}
-                        {u.is_active && <Badge variant="secondary">active</Badge>}
-                      </div>
-                      {u.tags.length > 0 && (
-                        <div className="mt-1 flex flex-wrap gap-1">
-                          {u.tags.map((t) => (
-                            <Badge key={t} variant="outline" className="text-[10px] font-normal text-muted-foreground">{t}</Badge>
-                          ))}
-                        </div>
-                      )}
-                    </TableCell>
-                    <TableCell>{u.transaction_count}</TableCell>
-                    <TableCell>{fmtBytes(u.db_size_bytes)}</TableCell>
-                    <TableCell className="text-muted-foreground">{u.has_password ? 'Set' : '—'}</TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex justify-end gap-1">
-                        {u.has_password && (
-                          <Button
-                            variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground"
-                            disabled={clearPassword.isPending}
-                            title={`Reset ${u.username}'s password`}
-                            onClick={() => handleClearPassword(u.username)}
-                            aria-label={`Reset ${u.username}'s password`}
-                          >
-                            <KeyRound className="size-4" />
-                          </Button>
-                        )}
+          <Card className="p-4">
+            <h2 className="mb-1 text-sm font-semibold">Trash</h2>
+            <p className="mb-3 text-xs text-muted-foreground">
+              A deleted account's profiles and data are untouched - restore it, or permanently delete it here.
+            </p>
+            {(trashedAccounts.data ?? []).length === 0 ? (
+              <p className="text-sm text-muted-foreground">Empty.</p>
+            ) : (
+              <div className="flex flex-col gap-1.5">
+                {trashedAccounts.data!.map((a) => {
+                  const profileCount = users.filter((u) => u.account === a.username).length;
+                  return (
+                    <div key={a.username} className="flex items-center justify-between rounded-md border px-3 py-2">
+                      <span className="text-sm font-medium">{a.username}</span>
+                      <div className="flex gap-1">
                         <Button
-                          variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive"
-                          disabled={u.is_active || users.length <= 1 || del.isPending}
-                          title={u.is_active ? "Can't delete the currently active user" : 'Delete user'}
-                          onClick={() => handleDelete(u.username)}
-                          aria-label={`Delete ${u.username}`}
+                          variant="outline" size="sm" className="h-7 text-xs"
+                          disabled={restoreAccount.isPending}
+                          onClick={() => restoreAccount.mutate(a.username)}
                         >
-                          <Trash2 className="size-4" />
+                          Restore
+                        </Button>
+                        <Button
+                          variant="outline" size="sm" className="h-7 text-xs text-destructive hover:text-destructive"
+                          disabled={permanentlyDeleteAccount.isPending}
+                          onClick={() => handlePermanentlyDeleteAccount(a.username, profileCount)}
+                        >
+                          Delete forever
                         </Button>
                       </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            {deleteAccount.isError && <p className="mt-3 text-sm text-destructive">{(deleteAccount.error as Error).message}</p>}
+            {restoreAccount.isError && <p className="mt-3 text-sm text-destructive">{(restoreAccount.error as Error).message}</p>}
+            {permanentlyDeleteAccount.isError && (
+              <p className="mt-3 text-sm text-destructive">{(permanentlyDeleteAccount.error as Error).message}</p>
+            )}
           </Card>
-          {del.isError && <p className="mt-3 text-sm text-destructive">{(del.error as Error).message}</p>}
-          {clearPassword.isError && (
-            <p className="mt-3 text-sm text-destructive">{(clearPassword.error as Error).message}</p>
-          )}
         </div>
 
         <div className="flex flex-col gap-5">

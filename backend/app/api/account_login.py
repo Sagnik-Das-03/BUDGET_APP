@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from app.account_session import TOKEN_TTL_SECONDS, create_token, verify_token
 from app.api.users import _require_admin
-from app.db import create_empty_db, db_file_size, session_for
+from app.db import create_empty_db, db_file_size, delete_db_file, session_for
 from app.demo_data import seed_demo_data
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
@@ -40,6 +40,7 @@ class AccountSetPasswordIn(BaseModel):
 
 class AccountListEntry(BaseModel):
     username: str
+    deleted_at: Optional[str] = None
 
 
 class CreateAccountIn(BaseModel):
@@ -84,11 +85,16 @@ def _account_out(username: str) -> AccountOut:
 
 
 @router.get("", response_model=list[AccountListEntry])
-def list_accounts():
+def list_accounts(include_deleted: bool = False):
     """Just names, no password hashes - same low sensitivity tier as
     GET /api/users (every tenant's name), which this sits right next to on
-    the new /login screen."""
-    return [AccountListEntry(username=a["username"]) for a in registry.list_accounts()]
+    the new /login screen. include_deleted is for Admin's trash view only -
+    a soft-deleted account is otherwise invisible everywhere (login, the
+    switcher, this listing by default) without being gone."""
+    return [
+        AccountListEntry(username=a["username"], deleted_at=a.get("deleted_at"))
+        for a in registry.list_accounts(include_deleted=include_deleted)
+    ]
 
 
 @router.post("", response_model=AccountListEntry)
@@ -99,8 +105,10 @@ def create_account(payload: CreateAccountIn):
     POST /{username}/tenants below, once logged in, rather than admin
     creating those directly."""
     _require_admin(payload.admin_password)
-    if registry.account_exists(payload.username):
-        raise HTTPException(409, f"Account {payload.username!r} already exists")
+    if registry.get_account(payload.username, include_deleted=True):
+        raise HTTPException(
+            409, f"Account {payload.username!r} already exists (possibly in the trash - restore or permanently delete it first)",
+        )
     registry.add_account(payload.username)
     return AccountListEntry(username=payload.username)
 
@@ -151,6 +159,62 @@ def create_tenant(username: str, payload: CreateTenantIn, account_session: Optio
     registry.set_tenant_account(payload.username, username)
     publish_viewer_manifest()
     return TenantCreatedOut(username=payload.username, db_size_bytes=db_file_size(db_file))
+
+
+@router.delete("/{username}")
+def delete_account(username: str, admin_password: Optional[str] = fastapi.Body(default=None, embed=True)):
+    """Admin-gated, same tier as create/rename - a SOFT delete (see
+    UserRegistry.soft_delete_account): hides the account from login/the
+    switcher/normal listings, but touches no tenant file at all, so it's
+    fully recoverable with restore() below. Refuses if the account owns the
+    currently active profile, for the same reason a hard delete would:
+    hiding it out from under a session still pointed at one of its tenants
+    would leave that session in a confusing state."""
+    _require_admin(admin_password)
+    if not registry.account_exists(username):
+        raise HTTPException(404, f"Account {username!r} not found")
+    tenants = registry.tenants_for_account(username)
+    active = registry.get_active()
+    if any(t["username"] == active for t in tenants):
+        raise HTTPException(409, "Can't delete an account with the currently active profile - switch to another profile first")
+
+    registry.soft_delete_account(username)
+    publish_viewer_manifest()
+    return {"deleted": True}
+
+
+@router.post("/{username}/restore")
+def restore_account(username: str, admin_password: Optional[str] = fastapi.Body(default=None, embed=True)):
+    _require_admin(admin_password)
+    if not registry.get_account(username, include_deleted=True):
+        raise HTTPException(404, f"Account {username!r} not found")
+    registry.restore_account(username)
+    publish_viewer_manifest()
+    return {"restored": True}
+
+
+@router.delete("/{username}/permanent")
+def permanently_delete_account(username: str, admin_password: Optional[str] = fastapi.Body(default=None, embed=True)):
+    """The actual irreversible step - deletes every profile this account
+    owns (each one's .db file, same as app/api/users.py's single-tenant
+    delete_user) and the account entry itself. Only allowed on an account
+    that's ALREADY in the trash (soft-deleted first) - same two-step shape
+    as permanently deleting a transaction, so this can never be reached by
+    a single accidental click."""
+    _require_admin(admin_password)
+    account = registry.get_account(username, include_deleted=True)
+    if not account:
+        raise HTTPException(404, f"Account {username!r} not found")
+    if not account.get("deleted_at"):
+        raise HTTPException(409, "Soft-delete this account first, then permanently delete it from the trash")
+
+    tenants = registry.tenants_for_account(username)
+    for t in tenants:
+        delete_db_file(t["db_file"])
+        registry.remove_user(t["username"])
+    registry.remove_account(username)
+    publish_viewer_manifest()
+    return {"deleted": True, "profiles_deleted": len(tenants)}
 
 
 @router.post("/login", response_model=AccountOut)

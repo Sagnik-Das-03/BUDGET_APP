@@ -235,7 +235,10 @@ export const api = {
   accountMe: () => request<AccountInfo>('/api/account/me'),
   // Not listAccounts() - that name's already taken by the unrelated
   // financial "Account" concept (Primary/Savings, see /api/accounts).
-  listLoginAccounts: () => request<{ username: string }[]>('/api/account'),
+  // includeDeleted is for Admin's trash view - a soft-deleted account is
+  // otherwise invisible everywhere (login, the switcher, this listing).
+  listLoginAccounts: (includeDeleted?: boolean) =>
+    request<{ username: string; deleted_at: string | null }[]>(`/api/account${includeDeleted ? '?include_deleted=true' : ''}`),
   createAccount: (username: string, adminPassword?: string) =>
     request<{ username: string }>('/api/account', {
       method: 'POST', body: JSON.stringify({ username, admin_password: adminPassword || null }),
@@ -243,6 +246,21 @@ export const api = {
   renameAccount: (username: string, newUsername: string, adminPassword?: string) =>
     request<{ renamed: boolean; username: string }>(`/api/account/${encodeURIComponent(username)}/rename`, {
       method: 'POST', body: JSON.stringify({ new_username: newUsername, admin_password: adminPassword || null }),
+    }),
+  // Soft delete - hides the account (login, switcher, listing) but touches
+  // no profile's data at all; restoreAccount undoes it, deleteAccountPermanent
+  // (only allowed once soft-deleted) is the actual irreversible step.
+  deleteAccount: (username: string, adminPassword?: string) =>
+    request<{ deleted: boolean }>(`/api/account/${encodeURIComponent(username)}`, {
+      method: 'DELETE', body: JSON.stringify({ admin_password: adminPassword || null }),
+    }),
+  restoreAccount: (username: string, adminPassword?: string) =>
+    request<{ restored: boolean }>(`/api/account/${encodeURIComponent(username)}/restore`, {
+      method: 'POST', body: JSON.stringify({ admin_password: adminPassword || null }),
+    }),
+  deleteAccountPermanent: (username: string, adminPassword?: string) =>
+    request<{ deleted: boolean; profiles_deleted: number }>(`/api/account/${encodeURIComponent(username)}/permanent`, {
+      method: 'DELETE', body: JSON.stringify({ admin_password: adminPassword || null }),
     }),
   // Adding a PROFILE under an account - only works once logged into it this
   // session (the browser's own account_session cookie), no admin password.
