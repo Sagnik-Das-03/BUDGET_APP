@@ -28,7 +28,9 @@ def _clear_synced_rows_from_sheet(transaction_ids: list[str]) -> None:
     sheets = scheduler._sheets_client()
     if sheets is None:
         return
-    spreadsheet_id = scheduler._resolve_spreadsheet_id(sheets)
+    spreadsheet_id = scheduler.get_spreadsheet_id()
+    if not spreadsheet_id:
+        return
     clear_sheet_rows(sheets, spreadsheet_id, set(transaction_ids))
 
 
