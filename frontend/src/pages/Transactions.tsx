@@ -1,7 +1,7 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Lock, Pencil, Plus, Sparkles,
+  ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Lock, Pencil, Plus, Search, Sparkles,
   Trash2, Unlock, X,
 } from 'lucide-react';
 import { api } from '../lib/api';
@@ -447,6 +447,34 @@ const saveView = useMutation({
     quickAdd.mutate(text);
   }
 
+  const aiSearchStartRef = useRef(0);
+  const [aiSearchText, setAiSearchText] = useState('');
+  const [aiSearchDuration, setAiSearchDuration] = useState<number | null>(null);
+  const aiSearch = useMutation({
+    mutationFn: (text: string) => api.searchParse(text),
+    onSuccess: (parsed) => {
+      setAiSearchDuration((Date.now() - aiSearchStartRef.current) / 1000);
+      setYear(parsed.year); setMonth(parsed.month);
+      setCategory(parsed.category); setCategoryExclude(parsed.category_exclude);
+      setAccount(parsed.account); setAccountExclude(parsed.account_exclude);
+      setType(parsed.type); setSearch(parsed.search);
+      setAppliedFilters(buildQueryParams({
+        year: parsed.year, month: parsed.month, category: parsed.category, categoryExclude: parsed.category_exclude,
+        account: parsed.account, accountExclude: parsed.account_exclude, type: parsed.type, search: parsed.search,
+      }));
+      setSelected(new Set());
+      setPage(1);
+    },
+  });
+
+  function runAiSearch() {
+    const text = aiSearchText.trim();
+    if (!text || aiSearch.isPending) return;
+    aiSearchStartRef.current = Date.now();
+    setAiSearchDuration(null);
+    aiSearch.mutate(text);
+  }
+
   return (
     <>
       <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
@@ -518,6 +546,25 @@ const saveView = useMutation({
           )}
         </div>
       )}
+
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <Search className="size-4 shrink-0 text-primary" />
+        <Input
+          placeholder='AI search: "zomato last month", "income excluding salary this year"'
+          value={aiSearchText}
+          onChange={(e) => setAiSearchText(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') runAiSearch(); }}
+          className="max-w-sm"
+        />
+        <Button variant="outline" size="sm" disabled={aiSearch.isPending || !aiSearchText.trim()} onClick={runAiSearch}>
+          {aiSearch.isPending ? 'Searching…' : 'Search'}
+        </Button>
+        <ModelBadge task="query_parse" />
+        {aiSearch.isError && <span className="text-sm text-destructive">{(aiSearch.error as Error).message}</span>}
+        {!aiSearch.isPending && aiSearchDuration !== null && (
+          <span className="text-xs text-muted-foreground">Parsed in {aiSearchDuration.toFixed(1)}s</span>
+        )}
+      </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Input type="number" placeholder="Year" value={year} onChange={(e) => setYear(e.target.value)} className="w-24" />

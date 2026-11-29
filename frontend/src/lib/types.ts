@@ -162,6 +162,19 @@ export interface QuickAddResult {
   account: string;
 }
 
+// Matches the backend's SearchParseOut (snake_case) - converted to
+// ViewFilters' camelCase shape where it's applied, in Transactions.tsx.
+export interface SearchParseResult {
+  year: string;
+  month: string;
+  category: string[];
+  category_exclude: boolean;
+  account: string[];
+  account_exclude: boolean;
+  type: string;
+  search: string;
+}
+
 export interface Totals {
   income: number;
   expenses: number;

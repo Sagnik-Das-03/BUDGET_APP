@@ -156,6 +156,25 @@ class QuickAddOut(BaseModel):
     account: str
 
 
+class SearchParseIn(BaseModel):
+    text: str = Field(min_length=1, max_length=200)
+
+
+class SearchParseOut(BaseModel):
+    """Matches frontend/src/lib/types.ts's ViewFilters shape directly (year/
+    month as separate strings, not a date range) - a thin layer over the
+    Transactions page's own filter state, not a new query shape of its own,
+    so applying it is just calling each existing setter with these values."""
+    year: str
+    month: str
+    category: list[str]
+    category_exclude: bool
+    account: list[str]
+    account_exclude: bool
+    type: str
+    search: str
+
+
 class AskIn(BaseModel):
     question: str = Field(min_length=1, max_length=300)
     thread_id: Optional[int] = None  # None = start a new chat thread

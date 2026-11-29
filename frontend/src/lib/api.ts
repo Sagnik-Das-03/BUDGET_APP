@@ -3,7 +3,7 @@ import type {
   CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow,
   EssentialSplit, Highlights, ImportCommitResult, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
   MonthlyBreakdownRow, QuickAddResult, RecurringIncomeSuggestion, SavedView, SavingsGoalProgress, SavingsStreak,
-  SpendConcentration, SpendingPattern, SyncConfig, SyncLogEntry, SyncStatus, Totals, Transaction,
+  SearchParseResult, SpendConcentration, SpendingPattern, SyncConfig, SyncLogEntry, SyncStatus, Totals, Transaction,
   TrashedTransaction, TrendForRange, UserStats, ViewFilters,
 } from './types';
 import { lanAuthHeader } from './lanAuth';
@@ -191,6 +191,8 @@ export const api = {
     }),
   quickAdd: (text: string) =>
     request<QuickAddResult>('/api/llm/quick_add', { method: 'POST', body: JSON.stringify({ text }) }),
+  searchParse: (text: string) =>
+    request<SearchParseResult>('/api/llm/search_parse', { method: 'POST', body: JSON.stringify({ text }) }),
 
   // ---------- saved views ----------
   listSavedViews: () => request<SavedView[]>('/api/saved_views'),

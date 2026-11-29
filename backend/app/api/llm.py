@@ -12,13 +12,14 @@ from app.dashboard import calculations as calc
 from app.db import get_session
 from app.llm.config import MODEL_DISPLAY_NAMES, TASK_MODEL
 from app.llm.router import llm_router
+from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
 from app.repositories.chat import ChatRepository
 from app.repositories.transactions import TransactionRepository
 from app.schemas import (
     AskIn, AskOut, AskRowOut, AutocompleteIn, AutocompleteOut, CategorizeIn, CategorizeOut,
     ChatFeedbackIn, ChatMessageOut, ChatThreadOut, CompareRecapIn, CompareRecapOut, InsightOut,
-    QuickAddIn, QuickAddOut, SuggestViewNameIn, SuggestViewNameOut,
+    QuickAddIn, QuickAddOut, SearchParseIn, SearchParseOut, SuggestViewNameIn, SuggestViewNameOut,
 )
 from app.user_registry import registry
 
@@ -369,6 +370,98 @@ def quick_add(payload: QuickAddIn, session: Session = Depends(get_session)):
     return QuickAddOut(
         date=txn_date, description=description,
         amount=round(amount, 2), transaction_type=ttype, category=category, account="Primary",
+    )
+
+
+@router.post("/search_parse", response_model=SearchParseOut)
+def search_parse(payload: SearchParseIn, session: Session = Depends(get_session)):
+    """Turns a free-text search like "zomato last month" or "income excluding
+    salary this year" into the Transactions page's own ViewFilters shape, so
+    applying it is just calling each existing setter - see SearchParseOut's
+    docstring. Reuses the same "query_parse" task/model as Ask's extraction
+    step."""
+    text = payload.text.strip()
+    if not text:
+        raise HTTPException(400, "Empty input")
+    if not llm_router.available:
+        raise HTTPException(503, "AI features are not available")
+
+    categories = [c.name for c in CategoryRepository(session).list()]
+    accounts = [a.name for a in AccountRepository(session).list()]
+
+    schema = {
+        "type": "object",
+        "properties": {
+            "categories": {"type": "array", "items": {"type": "string", "enum": categories}},
+            "category_exclude": {"type": "boolean"},
+            "accounts": {"type": "array", "items": {"type": "string", "enum": accounts}},
+            "account_exclude": {"type": "boolean"},
+            "transaction_type": {"type": "string", "enum": ["Income", "Expense", "ANY"]},
+            "period": {"type": "string", "enum": ["this_month", "last_month", "this_year", "all_time", "specific_month"]},
+            "specific_year": {"type": "integer", "minimum": 2000, "maximum": 2100},
+            "specific_month": {"type": "integer", "minimum": 1, "maximum": 12},
+            "keyword": {"type": "string"},
+        },
+        "required": [
+            "categories", "category_exclude", "accounts", "account_exclude", "transaction_type",
+            "period", "specific_year", "specific_month", "keyword",
+        ],
+        "additionalProperties": False,
+    }
+    today = date_type.today()
+    prompt = (
+        f"Today's date: {today.isoformat()}\n"
+        f'Search query: "{text}"\n'
+        "Extract this as a structured filter for a transactions list."
+    )
+    system_message = (
+        "You convert a short free-text search into structured filters for a personal-finance transactions list.\n"
+        f"Available categories: {', '.join(categories)}.\n"
+        f"Available accounts: {', '.join(accounts)}.\n"
+        "categories: specific categories mentioned - leave empty for all.\n"
+        'category_exclude: true if the query means "excluding"/"not"/"aside from" these categories.\n'
+        "accounts: specific accounts mentioned - leave empty for all.\n"
+        "account_exclude: true if excluding these accounts.\n"
+        'transaction_type: "Income", "Expense", or "ANY" if unspecified.\n'
+        'period: "this_month", "last_month", "this_year", "all_time" (no time mentioned), or "specific_month" '
+        'if a specific month/year is named (e.g. "June 2026", "last September").\n'
+        "specific_year/specific_month: only meaningful when period is specific_month - the actual year and "
+        "month number named or implied (assume the most recent matching month if year is omitted).\n"
+        'keyword: a specific merchant/item/note mentioned that ISN\'T a category or account name above - e.g. '
+        '"Zomato", "Uber", "electricity" - leave "" if the query is just a category/account/time filter with '
+        "nothing else to search for."
+    )
+    try:
+        parsed = llm_router.complete_json(
+            "query_parse", prompt, system_message=system_message, schema=schema, max_output_tokens=100,
+        )
+    except Exception as e:
+        raise HTTPException(503, f"Couldn't parse that search ({e}).") from e
+
+    categories_in = [c for c in (parsed.get("categories") or []) if c in categories]
+    accounts_in = [a for a in (parsed.get("accounts") or []) if a in accounts]
+    ttype = parsed.get("transaction_type")
+    ttype = ttype if ttype in ("Income", "Expense") else ""
+    keyword = (parsed.get("keyword") or "").strip()[:80]
+
+    period = parsed.get("period")
+    if period == "this_month":
+        year, month = str(today.year), str(today.month)
+    elif period == "last_month":
+        last_month_date = today.replace(day=1) - timedelta(days=1)
+        year, month = str(last_month_date.year), str(last_month_date.month)
+    elif period == "this_year":
+        year, month = str(today.year), ""
+    elif period == "specific_month":
+        y, m = parsed.get("specific_year"), parsed.get("specific_month")
+        year = str(y) if isinstance(y, int) else ""
+        month = str(m) if isinstance(m, int) and year else ""
+    else:  # all_time or unrecognized
+        year, month = "", ""
+
+    return SearchParseOut(
+        year=year, month=month, category=categories_in, category_exclude=bool(parsed.get("category_exclude")),
+        account=accounts_in, account_exclude=bool(parsed.get("account_exclude")), type=ttype, search=keyword,
     )
 
 
