@@ -474,7 +474,7 @@ export function Settings() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Google Sheets sync</CardTitle>
+          <CardTitle>Google Sheets sync{activeUser ? ` — ${activeUser.username}` : ''}</CardTitle>
           <CardDescription className="space-y-0.5">
             <div>
               Credentials: {config.data?.credentials_configured
@@ -482,7 +482,10 @@ export function Settings() {
                 : '✗ not configured — see docs/service_account_setup.md'}
             </div>
             <div>Sync interval: every {config.data?.sync_interval_seconds}s</div>
-            <div>This is per-profile - each user has their own Sheet and (optionally) their own credentials.</div>
+            <div>
+              This is per-profile, not per-account - every profile needs its OWN spreadsheet ID and
+              (optionally) its own service account key below, even ones under the same account as this one.
+            </div>
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap items-center gap-2.5 border-b pb-4">
