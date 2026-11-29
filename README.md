@@ -145,15 +145,25 @@ touches your actual transaction data.
 
 ## Multi-user & admin
 
-Each user is a **completely separate SQLite file**, not rows scoped by a
-`user_id` - the strongest possible isolation, at the cost of a user only ever
-being able to see their own data (by design; there's no cross-user anything).
+Each **profile** (what used to simply be called a "user") is a **completely
+separate SQLite file**, not rows scoped by a `user_id` - the strongest
+possible isolation, at the cost of a profile only ever being able to see its
+own data (by design; there's no cross-profile anything). Sitting above that,
+an **Account** is a real login - separate from any one profile's own
+(now-legacy) password - that can own several profiles at once, letting you
+log in once and switch freely between all of them with no further password
+prompt. `admin` is neither an Account nor owned by one; it's a separate,
+flat superuser role, and the *only* one that manages Accounts themselves.
 
 - **`app/user_registry.py`** is a small JSON file (`data/users_registry.json`)
-  mapping `username → db file` plus which one is currently active. It has to
-  be plain JSON, not a database table, because it's what decides *which*
-  database file this process even opens - it exists a layer below `app/db.py`.
-- **Switching users rebinds the process's live engine**, in place, via
+  with three things: the list of **tenants** (`username → db file`, plus an
+  optional `account` field linking it to its owning Account), the list of
+  **accounts** (a login name + hashed password, and an optional `deleted_at`
+  for a soft-deleted one - see below), and which tenant is currently active.
+  It has to be plain JSON, not a database table, because it's what decides
+  *which* database file this process even opens - it exists a layer below
+  `app/db.py`.
+- **Switching profiles rebinds the process's live engine**, in place, via
   `switch_active_db()`. Every repository and API route reaches the database
   only through `get_session()`/`session_scope()`, which look up the current
   `engine`/`SessionLocal` by name at call time rather than holding their own
@@ -164,73 +174,95 @@ being able to see their own data (by design; there's no cross-user anything).
   connection left on the old SQLite file blocks deleting that file on Windows.
 - **A brand new install starts on `admin`, alone, with nothing configured -
   not even Sheets.** The first time `users_registry.json` doesn't exist yet
-  (`UserRegistry.ensure_admin_exists()`), it's created with exactly one user,
-  `admin`, active - no financial profile, no spreadsheet, no credentials.
-  You create your first real profile from the Admin page, at which point
-  `create_empty_db()` registers it and creates its own empty `.db` file (see
-  below) - `admin` itself never gains transactions of its own. (This
-  install's original single-user database went through an earlier, one-time
-  version of this bootstrap that adopted the pre-existing file under a named
-  profile instead - that migration only ever ran once and doesn't apply to
-  new installs going forward.)
-- **Creating a user never touches the active session.** `create_empty_db()`
+  (`UserRegistry.ensure_admin_exists()`), it's created with exactly one
+  tenant, `admin`, active, and no Accounts at all - `admin` itself never
+  gains transactions of its own. From there: `admin` creates your first
+  Account (no password yet, same "set one later" convention as everywhere
+  else), then logging into that Account from `/login` and adding a profile
+  from Settings is what calls `create_empty_db()` and registers your first
+  real financial profile.
+- **Creating a profile never touches the active session.** `create_empty_db()`
   and `session_for()` open a throwaway engine bound to the *new* file,
   seed it (default categories/account, optionally `demo_data.py`'s synthetic
   year of transactions), and dispose that engine when done - the
-  currently-active user's own connection is untouched throughout.
-- **Passwords are per-profile, salted PBKDF2-HMAC-SHA256** (`app/
-  user_registry.py`, stdlib `hashlib` only - no new dependency), stored as
-  `password_hash` on that user's registry entry. A profile with no password
-  set verifies as open on both activation and admin-gated actions - this is a
-  personal, single-machine app being retrofitted with passwords, not a fresh
-  multi-tenant system, so an existing profile must keep working exactly as it
-  did before its owner deliberately sets a password (Settings → Account).
-- **Creating or deleting a user is gated by the `admin` account's own
-  password**, independent of whichever profile happens to be active -
-  `_require_admin()` in `app/api/users.py` checks it directly, so you don't
-  have to switch into "admin" just to add a user. Also open (no check) until
-  an `admin` user exists and has actually set a password, for the same
-  backward-compatible reason as above.
+  currently-active profile's own connection is untouched throughout.
+- **A profile that belongs to an Account has no password of its own at
+  all** - its owning Account's login is what gates switching into it (see
+  `activate_user` in `app/api/users.py`), and `set_tenant_account()` clears
+  any existing `password_hash` the moment a tenant is assigned to an
+  Account. `admin` (the one tenant with no Account) keeps the old
+  per-profile scheme: salted PBKDF2-HMAC-SHA256 (`app/user_registry.py`,
+  stdlib `hashlib` only), open-by-default until a password is deliberately
+  set, for the same backward-compatible reason as always.
+- **Account sessions are a signed, httpOnly cookie** (`app/account_session.py`),
+  not a bare name - unlike the Android read-only host's own `viewer` cookie
+  (trusted only because it's set right after a real password check, and only
+  ever gates *viewing*), dropping per-tenant passwords makes the Account
+  login the *only* thing standing between a request and every profile it
+  owns, so the token itself has to be unforgeable: HMAC-signed with a secret
+  generated once into `data/.account_session_secret` and never checked in.
+- **Deleting an Account is a soft delete first.** It hides the Account
+  (login, the nav switcher, every listing) but touches no profile's data at
+  all - fully recoverable from Admin's Trash. Permanently deleting (which
+  does delete every profile's `.db` file) is a separate, deliberate second
+  step that only works on an Account already in the trash, the same
+  two-step shape as a transaction's own Trash.
+- **Creating, renaming, or (soft-)deleting an Account is gated by the
+  `admin` account's own password** - `_require_admin()` in
+  `app/api/users.py` checks it directly, so you don't have to switch into
+  "admin" just to manage one. Also open (no check) until `admin` has
+  actually set a password, for the same backward-compatible reason as
+  above. Adding or renaming a *profile* under an Account, by contrast, is
+  entirely that Account's own job once logged in (Settings → "My
+  profiles") - not an admin action at all.
 - **Google Sheets sync is per-profile on both axes - spreadsheet AND
-  credentials** (`app/sync/scheduler.py`). Each user has their own
-  `spreadsheet_id` and, optionally, their own uploaded service account key
+  credentials - even across profiles under the same Account.** (`app/
+  sync/scheduler.py`). Each profile has its own `spreadsheet_id` and,
+  optionally, its own uploaded service account key
   (`data/credentials/<username>.json`, validated as a real service-account
-  JSON - `type`, `client_email`, `private_key` - before being saved); a user
-  with no key of their own falls back to the shared default in `.env`
+  JSON - `type`, `client_email`, `private_key` - before being saved); a
+  profile with no key of its own falls back to the shared default in `.env`
   (`GOOGLE_SERVICE_ACCOUNT_KEY_PATH`). Both are cached in memory and reloaded
   by `reload_for_active_user()` on every switch - this exists because of a
   real near-incident: before this fix, switching to a demo profile inherited
-  the previous user's cached spreadsheet id, which would have pushed the demo
-  profile's synthetic transactions into the real Google Sheet on the next
-  sync tick. `GOOGLE_SPREADSHEET_ID` in `.env` is now only ever consulted
-  once, to migrate the original setup's spreadsheet into that same user's own
-  setting - never applied to any other/new profile.
+  the previous profile's cached spreadsheet id, which would have pushed the
+  demo profile's synthetic transactions into the real Google Sheet on the
+  next sync tick. `GOOGLE_SPREADSHEET_ID` in `.env` is now only ever
+  consulted once, to migrate the original setup's spreadsheet into that same
+  profile's own setting - never applied to any other/new profile.
 - **The Admin page** (`/admin` - while signed in as `admin`, it's the *only*
-  nav item shown, since that profile is never a financial one) lists every
-  user with live disk usage and transaction count (`GET /api/users/stats` -
-  opens a throwaway session per user, same pattern as creation), and lets you
-  create or permanently delete a profile - deletion asks for confirmation via
-  a real dialog (shadcn `AlertDialog`, not `window.confirm`), refuses to
-  delete the currently active user or the last remaining one, and removes the
-  actual `.db` file on disk, not just the
-  registry entry.
+  nav item shown, since that tenant is never a financial one) shows every
+  Account and its profiles as a tree (with live disk usage - `GET
+  /api/users/stats`, opens a throwaway session per profile, same pattern as
+  creation), lets you create/rename/soft-delete an Account, and has a Trash
+  section for restoring or permanently deleting one. It does *not* expose
+  per-profile rename/delete/password actions directly - those moved to
+  Settings, scoped to whichever Account you're actually logged into.
 - **Admin's restriction is enforced by route guards, not just a hidden nav
   link.** `RequireNonAdmin`/`RequireAdmin` (`frontend/src/App.tsx`) wrap every
   route: typing/pasting `/settings` (or any other page) while `admin` is
   active redirects straight back to `/admin` instead of rendering it - this
   matters because Settings includes the Google Sheets card, which is
-  meaningless for a profile with no transactions or spreadsheet of its own.
+  meaningless for a tenant with no transactions or spreadsheet of its own.
   The same guard redirects any *non*-admin profile away from `/admin` too.
+- **Every fresh browser session lands on `/login` first**, regardless of
+  whatever profile was last active server-side - pick an Account (or
+  `admin`) there, log in once, and you're taken straight to whichever of
+  that Account's own profiles was last active (or the first one), not a
+  picker screen. `lib/loginGate.ts`'s sessionStorage flag is what decides
+  "fresh session" - it survives a reload within the same tab but clears the
+  moment the tab/window closes, so a quick refresh mid-session doesn't
+  re-prompt but a restart does.
 - **UI view state (chart types, page sizes, drawer widths, KPI tile order,
   the transactions edit-lock) resets to each profile's own values on
   switch**, not the previous profile's. `useLocalStorage`
   (`frontend/src/lib/useLocalStorage.ts`) namespaces every key by the
   currently active username under the hood, so every existing call site got
-  this for free with no per-component changes - switching users changes the
-  namespace, which re-reads (or defaults) that profile's own value instead of
-  showing whatever the last-active profile had on screen. (Dark/light theme
-  is deliberately the one exception left un-namespaced - that's a
-  per-browser preference, not a "view" of a specific user's data.)
+  this for free with no per-component changes - switching profiles changes
+  the namespace, which re-reads (or defaults) that profile's own value
+  instead of showing whatever the last-active profile had on screen.
+  (Dark/light theme is deliberately the one exception left un-namespaced -
+  that's a per-browser preference, not a "view" of a specific profile's data.)
 
 ## Data model
 
@@ -313,6 +345,13 @@ erDiagram
         string note "fed into future extraction prompts"
         datetime created_at
     }
+    SAVED_VIEW {
+        int id PK
+        string name
+        string filters "JSON-encoded Transactions-page filters"
+        int sheet_gid "linked report tab, if synced - nullable"
+        datetime created_at
+    }
 
     CATEGORY ||--o{ TRANSACTION : categorizes
     ACCOUNT  ||--o{ TRANSACTION : holds
@@ -334,6 +373,12 @@ through the API layer. `ChatThread`/`ChatMessage` back the Ask page's tabs and
 history - they're independent of `Transaction` (Ask computes its answers by
 querying `Transaction` fresh each time, not from anything stored on a message)
 and aren't read by `dashboard/calculations.py` or the Sheets sync at all.
+`SavedView.filters` has no real foreign key to `Category`/`Account` either -
+it's a JSON blob of whatever the Transactions page's own filter shape is
+(category/account ids, search, type), matched by name (not id) wherever it
+travels outside this one database - into the Config tab for the read-only
+Android host, and into a tenant's export/import bundle - since neither of
+those has any way to resolve a ROW id from a different tenant's database.
 `AskCorrection` has no foreign key to the `ChatMessage` it came from - it's a
 standalone table of "lessons learned" that future questions' extraction
 prompts read from directly (see "How the self-learning feedback loop works"

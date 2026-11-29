@@ -143,7 +143,19 @@ echo   Press Ctrl+C in this window to stop the server.
 echo   (backend\.venv and frontend\node_modules are kept between runs so the
 echo    next launch is fast - you'll be asked at the end if you want them cleared.)
 echo.
-start "" http://127.0.0.1:8000
+REM Opening the browser right here (before uvicorn below has even started
+REM listening) raced it every single launch - the page loaded against
+REM nothing yet and showed a connection error until you manually hit
+REM refresh once the server came up a few seconds later (local AI model
+REM warm-up alone can take several seconds, and uvicorn won't accept any
+REM connection - /health included - until that finishes). This spawns a
+REM separate, minimized, detached process that pings /health and only
+REM opens the browser once it actually gets a response, capped at 30
+REM tries (~30s) so it gives up quietly instead of polling forever if
+REM startup fails outright - the main script moves straight on to running
+REM uvicorn in the foreground below, not blocked by the polling.
+start "" /min powershell -NoProfile -WindowStyle Hidden -Command ^
+    "for ($i = 0; $i -lt 30; $i++) { try { $r = Invoke-WebRequest -Uri 'http://127.0.0.1:8000/health' -UseBasicParsing -TimeoutSec 1; if ($r.StatusCode -eq 200) { Start-Process 'http://127.0.0.1:8000'; break } } catch {}; Start-Sleep -Seconds 1 }"
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 if errorlevel 1 (
     echo.
