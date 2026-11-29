@@ -525,45 +525,47 @@ const saveView = useMutation({
         </Collapsible>
       )}
 
-      {!readOnly && (
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          <Sparkles className="size-4 shrink-0 text-primary" />
+      <div className="mb-3 flex flex-wrap items-start gap-x-6 gap-y-3">
+        {!readOnly && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Sparkles className="size-4 shrink-0 text-primary" />
+            <Input
+              placeholder='Quick add: "Zomato 250 today"'
+              value={quickAddText}
+              onChange={(e) => setQuickAddText(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') runQuickAdd(); }}
+              className="w-64"
+              disabled={editsLocked}
+            />
+            <Button variant="outline" size="sm" disabled={editsLocked || quickAdd.isPending || !quickAddText.trim()} onClick={runQuickAdd}>
+              {quickAdd.isPending ? 'Parsing…' : 'Add'}
+            </Button>
+            <ModelBadge task="quick_add" />
+            {quickAdd.isError && <span className="text-sm text-destructive">{(quickAdd.error as Error).message}</span>}
+            {!quickAdd.isPending && quickAddDuration !== null && (
+              <span className="text-xs text-muted-foreground">Parsed in {quickAddDuration.toFixed(1)}s</span>
+            )}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Search className="size-4 shrink-0 text-primary" />
           <Input
-            placeholder='Quick add: "Zomato 250 today"'
-            value={quickAddText}
-            onChange={(e) => setQuickAddText(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') runQuickAdd(); }}
-            className="max-w-xs"
-            disabled={editsLocked}
+            placeholder='AI search: "zomato last month"'
+            value={aiSearchText}
+            onChange={(e) => setAiSearchText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') runAiSearch(); }}
+            className="w-64"
           />
-          <Button variant="outline" size="sm" disabled={editsLocked || quickAdd.isPending || !quickAddText.trim()} onClick={runQuickAdd}>
-            {quickAdd.isPending ? 'Parsing…' : 'Add'}
+          <Button variant="outline" size="sm" disabled={aiSearch.isPending || !aiSearchText.trim()} onClick={runAiSearch}>
+            {aiSearch.isPending ? 'Searching…' : 'Search'}
           </Button>
-          <ModelBadge task="quick_add" />
-          {quickAdd.isError && <span className="text-sm text-destructive">{(quickAdd.error as Error).message}</span>}
-          {!quickAdd.isPending && quickAddDuration !== null && (
-            <span className="text-xs text-muted-foreground">Parsed in {quickAddDuration.toFixed(1)}s</span>
+          <ModelBadge task="query_parse" />
+          {aiSearch.isError && <span className="text-sm text-destructive">{(aiSearch.error as Error).message}</span>}
+          {!aiSearch.isPending && aiSearchDuration !== null && (
+            <span className="text-xs text-muted-foreground">Parsed in {aiSearchDuration.toFixed(1)}s</span>
           )}
         </div>
-      )}
-
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <Search className="size-4 shrink-0 text-primary" />
-        <Input
-          placeholder='AI search: "zomato last month", "income excluding salary this year"'
-          value={aiSearchText}
-          onChange={(e) => setAiSearchText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter') runAiSearch(); }}
-          className="max-w-sm"
-        />
-        <Button variant="outline" size="sm" disabled={aiSearch.isPending || !aiSearchText.trim()} onClick={runAiSearch}>
-          {aiSearch.isPending ? 'Searching…' : 'Search'}
-        </Button>
-        <ModelBadge task="query_parse" />
-        {aiSearch.isError && <span className="text-sm text-destructive">{(aiSearch.error as Error).message}</span>}
-        {!aiSearch.isPending && aiSearchDuration !== null && (
-          <span className="text-xs text-muted-foreground">Parsed in {aiSearchDuration.toFixed(1)}s</span>
-        )}
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
