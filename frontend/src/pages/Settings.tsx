@@ -140,6 +140,7 @@ export function Settings() {
     mutationFn: () => api.clearCredentials(),
     onSuccess: () => invalidate('syncConfig'),
   });
+  const credentialsFileRef = useRef<HTMLInputElement>(null);
   function onCredentialsFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = ''; // allow re-selecting the same file later
@@ -489,19 +490,31 @@ export function Settings() {
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap items-center gap-2.5 border-b pb-4">
-          <Label htmlFor="credentials-file" className="text-sm">Service account key</Label>
+          <Label className="text-sm">Service account key</Label>
           <input
-            id="credentials-file" type="file" accept="application/json,.json"
-            className="text-sm file:mr-2 file:rounded-md file:border file:bg-background file:px-2.5 file:py-1.5 file:text-sm"
+            ref={credentialsFileRef} type="file" accept="application/json,.json" className="hidden"
             onChange={onCredentialsFile}
           />
+          <Button
+            variant="outline" size="sm" disabled={uploadCredentials.isPending}
+            onClick={() => credentialsFileRef.current?.click()}
+          >
+            {uploadCredentials.isPending ? 'Uploading…' : 'Choose file…'}
+          </Button>
           {config.data?.has_own_credentials && (
             <Button size="sm" variant="outline" disabled={clearCredentials.isPending} onClick={() => clearCredentials.mutate()}>
               Revert to shared default
             </Button>
           )}
-          {uploadCredentials.isSuccess && <span className="text-sm text-green-600">Saved ({uploadCredentials.data.client_email}).</span>}
-          {uploadCredentials.isError && <span className="text-sm text-destructive">{(uploadCredentials.error as Error).message}</span>}
+          <span className="text-sm text-muted-foreground">
+            {config.data?.credentials_configured ? (
+              <>
+                Currently using: <span className="font-medium text-foreground">{config.data.credentials_client_email ?? '(unknown)'}</span>
+                {!config.data.has_own_credentials && ' (shared default)'}
+              </>
+            ) : 'Not configured'}
+          </span>
+          {uploadCredentials.isError && <span className="w-full text-sm text-destructive">{(uploadCredentials.error as Error).message}</span>}
           <span className="w-full text-xs text-muted-foreground">
             Upload the JSON key file downloaded from Google Cloud Console for this profile's own service
             account - leave unset to use the shared default from .env instead. See
@@ -521,6 +534,14 @@ export function Settings() {
             Save
           </Button>
           {saveSpreadsheetId.isSuccess && <span className="text-sm text-green-600">Saved.</span>}
+          {config.data?.google_spreadsheet_id && (
+            <a
+              href={`https://docs.google.com/spreadsheets/d/${config.data.google_spreadsheet_id}/edit`}
+              target="_blank" rel="noreferrer" className="text-sm text-primary underline underline-offset-2"
+            >
+              Open in Sheets
+            </a>
+          )}
           <span className="w-full text-xs text-muted-foreground">
             Paste the sheet's full URL or just the ID (the long value between /d/ and /edit) - either works, a
             pasted URL is trimmed down automatically. Leave blank to turn sync off for this profile. See
@@ -754,7 +775,7 @@ export function Settings() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Export / import this profile's data</CardTitle>
+          <CardTitle>Export / import{activeUser ? ` — ${activeUser.username}` : ''}</CardTitle>
           <CardDescription>
             A backup independent of Google Sheets sync - categories, accounts, budgets, savings goal and
             transactions, as a plain JSON file you keep yourself. Never includes your spreadsheet id or

@@ -1,5 +1,6 @@
 import json
 from datetime import timezone
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -41,6 +42,23 @@ def status():
     return scheduler.get_status()
 
 
+def _configured_client_email() -> str | None:
+    """Which service account is actually in effect right now, read straight
+    from the key file itself rather than tracked separately anywhere - so
+    this can never drift from the real answer. Settings shows this
+    persistently (not just right after an upload succeeds), since
+    "has_own_credentials: true" alone doesn't say WHICH key that is, and
+    that's exactly the ambiguity that matters once several profiles each
+    have their own."""
+    path = scheduler.credentials_path_or_default()
+    if not path:
+        return None
+    try:
+        return json.loads(Path(path).read_text()).get("client_email")
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
 @router.get("/config")
 def config():
     """Non-secret config for the Settings page - never returns the key
@@ -51,6 +69,7 @@ def config():
     return {
         "credentials_configured": scheduler.is_credentials_configured(),
         "has_own_credentials": scheduler.has_own_credentials(),
+        "credentials_client_email": _configured_client_email(),
         "google_spreadsheet_id": scheduler.get_spreadsheet_id(),
         "sync_interval_seconds": scheduler.get_interval(),
         "sync_interval_default": settings.sync_interval_seconds,

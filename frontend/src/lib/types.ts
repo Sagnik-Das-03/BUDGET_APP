@@ -385,6 +385,7 @@ export interface MonthlyBreakdownRow {
 export interface SyncConfig {
   credentials_configured: boolean;
   has_own_credentials: boolean;
+  credentials_client_email: string | null;
   google_spreadsheet_id: string;
   sync_interval_seconds: number;
   sync_interval_default: number;
