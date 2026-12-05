@@ -16,12 +16,25 @@ router = APIRouter(prefix="/api/kpis", tags=["kpis"])
 
 
 def _variable_names(session: Session) -> list[dict]:
+    """Labels are what the formula builder shows, so they must be tellable
+    apart: "expenses" (every spending group - the Expenses tile) and the
+    built-in "expense" group (only the categories in that one group) would
+    otherwise both read as "Expenses"."""
     totals = [
-        {"name": "income", "label": "Income"},
-        {"name": "expenses", "label": "Expenses (every spending group)"},
-        {"name": "net", "label": "Net Savings (income − expenses)"},
+        {"name": "income", "label": "Income", "kind": "total",
+         "hint": "All income this period"},
+        {"name": "expenses", "label": "All spending", "kind": "total",
+         "hint": "Every group that counts as spending - the Expenses tile"},
+        {"name": "net", "label": "Net Savings", "kind": "total",
+         "hint": "Income minus all spending"},
     ]
-    return totals + [{"name": g.key, "label": g.name} for g in CategoryGroupRepository(session).list()]
+    groups = [
+        {"name": g.key, "kind": "group",
+         "label": f"{g.name} group only" if g.key == "expense" else g.name,
+         "hint": ("Spending" if g.counts_as_expense else "Set aside") + f" - categories in the {g.name} group"}
+        for g in CategoryGroupRepository(session).list()
+    ]
+    return totals + groups
 
 
 def _check(payload: KpiIn, session: Session) -> None:

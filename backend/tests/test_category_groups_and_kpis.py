@@ -80,6 +80,10 @@ def test_totals_report_every_group_and_feed_kpi_formulas(session):
     t = calc.totals(session, *SEPT)
     by_key = {g["key"]: g["total"] for g in t["groups"]}
     assert by_key["investment"] == 30000.0 == t["sip"]
+    investments = next(g for g in t["groups"] if g["key"] == "investment")
+    assert [(c["name"], c["total"]) for c in investments["categories"]] == [("FD", 20000.0), ("SIP", 10000.0)]
+    emi = next(g for g in t["groups"] if g["key"] == "emi")
+    assert [c["name"] for c in emi["categories"]] == ["Home Loan"]
     assert by_key["savings"] == 15000.0 == t["cash_savings"]
     assert by_key["insurance"] == 3000.0 and by_key["emi"] == 12000.0
     assert t["expenses"] == 8000.0 + 3000.0 + 12000.0  # Shopping + Insurance + EMI all count as spending

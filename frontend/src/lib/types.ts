@@ -69,6 +69,8 @@ export interface GroupTotal {
   counts_as_expense: boolean;
   built_in: boolean;
   total: number;
+  /** Categories in this group with any money this period, largest first. */
+  categories: { name: string; color_hex: string; total: number }[];
 }
 
 export type KpiFormat = 'money' | 'pct_of_income';
@@ -89,6 +91,8 @@ export interface KpiValue extends KpiDefinition {
 export interface KpiVariable {
   name: string;
   label: string;
+  kind: 'total' | 'group';
+  hint: string;
 }
 
 export interface Account {

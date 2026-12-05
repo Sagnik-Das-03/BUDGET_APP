@@ -40,11 +40,14 @@ def totals(session: Session, date_from: Optional[date_type] = None, date_to: Opt
     group is money that's still yours, so it is left out of 'expenses' and
     therefore still counted in Net Savings and the savings rate. 'groups' has
     one total per category group (zero included, so each group always has a
-    tile); 'sip' and 'cash_savings' repeat the Investments and Savings groups
-    under their older names."""
+    tile), each with the categories inside it that had any spending this
+    period, largest first - e.g. Investments: SIP, FD. 'sip' and
+    'cash_savings' repeat the Investments and Savings groups under their older
+    names."""
     txns = list(session.scalars(_base_query(date_from, date_to)))
     income = sum(t.amount for t in txns if t.transaction_type == TransactionType.income)
     group_totals: dict[int, float] = {}
+    category_totals: dict[int, dict[int, list]] = {}  # group id -> category id -> [name, color, total]
     expenses = 0.0
     for t in txns:
         if t.transaction_type != TransactionType.expense:
@@ -52,10 +55,17 @@ def totals(session: Session, date_from: Optional[date_type] = None, date_to: Opt
         if t.category.counts_as_expense:
             expenses += t.amount
         if t.category.group_id is not None:
-            group_totals[t.category.group_id] = group_totals.get(t.category.group_id, 0.0) + t.amount
+            gid = t.category.group_id
+            group_totals[gid] = group_totals.get(gid, 0.0) + t.amount
+            row = category_totals.setdefault(gid, {}).setdefault(t.category.id, [t.category.name, t.category.color_hex, 0.0])
+            row[2] += t.amount
     groups = [
         {"key": g.key, "name": g.name, "color_hex": g.color_hex, "counts_as_expense": g.counts_as_expense,
-         "built_in": g.built_in, "total": round(group_totals.get(g.id, 0.0), 2)}
+         "built_in": g.built_in, "total": round(group_totals.get(g.id, 0.0), 2),
+         "categories": [
+             {"name": name, "color_hex": color, "total": round(total, 2)}
+             for name, color, total in sorted(category_totals.get(g.id, {}).values(), key=lambda r: -r[2])
+         ]}
         for g in session.scalars(select(CategoryGroup).order_by(CategoryGroup.built_in.desc(), CategoryGroup.id))
     ]
     by_key = {g["key"]: g["total"] for g in groups}

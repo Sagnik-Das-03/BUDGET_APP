@@ -6,7 +6,8 @@ import {
   SortableContext, arrayMove, horizontalListSortingStrategy, useSortable,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { Eye, EyeOff, GripVertical, Info, X } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Eye, EyeOff, GripVertical, Info, Settings, X } from 'lucide-react';
 import { useLocalStorage } from '../lib/useLocalStorage';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -25,7 +26,14 @@ export interface KpiTileData {
   /** Plain-English explanation of what this KPI means and how it's computed - shown in a hover tooltip. */
   description?: string;
   sub?: { text: string; className?: string };
+  /** Optional itemised lines under the value, e.g. Investments: SIP, FD. */
+  breakdown?: { label: string; value: string; color?: string; share?: number }[];
+  /** Where the tile's gear icon goes to edit it (custom KPIs) - no gear when unset. */
+  editHref?: string;
 }
+
+// Enough to see what makes up a tile without one tall tile stretching the row.
+const BREAKDOWN_ROWS = 4;
 
 function SortableTile({
   tile, revealed, onHide,
@@ -35,6 +43,7 @@ function SortableTile({
   onHide: (id: string) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: tile.id });
+  const navigate = useNavigate();
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
@@ -68,6 +77,18 @@ function SortableTile({
             )}
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
+            {tile.editHref && (
+              <button
+                type="button"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => { e.stopPropagation(); navigate(tile.editHref!); }}
+                className="text-muted-foreground/50 transition-colors hover:text-foreground"
+                title={`Edit ${tile.label}`}
+                aria-label={`Edit ${tile.label}`}
+              >
+                <Settings className="size-3.5" />
+              </button>
+            )}
             <button
               type="button"
               onPointerDown={(e) => e.stopPropagation()}
@@ -92,6 +113,27 @@ function SortableTile({
           >
             {revealed ? tile.sub.text : MASK}
           </div>
+        )}
+        {!!tile.breakdown?.length && (
+          <ul className="isolate mt-2.5 space-y-1 border-t pt-2 text-xs">
+            {tile.breakdown.slice(0, BREAKDOWN_ROWS).map((b) => (
+              <li key={b.label} className="relative flex items-center gap-2">
+                {b.share != null && revealed && (
+                  <span
+                    aria-hidden
+                    className="absolute inset-y-0 left-0 -z-10 rounded-sm opacity-15"
+                    style={{ width: `${Math.max(4, Math.min(100, b.share * 100))}%`, backgroundColor: b.color }}
+                  />
+                )}
+                <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: b.color }} />
+                <span className="min-w-0 flex-1 truncate">{b.label}</span>
+                <span className="shrink-0 font-medium tabular-nums">{revealed ? b.value : MASK}</span>
+              </li>
+            ))}
+            {tile.breakdown.length > BREAKDOWN_ROWS && (
+              <li className="text-muted-foreground">+{tile.breakdown.length - BREAKDOWN_ROWS} more</li>
+            )}
+          </ul>
         )}
       </CardContent>
     </Card>

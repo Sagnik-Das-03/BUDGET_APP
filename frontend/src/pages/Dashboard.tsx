@@ -202,11 +202,15 @@ export function Dashboard() {
         ? `Spent on categories in the ${grp.name} group this period — also included in Expenses. Manage groups in Settings.`
         : `Set aside in the ${grp.name} group this period — still yours, not counted as an expense. Manage groups in Settings.`,
       sub: s && s.income && grp.total ? { text: `${fmtPct(grp.total / s.income)} of income` } : undefined,
+      breakdown: grp.categories.map((c) => ({
+        label: c.name, value: fmtMoney(c.total), color: c.color_hex, share: grp.total ? c.total / grp.total : undefined,
+      })),
     })),
     // Custom KPIs (Settings -> Custom KPIs), worked out by the server.
     ...(kpiValues.data ?? []).map((k): KpiTileData => ({
       id: `kpi-${k.id}`,
       label: k.name,
+      editHref: `/settings#kpi-${k.id}`,
       value: k.value == null ? '—' : k.format === 'pct_of_income' ? fmtPct(k.value) : fmtMoney(k.value),
       description: `${k.description ? `${k.description} ` : ''}Formula: ${k.formula}`,
       sub: k.error
