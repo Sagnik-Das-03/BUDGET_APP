@@ -117,6 +117,10 @@ export function Dashboard() {
     queryKey: ['summary', effectiveRange, selectedYear, selectedMonth],
     queryFn: () => api.summary(effectiveRange, effectiveBounds),
   });
+  const kpiValues = useQuery({
+    queryKey: ['kpiValues', effectiveRange, selectedYear, selectedMonth],
+    queryFn: () => api.kpiValues({ range: effectiveRange, ...effectiveBounds }),
+  });
   const highlights = useQuery({
     queryKey: ['highlights', effectiveRange, selectedYear, selectedMonth],
     queryFn: () => api.highlights(effectiveRange, effectiveBounds),
@@ -185,19 +189,35 @@ export function Dashboard() {
     },
     {
       id: 'expenses', label: 'Expenses', value: fmtMoney(s?.expenses),
-      description: 'True consumption only this period. SIP and Cash Savings are tracked separately below since that money is still yours, not spent.',
+      description: 'Everything spent this period: every category in a group that counts as spending (Expenses, plus EMI, Insurance and any custom group set that way).',
     },
-    {
-      id: 'sip', label: 'SIP', value: fmtMoney(s?.sip),
-      description: 'Money invested via SIP (Systematic Investment Plan) this period — counted as savings, not spending.',
-    },
-    {
-      id: 'cash-savings', label: 'Cash Savings', value: fmtMoney(s?.cash_savings),
-      description: 'Money moved into savings, or household/family transfers, this period — still yours, not counted as an expense.',
-    },
+    // One tile per category group (Settings -> Category groups); the Expense
+    // group is left out because the Expenses tile above already covers it.
+    ...(s?.groups ?? []).filter((grp) => grp.key !== 'expense').map((grp): KpiTileData => ({
+      // Investments/Savings keep their old tile ids so a saved order or hidden state carries over.
+      id: grp.key === 'investment' ? 'sip' : grp.key === 'savings' ? 'cash-savings' : `group-${grp.key}`,
+      label: grp.name,
+      value: fmtMoney(grp.total),
+      description: grp.counts_as_expense
+        ? `Spent on categories in the ${grp.name} group this period — also included in Expenses. Manage groups in Settings.`
+        : `Set aside in the ${grp.name} group this period — still yours, not counted as an expense. Manage groups in Settings.`,
+      sub: s && s.income && grp.total ? { text: `${fmtPct(grp.total / s.income)} of income` } : undefined,
+    })),
+    // Custom KPIs (Settings -> Custom KPIs), worked out by the server.
+    ...(kpiValues.data ?? []).map((k): KpiTileData => ({
+      id: `kpi-${k.id}`,
+      label: k.name,
+      value: k.value == null ? '—' : k.format === 'pct_of_income' ? fmtPct(k.value) : fmtMoney(k.value),
+      description: `${k.description ? `${k.description} ` : ''}Formula: ${k.formula}`,
+      sub: k.error
+        ? { text: k.error, className: 'behind' }
+        : k.format === 'money' && k.value != null && s?.income
+          ? { text: `${fmtPct(k.value / s.income)} of income`, className: k.value < 0 ? 'behind' : undefined }
+          : undefined,
+    })),
     {
       id: 'net', label: 'Net Savings', value: fmtMoney(s?.net),
-      description: 'Income minus Expenses. SIP and Cash Savings aren’t subtracted here since they’re not real spending — this is what’s actually left over this period.',
+      description: 'Income minus Expenses. Investments and Savings aren’t subtracted here since they’re not real spending — this is what’s actually left over this period.',
       sub: g?.goal ? {
         text: `${goalIcon} ${(g.pct! * 100).toFixed(0)}% of ${fmtMoney(g.goal)} goal (${goalPeriodKey ? monthLabel(goalPeriodKey) : 'this month'})`.trim(),
         className: goalCls,

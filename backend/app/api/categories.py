@@ -56,3 +56,14 @@ def set_is_essential(category_id: int, is_essential: bool, session: Session = De
         raise HTTPException(404, "Category not found")
     session.commit()
     return cat
+
+
+@router.put("/{category_id}/group", response_model=CategoryOut)
+def set_group(category_id: int, group_key: str, session: Session = Depends(get_session)):
+    """Moves a category into another group; its counts_as_expense follows the
+    group, so every past transaction in it moves bucket too."""
+    cat = CategoryRepository(session).set_group(category_id, group_key)
+    if not cat:
+        raise HTTPException(404, "Category or group not found")
+    session.commit()
+    return cat

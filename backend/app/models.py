@@ -64,9 +64,51 @@ class Category(Base):
     # Defaults to True so a brand-new category doesn't silently get lumped into
     # "discretionary" - the user decides otherwise via Settings.
     is_essential: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Which money bucket this category's spending lands in (see CategoryGroup).
+    # counts_as_expense above is kept as a copy of the group's own flag -
+    # CategoryGroupRepository keeps the two in step - so the many calculations
+    # that only ask "is this real spending?" don't need to know about groups.
+    group_id: Mapped[Optional[int]] = mapped_column(ForeignKey("category_groups.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     transactions: Mapped[list["Transaction"]] = relationship(back_populates="category")
+    group: Mapped[Optional["CategoryGroup"]] = relationship()
+
+
+class CategoryGroup(Base):
+    """A money bucket categories belong to - the three built-ins (expense,
+    savings, investment) plus any the user adds in Settings (insurance, loan
+    EMI, gold, ...). Every group except expense gets its own dashboard tile,
+    and its key is usable as a variable in custom KPI formulas, so a new
+    bucket needs no code change."""
+    __tablename__ = "category_groups"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # Stable identifier: the formula variable name and the Sheets/export key.
+    # Never changes after creation, even if the display name does.
+    key: Mapped[str] = mapped_column(String(40), unique=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(64), nullable=False)
+    color_hex: Mapped[str] = mapped_column(String(7), default="#898781")
+    # True = money in this group is real spending (counted in Expenses);
+    # False = still yours, set aside (counted in Net Savings, not Expenses).
+    counts_as_expense: Mapped[bool] = mapped_column(Boolean, default=False)
+    built_in: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class KpiDefinition(Base):
+    """A dashboard tile the user defined as a formula over the period's totals
+    and group totals (see app/kpi_formula.py for what a formula may contain)."""
+    __tablename__ = "kpi_definitions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(64), nullable=False)
+    formula: Mapped[str] = mapped_column(String(300), nullable=False)
+    # "money" shows the value as currency; "pct_of_income" divides it by
+    # income and shows a percentage.
+    format: Mapped[str] = mapped_column(String(20), default="money")
+    description: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
 class Account(Base):

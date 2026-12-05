@@ -1,5 +1,6 @@
 import type {
   Account, AccountInfo, AppUser, AskResponse, Budget, BudgetAlert, BudgetVsActual, Category, CategoryDrilldownNode,
+  CategoryGroup, KpiDefinition, KpiValue, KpiVariable,
   CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow,
   EssentialSplit, Highlights, ImportCommitResult, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
   MonthlyBreakdownRow, QuickAddResult, RecurringIncomeSuggestion, SavedView, SavingsGoalProgress, SavingsStreak,
@@ -117,6 +118,24 @@ export const api = {
   deactivateCategory: (id: number) => request(`/api/categories/${id}`, { method: 'DELETE' }),
   setCategoryEssential: (id: number, is_essential: boolean) =>
     request<Category>(`/api/categories/${id}/is_essential${qs({ is_essential })}`, { method: 'PUT' }),
+  setCategoryGroup: (id: number, group_key: string) =>
+    request<Category>(`/api/categories/${id}/group${qs({ group_key })}`, { method: 'PUT' }),
+
+  // ---------- category groups & custom KPIs ----------
+  listCategoryGroups: () => request<CategoryGroup[]>('/api/category_groups'),
+  createCategoryGroup: (name: string, color_hex: string, counts_as_expense: boolean) =>
+    request<CategoryGroup>('/api/category_groups', { method: 'POST', body: JSON.stringify({ name, color_hex, counts_as_expense }) }),
+  updateCategoryGroup: (id: number, patch: { name?: string; color_hex?: string; counts_as_expense?: boolean }) =>
+    request<CategoryGroup>(`/api/category_groups/${id}`, { method: 'PUT', body: JSON.stringify(patch) }),
+  deleteCategoryGroup: (id: number) => request<{ ok: boolean }>(`/api/category_groups/${id}`, { method: 'DELETE' }),
+  listKpis: () => request<KpiDefinition[]>('/api/kpis'),
+  kpiVariables: () => request<KpiVariable[]>('/api/kpis/variables'),
+  kpiValues: (params: Record<string, QueryValue>) => request<KpiValue[]>(`/api/kpis/values${qs(params)}`),
+  createKpi: (k: Omit<KpiDefinition, 'id'>) =>
+    request<KpiDefinition>('/api/kpis', { method: 'POST', body: JSON.stringify(k) }),
+  updateKpi: (id: number, k: Omit<KpiDefinition, 'id'>) =>
+    request<KpiDefinition>(`/api/kpis/${id}`, { method: 'PUT', body: JSON.stringify(k) }),
+  deleteKpi: (id: number) => request<{ ok: boolean }>(`/api/kpis/${id}`, { method: 'DELETE' }),
   listAccounts: () => request<Account[]>('/api/accounts'),
   addAccount: (name: string) => request<Account>('/api/accounts', { method: 'POST', body: JSON.stringify({ name }) }),
   deactivateAccount: (id: number) => request(`/api/accounts/${id}`, { method: 'DELETE' }),

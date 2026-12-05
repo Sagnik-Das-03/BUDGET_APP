@@ -18,6 +18,54 @@ class CategoryOut(FromAttributes):
     is_active: bool
     counts_as_expense: bool
     is_essential: bool
+    group_id: Optional[int] = None
+
+
+class CategoryGroupIn(BaseModel):
+    name: str = Field(min_length=1, max_length=64)
+    color_hex: str = "#898781"
+    counts_as_expense: bool = False
+
+
+class CategoryGroupUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=64)
+    color_hex: Optional[str] = None
+    counts_as_expense: Optional[bool] = None
+
+
+class CategoryGroupOut(FromAttributes):
+    id: int
+    key: str
+    name: str
+    color_hex: str
+    counts_as_expense: bool
+    built_in: bool
+    category_count: int = 0
+
+
+class KpiIn(BaseModel):
+    name: str = Field(min_length=1, max_length=64)
+    formula: str = Field(min_length=1, max_length=300)
+    format: str = "money"
+    description: Optional[str] = Field(default=None, max_length=300)
+
+
+class KpiOut(FromAttributes):
+    id: int
+    name: str
+    formula: str
+    format: str
+    description: Optional[str] = None
+
+
+class KpiValueOut(BaseModel):
+    id: int
+    name: str
+    formula: str
+    format: str
+    description: Optional[str] = None
+    value: Optional[float] = None
+    error: Optional[str] = None
 
 
 class AccountIn(BaseModel):

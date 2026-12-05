@@ -21,8 +21,8 @@ type SortKey = 'category' | 'a' | 'b' | 'delta' | 'deltaPct';
 const METRICS: { key: 'income' | 'expenses' | 'sip' | 'cash_savings' | 'net'; label: string }[] = [
   { key: 'income', label: 'Income' },
   { key: 'expenses', label: 'Expenses' },
-  { key: 'sip', label: 'SIP' },
-  { key: 'cash_savings', label: 'Cash Savings' },
+  { key: 'sip', label: 'Investments' },
+  { key: 'cash_savings', label: 'Savings' },
   { key: 'net', label: 'Net Savings' },
 ];
 

@@ -2,6 +2,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Category
+from app.repositories.category_groups import EXPENSE, INVESTMENT, SAVINGS, CategoryGroupRepository
 from typing import Optional
 
 # Default seed set - includes the expansion agreed on during setup (Transport/Utilities
@@ -33,21 +34,21 @@ from typing import Optional
 # defaults discretionary. Change any of it anytime via Settings; it's
 # independent of counts_as_expense, which is why SIP/Savings still need a
 # value here even though the split only ever looks at real expenses.
-# (name, color, counts_as_expense, is_essential)
+# (name, color, group key, is_essential) - the group decides counts_as_expense.
 DEFAULT_CATEGORIES = [
-    ("Income", "#3B82F6", True, True),
-    ("Subscriptions", "#8B5CF6", True, False),
-    ("Quick-Commerce", "#0891B2", True, False),
-    ("Shopping", "#D97706", True, False),
-    ("Food-Order", "#EC4899", True, False),
-    ("SIP", "#65A30D", False, True),
-    ("Savings", "#0D9488", False, True),
-    ("Gift", "#D946EF", True, False),
-    ("RENT", "#F43F5E", True, True),
-    ("Transport", "#6366F1", True, True),
-    ("Utilities", "#EA580C", True, True),
-    ("Travel", "#16A34A", True, False),
-    ("Other", "#898781", True, False),
+    ("Income", "#3B82F6", EXPENSE, True),
+    ("Subscriptions", "#8B5CF6", EXPENSE, False),
+    ("Quick-Commerce", "#0891B2", EXPENSE, False),
+    ("Shopping", "#D97706", EXPENSE, False),
+    ("Food-Order", "#EC4899", EXPENSE, False),
+    ("SIP", "#65A30D", INVESTMENT, True),
+    ("Savings", "#0D9488", SAVINGS, True),
+    ("Gift", "#D946EF", EXPENSE, False),
+    ("RENT", "#F43F5E", EXPENSE, True),
+    ("Transport", "#6366F1", EXPENSE, True),
+    ("Utilities", "#EA580C", EXPENSE, True),
+    ("Travel", "#16A34A", EXPENSE, False),
+    ("Other", "#898781", EXPENSE, False),
 ]
 
 
@@ -64,13 +65,18 @@ class CategoryRepository:
     def get_by_name(self, name: str) -> Optional[Category]:
         return self.session.scalar(select(Category).where(Category.name == name))
 
-    def get_or_create(self, name: str, color_hex: str = "#898781", counts_as_expense: bool = True,
-                       is_essential: bool = True) -> Category:
+    def get_or_create(self, name: str, color_hex: str = "#898781", is_essential: bool = True,
+                       group_key: str = EXPENSE) -> Category:
+        """A new category starts in group_key (Expenses unless told otherwise)
+        - move it to Savings, Investments or your own group from Settings."""
         cat = self.get_by_name(name)
         if cat:
             return cat
-        cat = Category(name=name, color_hex=color_hex, is_active=True, counts_as_expense=counts_as_expense,
-                        is_essential=is_essential)
+        groups = CategoryGroupRepository(self.session)
+        groups.ensure_built_ins()
+        group = groups.get_by_key(group_key) or groups.get_by_key(EXPENSE)
+        cat = Category(name=name, color_hex=color_hex, is_active=True, is_essential=is_essential,
+                        group_id=group.id, counts_as_expense=group.counts_as_expense)
         self.session.add(cat)
         self.session.flush()
         return cat
@@ -100,11 +106,24 @@ class CategoryRepository:
         return cat
 
     def set_counts_as_expense(self, category_id: int, counts_as_expense: bool) -> Optional[Category]:
+        """Kept for callers that only know the old yes/no (older export
+        bundles, older phone Config tabs): if the answer differs from the
+        category's group, it moves to the built-in Expenses or Savings group."""
         cat = self.session.get(Category, category_id)
         if not cat:
             return None
-        cat.counts_as_expense = counts_as_expense
-        self.session.flush()
+        if cat.counts_as_expense != counts_as_expense or cat.group_id is None:
+            groups = CategoryGroupRepository(self.session)
+            groups.ensure_built_ins()
+            groups.assign(cat, groups.get_by_key(EXPENSE if counts_as_expense else SAVINGS))
+        return cat
+
+    def set_group(self, category_id: int, group_key: str) -> Optional[Category]:
+        cat = self.session.get(Category, category_id)
+        group = CategoryGroupRepository(self.session).get_by_key(group_key)
+        if not cat or not group:
+            return None
+        CategoryGroupRepository(self.session).assign(cat, group)
         return cat
 
     def set_is_essential(self, category_id: int, is_essential: bool) -> Optional[Category]:
@@ -124,14 +143,32 @@ class CategoryRepository:
         return cat
 
     def ensure_defaults(self) -> None:
-        # counts_as_expense is re-synced below on every startup, since it's an
-        # objective fact about a category (SIP just isn't consumption) that a
-        # bug or manual DB edit shouldn't be able to drift away from. is_essential
-        # is a subjective judgment call with no single right answer - once a
-        # category exists, get_or_create() above only sets it at CREATION time,
-        # so a user's own Settings choice is never silently overwritten back to
-        # the seeded default on a later restart.
-        for name, color, counts_as_expense, is_essential in DEFAULT_CATEGORIES:
-            cat = self.get_or_create(name, color, counts_as_expense, is_essential)
-            if cat.counts_as_expense != counts_as_expense:
-                cat.counts_as_expense = counts_as_expense
+        """Seeds the built-in groups, the default categories and the starter
+        KPIs, and puts every category into a group. A category with no group
+        yet (one created before groups existed) is placed by its old flag:
+        counts as expense -> Expenses; otherwise its default group if it's a
+        default category (SIP -> Investments), else Savings. After that a
+        category's group is entirely the user's - it's never reset on a later
+        restart - and counts_as_expense is re-synced from the group, so the
+        two can't drift apart. is_essential is likewise only set at creation."""
+        from app.repositories.kpis import KpiRepository  # kpis -> app_settings; avoids import order issues
+
+        groups = CategoryGroupRepository(self.session)
+        groups.ensure_built_ins()
+        groups.seed_starters()
+        default_group ={name: key for name, _c, key, _e in DEFAULT_CATEGORIES}
+        for name, color, group_key, is_essential in DEFAULT_CATEGORIES:
+            self.get_or_create(name, color, is_essential, group_key)
+        by_id = {g.id: g for g in groups.list()}
+        for cat in self.session.scalars(select(Category)):
+            group = by_id.get(cat.group_id)
+            if group is None:
+                key = EXPENSE if cat.counts_as_expense else default_group.get(cat.name, SAVINGS)
+                if key == EXPENSE and not cat.counts_as_expense:
+                    key = SAVINGS
+                group = groups.get_by_key(key)
+                cat.group_id = group.id
+            if cat.counts_as_expense != group.counts_as_expense:
+                cat.counts_as_expense = group.counts_as_expense
+        self.session.flush()
+        KpiRepository(self.session).seed_defaults()

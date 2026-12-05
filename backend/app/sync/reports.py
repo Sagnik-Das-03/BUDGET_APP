@@ -16,6 +16,8 @@ from app.models import MonthlyPeriod, SavedView, SavingsGoal, Transaction, Trans
 from app.repositories.accounts import AccountRepository
 from app.repositories.budgets import BudgetRepository
 from app.repositories.categories import CategoryRepository
+from app.repositories.category_groups import CategoryGroupRepository
+from app.repositories.kpis import KpiRepository
 from app.repositories.savings_goal import SavingsGoalRepository
 from app.repositories.transactions import TransactionRepository
 from app.sheets import formatting, mapping
@@ -114,8 +116,8 @@ def regenerate_dashboard(session: Session, sheets: GoogleSheetsService, spreadsh
         ["Metric", "This Month", "This Year", "All Time"],
         ["Income", this_month["income"], this_year["income"], all_time["income"]],
         ["Expenses (true spending)", this_month["expenses"], this_year["expenses"], all_time["expenses"]],
-        ["SIP", this_month["sip"], this_year["sip"], all_time["sip"]],
-        ["Cash Savings (transfers)", this_month["cash_savings"], this_year["cash_savings"], all_time["cash_savings"]],
+        ["Investments", this_month["sip"], this_year["sip"], all_time["sip"]],
+        ["Savings", this_month["cash_savings"], this_year["cash_savings"], all_time["cash_savings"]],
         ["Net Savings", this_month["net"], this_year["net"], all_time["net"]],
         ["Savings Rate", this_month["savings_rate"], this_year["savings_rate"], all_time["savings_rate"]],
         [],
@@ -185,7 +187,7 @@ def regenerate_month_tab(session: Session, sheets: GoogleSheetsService, spreadsh
         [period.label],
         [NOTE],
         [],
-        ["Income", "Expenses", "SIP", "Cash Savings", "Net Savings", "Savings Rate"],
+        ["Income", "Expenses", "Investments", "Savings", "Net Savings", "Savings Rate"],
         [month_totals["income"], month_totals["expenses"], month_totals["sip"], month_totals["cash_savings"],
          month_totals["net"], month_totals["savings_rate"]],
         [],
@@ -234,7 +236,7 @@ def regenerate_monthly_breakdown(session: Session, sheets: GoogleSheetsService, 
     folding them into Net Savings, while still counting both toward Net Savings
     and the savings rate (spec feedback: 'keep sip and pure cash savings separate
     but count them in savings rate')."""
-    headers = ["Month", "Income", "Expenses", "SIP", "Cash Savings", "Net Savings", "Savings Rate"]
+    headers = ["Month", "Income", "Expenses", "Investments", "Savings", "Net Savings", "Savings Rate"]
     grid: list[list] = [["Monthly Breakdown"], [NOTE], [], headers]
     header_rows0 = [(3, len(headers))]
     data_start0 = len(grid)
@@ -366,11 +368,27 @@ def regenerate_config_tab(session: Session, sheets: GoogleSheetsService, spreads
     grid: list[list] = [["App Configuration"], [NOTE], []]
     header_rows0: list[tuple[int, int]] = []
 
-    grid.append(["Categories"])
+    # Groups come before Categories so a reader (the phone) has every group
+    # in place before it assigns categories to them.
+    grid.append(["Category Groups"])
     header_rows0.append((len(grid), 4))
-    grid.append(["Category", "Color", "Counts As Expense", "Is Essential"])
+    grid.append(["Key", "Name", "Color", "Counts As Expense"])
+    for g in CategoryGroupRepository(session).list():
+        grid.append([g.key, g.name, g.color_hex, str(g.counts_as_expense)])
+    grid.append([])
+
+    grid.append(["Categories"])
+    header_rows0.append((len(grid), 5))
+    grid.append(["Category", "Color", "Counts As Expense", "Is Essential", "Group"])
     for c in categories:
-        grid.append([c.name, c.color_hex, str(c.counts_as_expense), str(c.is_essential)])
+        grid.append([c.name, c.color_hex, str(c.counts_as_expense), str(c.is_essential), c.group.key if c.group else ""])
+    grid.append([])
+
+    grid.append(["KPIs"])
+    header_rows0.append((len(grid), 4))
+    grid.append(["Name", "Formula", "Format", "Description"])
+    for k in KpiRepository(session).list():
+        grid.append([k.name, k.formula, k.format, k.description or ""])
     grid.append([])
 
     grid.append(["Budgets (blank Period = recurring monthly default)"])

@@ -34,7 +34,7 @@ def run() -> dict:
     changed = []
     with session_scope() as session:
         cat_repo = CategoryRepository(session)
-        for name, _color, _counts_as_expense, is_essential in DEFAULT_CATEGORIES:
+        for name, _color, _group_key, is_essential in DEFAULT_CATEGORIES:
             cat = cat_repo.get_by_name(name)
             if cat and cat.is_essential != is_essential:
                 changed.append((name, cat.is_essential, is_essential))

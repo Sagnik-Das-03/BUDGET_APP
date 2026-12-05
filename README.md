@@ -42,6 +42,11 @@ rationale - the short version:
 - **AI autocomplete/categorization** while entering transactions, and an
   AI-generated Dashboard insight/anomaly summary - all via small local models
   (Qwen3 via LiteRT-LM), no cloud calls, no API key required for these.
+- **Category groups and custom KPIs**: every category belongs to a group
+  (Expenses, Savings, Investments, plus EMI, Insurance and any you add in
+  Settings), each group gets its own Dashboard tile, and you can define your
+  own tiles as formulas such as `income - savings - investment`. See
+  "Category groups & custom KPIs" below.
 - **Runs entirely locally**: one process, one port, a local SQLite file as the
   source of truth. Google Sheets and the local LLM are both optional add-ons,
   not requirements to use the app.
@@ -269,6 +274,52 @@ flat superuser role, and the *only* one that manages Accounts themselves.
   (Dark/light theme is deliberately the one exception left un-namespaced -
   that's a per-browser preference, not a "view" of a specific profile's data.)
 
+## Category groups & custom KPIs
+
+**Groups.** Every category belongs to exactly one group, and the group decides
+which Dashboard bucket the category's money counts toward. Three groups are
+built in and can't be deleted: **Expenses** (real spending), **Savings** and
+**Investments** (both "still yours", so left out of Expenses and counted in
+Net Savings). **EMI** and **Insurance** are created once as starter groups,
+counting as spending; rename, recolour or delete them like any group you add.
+Manage groups in **Settings → Category groups**, and move a category between
+groups with the picker next to it in **Settings → Categories**; every past
+transaction in that category moves with it, so nothing needs recategorizing.
+To track a new kind of investment (FD, RD, PPF…), add it as a category and put
+it in Investments.
+
+- A group that **counts as spending** is included in Expenses *and* gets its
+  own tile; one that doesn't is set-aside money, excluded from Expenses.
+- Every group except Expenses gets a Dashboard tile automatically.
+- Each group has a **key** (`savings`, `investment`, `emi`, …) - its name in
+  KPI formulas. The key is fixed when the group is created, so renaming a
+  group never breaks a formula.
+
+**Custom KPIs.** **Settings → Custom KPIs** turns a formula into a Dashboard
+tile, worked out for whatever period the Dashboard shows. A formula may use
+numbers, `+ - * /`, brackets, and these names: `income`, `expenses` (every
+spending group), `net` (income − expenses) and every group key. Show it as a
+₹ amount or as a % of income. **Remaining** (`income - savings - investment`)
+is created once as a starter and is yours to edit or delete.
+
+Formulas are parsed with Python's `ast` module and walked by hand
+(`app/kpi_formula.py`) - never `eval()`'d - so only arithmetic on known names
+is possible. A formula that fails for one period (e.g. divides by a zero
+total) shows its reason on the tile instead of breaking the others.
+
+Groups and KPIs travel everywhere categories do: export/import bundles, the
+Sheets **Config** tab, and the phone, which rebuilds both from that tab.
+
+| Where | What it does |
+|---|---|
+| `backend/app/models.py` | `CategoryGroup`, `KpiDefinition`, `Category.group_id` |
+| `backend/app/repositories/category_groups.py` | built-in and starter groups, keys, moving categories |
+| `backend/app/repositories/kpis.py` | KPI storage and the starter Remaining KPI |
+| `backend/app/kpi_formula.py` | the safe formula parser |
+| `backend/app/dashboard/calculations.py` | `totals()` per group, `kpi_variables()` |
+| `backend/app/api/category_groups.py`, `api/kpis.py` | the routes, including `/api/kpis/values` |
+| `frontend/src/components/CategoryGroupsCard.tsx`, `CustomKpisCard.tsx` | the two Settings sections |
+
 ## Data model
 
 ```mermaid
@@ -277,9 +328,25 @@ erDiagram
         int id PK
         string name UK
         string color_hex
-        bool counts_as_expense "false for SIP/Savings - not real spending"
+        bool counts_as_expense "copy of its group's flag - kept in step"
         bool is_essential "fixed obligation vs flexible - editable in Settings"
+        int group_id FK "which money bucket it counts toward"
         bool is_active
+    }
+    CATEGORY_GROUP {
+        int id PK
+        string key UK "formula name, e.g. investment, emi - never changes"
+        string name "display name - editable"
+        string color_hex
+        bool counts_as_expense "true = spending, false = set aside"
+        bool built_in "expense, savings, investment"
+    }
+    KPI_DEFINITION {
+        int id PK
+        string name
+        string formula "e.g. income - savings - investment"
+        string format "money or pct_of_income"
+        string description
     }
     ACCOUNT {
         int id PK
@@ -358,6 +425,7 @@ erDiagram
         datetime created_at
     }
 
+    CATEGORY_GROUP ||--o{ CATEGORY : groups
     CATEGORY ||--o{ TRANSACTION : categorizes
     ACCOUNT  ||--o{ TRANSACTION : holds
     CATEGORY ||--o{ BUDGET : "has a goal in"

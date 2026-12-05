@@ -8,7 +8,7 @@ import { api } from '../lib/api';
 import { fmtMoney, fmtMoneyExact } from '../lib/format';
 import { useLocalStorage } from '../lib/useLocalStorage';
 import { useConfirmDialog } from '../lib/useConfirmDialog';
-import type { RecurringIncomeSuggestion, SavedView, Transaction, ViewFilters } from '../lib/types';
+import type { Category, RecurringIncomeSuggestion, SavedView, Transaction, ViewFilters } from '../lib/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
@@ -79,15 +79,20 @@ function buildQueryParams(f: ViewFilters) {
   };
 }
 
-function computeTotals(rows: Transaction[]) {
+// Same split as the dashboard: a category in the Investments group (SIP, FD,
+// RD, ...) is Investments; any other category whose group isn't spending
+// (Savings, or a custom set-aside group) is Savings. Categories in a spending
+// group, or not loaded yet, count as expenses.
+function computeTotals(rows: Transaction[], cats: Map<string, Category>, investmentGroupId: number | undefined) {
   let income = 0;
   let expenses = 0;
   let savings = 0;
   let investments = 0;
   for (const t of rows) {
+    const c = cats.get(t.category);
     if (t.transaction_type === 'Income') income += t.amount;
-    else if (t.transaction_type === 'Expense' && t.category === 'Savings') savings += t.amount;
-    else if (t.transaction_type === 'Expense' && t.category === 'SIP') investments += t.amount;
+    else if (c && !c.counts_as_expense && c.group_id === investmentGroupId) investments += t.amount;
+    else if (c && !c.counts_as_expense) savings += t.amount;
     else expenses += t.amount;
   }
   return { count: rows.length, income, expenses, savings, investments, net: income - expenses - savings - investments};
@@ -241,7 +246,16 @@ export function Transactions() {
     });
   }
 
-  const filteredTotals = useMemo(() => computeTotals(transactions.data ?? []), [transactions.data]);
+  const categoryByName = useMemo(
+    () => new Map((categories.data ?? []).map((c) => [c.name, c] as const)),
+    [categories.data],
+  );
+  const categoryGroups = useQuery({ queryKey: ['categoryGroups'], queryFn: api.listCategoryGroups });
+  const investmentGroupId = categoryGroups.data?.find((g) => g.key === 'investment')?.id;
+  const filteredTotals = useMemo(
+    () => computeTotals(transactions.data ?? [], categoryByName, investmentGroupId),
+    [transactions.data, categoryByName, investmentGroupId],
+  );
 
   const sortedTransactions = useMemo(() => {
     const rows = [...(transactions.data ?? [])];
@@ -669,7 +683,7 @@ const saveView = useMutation({
                 <TableRow key={metric}>
                   <TableCell className="capitalize">{metric}</TableCell>
                   {compareViews.map((v, i) => {
-                    const totals = computeTotals(compareQueries[i]?.data ?? []);
+                    const totals = computeTotals(compareQueries[i]?.data ?? [], categoryByName, investmentGroupId);
                     return (
                       <TableCell key={v.id} className="text-right tabular-nums">
                         {compareQueries[i]?.isLoading ? '…' : metric === 'count' ? totals.count : fmtMoney(totals[metric])}

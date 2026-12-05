@@ -47,6 +47,48 @@ export interface Category {
   is_active: boolean;
   counts_as_expense: boolean;
   is_essential: boolean;
+  group_id: number | null;
+}
+
+/** A money bucket categories belong to (Expenses, Savings, Investments, or one
+ * you added in Settings). `key` is its name in KPI formulas. */
+export interface CategoryGroup {
+  id: number;
+  key: string;
+  name: string;
+  color_hex: string;
+  counts_as_expense: boolean;
+  built_in: boolean;
+  category_count: number;
+}
+
+export interface GroupTotal {
+  key: string;
+  name: string;
+  color_hex: string;
+  counts_as_expense: boolean;
+  built_in: boolean;
+  total: number;
+}
+
+export type KpiFormat = 'money' | 'pct_of_income';
+
+export interface KpiDefinition {
+  id: number;
+  name: string;
+  formula: string;
+  format: KpiFormat;
+  description: string | null;
+}
+
+export interface KpiValue extends KpiDefinition {
+  value: number | null;
+  error: string | null;
+}
+
+export interface KpiVariable {
+  name: string;
+  label: string;
 }
 
 export interface Account {
@@ -182,6 +224,7 @@ export interface Totals {
   cash_savings: number;
   net: number;
   savings_rate: number;
+  groups: GroupTotal[];
 }
 
 export interface CategoryTotal {

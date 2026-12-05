@@ -138,6 +138,7 @@ ol.seq li small{display:block;color:var(--muted);font-size:13px}
     <thead><tr><th>State</th><th>Stored in</th><th>Scope</th></tr></thead>
     <tbody>
       <tr><td data-l="State">Transactions, budgets, views, chat</td><td data-l="Stored"><code>data/&lt;uuid&gt;.db</code></td><td data-l="Scope">One profile</td></tr>
+      <tr><td data-l="State">Category groups, custom KPIs</td><td data-l="Stored"><code>data/&lt;uuid&gt;.db</code>, mirrored to the Config tab</td><td data-l="Scope">One profile</td></tr>
       <tr><td data-l="State">Profiles, Accounts, active profile</td><td data-l="Stored"><code>data/users_registry.yaml</code></td><td data-l="Scope">Whole install</td></tr>
       <tr><td data-l="State">Google key</td><td data-l="Stored"><code>data/credentials/&lt;profile&gt;.enc</code></td><td data-l="Scope">One profile, encrypted</td></tr>
       <tr><td data-l="State">Sync status</td><td data-l="Stored">In memory in <code>scheduler._status</code></td><td data-l="Scope">Process; resets on restart</td></tr>
@@ -248,6 +249,14 @@ const F=[
   ['Conflicts page lists app and Sheet side by side','GET /api/conflicts'],
   ['User picks keep app, keep Sheet, or keep both','POST /api/conflicts/{id}/resolve'],
   ['Keep app: marked pending, pushed over the Sheet. Keep Sheet: snapshot applied. Both: a copy is created','Next cycle settles it']]],
+ ['--green','Dashboard figures, groups and custom KPIs','How a period becomes tiles, with no figure hard-coded per bucket',[
+  ['Dashboard asks for the period: GET /api/dashboard/summary and GET /api/kpis/values','Same range, worked out on the server'],
+  ['Each expense row lands in the group of its category; a group that counts as spending also adds to Expenses','calculations.totals() returns one total per group'],
+  ['The UI draws one tile per group except Expenses, so a new group in Settings is a new tile','Dashboard.tsx maps over summary.groups'],
+  ['The formula of each custom KPI is parsed with ast and walked: only numbers, + - * /, brackets and known names','kpi_formula.evaluate(); income, expenses, net and every group key'],
+  ['A formula that fails for this period returns its reason, shown on that tile only','e.g. Division by zero'],
+  ['Moving a category to another group in Settings moves every past transaction with it','PUT /api/categories/{id}/group; no recategorizing'],
+  ['Groups and KPIs are written to the Config tab; the phone rebuilds both from it','reports.regenerate_config_tab, viewers._apply_config']]],
  ['--amber','Import from CSV or bank PDF','Preview first, commit only what the user keeps',[
   ['File uploaded to the preview endpoint','POST /api/imports/csv/preview or /pdf/preview'],
   ['Parser finds date, description, amount and type columns or statement lines','imports/csv_parser.py, pdf_parser.py, post_parser.py'],

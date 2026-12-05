@@ -27,6 +27,8 @@ from app.models import SavedView, SavingsGoal, TransactionSource, TransactionTyp
 from app.repositories.accounts import AccountRepository
 from app.repositories.budgets import BudgetRepository
 from app.repositories.categories import CategoryRepository
+from app.repositories.category_groups import CategoryGroupRepository
+from app.repositories.kpis import KpiRepository
 from app.repositories.saved_views import SavedViewRepository
 from app.repositories.savings_goal import SavingsGoalRepository
 from app.repositories.transactions import TransactionRepository
@@ -50,12 +52,21 @@ def export_tenant_data(session: Session, tenant_username: str) -> dict[str, Any]
         "version": EXPORT_VERSION,
         "exported_at": datetime.now(timezone.utc).isoformat(),
         "tenant_username": tenant_username,
+        "category_groups": [
+            {"key": g.key, "name": g.name, "color_hex": g.color_hex, "counts_as_expense": g.counts_as_expense}
+            for g in CategoryGroupRepository(session).list()
+        ],
         "categories": [
             {
                 "name": c.name, "color_hex": c.color_hex, "is_active": c.is_active,
                 "counts_as_expense": c.counts_as_expense, "is_essential": c.is_essential,
+                "group": c.group.key if c.group else None,
             }
             for c in categories
+        ],
+        "kpis": [
+            {"name": k.name, "formula": k.formula, "format": k.format, "description": k.description}
+            for k in KpiRepository(session).list()
         ],
         "accounts": [
             {"name": a.name, "account_type": a.account_type, "is_active": a.is_active}
@@ -101,11 +112,27 @@ def import_tenant_data(session: Session, data: dict[str, Any]) -> dict[str, int]
     view_repo = SavedViewRepository(session)
     tx_repo = TransactionRepository(session)
 
+    # Groups first, matched by key, so categories can be put into them.
+    # Bundles from before groups existed have none and fall back to the
+    # counts_as_expense yes/no below.
+    group_repo = CategoryGroupRepository(session)
+    group_repo.ensure_built_ins()
+    for g in data.get("category_groups", []):
+        existing = group_repo.get_by_key(g["key"])
+        if existing:
+            group_repo.update(existing, name=g.get("name"), color_hex=g.get("color_hex"),
+                              counts_as_expense=g.get("counts_as_expense"))
+        else:
+            group_repo.create(g.get("name", g["key"]), g.get("color_hex", "#898781"),
+                              bool(g.get("counts_as_expense", False)), key=g["key"])
+
     for c in data.get("categories", []):
         cat = cat_repo.get_or_create(c["name"], color_hex=c.get("color_hex", "#898781"))
         cat_repo.set_color(cat.id, c.get("color_hex", cat.color_hex))
         cat_repo.set_counts_as_expense(cat.id, bool(c.get("counts_as_expense", True)))
         cat_repo.set_is_essential(cat.id, bool(c.get("is_essential", True)))
+        if c.get("group"):
+            cat_repo.set_group(cat.id, c["group"])
         if not c.get("is_active", True):
             cat_repo.deactivate(cat.id)
 
@@ -118,6 +145,14 @@ def import_tenant_data(session: Session, data: dict[str, Any]) -> dict[str, int]
 
     for g in data.get("savings_goals", []):
         goal_repo.set_goal(g["goal_amount"], g.get("period_key"))
+
+    # Added alongside what's there, matched by name - importing never
+    # duplicates or overwrites a KPI the profile already has.
+    kpi_repo = KpiRepository(session)
+    have = {k.name.lower() for k in kpi_repo.list()}
+    for k in data.get("kpis", []):
+        if k.get("name") and k.get("formula") and k["name"].lower() not in have:
+            kpi_repo.create(k["name"], k["formula"], k.get("format", "money"), k.get("description"))
 
     created = 0
     skipped_existing = 0

@@ -43,6 +43,8 @@ from app.db import create_empty_db, session_for, switch_active_db
 from app.repositories.app_settings import SPREADSHEET_ID_KEY, AppSettingRepository
 from app.repositories.budgets import BudgetRepository
 from app.repositories.categories import CategoryRepository
+from app.repositories.category_groups import CategoryGroupRepository
+from app.repositories.kpis import KpiRepository
 from app.repositories.saved_views import SavedViewRepository
 from app.repositories.savings_goal import SavingsGoalRepository
 from app.sheets.adapter import GoogleSheetsService
@@ -111,6 +113,8 @@ def _apply_config(session, rows: list[list[str]]) -> None:
     scanning approach as the tab itself (not a fixed-row table): a title row
     switches which section follows, then a header row, then data rows."""
     cat_repo = CategoryRepository(session)
+    group_repo = CategoryGroupRepository(session)
+    kpi_repo = KpiRepository(session)
     budget_repo = BudgetRepository(session)
     goal_repo = SavingsGoalRepository(session)
     view_repo = SavedViewRepository(session)
@@ -118,8 +122,19 @@ def _apply_config(session, rows: list[list[str]]) -> None:
     section: Optional[str] = None
     for row in rows:
         first = row[0].strip() if row else ""
+        if first == "Category Groups":
+            section = "groups"
+            group_repo.ensure_built_ins()
+            continue
         if first == "Categories":
             section = "categories"
+            continue
+        if first == "KPIs":
+            # The tab holds the whole list - replace, so a KPI deleted on
+            # desktop disappears here too.
+            section = "kpis"
+            for k in kpi_repo.list():
+                kpi_repo.delete(k)
             continue
         if first.startswith("Budgets"):
             section = "budgets"
@@ -130,15 +145,27 @@ def _apply_config(session, rows: list[list[str]]) -> None:
         if first == "Saved Views":
             section = "saved_views"
             continue
-        if first in ("Category", "Period", "Name", "App Configuration") or not first:
+        if first in ("Category", "Period", "Name", "Key", "App Configuration") or not first:
             continue  # header row, or the tab's title row, or blank - not data
 
-        if section == "categories" and len(row) >= 4:
+        if section == "groups" and len(row) >= 4:
+            counts = row[3].strip().upper() == "TRUE"
+            group = group_repo.get_by_key(row[0])
+            if group:
+                group_repo.update(group, name=row[1], color_hex=row[2] or group.color_hex, counts_as_expense=counts)
+            else:
+                group_repo.create(row[1], row[2] or "#898781", counts, key=row[0])
+        elif section == "kpis" and len(row) >= 2 and row[1]:
+            kpi_repo.create(row[0], row[1], row[2] if len(row) >= 3 and row[2] else "money",
+                            row[3] if len(row) >= 4 and row[3] else None)
+        elif section == "categories" and len(row) >= 4:
             color = row[1] or "#898781"
             cat = cat_repo.get_or_create(row[0], color_hex=color)
             cat_repo.set_color(cat.id, color)
             cat_repo.set_counts_as_expense(cat.id, row[2].strip().upper() == "TRUE")
             cat_repo.set_is_essential(cat.id, row[3].strip().upper() == "TRUE")
+            if len(row) >= 5 and row[4]:  # older Config tabs have no Group column
+                cat_repo.set_group(cat.id, row[4].strip())
         elif section == "budgets" and len(row) >= 3:
             amount = _parse_amount(row[2])
             if amount is None:

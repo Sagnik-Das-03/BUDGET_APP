@@ -6,7 +6,7 @@ from datetime import date as date_type, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import Category, Transaction, TransactionType
+from app.models import Category, CategoryGroup, Transaction, TransactionType
 from app.repositories.budgets import BudgetRepository
 from app.repositories.savings_goal import SavingsGoalRepository
 from app.utils import day_key_for, period_key_for, week_key_for, year_key_for
@@ -23,35 +23,57 @@ def _base_query(date_from: Optional[date_type] = None, date_to: Optional[date_ty
 
 
 def _categorize_expense(t: Transaction) -> str:
-    """Buckets one expense-type transaction into 'expenses' (true consumption),
-    'sip' (mutual-fund investments), or 'cash_savings' (pooled/household transfers
-    and any other non-expense-counting category) - all three are mutually exclusive
-    and sip+cash_savings both still count toward Net Savings/savings rate, they're
-    just reported as separate line items rather than merged."""
+    """Buckets one expense-type transaction into 'expenses' (any category whose
+    group counts as spending), 'sip' (the Investments group: SIP, FD, RD, ...),
+    'cash_savings' (the Savings group) or 'other' (a custom set-aside group the
+    user added, e.g. Insurance or Gold - reported only by group, see totals()).
+    The first three keys keep their old names because saved chart palettes and
+    the Sheets report columns are keyed on them; the UI labels them by group."""
     if t.category.counts_as_expense:
         return "expenses"
-    if t.category.name == "SIP":
-        return "sip"
-    return "cash_savings"
+    key = t.category.group.key if t.category.group else "savings"
+    return {"investment": "sip", "savings": "cash_savings"}.get(key, "other")
 
 
 def totals(session: Session, date_from: Optional[date_type] = None, date_to: Optional[date_type] = None) -> dict:
-    """'expenses' is true consumption only. SIP and cash_savings (household/family
-    transfers, or any other non-expense-counting category) are money that's still
-    yours, reported as separate line items, but both are still excluded from
-    'expenses' and therefore still counted in Net Savings and the savings rate."""
+    """'expenses' is everything in a group that counts as spending. Every other
+    group is money that's still yours, so it is left out of 'expenses' and
+    therefore still counted in Net Savings and the savings rate. 'groups' has
+    one total per category group (zero included, so each group always has a
+    tile); 'sip' and 'cash_savings' repeat the Investments and Savings groups
+    under their older names."""
     txns = list(session.scalars(_base_query(date_from, date_to)))
     income = sum(t.amount for t in txns if t.transaction_type == TransactionType.income)
-    buckets = {"expenses": 0.0, "sip": 0.0, "cash_savings": 0.0}
+    group_totals: dict[int, float] = {}
+    expenses = 0.0
     for t in txns:
-        if t.transaction_type == TransactionType.expense:
-            buckets[_categorize_expense(t)] += t.amount
-    net = income - buckets["expenses"]
+        if t.transaction_type != TransactionType.expense:
+            continue
+        if t.category.counts_as_expense:
+            expenses += t.amount
+        if t.category.group_id is not None:
+            group_totals[t.category.group_id] = group_totals.get(t.category.group_id, 0.0) + t.amount
+    groups = [
+        {"key": g.key, "name": g.name, "color_hex": g.color_hex, "counts_as_expense": g.counts_as_expense,
+         "built_in": g.built_in, "total": round(group_totals.get(g.id, 0.0), 2)}
+        for g in session.scalars(select(CategoryGroup).order_by(CategoryGroup.built_in.desc(), CategoryGroup.id))
+    ]
+    by_key = {g["key"]: g["total"] for g in groups}
+    net = income - expenses
     return {
-        "income": round(income, 2), "expenses": round(buckets["expenses"], 2),
-        "sip": round(buckets["sip"], 2), "cash_savings": round(buckets["cash_savings"], 2),
+        "income": round(income, 2), "expenses": round(expenses, 2),
+        "sip": by_key.get("investment", 0.0), "cash_savings": by_key.get("savings", 0.0),
         "net": round(net, 2), "savings_rate": round(net / income, 4) if income else 0.0,
+        "groups": groups,
     }
+
+
+def kpi_variables(t: dict) -> dict[str, float]:
+    """What a custom KPI formula can use: the period totals plus every group
+    total by its key (see app/kpi_formula.py)."""
+    names = {"income": t["income"], "expenses": t["expenses"], "net": t["net"]}
+    names.update({g["key"]: g["total"] for g in t["groups"]})
+    return names
 
 
 def by_category(session: Session, date_from: Optional[date_type] = None, date_to: Optional[date_type] = None,
@@ -76,7 +98,7 @@ def _period_buckets(session: Session, key_fn, date_from: Optional[date_type], da
     buckets: dict[str, dict] = {}
     for t in txns:
         key = key_fn(t.date)
-        b = buckets.setdefault(key, {"income": 0.0, "expenses": 0.0, "sip": 0.0, "cash_savings": 0.0})
+        b = buckets.setdefault(key, {"income": 0.0, "expenses": 0.0, "sip": 0.0, "cash_savings": 0.0, "other": 0.0})
         if t.transaction_type == TransactionType.income:
             b["income"] += t.amount
         else:

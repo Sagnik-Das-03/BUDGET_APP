@@ -13,6 +13,8 @@ import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { ColorSwatchInput } from '@/components/ColorSwatchInput';
+import { CategoryGroupsCard } from '@/components/CategoryGroupsCard';
+import { CustomKpisCard } from '@/components/CustomKpisCard';
 
 // Lets pasting the whole Sheet URL work exactly like pasting the bare ID -
 // the ID is always the path segment right after "/d/". Anything that
@@ -232,6 +234,13 @@ export function Settings() {
   const setCategoryEssential = useMutation({
     mutationFn: ({ id, isEssential }: { id: number; isEssential: boolean }) => api.setCategoryEssential(id, isEssential),
     onSuccess: () => invalidate('categories'),
+  });
+  const categoryGroups = useQuery({ queryKey: ['categoryGroups'], queryFn: api.listCategoryGroups });
+  // Changes which bucket past transactions land in, so the dashboard
+  // figures have to refetch too, not just the category list.
+  const setCategoryGroup = useMutation({
+    mutationFn: ({ id, groupKey }: { id: number; groupKey: string }) => api.setCategoryGroup(id, groupKey),
+    onSuccess: () => queryClient.invalidateQueries(),
   });
 
   const setPalette = useMutation({
@@ -678,7 +687,10 @@ export function Settings() {
           <CardTitle>Categories</CardTitle>
           <CardDescription>
             "Essential" vs "Discretionary" is just your own label for the essential/discretionary split shown on the
-            Dashboard - click it to flip a category. It has no effect on any total or KPI by itself.
+            Dashboard - click it to flip a category. It has no effect on any total or KPI by itself. The group picker
+            next to it does: it decides which dashboard bucket (Expenses, Savings, Investments, EMI, …) the
+            category's money counts toward. To track a new kind of investment such as an FD, add it as a category
+            here and pick Investments.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -702,6 +714,17 @@ export function Settings() {
                     {c.is_essential ? 'Essential' : 'Discretionary'}
                   </button>
                 )}
+                {c.name !== 'Income' && (
+                  <select
+                    aria-label={`${c.name} group`}
+                    title="Which group (dashboard bucket) this category's money counts toward"
+                    value={categoryGroups.data?.find((g) => g.id === c.group_id)?.key ?? ''}
+                    onChange={(e) => setCategoryGroup.mutate({ id: c.id, groupKey: e.target.value })}
+                    className="rounded border-0 bg-transparent py-0 pl-0.5 pr-1 text-xs text-muted-foreground hover:text-foreground focus:ring-1"
+                  >
+                    {categoryGroups.data?.map((g) => <option key={g.key} value={g.key}>{g.name}</option>)}
+                  </select>
+                )}
                 <button
                   className="ml-0.5 text-muted-foreground hover:text-destructive"
                   onClick={async () => {
@@ -723,16 +746,20 @@ export function Settings() {
         </CardContent>
       </Card>
 
+      <CategoryGroupsCard />
+
+      <CustomKpisCard />
+
       <Card>
         <CardHeader>
           <CardTitle>Chart Colors</CardTitle>
-          <CardDescription>Colors used for Income/Expenses/Net Savings/Goal/SIP/Cash Savings across the Dashboard and Compare charts.</CardDescription>
+          <CardDescription>Colors used for Income/Expenses/Net Savings/Goal/Investments/Savings across the Dashboard and Compare charts.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-wrap gap-4">
             {([
               ['income', 'Income'], ['expenses', 'Expenses'], ['net', 'Net Savings'],
-              ['goal', 'Goal'], ['sip', 'SIP'], ['cash_savings', 'Cash Savings'],
+              ['goal', 'Goal'], ['sip', 'Investments'], ['cash_savings', 'Savings'],
             ] as [keyof ChartPalette, string][]).map(([key, label]) => (
               <label key={key} className="flex items-center gap-2 text-sm">
                 <ColorSwatchInput

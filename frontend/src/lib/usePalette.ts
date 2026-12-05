@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from './api';
 import { PALETTE as DEFAULT_PALETTE } from './palette';
 
-/** Chart colors (Income/Expenses/Net/Goal/SIP/Cash Savings), customizable in
+/** Chart colors (Income/Expenses/Net/Goal/Investments/Savings), customizable in
  * Settings and persisted server-side - falls back to the built-in defaults
  * before the fetch resolves or for any color the user hasn't overridden. */
 export function usePalette() {
