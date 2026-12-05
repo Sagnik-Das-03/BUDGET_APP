@@ -259,7 +259,7 @@ def publish_viewer_manifest() -> None:
 
     Publishes BOTH tabs this one spreadsheet holds: "Viewers" (what the
     Android host reads - excludes admin/no-spreadsheet users) and
-    "Registry Backup" (disaster recovery for users_registry.json itself -
+    "Registry Backup" (disaster recovery for users_registry.yaml itself -
     see app/sync/reports.py's restore_registry_from_backup, includes
     everyone). One spreadsheet, one setting, two purposes - not worth a
     second setting just to separate them."""

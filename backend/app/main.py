@@ -94,7 +94,7 @@ def on_startup() -> None:
             "you can remove them from .env now; use `set-lan-password` to change this going forward."
         )
 
-    # users_registry.json was missing ENTIRELY this run (not just missing a
+    # users_registry.yaml was missing ENTIRELY this run (not just missing a
     # few users), so the engine above is bound to a bare, just-created
     # "admin" placeholder - try recovering the REAL registry from the
     # Sheets backup before settling for that placeholder. Best-effort: any

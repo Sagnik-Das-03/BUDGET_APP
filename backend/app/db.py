@@ -46,7 +46,7 @@ def delete_db_file(db_file: str) -> None:
             candidate.unlink()
 
 
-# True only for the one process that found users_registry.json missing
+# True only for the one process that found users_registry.yaml missing
 # entirely at startup and bootstrapped a bare placeholder for it - app/main.py's
 # on_startup() checks this to decide whether to attempt recovering the REAL
 # registry from the Sheets backup before settling for that placeholder.

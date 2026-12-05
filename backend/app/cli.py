@@ -120,7 +120,7 @@ def clear_lan_password():
 
 @app.command("restore-registry")
 def restore_registry():
-    """Disaster recovery for a lost/corrupted backend/data/users_registry.json:
+    """Disaster recovery for a lost/corrupted backend/data/users_registry.yaml:
     re-adds any user missing from it using the "Registry Backup" tab
     (see app/sync/reports.py's regenerate_registry_backup/
     restore_registry_from_backup) - reattaches their ORIGINAL .db file

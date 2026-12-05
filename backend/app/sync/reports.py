@@ -475,11 +475,11 @@ def _recover_spreadsheet_id_from_own_db(user_entry: dict) -> Optional[str]:
 
 
 def regenerate_registry_backup(sheets: GoogleSheetsService, manifest_spreadsheet_id: str) -> None:
-    """A disaster-recovery backup of the WHOLE registry (users_registry.json)
+    """A disaster-recovery backup of the WHOLE registry (users_registry.yaml)
     to a second tab in the same manifest spreadsheet - unlike the "Viewers"
     tab above, this includes EVERY user (admin included) and every field
     needed to reconstruct a working registry entry (db_file, password_hash),
-    not just who's Android-viewable. users_registry.json is the one piece
+    not just who's Android-viewable. users_registry.yaml is the one piece
     of desktop state with no other backup: each user's own .db file
     functions as its own Sheets-backed backup (see restore_registry_from_
     backup()'s docstring for why that's NOT true of the registry itself).
@@ -494,7 +494,7 @@ def regenerate_registry_backup(sheets: GoogleSheetsService, manifest_spreadsheet
 
 
 def restore_registry_from_backup(sheets: GoogleSheetsService, manifest_spreadsheet_id: str) -> list[str]:
-    """Disaster recovery for a lost/corrupted users_registry.json: reads
+    """Disaster recovery for a lost/corrupted users_registry.yaml: reads
     the "Registry Backup" tab (see regenerate_registry_backup() above) and
     re-adds any username missing from the CURRENT registry, pointing at
     their ORIGINAL db_file - this reattaches an orphaned .db file (which
@@ -504,7 +504,7 @@ def restore_registry_from_backup(sheets: GoogleSheetsService, manifest_spreadshe
     overwrites an entry that already exists. Returns the usernames it
     actually restored, so a caller (e.g. the CLI) can report what happened.
 
-    This is the backup users_registry.json itself has never had: each
+    This is the backup users_registry.yaml itself has never had: each
     user's OWN data is already safe (it's just a mirror of their Google
     Sheet, re-pullable), but the registry mapping "which username owns
     which .db file, with which password" exists ONLY in that one local
@@ -529,7 +529,7 @@ def restore_registry_from_backup(sheets: GoogleSheetsService, manifest_spreadshe
 
 def recover_registry_after_fresh_bootstrap(sheets: GoogleSheetsService, manifest_spreadsheet_id: str) -> list[str]:
     """Called once, only by app/main.py's on_startup() when app/db.py's
-    REGISTRY_WAS_BOOTSTRAPPED is True - i.e. users_registry.json was missing
+    REGISTRY_WAS_BOOTSTRAPPED is True - i.e. users_registry.yaml was missing
     ENTIRELY this run (UserRegistry.ensure_admin_exists() just created a
     bare placeholder), not merely missing a few users (that's
     restore_registry_from_backup()'s job as-is, already safe to call

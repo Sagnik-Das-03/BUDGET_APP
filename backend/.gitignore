@@ -9,6 +9,8 @@ venv/
 data/*.db
 data/*.db-journal
 data/*.bak
+data/*.yaml
+data/credentials/*.enc
 data/.account_session_secret
 data/.credentials_key
 *.log

@@ -7,9 +7,16 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
+import yaml
+
 from app.config import BASE_DIR
 
-REGISTRY_PATH = BASE_DIR / "data" / "users_registry.json"
+REGISTRY_PATH = BASE_DIR / "data" / "users_registry.yaml"
+# Where this file used to live, back when it was JSON - _load() migrates it
+# once, in place, the first time this runs after the switch (see _load's
+# docstring), then renames the original aside as a .bak rather than deleting
+# it outright.
+_LEGACY_JSON_PATH = BASE_DIR / "data" / "users_registry.json"
 _USERNAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 _PBKDF2_ITERATIONS = 200_000
 ADMIN_USERNAME = "admin"
@@ -33,7 +40,7 @@ def _verify_password(password: str, stored: str) -> bool:
 class UserRegistry:
     """Maps a username to its own SQLite file (user-level isolation - each
     user is a completely separate database, not rows scoped by a user_id).
-    Backed by a small JSON file rather than a database table, since it has to
+    Backed by a small YAML file rather than a database table, since it has to
     be readable before any database engine exists yet (it's what decides
     which file that engine points at).
 
@@ -48,16 +55,40 @@ class UserRegistry:
     def __init__(self, path: Path = REGISTRY_PATH):
         self.path = path
 
+    def _exists(self) -> bool:
+        """Whether a registry already exists in EITHER format - used by
+        ensure_admin_exists() (and anywhere else that needs "is this a fresh
+        install") so a not-yet-migrated legacy JSON file is never mistaken
+        for a fresh install just because self.path (the new YAML location)
+        doesn't exist yet. A real incident, not hypothetical: without this,
+        ensure_admin_exists() bootstrapped a bare admin-only YAML registry
+        right next to a fully populated, still-untouched legacy JSON one,
+        the moment anything called it before _load() had a chance to
+        migrate - see _load()'s own migration branch below."""
+        return self.path.exists() or (self.path == REGISTRY_PATH and _LEGACY_JSON_PATH.exists())
+
     def _load(self) -> dict:
         if not self.path.exists():
+            if self.path == REGISTRY_PATH and _LEGACY_JSON_PATH.exists():
+                # One-time migration from this file's old JSON format - load
+                # the legacy file, rewrite it as YAML at the new path, and
+                # rename the original aside so this never runs again but the
+                # old content isn't silently lost either.
+                data = json.loads(_LEGACY_JSON_PATH.read_text())
+                data.setdefault("accounts", [])
+                self._save(data)
+                _LEGACY_JSON_PATH.rename(_LEGACY_JSON_PATH.with_name(_LEGACY_JSON_PATH.name + ".bak"))
+                return data
             return {"active": None, "users": [], "accounts": []}
-        data = json.loads(self.path.read_text())
+        data = yaml.safe_load(self.path.read_text()) or {}
+        data.setdefault("active", None)
+        data.setdefault("users", [])
         data.setdefault("accounts", [])
         return data
 
     def _save(self, data: dict) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(data, indent=2))
+        self.path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True))
 
     def list_users(self) -> list[dict]:
         return self._load()["users"]
@@ -413,7 +444,7 @@ class UserRegistry:
         which use this to decide whether to attempt recovering the REAL
         registry from the Sheets backup before settling for this bare
         placeholder."""
-        if self.path.exists():
+        if self._exists():
             return False
         self._save({"active": ADMIN_USERNAME, "users": [{"username": ADMIN_USERNAME, "db_file": f"{ADMIN_USERNAME}.db"}]})
         return True

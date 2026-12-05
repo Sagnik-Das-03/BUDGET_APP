@@ -89,10 +89,14 @@ def set_spreadsheet_id(payload: SpreadsheetIdIn):
 @router.post("/credentials")
 def upload_credentials(payload: CredentialsIn):
     """Saves a service account key file for the CURRENTLY ACTIVE user only,
-    under data/credentials/<username>.json, and points that user's own
+    under data/credentials/<username>.enc, and points that user's own
     setting at it. Validated as a real service account key (not just any
     JSON) before being written - a malformed file would otherwise fail
-    confusingly deep inside the Sheets client on the next sync attempt."""
+    confusingly deep inside the Sheets client on the next sync attempt. The
+    ".enc" extension (not ".json") is deliberate - the content on disk is
+    encrypted ciphertext (see app.credentials_crypto), and naming it .json
+    just invited editors/tools to try to parse it as JSON and flag it as
+    broken."""
     try:
         parsed = json.loads(payload.credentials_json)
     except json.JSONDecodeError as e:
@@ -107,7 +111,7 @@ def upload_credentials(payload: CredentialsIn):
     if not username:
         raise HTTPException(409, "No active user")
     CREDENTIALS_DIR.mkdir(parents=True, exist_ok=True)
-    path = CREDENTIALS_DIR / f"{username}.json"
+    path = CREDENTIALS_DIR / f"{username}.enc"
     path.write_bytes(encrypt_text(payload.credentials_json))
 
     scheduler.set_credentials_path(str(path))
