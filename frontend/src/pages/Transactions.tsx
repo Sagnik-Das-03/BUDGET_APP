@@ -82,11 +82,15 @@ function buildQueryParams(f: ViewFilters) {
 function computeTotals(rows: Transaction[]) {
   let income = 0;
   let expenses = 0;
+  let savings = 0;
+  let investments = 0;
   for (const t of rows) {
     if (t.transaction_type === 'Income') income += t.amount;
+    else if (t.transaction_type === 'Expense' && t.category === 'Savings') savings += t.amount;
+    else if (t.transaction_type === 'Expense' && t.category === 'SIP') investments += t.amount;
     else expenses += t.amount;
   }
-  return { count: rows.length, income, expenses, net: income - expenses };
+  return { count: rows.length, income, expenses, savings, investments, net: income - expenses - savings - investments};
 }
 
 const _now = new Date();
@@ -661,7 +665,7 @@ const saveView = useMutation({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {(['count', 'income', 'expenses', 'net'] as const).map((metric) => (
+              {(['count', 'income', 'expenses', 'savings', 'investments', 'net'] as const).map((metric) => (
                 <TableRow key={metric}>
                   <TableCell className="capitalize">{metric}</TableCell>
                   {compareViews.map((v, i) => {
@@ -683,6 +687,8 @@ const saveView = useMutation({
         <span>{filteredTotals.count} transaction{filteredTotals.count === 1 ? '' : 's'}</span>
         <span>Income <span className="font-semibold text-emerald-600 dark:text-emerald-400">{fmtMoney(filteredTotals.income)}</span></span>
         <span>Expenses <span className="font-semibold text-destructive">{fmtMoney(filteredTotals.expenses)}</span></span>
+        <span>Savings <span className="font-semibold text-sky-600 dark:text-sky-400">{fmtMoney(filteredTotals.savings)}</span></span>
+        <span>Investments <span className="font-semibold text-violet-600 dark:text-violet-400">{fmtMoney(filteredTotals.investments)}</span></span>
         <span>Net <span className={`font-semibold ${filteredTotals.net >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive'}`}>{fmtMoney(filteredTotals.net)}</span></span>
       </div>
 
