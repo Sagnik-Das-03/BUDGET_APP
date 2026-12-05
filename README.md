@@ -48,10 +48,10 @@ rationale - the short version:
 
 ## Architecture
 
-Two interactive guides live in [`docs/`](docs/) — open them in a browser:
+Two interactive guides ship with the app — open **Docs** in the sidebar, or go to `/docs/codebase.html` on the running server. The source files live in [`frontend/public/docs/`](frontend/public/docs/), so Vite copies them into every build:
 
-- [`docs/codebase.html`](docs/codebase.html) — the repo as a clickable folder tree linked to a module diagram, plus "I want to…" routes showing which files to open for common changes.
-- [`docs/dataflow.html`](docs/dataflow.html) — low-level design: one transaction's journey through write, sync and back to the UI, the three-way merge rules, and every other flow step by step.
+- [`codebase.html`](frontend/public/docs/codebase.html) — the repo as a clickable folder tree linked to a module diagram, plus "I want to…" routes showing which files to open for common changes.
+- [`dataflow.html`](frontend/public/docs/dataflow.html) — low-level design: one transaction's journey through write, sync and back to the UI, the three-way merge rules, and every other flow step by step.
 
 ```mermaid
 flowchart LR

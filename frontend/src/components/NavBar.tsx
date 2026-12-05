@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { NavLink } from 'react-router-dom';
 import {
-  AlertTriangle, ArrowLeftRight, GitCompare, LayoutDashboard,
+  AlertTriangle, ArrowLeftRight, BookOpen, GitCompare, LayoutDashboard,
   ShieldCheck, Settings, Trash2, Upload, Wallet,
 } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -68,6 +68,19 @@ export function NavBar() {
             {l.label}
           </NavLink>
         ))}
+        {/* Static pages from frontend/public/docs, not React routes - a plain
+            link in a new tab so the SPA router doesn't swallow the URL. */}
+        {!readOnly && (
+          <a
+            href="/docs/codebase.html"
+            target="_blank"
+            rel="noopener"
+            className="mt-auto mb-1 flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+          >
+            <BookOpen className="size-4 shrink-0" />
+            Docs
+          </a>
+        )}
       </nav>
       <div className="flex flex-col gap-2.5 border-t px-3 py-3">
         <UserSwitcher />

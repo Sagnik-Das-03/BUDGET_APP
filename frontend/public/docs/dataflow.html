@@ -73,6 +73,7 @@ ol.seq li small{display:block;color:var(--muted);font-size:13px}
 </style>
 
 <div class="band"><div class="wrap">
+  <p style="margin:0 0 10px;font-size:15px"><a href="/" style="color:var(--blue)">← Back to the app</a> · <a href="codebase.html" style="color:var(--blue)">Codebase map</a></p>
   <h1>How data moves through the Budget Tracker</h1>
   <p class="lede">Every change is written to the active profile's SQLite file first and marked <code>pending</code>. A background cycle, every 45 seconds by default, pulls the Google Sheet, merges it with a three-way hash, pushes pending rows, then rebuilds report tabs. The browser learns the result by polling sync status and refetching.</p>
   <div class="legend"><span style="--c:var(--red)">Write path</span><span style="--c:var(--green)">Sync cycle</span><span style="--c:var(--blue)">Back to the UI</span></div>
