@@ -48,6 +48,11 @@ rationale - the short version:
 
 ## Architecture
 
+Two interactive guides live in [`docs/`](docs/) — open them in a browser:
+
+- [`docs/codebase.html`](docs/codebase.html) — the repo as a clickable folder tree linked to a module diagram, plus "I want to…" routes showing which files to open for common changes.
+- [`docs/dataflow.html`](docs/dataflow.html) — low-level design: one transaction's journey through write, sync and back to the UI, the three-way merge rules, and every other flow step by step.
+
 ```mermaid
 flowchart LR
     subgraph Browser
