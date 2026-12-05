@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Budget Tracker Codebase</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a navigation guide for the code's owner
+   IDEA an IDE explorer married to a metro map: the folder tree on the left, the module architecture on the right, both pointing at the same thing
+   PICTURE the architecture diagram, cards per module sized by code, dependency arrows lighting up for the selected module
+   COLOUR white / night #0e1116, ink; blue frontend, black API, red domain, green storage, amber tooling
+   TYPE Figtree 800 headings, Figtree text, JetBrains Mono for paths
+   LAYOUT title + figures, then tree | diagram with the detail panel under the diagram; phone: diagram cards stacked, tree below */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#10141a,#e8ecf1);--muted:light-dark(#596370,#9ba6b2);--rule:light-dark(#e2e5e9,#252b34);--panel:light-dark(#f5f6f8,#151a21);--hi:light-dark(#eef3ff,#16213a);--fe:light-dark(#0a5cff,#5b93ff);--api:light-dark(#10141a,#e8ecf1);--dom:light-dark(#e6261f,#ff5a4f);--st:light-dark(#00a05a,#2ec27e);--tool:light-dark(#b07a00,#ffb400)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;margin:0;overflow-x:clip}
+.band{padding-block:clamp(24px,3.5vw,48px);padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1320px;margin:0 auto}
+h1{font-weight:800;font-size:clamp(32px,4vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 10px}
+h2{font-weight:800;font-size:26px;line-height:1.15;letter-spacing:-.01em;margin:0 0 8px}
+p{margin:0 0 12px;max-width:70ch}
+code,.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13px;overflow-wrap:anywhere}
+.top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px;align-items:end;margin-bottom:20px}
+.lede{font-size:17px;max-width:72ch;margin:0}
+.figs{display:flex;flex-wrap:wrap;border:1px solid var(--rule);border-radius:10px;overflow:hidden}
+.figs div{padding:10px 16px;border-right:1px solid var(--rule)}
+.figs div:last-child{border-right:0}
+.figs b{display:block;font-weight:800;font-size:24px;line-height:1.1;white-space:nowrap}
+.figs span{color:var(--muted);font-size:13px;white-space:nowrap}
+.explorer{display:grid;grid-template-columns:290px minmax(0,1fr);border:1px solid var(--rule);border-radius:14px;overflow:hidden;background:var(--panel)}
+.treebox{border-right:1px solid var(--rule);background:var(--bg);display:flex;flex-direction:column}
+.treehead,.archhead{font-size:13px;font-weight:600;color:var(--muted);padding:10px 14px;border-bottom:1px solid var(--rule);display:flex;justify-content:space-between;gap:8px}
+#tree{position:relative;overflow:auto;max-height:860px;padding:6px 6px 14px;font-size:14px}
+#tree details>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:10px 14px minmax(0,1fr) auto;gap:6px;align-items:center;padding:3px 6px;border-radius:6px}
+#tree details>summary::-webkit-details-marker{display:none}
+#tree summary::before{content:"";width:0;height:0;border-left:5px solid var(--muted);border-top:4px solid transparent;border-bottom:4px solid transparent;transition:transform .12s;justify-self:center}
+#tree details[open]>summary::before{transform:rotate(90deg)}
+.fold{width:14px;height:11px;border-radius:2px;background:var(--c,var(--muted));opacity:.85;position:relative}
+.fold::before{content:"";position:absolute;left:0;top:-3px;width:6px;height:4px;border-radius:2px 2px 0 0;background:inherit}
+.kids{padding-left:10px;border-left:1px dotted var(--rule);margin-left:10px}
+.tfile{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:2px 6px 2px 24px;border-radius:6px;cursor:pointer;position:relative}
+.tfile.dead{cursor:default;color:var(--muted)}
+.tfile i{position:absolute;left:8px;top:50%;width:8px;height:8px;border:2px solid var(--c,var(--muted));border-radius:50%;transform:translateY(-50%)}
+.n{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+#tree .on{background:var(--hi);box-shadow:inset 3px 0 0 var(--c)}
+#tree summary:hover,.tfile:not(.dead):hover{background:var(--panel)}
+.archbox{display:flex;flex-direction:column}
+.archwrap{position:relative;padding:14px 16px 16px}
+#edges{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.cols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:34px;position:relative}
+.col h4{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--muted)}
+.col h4 b{color:var(--c);font-weight:800}
+.stackc{display:flex;flex-direction:column;gap:12px}
+.row2{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:34px;margin-top:28px;position:relative}
+.card{position:relative;text-align:left;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--rule);border-left:5px solid var(--c);border-radius:9px;padding:8px 10px 9px;cursor:pointer;width:100%;transition:opacity .15s,border-color .15s}
+.card b{display:block;font-size:15px;line-height:1.25}
+.card code{display:block;color:var(--muted);font-size:12.5px;line-height:1.3;margin-top:1px}
+.card .meta{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:13px;color:var(--muted)}
+.card .bar{flex:1;height:5px;border-radius:3px;background:var(--rule);overflow:hidden}
+.card .bar span{display:block;height:100%;background:var(--c)}
+.card.ext{border-style:dashed;border-left-style:solid}
+.card:hover{border-color:var(--c)}
+.card:focus-visible{outline:3px solid var(--c);outline-offset:2px}
+.archwrap.has .card{opacity:.38}
+.archwrap.has .card.rel{opacity:1}
+.archwrap.has .card.sel{opacity:1;border-color:var(--c);box-shadow:0 0 0 2px var(--c)}
+.detail{border-top:1px solid var(--rule);background:var(--bg);padding:16px 18px;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,.8fr);gap:10px 26px;animation:open .18s ease-out}
+.detail h3{margin:0 0 2px;font-size:21px;font-weight:800}
+.detail .kick{font-size:13px;font-weight:700;color:var(--c)}
+.detail p{font-size:15px;margin:6px 0 8px}
+.tip{font-size:14px;background:var(--panel);border-radius:8px;padding:8px 12px;border-left:3px solid var(--c)}
+.detail h5{margin:0 0 6px;font-size:13px;color:var(--muted);font-weight:600}
+.files{display:grid;gap:3px;isolation:isolate}
+.files div{display:grid;grid-template-columns:minmax(0,1fr) 3.2em;gap:8px;align-items:center;font-size:13px}
+.files div span{position:relative;padding:1px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.files div span::before{content:"";position:absolute;inset:0;width:var(--w);background:color-mix(in srgb,var(--c) 18%,transparent);border-radius:3px;z-index:-1}
+.files div em{font-style:normal;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.chips button{font:inherit;font-size:13px;color:var(--ink);background:var(--bg);border:1px solid var(--rule);border-left:4px solid var(--c);border-radius:7px;padding:4px 9px;cursor:pointer;min-height:32px}
+.chips button:hover{border-color:var(--c)}
+@keyframes open{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
+section{border-top:1px solid var(--rule)}
+.tasks{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 22px}
+.tasks button{font:inherit;font-size:15px;color:var(--ink);background:var(--bg);border:1px solid var(--rule);border-radius:99px;padding:8px 16px;cursor:pointer;min-height:40px}
+.tasks button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+.route{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr))}
+.route li{position:relative;padding:38px 14px 0 0}
+.route li::before{content:"";position:absolute;left:0;right:0;top:12px;height:8px;background:var(--c)}
+.route li:first-child::before{left:10px}
+.route li:last-child::before{right:auto;width:12px}
+.route li::after{content:"";position:absolute;left:0;top:4px;width:24px;height:24px;border-radius:50%;background:var(--bg);border:5px solid var(--c);box-sizing:border-box}
+.route b{display:block;font-size:13px;color:var(--c);font-weight:700}
+.route code{display:block;font-size:13.5px;font-weight:500;margin:2px 0 4px}
+.route p{font-size:14px;margin:0 0 6px}
+.route button{font:inherit;font-size:13px;background:none;border:0;color:var(--muted);padding:4px 0;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.route button:hover{color:var(--ink)}
+.fmap{border:1px solid var(--rule);border-radius:14px;background:var(--panel);padding:8px;margin-top:14px}
+.fig{position:relative;height:470px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{paint-order:stroke;stroke:var(--panel);stroke-width:4px;font-family:Figtree,system-ui,sans-serif}
+.st{cursor:pointer}
+.st:focus{outline:none}
+.st:focus-visible circle.ring,.st:hover circle.ring{stroke-width:6}
+.narrow{display:none;padding:8px 10px}
+.narrow ul{padding:0;margin:0}
+.narrow li{margin:0 0 12px;list-style:none}
+.narrow b{display:inline-block;padding:2px 10px;border-radius:99px;color:var(--bg);font-size:14px;margin-bottom:4px}
+.narrow button{font:inherit;font-size:14px;background:var(--bg);color:var(--ink);border:1px solid var(--rule);border-radius:99px;padding:5px 11px;margin:3px 4px 3px 0;cursor:pointer;min-height:36px}
+.narrow button[aria-pressed=true]{border-color:var(--ink);font-weight:600}
+.fdetail{margin:12px 4px 4px;background:var(--bg);border:1px solid var(--rule);border-left:6px solid var(--sel,var(--ink));border-radius:10px;padding:14px 18px;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:8px 28px}
+.fdetail h3{margin:0 0 6px;font-size:19px;font-weight:800}
+.fdetail .kicker{font-size:13px;font-weight:600;color:var(--sel)}
+.fdetail p{font-size:15px;margin:0 0 8px}
+.fdetail ul{margin:0;padding-left:18px;font-size:14px}
+.fdetail .fl b{display:block;font-size:13px;color:var(--muted);font-weight:600;margin-bottom:4px}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:18px;margin-top:14px}
+.rules div{border-top:4px solid var(--c);padding-top:10px}
+.rules b{display:block;font-size:16px;margin-bottom:4px}
+.rules p{font-size:15px;margin:0}
+@media(max-width:1100px){.explorer{grid-template-columns:minmax(0,1fr)}.treebox{order:3;border-right:0;border-top:1px solid var(--rule)}#tree{max-height:440px}.detail{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.detail>div:first-child{grid-column:1/-1}}
+@media(max-width:820px){.top{grid-template-columns:minmax(0,1fr)}.cols{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.row2{grid-template-columns:minmax(0,1fr);gap:12px}#edges{display:none}.route{grid-template-columns:minmax(0,1fr)}.route li{padding:0 0 16px 40px}.route li::before{left:8px;right:auto;top:0;bottom:0;width:8px;height:auto}.route li:first-child::before{left:8px;top:10px}.route li:last-child::before{width:8px;height:12px;bottom:auto}.route li::after{top:0}.fdetail{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.cols{grid-template-columns:minmax(0,1fr)}.detail{grid-template-columns:minmax(0,1fr)}.fig{display:none}.narrow{display:block}.figs div{flex:1 1 33%;border-bottom:1px solid var(--rule)}}
+@media(prefers-reduced-motion:reduce){.detail{animation:none}}
+</style>
+
+<div class="band"><div class="wrap">
+  <div class="top">
+    <div>
+      <p style="margin:0 0 10px;font-size:15px"><a href="/" style="color:var(--fe)">← Back to the app</a> · <a href="dataflow.html" style="color:var(--fe)">Data-flow design</a></p>
+      <h1>Budget Tracker codebase map</h1>
+      <p class="lede">A React app talks to one FastAPI process. Each profile is its own SQLite file, synced two-way with its own Google Sheet, and the AI features run on local models. Click a folder on the left or a module on the right to see what lives there, what it uses, and where to start reading.</p>
+    </div>
+    <div class="figs">
+      <div><b>10.1k</b><span>Python lines</span></div>
+      <div><b>8.3k</b><span>TS lines</span></div>
+      <div><b>118</b><span>endpoints</span></div>
+      <div><b>16</b><span>tables</span></div>
+      <div><b>116</b><span>tests</span></div>
+    </div>
+  </div>
+
+  <div class="explorer">
+    <div class="treebox">
+      <div class="treehead"><span>Repository</span><span>lines</span></div>
+      <div id="tree"></div>
+    </div>
+    <div class="archbox">
+      <div class="archhead"><span>Architecture: arrows point from a module to what it uses</span><span id="selname"></span></div>
+      <div class="archwrap" id="arch">
+        <svg id="edges" aria-hidden="true"></svg>
+        <div class="cols" id="cols"></div>
+        <div class="row2" id="row2"></div>
+      </div>
+      <div class="detail" id="ndetail" aria-live="polite"></div>
+    </div>
+  </div>
+</div></div>
+
+<section class="band"><div class="wrap">
+  <h2>I want to…</h2>
+  <p>Pick a change. The route shows the files to open, in order, and what to do in each. "Show in map" selects that module above.</p>
+  <div class="tasks" id="tasks"></div>
+  <ol class="route" id="route"></ol>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>Features cut across every layer</h2>
+  <p>Each coloured line is one feature, read from the browser to storage. Three lines meet at the active profile's database, two at its Google Sheet. Click a station for detail.</p>
+  <div class="fmap">
+    <div class="fig" id="map"></div>
+    <div class="narrow" id="narrow"></div>
+    <div class="fdetail" id="detail" aria-live="polite"></div>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>Five rules the code follows everywhere</h2>
+  <div class="rules">
+    <div style="--c:var(--api)"><b>Routers stay thin</b><p>A route validates, opens a session and calls a repository or service. The logic one layer down is what the tests cover.</p></div>
+    <div style="--c:var(--dom)"><b>Repositories own the SQL</b><p>No query is written in a router. Every write sets <code>content_hash</code> and marks the row <code>pending</code> for sync.</p></div>
+    <div style="--c:var(--st)"><b>Sessions follow the active profile</b><p><code>switch_active_db()</code> re-points every session, the scheduler and chat history at once.</p></div>
+    <div style="--c:var(--fe)"><b>One typed client</b><p>Only <code>lib/api.ts</code> calls the backend, and <code>types.ts</code> mirrors <code>schemas.py</code>. Change both together.</p></div>
+    <div style="--c:var(--tool)"><b>Check with the real commands</b><p><code>pytest -q</code> from backend with the venv, <code>npx tsc -b --noEmit</code> from frontend. Plain <code>tsc --noEmit</code> checks nothing here.</p></div>
+  </div>
+</div></section>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const AREA={fe:['Frontend','var(--fe)'],api:['API layer','var(--api)'],dom:['Domain','var(--dom)'],st:['Storage & outside','var(--st)'],tool:['Tooling & phone','var(--tool)']};
+const N={
+ app:{t:'App shell',p:'frontend/src/App.tsx',a:'fe',col:0,d:'Creates the query cache (10 s stale time, refetch on window focus), wraps the app in the theme and LAN-password gate, and declares every route with its login and admin guards.',tip:'Open App.tsx first to see which page a URL renders.'},
+ pages:{t:'Pages',p:'frontend/src/pages',a:'fe',col:0,d:'Nine routed screens. Each page owns its own queries and mutations; Transactions and Settings are the largest.',tip:'A bug on one screen almost always starts in that page file.'},
+ components:{t:'Components',p:'frontend/src/components',a:'fe',col:0,d:'Widgets shared across pages: sync status, profile switcher, Ask drawer, charts and KPI cards. components/ui is the generated shadcn kit.',tip:'Leave components/ui alone; restyle in the component that uses it.'},
+ lib:{t:'API client & types',p:'frontend/src/lib',a:'fe',col:0,d:'api.ts is the only file that calls the backend; types.ts mirrors the Pydantic schemas. Also small hooks for local storage, confirm dialogs, the login gate and LAN auth.',tip:'Change a response shape here and in schemas.py together.'},
+ main:{t:'App entry',p:'backend/app/main.py',a:'api',col:1,d:'Builds the FastAPI app: read-only middleware for Android, the auth dependency, router registration, startup (database, scheduler, model warm-up), shutdown (one final sync) and the fallback that serves the built frontend.',tip:'Start here to see what runs when the server boots.'},
+ api:{t:'Routers',p:'backend/app/api',a:'api',col:1,d:'17 routers and 118 endpoints, one file per area. They validate input, open a session on the active profile, and hand off. llm.py is the largest because each AI route keeps its prompt and JSON schema beside it.',tip:'Find an endpoint by its URL prefix: /api/sync lives in api/sync.py.'},
+ schemas:{t:'Schemas',p:'backend/app/schemas.py',a:'api',col:1,d:'Pydantic request and response models for every route, plus a small shim so the code runs on Pydantic v1 or v2.',tip:'frontend/src/lib/types.ts mirrors these by hand.'},
+ repos:{t:'Repositories',p:'backend/app/repositories',a:'dom',col:2,d:'All SQL lives here. TransactionRepository creates, soft-deletes and restores rows, runs the three-way merge with the Sheet, finds duplicates and detects recurring income.',tip:'When data looks wrong, start in repositories/transactions.py.'},
+ dashboard:{t:'Dashboard maths & KPIs',p:'backend/app/dashboard · kpi_formula.py',a:'dom',col:2,d:'Pure functions behind every dashboard figure: totals per category group, trends, anomalies, volatility, streaks, concentration, budget alerts. kpi_formula.py safely works out the custom KPI formulas you write in Settings, using the totals and group totals as its variables.',tip:'A new KPI usually needs no code: add it in Settings → Custom KPIs.'},
+ sync:{t:'Sync',p:'backend/app/sync',a:'dom',col:2,d:'scheduler.py runs a cycle on a timer; engine.py pulls the Sheet, merges and pushes pending rows; reports.py rebuilds report tabs and the phone manifest; periods.py manages month tabs.',tip:'run_once() in scheduler.py is where every cycle begins.'},
+ llm:{t:'Local AI',p:'backend/app/llm',a:'dom',col:2,d:'config.py maps each task to a model; router.py loads a model on first use, retries on CPU if the GPU fails, and returns JSON checked against a schema.',tip:'Swap the model for a task in TASK_MODEL.'},
+ imports:{t:'Importers',p:'backend/app/imports',a:'dom',col:2,d:'Parsers for CSV, bank-statement PDFs and India Post statements. They only produce preview rows; api/imports.py commits what the user keeps.',tip:'A new bank format is one more parser here.'},
+ groups:{t:'Groups & KPI store',p:'backend/app/repositories',a:'dom',col:2,d:'category_groups.py keeps the money buckets (built-in Expenses, Savings, Investments; starter EMI and Insurance; any you add) and moves categories between them. kpis.py stores your custom KPI formulas and seeds Remaining once.',tip:'A new bucket needs no code: add it in Settings → Category groups.'},
+ registry:{t:'Profiles & security',p:'backend/app/user_registry.py …',a:'dom',col:2,d:'user_registry.py keeps profiles, Accounts and the active profile in users_registry.yaml; account_session.py signs the login cookie; credentials_crypto.py encrypts Google keys; export_import.py bundles a profile.',tip:'Who can see which profile is decided in user_registry.py.'},
+ db:{t:'Models & engine',p:'backend/app/models.py · db.py',a:'st',col:3,d:'models.py declares the 16 tables, including category_groups and kpi_definitions; db.py binds the engine to the active profile, switches profiles, and adds missing tables and columns to old files automatically. money.py stores amounts as integer paise.',tip:'Add a column in models.py; no migration script is needed.'},
+ sheets:{t:'Google client',p:'backend/app/sheets',a:'st',col:3,d:'adapter.py is the only code that talks to Google: 60 calls a minute, a 60 s timeout, four retries with backoff. mapping.py converts rows to transactions and back; formatting.py styles the tabs.',tip:'Every Sheets error passes through with_retry() in adapter.py.'},
+ data:{t:'Local data',p:'backend/data',a:'st',col:3,d:'Runtime files, never committed: the registry, one SQLite file per profile, encrypted Google keys, and two generated secrets.',tip:'Back this folder up; losing .credentials_key means re-uploading every key.'},
+ google:{t:'Google Sheets',p:'outside the repo',a:'st',col:3,ext:1,d:'Each profile has its own spreadsheet: a hand-editable Transactions tab, month tabs, report tabs and a Config tab. A separate manifest spreadsheet holds the Viewers and Registry Backup tabs for the phone.',tip:'Hand edits in the Transactions tab are merged on the next pull.',files:['Transactions tab','YYYY-MM month tabs','Report tabs','Config tab','Manifest: Viewers, Registry Backup']},
+ models:{t:'Model files',p:'backend/models',a:'st',col:3,d:'LiteRT-LM model files the AI router loads. Large binaries, placed by hand, never committed.',tip:'LITE_LLM_MODELS_DIR in .env can point somewhere else.'},
+ tests:{t:'Tests',p:'backend/tests',a:'tool',col:4,d:'105 pytest tests against an in-memory fake of the Google client: sync idempotency, conflicts, compaction, imports and every dashboard calculation.',tip:'python -m pytest -q from backend, using .venv.'},
+ tools:{t:'Scripts & CLI',p:'run.bat · cli.py',a:'tool',col:4,d:'run.bat installs, builds and starts everything and opens the browser once the server answers. sync_android.bat ships to the phone. cli.py runs a sync, sets the LAN password or restores the registry.',tip:'Double-click run.bat for a normal start.'},
+ android:{t:'Android host',p:'android/',a:'tool',col:4,d:'A Kotlin app that runs the same backend with Chaquopy in read-only mode. viewers.py pulls each profile\'s Sheet into its own local file; any write returns 403. Its app/ and static/ folders are copies made by sync_android.bat.',tip:'Never edit android/…/python/app by hand; edit backend/app and re-sync.'}
+};
+const E=[['app','pages'],['pages','components'],['pages','lib'],['components','lib'],['lib','api'],['main','api'],['api','schemas'],['api','repos'],['api','dashboard'],['api','groups'],['groups','db'],['dashboard','groups'],['api','sync'],['api','llm'],['api','imports'],['api','registry'],['repos','db'],['dashboard','repos'],['imports','repos'],['sync','repos'],['sync','sheets'],['llm','models'],['registry','data'],['db','data'],['sheets','google'],['tests','dashboard'],['tests','sync'],['tools','main'],['tools','android'],['android','api']];
+const T={n:'budget_tracker',kids:[
+ {n:'frontend',kids:[
+  {n:'src',k:'app',kids:[
+   {n:'pages',k:'pages',files:[['Transactions.tsx',953],['Settings.tsx',868],['Admin.tsx',414],['Compare.tsx',354],['Dashboard.tsx',338],['Login.tsx',231],['Import.tsx',212],['Trash.tsx',174],['Conflicts.tsx',58]]},
+   {n:'components',k:'components',files:[['AskDrawer.tsx',411],['UserSwitcher.tsx',326],['KpiRow.tsx',166],['CategoryChart.tsx',149],['SyncStatus.tsx',108],['SortableGrid.tsx',104],['LogsDrawer.tsx',102],['PeriodPicker.tsx',100],['MetricsRow.tsx',96],['EssentialSplitCard.tsx',92],['CustomKpisCard.tsx',118],['CategoryGroupsCard.tsx',103],['NavBar.tsx',78],['ModelBadge.tsx',17],['+ 19 smaller widgets',null],['ui/  (shadcn kit)',null]]},
+   {n:'lib',k:'lib',files:[['types.ts',412],['api.ts',400],['dates.ts',96],['useConfirmDialog.tsx',61],['useLocalStorage.ts',45],['lanAuth.ts',30],['loginGate.ts',23],['+ 11 small hooks',null]]}],
+   files:[['App.tsx',124],['main.tsx',30]]}],
+  files:[['package.json',null],['dist/  (build output)',null]]},
+ {n:'backend',kids:[
+  {n:'app',k:'main',kids:[
+   {n:'api',k:'api',files:[['llm.py',1012],['kpis.py',94],['category_groups.py',59],['users.py',323],['account_login.py',260],['transactions.py',256],['imports.py',203],['sync.py',189],['dashboard.py',136],['appearance.py',63],['categories.py',58],['saved_views.py',57],['savings_goal.py',39],['data_export.py',39],['budgets.py',38],['conflicts.py',38],['accounts.py',29]]},
+   {n:'repositories',k:'repos',files:[['transactions.py',593],['categories.py',174],['category_groups.py',120,'groups'],['kpis.py',53,'groups'],['chat.py',76],['app_settings.py',50],['budgets.py',49],['saved_views.py',47],['sync.py',47],['accounts.py',39],['savings_goal.py',37]]},
+   {n:'sync',k:'sync',files:[['reports.py',612],['scheduler.py',422],['engine.py',303],['periods.py',90]]},
+   {n:'sheets',k:'sheets',files:[['adapter.py',254],['formatting.py',163],['mapping.py',110]]},
+   {n:'dashboard',k:'dashboard',files:[['calculations.py',628]]},
+   {n:'llm',k:'llm',files:[['router.py',230],['config.py',50]]},
+   {n:'imports',k:'imports',files:[['csv_parser.py',187],['pdf_parser.py',162],['post_parser.py',123]]}],
+   files:[['main.py',167],['auth.py',73],['config.py',71],['schemas.py',320,'schemas'],['_pydantic_compat.py',70,'schemas'],['models.py',309,'db'],['db.py',205,'db'],['utils.py',99,'db'],['money.py',34,'db'],['kpi_formula.py',68,'dashboard'],['user_registry.py',453,'registry'],['export_import.py',145,'registry'],['credentials_crypto.py',74,'registry'],['account_session.py',69,'registry'],['cli.py',199,'tools'],['demo_data.py',123,'tools']]},
+  {n:'tests',k:'tests',files:[['17 test_*.py files',null],['fakes.py  (fake Google client)',null],['conftest.py',null]]},
+  {n:'data',note:'runtime',k:'data',files:[['users_registry.yaml',null],['<uuid>.db  (one per profile)',null],['credentials/<profile>.enc',null],['.credentials_key',null],['.account_session_secret',null]]},
+  {n:'models',note:'not in git',k:'models',files:[['qwen3_4b_mixed_int4.litertlm',null],['Qwen3-0.6B.litertlm',null],['SmolLM2_360M_instruct.litertlm',null]]}],
+  files:[['requirements.txt',null],['.env',null]]},
+ {n:'android',k:'android',kids:[
+  {n:'app/src/main/java/…',files:[['MainActivity.kt',null],['ServerService.kt',null]]},
+  {n:'app/src/main/python',files:[['server.py',null],['viewers.py',null],['auth_glue.py',null],['app/  (copy of backend/app)',null],['static/  (copy of frontend/dist)',null]]}]}],
+ files:[['run.bat',null,'tools'],['sync_android.bat',null,'tools'],['README.md',null]]};
+
+const owned={};Object.keys(N).forEach(k=>owned[k]=[]);
+let uid=0;
+const walk=(node,k)=>{node.ek=node.k||k;node.id='t'+(uid++);(node.files||[]).forEach(f=>{const fk=f[2]||node.ek;if(fk&&owned[fk])owned[fk].push(f)});(node.kids||[]).forEach(c=>walk(c,node.ek))};
+walk(T,null);
+const total=k=>owned[k].reduce((s,f)=>s+(f[1]||0),0);
+const maxT=Math.max(...Object.keys(N).map(total));
+const users=k=>E.filter(e=>e[1]===k).map(e=>e[0]),uses=k=>E.filter(e=>e[0]===k).map(e=>e[1]);
+let sel='api';
+
+const colsEl=document.getElementById('cols'),row2=document.getElementById('row2');
+const card=k=>{const n=N[k],t=total(k);const meta=t?`<span>${owned[k].filter(x=>x[1]).length} files · ${t.toLocaleString()} lines</span><span class="bar"><span style="width:${Math.max(4,t/maxT*100)}%"></span></span>`:`<span>${n.ext?'external service':owned[k].length+' items'}</span>`;return `<button type="button" class="card${n.ext?' ext':''}" data-k="${k}" style="--c:${AREA[n.a][1]}"><b>${esc(n.t)}</b><code>${esc(n.p)}</code><span class="meta">${meta}</span></button>`};
+const heads=[['fe','frontend/src'],['api','backend/app'],['dom','backend/app'],['st','disk & cloud']];
+colsEl.innerHTML=heads.map((h,i)=>`<div class="col" style="--c:${AREA[h[0]][1]}"><h4><b>${AREA[h[0]][0]}</b> · ${h[1]}</h4><div class="stackc">${Object.keys(N).filter(k=>N[k].col===i).map(card).join('')}</div></div>`).join('');
+row2.innerHTML=Object.keys(N).filter(k=>N[k].col===4).map(card).join('');
+
+const svg=document.getElementById('edges'),arch=document.getElementById('arch');
+const drawEdges=()=>{
+  const W=arch.clientWidth,H=arch.clientHeight;if(!W||getComputedStyle(svg).display==='none')return;
+  const base=arch.getBoundingClientRect();
+  const R=k=>{const r=arch.querySelector('.card[data-k="'+k+'"]').getBoundingClientRect();return{l:r.left-base.left,r:r.right-base.left,t:r.top-base.top,b:r.bottom-base.top,cx:(r.left+r.right)/2-base.left,cy:(r.top+r.bottom)/2-base.top}};
+  let s=`<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--ink)"/></marker><marker id="af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--muted)"/></marker></defs>`;
+  const hot=[],cold=[];
+  E.forEach(([a,b])=>{
+    const A=R(a),B=R(b);let d;
+    if(Math.abs(A.cx-B.cx)<20){const x=Math.min(A.l,B.l)-24;d=`M${A.l} ${A.cy} C${x} ${A.cy} ${x} ${B.cy} ${B.l} ${B.cy}`}
+    else if(A.t>B.b+10){d=`M${A.cx} ${A.t} C${A.cx} ${A.t-40} ${B.cx} ${B.b+40} ${B.cx} ${B.b}`}
+    else if(A.cx<B.cx){d=`M${A.r} ${A.cy} C${A.r+22} ${A.cy} ${B.l-22} ${B.cy} ${B.l} ${B.cy}`}
+    else{d=`M${A.l} ${A.cy} C${A.l-22} ${A.cy} ${B.r+22} ${B.cy} ${B.r} ${B.cy}`}
+    if(a===sel||b===sel)hot.push(d);else if(N[a].col!==4&&N[b].col!==4)cold.push(d);
+  });
+  cold.forEach(d=>s+=`<path d="${d}" fill="none" stroke="var(--muted)" stroke-opacity=".35" stroke-width="1.5" marker-end="url(#af)"/>`);
+  hot.forEach(d=>s+=`<path d="${d}" fill="none" stroke="var(--ink)" stroke-width="2.6" marker-end="url(#ah)"/>`);
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=s;
+};
+
+const treeEl=document.getElementById('tree');
+const openByDefault=new Set(['budget_tracker','frontend','backend','src','app']);
+const sumOf=node=>{let t=0;const go=n=>{(n.files||[]).forEach(f=>t+=f[1]||0);(n.kids||[]).forEach(go)};go(node);return t};
+const rTree=node=>{
+  const c=node.ek?AREA[N[node.ek].a][1]:'var(--muted)';
+  const files=(node.files||[]).map(f=>{const fk=f[2]||node.ek;const fc=fk?AREA[N[fk].a][1]:'var(--muted)';return `<div class="tfile${fk?'':' dead'}" data-k="${fk||''}" style="--c:${fc}"><i></i><span>${esc(f[0])}</span><span class="n">${f[1]?f[1]:''}</span></div>`}).join('');
+  const kids=(node.kids||[]).map(rTree).join('');const sum=sumOf(node);
+  return `<details id="${node.id}" ${openByDefault.has(node.n)?'open':''}><summary data-k="${node.k||''}" style="--c:${c}"><span class="fold"></span><span>${esc(node.n)}${node.note?' <span class="n">('+esc(node.note)+')</span>':''}</span><span class="n">${sum?sum.toLocaleString():''}</span></summary><div class="kids">${kids}${files}</div></details>`;
+};
+treeEl.innerHTML=rTree(T);
+
+const det=document.getElementById('ndetail'),selname=document.getElementById('selname');
+const chip=k=>`<button type="button" data-k="${k}" style="--c:${AREA[N[k].a][1]}">${esc(N[k].t)}</button>`;
+const showNode=()=>{
+  const n=N[sel];det.style.setProperty('--c',AREA[n.a][1]);
+  const fl=owned[sel].slice().sort((a,b)=>(b[1]||0)-(a[1]||0));const mx=Math.max(1,...fl.map(f=>f[1]||0));
+  const files=n.files?n.files.map(f=>`<div><span style="--w:100%">${esc(f)}</span><em></em></div>`).join(''):fl.map(f=>`<div><span style="--w:${f[1]?Math.max(6,f[1]/mx*100):0}%">${esc(f[0])}</span><em>${f[1]||''}</em></div>`).join('');
+  const u=uses(sel),ub=users(sel);
+  det.innerHTML=`<div><div class="kick">${AREA[n.a][0]}</div><h3>${esc(n.t)}</h3><code>${esc(n.p)}</code><p>${esc(n.d)}</p><div class="tip"><b>Start here:</b> ${esc(n.tip)}</div></div><div><h5>${n.files?'What it holds':'Files, by size'}</h5><div class="files">${files}</div></div><div><h5>Uses</h5><div class="chips">${u.length?u.map(chip).join(''):'<span class="n">nothing in the repo</span>'}</div><h5>Used by</h5><div class="chips">${ub.length?ub.map(chip).join(''):'<span class="n">an entry point</span>'}</div></div>`;
+  det.style.animation='none';void det.offsetWidth;det.style.animation='';
+  selname.textContent=n.t;
+};
+const syncTree=scroll=>{
+  treeEl.querySelectorAll('.on').forEach(e=>e.classList.remove('on'));
+  const hits=[...treeEl.querySelectorAll('[data-k="'+sel+'"]')];
+  hits.forEach(h=>{h.classList.add('on');let p=h.parentElement;while(p&&p!==treeEl){if(p.tagName==='DETAILS')p.open=true;p=p.parentElement}});
+  if(scroll&&hits[0]){const top=hits[0].getBoundingClientRect().top-treeEl.getBoundingClientRect().top+treeEl.scrollTop;treeEl.scrollTo({top:Math.max(0,top-60),behavior:'smooth'})}
+};
+const select=(k,scrollTree)=>{
+  if(!N[k])return;sel=k;
+  arch.classList.add('has');
+  arch.querySelectorAll('.card').forEach(c=>{const ck=c.dataset.k;c.classList.toggle('sel',ck===k);c.classList.toggle('rel',E.some(e=>(e[0]===k&&e[1]===ck)||(e[1]===k&&e[0]===ck)))});
+  drawEdges();showNode();syncTree(scrollTree!==false);
+};
+arch.addEventListener('click',e=>{const c=e.target.closest('.card');if(c)select(c.dataset.k)});
+det.addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(b)select(b.dataset.k)});
+treeEl.addEventListener('click',e=>{const s=e.target.closest('summary[data-k],.tfile');if(s&&s.dataset.k)select(s.dataset.k,false)});
+const ro=new ResizeObserver(drawEdges);ro.observe(arch);
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(drawEdges);
+select('api',false);
+
+const TASKS=[
+ ['Add an API endpoint','var(--api)',[['schemas','backend/app/schemas.py','Define the request and response models.'],['api','backend/app/api/<area>.py','Add the route; take a Session from get_session.'],['repos','backend/app/repositories/<area>.py','Put the query here, not in the route.'],['lib','frontend/src/lib/types.ts + api.ts','Mirror the response type and add a typed method.'],['pages','frontend/src/pages/<Page>.tsx','Call it through useQuery or useMutation.']]],
+ ['Add a KPI tile or money bucket','var(--dom)',[['components','Settings → Category groups','A new bucket (Gold, Loan…): add a group, then pick it on its categories. It gets its own tile automatically.'],['components','Settings → Custom KPIs','A new figure: write a formula over income, expenses, net and the group keys. No code needed.'],['dashboard','backend/app/kpi_formula.py','Only if a formula needs something new, like min() or a category total: allow it here.'],['dashboard','backend/app/dashboard/calculations.py','Expose the new value in kpi_variables() so formulas can use it.'],['tests','backend/tests/test_category_groups_and_kpis.py','Add a case for it.']]],
+ ['Change a dashboard figure','var(--dom)',[['dashboard','backend/app/dashboard/calculations.py','Change the pure function behind the number.'],['tests','backend/tests/test_<figure>.py','Update or add the test for it.'],['api','backend/app/api/dashboard.py','Expose any new field.'],['components','frontend/src/components/KpiRow.tsx','Show it on the card that displays it.']]],
+ ['Add a field to transactions','var(--st)',[['db','backend/app/models.py','Add the mapped column; old files gain it on next activate.'],['repos','backend/app/repositories/transactions.py','Include it in create, update and content_hash.'],['sheets','backend/app/sheets/mapping.py','Add it to the Sheet row if it should sync.'],['schemas','backend/app/schemas.py','Add it to TransactionIn and TransactionOut.'],['lib','frontend/src/lib/types.ts','Add it to Transaction, then to the page.']]],
+ ['Debug a sync problem','var(--st)',[['components','Sync widget and Logs drawer','Hover the status for the reason; read the sync log.'],['sync','backend/app/sync/scheduler.py','run_once() sets the status and catches errors.'],['sync','backend/app/sync/engine.py','pull() and push(); each phase logs its own failure.'],['repos','repositories/transactions.py','upsert_from_sheet() decides updated, conflict or unchanged.'],['sheets','backend/app/sheets/adapter.py','with_retry(), rate limit and timeout for every call.']]],
+ ['Change an AI prompt or model','var(--dom)',[['llm','backend/app/llm/config.py','TASK_MODEL picks the model for each task.'],['api','backend/app/api/llm.py','Each route holds its prompt, system message and schema.'],['llm','backend/app/llm/router.py','Loading, CPU fallback and complete_json().'],['components','components/ModelBadge.tsx','The UI shows whichever model answered.']]],
+ ['Add a new page','var(--fe)',[['pages','frontend/src/pages/<New>.tsx','Write the screen with its queries.'],['app','frontend/src/App.tsx','Add the route inside the login and admin guards.'],['components','frontend/src/components/NavBar.tsx','Add the sidebar link.'],['lib','frontend/src/lib/api.ts','Add any API methods it needs.']]],
+ ['Change login or permissions','var(--fe)',[['pages','frontend/src/pages/Login.tsx','The login flow and first-run password.'],['api','backend/app/api/account_login.py','Login, logout and Account admin routes.'],['registry','backend/app/user_registry.py','Accounts, profiles and password checks.'],['registry','backend/app/account_session.py','The signed cookie and its expiry.'],['app','frontend/src/App.tsx','Route guards for login and admin.']]],
+ ['Ship to the phone','var(--tool)',[['tools','sync_android.bat','Builds the frontend, copies dist and backend/app, builds the APK.'],['android','android/…/python/server.py','Read-only host settings and viewer cookies.'],['android','android/…/python/viewers.py','How each viewer is pulled from its Sheet.'],['tools','Google Drive','Install the newest APK from Drive on the phone.']]]
+];
+let task=0;
+const tasksEl=document.getElementById('tasks'),routeEl=document.getElementById('route');
+const showTask=()=>{
+  tasksEl.innerHTML=TASKS.map((t,i)=>`<button type="button" data-i="${i}" aria-pressed="${i===task}">${esc(t[0])}</button>`).join('');
+  const t=TASKS[task];routeEl.style.setProperty('--n',t[2].length);routeEl.style.setProperty('--c',t[1]);
+  routeEl.innerHTML=t[2].map((s,i)=>`<li><b>Step ${i+1} · ${esc(N[s[0]].t)}</b><code>${esc(s[1])}</code><p>${esc(s[2])}</p><button type="button" data-k="${s[0]}">Show in map</button></li>`).join('');
+};
+tasksEl.addEventListener('click',e=>{const b=e.target.closest('button');if(b){task=+b.dataset.i;showTask()}});
+routeEl.addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(b){select(b.dataset.k);document.querySelector('.explorer').scrollIntoView({behavior:'smooth',block:'start'})}});
+showTask();
+}
+{
+const D=(t,b,f)=>({t,b,f});
+const lines=[
+ {name:'Profiles',c:'--fe',st:[[0,['Login · switcher'],D('Login and the profile switcher','The login screen signs in an Account, then activates its first profile. The sidebar switcher changes profile without logging out; a sessionStorage flag sends each new browser session back to login.',['frontend/src/pages/Login.tsx','frontend/src/components/UserSwitcher.tsx'])],[1,['/api/account','/api/users'],D('Account and profile routes','Login, logout, and the admin\'s create, rename, soft-delete, restore and permanent delete of Accounts. Profiles are activated, renamed and tagged here.',['backend/app/api/account_login.py','backend/app/api/users.py'])],[2,['user_registry','account_session'],D('Registry and signed sessions','PBKDF2-SHA256 passwords; the login cookie is "name:expiry:HMAC" signed with a secret generated once.',['backend/app/user_registry.py','backend/app/account_session.py'])],[3,['users_registry.yaml'],D('users_registry.yaml','Three parts: active, users and accounts. Read before any database engine exists; an old JSON registry is migrated on first read.',['backend/data/users_registry.yaml'])],[4,['Viewers manifest','→ Android'],D('Viewers manifest','After each sync the desktop writes the Viewers and Registry Backup tabs to a separate spreadsheet. The phone learns which profiles exist only from it.',['backend/app/sync/reports.py','android/app/src/main/python/viewers.py'])]]},
+ {name:'Transactions',c:'--dom',st:[[0,['Transactions page'],D('Transactions page','Filters, saved views, inline edit, bulk delete, the add form, Quick add, AI search and the recurring-income reminder.',['frontend/src/pages/Transactions.tsx'])],[1,['/api/transactions','/api/imports'],D('Transaction and import routes','CRUD, bulk, trash, restore and permanent delete; CSV and PDF preview and commit.',['backend/app/api/transactions.py','backend/app/api/imports.py'])],[2,['TransactionRepository'],D('TransactionRepository','Every write sets content_hash and marks the row pending; deletes are soft; upsert_from_sheet() runs the three-way merge.',['backend/app/repositories/transactions.py'])],[3,[],D('Active profile database','The SQLite file for the active profile, with all 16 tables. Transactions, Sync and Dashboard share it.',['backend/data/<uuid>.db','backend/app/db.py'])],[4,[],D('Google Sheet for the profile','A hand-editable Transactions tab, month tabs, report tabs and a Config tab for the phone.',['backend/app/sheets/adapter.py','backend/app/sync/reports.py'])]]},
+ {name:'Sync',c:'--st',st:[[0,['Sync widget','Settings'],D('Sync widget and Settings','Polls status every 15 s and refreshes every query after a cycle; Settings holds the spreadsheet id, key upload and interval.',['frontend/src/components/SyncStatus.tsx','frontend/src/pages/Settings.tsx'])],[1,['/api/sync'],D('Sync routes','Status, config, Sync now, credentials, interval, compact, tab order and logs.',['backend/app/api/sync.py'])],[2,['scheduler','engine'],D('Scheduler and engine','One cycle every interval, never two at once: pull, push, tidy, periods, reports if anything changed, tab order.',['backend/app/sync/scheduler.py','backend/app/sync/engine.py'])],[3,[],null],[4,[],null]]},
+ {name:'Dashboard',c:'--api',st:[[0,['Dashboard','Compare'],D('Dashboard and Compare','KPIs, charts, budgets, insight card; Compare puts two periods side by side.',['frontend/src/pages/Dashboard.tsx','frontend/src/pages/Compare.tsx'])],[1,['/api/dashboard'],D('Dashboard routes','Fifteen read-only endpoints, each scoped by date range.',['backend/app/api/dashboard.py'])],[2,['calculations.py'],D('Dashboard calculations','Pure functions over transactions, unit-tested without a database.',['backend/app/dashboard/calculations.py'])],[3,[],null]]},
+ {name:'Local AI',c:'--tool',st:[[0,['Quick add · Ask','AI search'],D('AI features','Quick add drafts a row, AI search fills filters, Ask answers questions with the rows behind them.',['frontend/src/components/AskDrawer.tsx','frontend/src/pages/Transactions.tsx'])],[1,['/api/llm'],D('LLM routes','Sixteen endpoints, each keeping its prompt and JSON schema.',['backend/app/api/llm.py'])],[2,['llm router'],D('LLM router','Loads models on first use, falls back to CPU, returns schema-checked JSON.',['backend/app/llm/router.py','backend/app/llm/config.py'])],[3,['models/*.litertlm'],D('Model files','Qwen3 4B, Qwen3 0.6B and SmolLM2 on local disk.',['backend/models/'])]]}
+];
+const cols=['Browser','HTTP API','Logic','Local disk','Outside'];
+const caps=[{col:3,from:1,to:3,label:['Active profile .db','(SQLite)'],ref:'1:3'},{col:4,from:1,to:2,label:['Google Sheet','(per profile)'],ref:'1:4'}];
+const esc=s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const capFor=(j,col)=>caps.find(cp=>cp.col===col&&j>=cp.from&&j<=cp.to);
+const keyFor=(j,col)=>{const cp=capFor(j,col);return cp?cp.ref:j+':'+col};
+const find=k=>{const[j,col]=k.split(':').map(Number);return{ln:lines[j],st:lines[j].st.find(s=>s[0]===col)}};
+let sel='1:2';
+const el=document.getElementById('map'),det=document.getElementById('detail'),nar=document.getElementById('narrow');
+const draw=()=>{
+  const W=el.clientWidth,H=el.clientHeight;if(!W)return;
+  const cw=(W-32)/cols.length,cx=i=>16+cw*(i+.5),y0=86,gap=(H-y0-60)/(lines.length-1),ly=j=>y0+j*gap;
+  let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Feature lines across layers">`;
+  cols.forEach((c,i)=>{s+=`<line x1="${cx(i)}" y1="34" x2="${cx(i)}" y2="${H-12}" stroke="var(--rule)" stroke-dasharray="2 5"/><text x="${cx(i)}" y="24" text-anchor="middle" font-size="14" font-weight="600" fill="var(--muted)">${c}</text>`});
+  lines.forEach((ln,j)=>{const y=ly(j),a=cx(ln.st[0][0]),b=cx(ln.st[ln.st.length-1][0]);s+=`<line x1="${a}" y1="${y}" x2="${b}" y2="${y}" stroke="var(${ln.c})" stroke-width="9" stroke-linecap="round"/><text x="${a+12}" y="${y-14}" font-size="13" font-weight="800" fill="var(${ln.c})">${esc(ln.name)}</text>`});
+  caps.forEach(cp=>{const x=cx(cp.col),t=ly(cp.from)-16,bt=ly(cp.to)+16,on=sel===cp.ref;s+=`<g class="st" data-k="${cp.ref}" tabindex="0" role="button"><rect x="${x-17}" y="${t}" width="34" height="${bt-t}" rx="17" fill="${on?'var(--ink)':'var(--panel)'}" stroke="var(--ink)" stroke-width="3.5"/>`;cp.label.forEach((l,k)=>{s+=`<text x="${x}" y="${bt+20+k*16}" text-anchor="middle" font-size="13" font-weight="${k?400:700}" fill="var(--ink)">${esc(l)}</text>`});s+='</g>'});
+  lines.forEach((ln,j)=>{const y=ly(j);ln.st.forEach(st=>{const x=cx(st[0]);const cp=capFor(j,st[0]);if(cp){s+=`<circle cx="${x}" cy="${y}" r="5" fill="${sel===cp.ref?'var(--panel)':'var(--ink)'}" pointer-events="none"/>`;return}const k=j+':'+st[0],on=sel===k;s+=`<g class="st" data-k="${k}" tabindex="0" role="button"><circle cx="${x}" cy="${y}" r="22" fill="transparent"/><circle class="ring" cx="${x}" cy="${y}" r="${on?10:7.5}" fill="${on?'var('+ln.c+')':'var(--panel)'}" stroke="var(${ln.c})" stroke-width="4"/>`;st[1].forEach((l,n)=>{s+=`<text x="${x}" y="${y+26+n*16}" text-anchor="middle" font-size="13" font-weight="${on?700:400}" fill="var(--ink)">${esc(l)}</text>`});s+='</g>'})});
+  el.innerHTML=s+'</svg>';
+};
+const show=()=>{const{ln,st}=find(sel),d=st[2],cp=caps.find(c=>c.ref===sel);det.style.setProperty('--sel','var('+ln.c+')');det.innerHTML=`<div><div class="kicker">${cp?'Shared station':esc(ln.name)+' line'}</div><h3>${esc(d.t)}</h3><p>${esc(d.b)}</p></div><div class="fl"><b>Files</b><ul>${d.f.map(f=>'<li><code>'+esc(f)+'</code></li>').join('')}</ul></div>`};
+const narrow=()=>{nar.innerHTML='<ul>'+lines.map((ln,j)=>'<li><b style="background:var('+ln.c+')">'+esc(ln.name)+'</b><div>'+ln.st.map(st=>{const k=keyFor(j,st[0]),cp=capFor(j,st[0]);return '<button type="button" data-k="'+k+'" aria-pressed="'+(sel===k)+'">'+esc(cp?cp.label[0]:st[1].join(' '))+'</button>'}).join('')+'</div></li>').join('')+'</ul>'};
+const pick=k=>{if(!k)return;sel=k;draw();narrow();show()};
+el.addEventListener('click',e=>{const g=e.target.closest('.st');if(g)pick(g.dataset.k)});
+el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){const g=e.target.closest('.st');if(g){e.preventDefault();pick(g.dataset.k)}}});
+nar.addEventListener('click',e=>{const b=e.target.closest('button');if(b)pick(b.dataset.k)});
+const ro2=new ResizeObserver(draw);ro2.observe(el);
+narrow();show();
+}
+</script>

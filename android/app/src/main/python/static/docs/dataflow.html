@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Budget Tracker Data Flow</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a low-level design reference for the code's owner
+   IDEA one metro line: a single transaction's journey, changing colour as it moves from write to sync to the UI
+   PICTURE the route with 45-degree bends; every station clickable to open its detail
+   COLOUR white / night #0e1116, ink, red for the write path, green for sync, blue for the UI
+   TYPE Figtree 800 headings, Figtree text, JetBrains Mono for code
+   LAYOUT title and summary on top, journey full width with its detail panel, then expandable flows */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#10141a,#e8ecf1);--muted:light-dark(#596370,#9ba6b2);--rule:light-dark(#e2e5e9,#252b34);--panel:light-dark(#f5f6f8,#151a21);--red:light-dark(#e6261f,#ff5a4f);--blue:light-dark(#0a5cff,#5b93ff);--green:light-dark(#00a05a,#2ec27e);--amber:light-dark(#b07a00,#ffb400)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;margin:0;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-weight:800;font-size:clamp(32px,4.4vw,50px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;max-width:18ch}
+h2{font-weight:800;font-size:26px;line-height:1.15;letter-spacing:-.01em;margin:0 0 10px}
+p{margin:0 0 12px;max-width:68ch}
+.lede{font-size:18px;max-width:70ch}
+.legend{display:flex;flex-wrap:wrap;gap:8px 20px;margin:6px 0 0;font-size:14px;font-weight:600}
+.legend span::before{content:"";display:inline-block;width:22px;height:7px;border-radius:4px;background:var(--c);margin-right:8px;vertical-align:2px}
+.map{margin-top:24px;border:1px solid var(--rule);border-radius:14px;background:var(--panel);padding:8px}
+.fig{position:relative}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{paint-order:stroke;stroke:var(--panel);stroke-width:4px;font-family:Figtree,system-ui,sans-serif}
+.st{cursor:pointer}
+.st:focus{outline:none}
+.st:hover .ring,.st:focus-visible .ring{stroke-width:6}
+.cap{font-size:14px;color:var(--muted);margin:8px 4px 0}
+.detail{margin:12px 4px 4px;background:var(--bg);border:1px solid var(--rule);border-left:6px solid var(--sel,var(--ink));border-radius:10px;padding:16px 18px;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:8px 28px;animation:open .18s ease-out}
+.detail h3{margin:0 0 6px;font-size:20px;font-weight:800}
+.detail .kicker{font-size:13px;font-weight:600;color:var(--sel);margin-bottom:2px}
+.detail p{font-size:15px;margin:0 0 8px}
+.detail ul{margin:0;padding-left:18px;font-size:14px}
+.detail li{margin-bottom:4px}
+.detail .side b{display:block;font-size:13px;color:var(--muted);font-weight:600;margin:0 0 4px}
+.nav{display:flex;gap:8px;margin-top:10px}
+.nav button{font:inherit;font-size:14px;background:var(--panel);color:var(--ink);border:1px solid var(--rule);border-radius:8px;padding:6px 12px;min-height:36px;cursor:pointer}
+.nav button:hover{border-color:var(--ink)}
+@keyframes open{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+section{border-top:1px solid var(--rule)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-weight:600;color:var(--muted);font-size:13px;border-bottom:1px solid var(--rule);padding:8px 10px}
+td{border-bottom:1px solid var(--rule);padding:9px 10px;vertical-align:top}
+code{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13.5px;overflow-wrap:anywhere}
+.two{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:40px;align-items:start}
+.verdict{font-weight:700}
+.ok{color:var(--green)}.bad{color:var(--red)}.mid{color:var(--amber)}
+details.flow{border:1px solid var(--rule);border-radius:10px;margin:0 0 10px;background:var(--bg)}
+details.flow[open]{border-color:color-mix(in srgb,var(--fc) 55%,var(--rule))}
+details.flow summary{list-style:none;cursor:pointer;padding:14px 18px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center}
+details.flow summary::-webkit-details-marker{display:none}
+details.flow summary i{width:12px;height:12px;border-radius:50%;background:var(--fc)}
+details.flow summary b{font-size:17px}
+details.flow summary span{display:block;color:var(--muted);font-size:14px;font-weight:400}
+details.flow summary em{font-style:normal;font-size:20px;color:var(--muted);transition:transform .15s}
+details.flow[open] summary em{transform:rotate(45deg)}
+ol.seq{margin:0;padding:4px 18px 16px 18px;list-style:none;counter-reset:s}
+ol.seq li{position:relative;padding:8px 0 8px 40px;border-top:1px solid var(--rule);counter-increment:s;font-size:15px}
+ol.seq li::before{content:counter(s);position:absolute;left:0;top:8px;width:26px;height:26px;border-radius:50%;border:3px solid var(--fc);font-size:12px;font-weight:800;display:grid;place-items:center;line-height:1}
+ol.seq li small{display:block;color:var(--muted);font-size:13px}
+@media(max-width:860px){.two,.detail{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--muted);font-size:12px;flex:none}}
+@media(prefers-reduced-motion:reduce){.detail{animation:none}details.flow summary em{transition:none}}
+</style>
+
+<div class="band"><div class="wrap">
+  <p style="margin:0 0 10px;font-size:15px"><a href="/" style="color:var(--blue)">← Back to the app</a> · <a href="codebase.html" style="color:var(--blue)">Codebase map</a></p>
+  <h1>How data moves through the Budget Tracker</h1>
+  <p class="lede">Every change is written to the active profile's SQLite file first and marked <code>pending</code>. A background cycle, every 45 seconds by default, pulls the Google Sheet, merges it with a three-way hash, pushes pending rows, then rebuilds report tabs. The browser learns the result by polling sync status and refetching.</p>
+  <div class="legend"><span style="--c:var(--red)">Write path</span><span style="--c:var(--green)">Sync cycle</span><span style="--c:var(--blue)">Back to the UI</span></div>
+  <div class="map">
+    <div class="fig" id="route"></div>
+    <p class="cap">One transaction's journey. Click any station, or use the arrows, to see what happens there and which code does it.</p>
+    <div class="detail" id="detail" aria-live="polite"></div>
+  </div>
+</div></div>
+
+<section class="band"><div class="wrap two">
+  <div>
+    <h2>The merge decides by comparing three hashes</h2>
+    <p>Each transaction keeps <code>content_hash</code> (its current app value) and <code>last_synced_hash</code> (the value both sides agreed on at the last sync). On every pull the Sheet row is hashed too. The deleted flag is part of every hash, so a delete is just another change.</p>
+    <p>Code: <code>TransactionRepository.upsert_from_sheet()</code>.</p>
+  </div>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Sheet changed?</th><th>App changed?</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td data-l="Sheet">No</td><td data-l="App">Either</td><td data-l="Result"><span class="verdict ok">unchanged</span>; a pending app edit is pushed next</td></tr>
+      <tr><td data-l="Sheet">Yes</td><td data-l="App">No</td><td data-l="Result"><span class="verdict ok">updated</span>; Sheet values copied into the app, marked synced</td></tr>
+      <tr><td data-l="Sheet">Yes</td><td data-l="App">Yes, same value</td><td data-l="Result"><span class="verdict ok">updated</span>; both sides converged, marked synced</td></tr>
+      <tr><td data-l="Sheet">Yes</td><td data-l="App">Yes, different</td><td data-l="Result"><span class="verdict bad">conflict</span>; Sheet snapshot stored, row waits on the Conflicts page</td></tr>
+      <tr><td data-l="Sheet">New row, no id</td><td data-l="App">n/a</td><td data-l="Result"><span class="verdict mid">created</span>; id assigned and written back to the Sheet</td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<section class="band"><div class="wrap two">
+  <div>
+    <h2>A sync cycle runs eight phases, each on its own</h2>
+    <p>If one phase fails, its error is logged and added to the summary, and the cycle carries on. The status becomes <code>error</code>, or <code>rate_limited</code> when the failure is Google's 429 or quota message.</p>
+    <p>Code: <code>scheduler.run_once()</code> → <code>engine.run_sync_cycle()</code>.</p>
+  </div>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Phase</th><th>Reads</th><th>Writes</th></tr></thead>
+    <tbody>
+      <tr><td data-l="Phase">Ensure sheet</td><td data-l="Reads">Transactions tab</td><td data-l="Writes">Header row if missing</td></tr>
+      <tr><td data-l="Phase">Pull</td><td data-l="Reads">Every Sheet row</td><td data-l="Writes">SQLite via the three-way merge; new ids back to the Sheet</td></tr>
+      <tr><td data-l="Phase">Push</td><td data-l="Reads">Rows with <code>sync_status = pending</code></td><td data-l="Writes">Update known rows, append new ones, mark synced</td></tr>
+      <tr><td data-l="Phase">Compact and sort</td><td data-l="Reads">Transactions tab</td><td data-l="Writes">Removes blank rows, sorts by date</td></tr>
+      <tr><td data-l="Phase">Periods</td><td data-l="Reads">Transaction months, Sheet tabs</td><td data-l="Writes"><code>monthly_periods</code></td></tr>
+      <tr><td data-l="Phase">Reports</td><td data-l="Reads">All data, only if something changed</td><td data-l="Writes">Dashboard, month, weekly, yearly, saved-view and Config tabs</td></tr>
+      <tr><td data-l="Phase">Tab order</td><td data-l="Reads">Sheet tab list</td><td data-l="Writes">Month tabs reordered</td></tr>
+      <tr><td data-l="Phase">Status</td><td data-l="Reads">Phase errors</td><td data-l="Writes"><code>idle</code>, <code>error</code> or <code>rate_limited</code>, <code>last_synced_at</code></td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>Every other flow, step by step</h2>
+  <p>Click a flow to open its sequence.</p>
+  <div id="flows"></div>
+</div></section>
+
+<section class="band"><div class="wrap two">
+  <div>
+    <h2>Where each piece of state lives</h2>
+    <p>Nothing important lives only in the browser. Local storage holds preferences; everything else is on disk or in Sheets.</p>
+  </div>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>State</th><th>Stored in</th><th>Scope</th></tr></thead>
+    <tbody>
+      <tr><td data-l="State">Transactions, budgets, views, chat</td><td data-l="Stored"><code>data/&lt;uuid&gt;.db</code></td><td data-l="Scope">One profile</td></tr>
+      <tr><td data-l="State">Category groups, custom KPIs</td><td data-l="Stored"><code>data/&lt;uuid&gt;.db</code>, mirrored to the Config tab</td><td data-l="Scope">One profile</td></tr>
+      <tr><td data-l="State">Profiles, Accounts, active profile</td><td data-l="Stored"><code>data/users_registry.yaml</code></td><td data-l="Scope">Whole install</td></tr>
+      <tr><td data-l="State">Google key</td><td data-l="Stored"><code>data/credentials/&lt;profile&gt;.enc</code></td><td data-l="Scope">One profile, encrypted</td></tr>
+      <tr><td data-l="State">Sync status</td><td data-l="Stored">In memory in <code>scheduler._status</code></td><td data-l="Scope">Process; resets on restart</td></tr>
+      <tr><td data-l="State">Sheet mirror and reports</td><td data-l="Stored">The profile's spreadsheet</td><td data-l="Scope">One profile</td></tr>
+      <tr><td data-l="State">Viewer list for the phone</td><td data-l="Stored">Manifest spreadsheet</td><td data-l="Scope">Whole install</td></tr>
+      <tr><td data-l="State">Login gate, page size, open panels</td><td data-l="Stored">Browser session and local storage</td><td data-l="Scope">One browser</td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<script>
+{
+const C={w:'--red',s:'--green',u:'--blue'};
+const S=[
+ ['w',['Quick add','or the form'],'Entry in the browser','The user types a row in the add form, or a sentence into Quick add. Quick add asks Qwen3 4B only for category, type and days ago; the amount and description are taken from the user\'s own text in Python, and the result fills a draft row the user still has to save.',['frontend/src/pages/Transactions.tsx','backend/app/api/llm.py: quick_add'],['Nothing is saved until "Save"','Category guess and autocomplete run as you type']],
+ ['w',['POST','/api/transactions'],'Request reaches FastAPI','enforce_read_only lets the write through (it only blocks on Android), require_auth checks the optional LAN password, and Pydantic validates the body: positive amount, type Income or Expense.',['backend/app/main.py','backend/app/auth.py','backend/app/schemas.py: TransactionIn'],['Bulk saves use POST /bulk with up to 200 rows']],
+ ['w',['create()','pending'],'Repository writes the row','The category and account are created if new, a public id like TXN-2026-000023 is assigned, period_key is derived from the date, content_hash is computed and sync_status is set to pending.',['backend/app/repositories/transactions.py'],['Edits recompute content_hash and go back to pending','Deletes set deleted_at, also pending']],
+ ['w',['Active profile','.db'],'Committed to SQLite','The session is bound to whichever profile is active, so the row lands in that profile\'s own file. The response returns at once with sync_status pending, and the table shows a pending badge.',['backend/app/db.py: get_session','backend/data/<uuid>.db'],['Amount stored as integer paise']],
+ ['s',['Scheduler','tick'],'The next sync cycle starts','APScheduler fires run_once() every interval (45 s by default, per profile). A non-blocking lock means a "Sync now" click during a running cycle returns "already in progress" instead of queuing.',['backend/app/sync/scheduler.py'],['max_instances=1, coalesce=True','Skipped if no spreadsheet or key is configured']],
+ ['s',['Decrypt key,','open client'],'Google client is built','The profile\'s key file is decrypted in memory with the Fernet key, never written out in plain text, and wrapped in an HTTP client with a 60-second timeout. Calls go through a 60-per-minute limiter and up to four retries with backoff.',['backend/app/credentials_crypto.py','backend/app/sheets/adapter.py'],['Falls back to the shared .env key if the profile has none']],
+ ['s',['Pull','Sheet → DB'],'Pull and three-way merge','Every row of the Transactions tab is parsed and merged by hash. Hand edits in the Sheet flow into the app; rows typed into the Sheet without an id get one written back. The row number of every id is remembered for the push.',['backend/app/sync/engine.py: pull','backend/app/sheets/mapping.py'],['Unparseable rows are logged and skipped, not fatal']],
+ ['s',['Push','DB → Sheet'],'Push pending rows','Pending rows whose id was seen in the pull are updated in place; the rest are appended. Then each is marked synced and the session commits.',['backend/app/sync/engine.py: push'],['A deleted row is written with its deleted flag']],
+ ['s',['Reports','and tabs'],'Reports and tab order','If anything changed this cycle, every report tab is regenerated: dashboard, each month, weekly, yearly, saved views and the Config tab. Then month tabs are reordered. Quiet cycles skip the reports to save quota.',['backend/app/sync/reports.py','backend/app/sync/periods.py'],['This is the phase that can take a minute or more']],
+ ['s',['Status','updated'],'Status recorded','The in-memory status becomes idle with a new last_synced_at, or error or rate_limited with the reason. After the cycle the viewer manifest and registry backup are republished for the phone.',['backend/app/sync/scheduler.py: _set_status'],['Lives in memory only; restarts reset it']],
+ ['u',['Widget polls','every 15 s'],'The UI notices','SyncStatusWidget polls /api/sync/status. Long cycles show how many seconds they have run; failures show their reason on hover.',['frontend/src/components/SyncStatus.tsx'],['Switching back to the tab also triggers a refetch']],
+ ['u',['invalidate','queries'],'Caches are marked stale','When last_synced_at changes, the widget calls invalidateQueries() with no key, so every query on the page refetches, wherever the cycle came from.',['frontend/src/components/SyncStatus.tsx','frontend/src/main.tsx'],['staleTime 10 s, refetch on window focus']],
+ ['u',['Row shows','synced'],'The badge turns green','The Transactions list refetches and the row now reads synced. The same row is in the Sheet, its month tab and the reports.',['frontend/src/pages/Transactions.tsx'],['Permanent delete is allowed only once synced']]
+];
+const esc=s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const el=document.getElementById('route'),det=document.getElementById('detail');
+let sel=2;
+const layout=W=>{
+  const pts=[];
+  if(W>=820){
+    const d=72,mL=d+18,mR=d+18,y1=54,gap=150,cw=(W-mL-mR)/4;
+    for(let i=0;i<5;i++)pts.push([mL+i*cw,y1]);
+    for(let i=0;i<5;i++)pts.push([W-mR-i*cw,y1+gap]);
+    for(let i=0;i<3;i++)pts.push([mL+i*cw*1.6,y1+2*gap]);
+    const path=[[pts[0],pts[4]],[pts[4],[pts[4][0]+d,y1+gap/2],pts[5]],[pts[5],pts[9]],[pts[9],[pts[9][0]-d,y1+1.5*gap],pts[10]],[pts[10],pts[12]]];
+    return{pts,H:y1+2*gap+70,below:true,path};
+  }
+  const x=34,top=28,step=66;
+  for(let i=0;i<S.length;i++)pts.push([x,top+i*step]);
+  return{pts,H:top+(S.length-1)*step+40,below:false,path:null};
+};
+const draw=()=>{
+  const W=el.clientWidth;if(!W)return;
+  const L=layout(W);el.style.height=L.H+'px';
+  let s=`<svg viewBox="0 0 ${W} ${L.H}" role="img" aria-label="Journey of one transaction">`;
+  for(let i=0;i<S.length-1;i++){
+    const a=L.pts[i],b=L.pts[i+1],c=S[i+1][0]===S[i][0]?C[S[i][0]]:C[S[i+1][0]];
+    let p=`M${a[0]} ${a[1]}`;
+    if(L.below&&i===4)p+=` L${a[0]+72} ${(a[1]+b[1])/2} L${b[0]} ${b[1]}`;
+    else if(L.below&&i===9)p+=` L${a[0]-72} ${(a[1]+b[1])/2} L${b[0]} ${b[1]}`;
+    else p+=` L${b[0]} ${b[1]}`;
+    s+=`<path d="${p}" fill="none" stroke="var(${c})" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>`;
+  }
+  if(L.below){
+    s+=`<text x="${L.pts[0][0]}" y="${L.pts[0][1]-22}" font-size="13" font-weight="800" fill="var(--red)">Write</text>`;
+    s+=`<text x="${L.pts[5][0]}" y="${L.pts[5][1]-22}" text-anchor="end" font-size="13" font-weight="800" fill="var(--green)">Sync cycle</text>`;
+    s+=`<text x="${L.pts[10][0]}" y="${L.pts[10][1]-22}" font-size="13" font-weight="800" fill="var(--blue)">Back to the UI</text>`;
+  }
+  S.forEach((st,i)=>{
+    const[x,y]=L.pts[i],on=i===sel,col=`var(${C[st[0]]})`;
+    s+=`<g class="st" data-i="${i}" tabindex="0" role="button" aria-label="${esc(st[2])}"><circle cx="${x}" cy="${y}" r="24" fill="transparent"/><circle class="ring" cx="${x}" cy="${y}" r="${on?12:8.5}" fill="${on?col:'var(--panel)'}" stroke="${col}" stroke-width="4"/>`;
+    st[1].forEach((t,n)=>{
+      const anc=L.below&&i===4?['end',x+10]:L.below&&i===9?['start',x-10]:['middle',x];
+      if(L.below)s+=`<text x="${anc[1]}" y="${y+30+n*16}" text-anchor="${anc[0]}" font-size="13" font-weight="${on?700:400}" fill="var(--ink)">${esc(t)}</text>`;
+      else s+=`<text x="${x+24}" y="${y-2+n*16}" font-size="14" font-weight="${on?700:400}" fill="var(--ink)">${esc(t)}</text>`;
+    });
+    s+='</g>';
+  });
+  el.innerHTML=s+'</svg>';
+};
+const label={w:'Write path',s:'Sync cycle',u:'Back to the UI'};
+const show=()=>{
+  const st=S[sel];
+  det.style.setProperty('--sel',`var(${C[st[0]]})`);
+  det.innerHTML=`<div><div class="kicker">${label[st[0]]} · stop ${sel+1} of ${S.length}</div><h3>${esc(st[2])}</h3><p>${esc(st[3])}</p><ul>${st[5].map(p=>'<li>'+esc(p)+'</li>').join('')}</ul><div class="nav"><button type="button" data-d="-1"${sel===0?' disabled':''}>← Previous</button><button type="button" data-d="1"${sel===S.length-1?' disabled':''}>Next →</button></div></div><div class="side"><b>Code</b><ul>${st[4].map(f=>'<li><code>'+esc(f)+'</code></li>').join('')}</ul></div>`;
+  det.style.animation='none';void det.offsetWidth;det.style.animation='';
+};
+const pick=i=>{sel=Math.max(0,Math.min(S.length-1,i));draw();show()};
+el.addEventListener('click',e=>{const g=e.target.closest('.st');if(g)pick(+g.dataset.i)});
+el.addEventListener('keydown',e=>{const g=e.target.closest('.st');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();pick(+g.dataset.i);const n=el.querySelector('[data-i="'+sel+'"]');if(n)n.focus()}});
+det.addEventListener('click',e=>{const b=e.target.closest('button[data-d]');if(b)pick(sel+(+b.dataset.d))});
+const ro=new ResizeObserver(draw);ro.observe(el);
+show();
+
+const F=[
+ ['--blue','Login and profile switch','From the login screen to an active profile database',[
+  ['Login page posts the Account name and password','POST /api/account/login'],
+  ['Password checked against the PBKDF2 hash in users_registry.yaml','user_registry.verify_account_password'],
+  ['A cookie "name:expiry:HMAC" is set, valid 30 days','account_session.create_token'],
+  ['The first profile owned by that Account is activated','POST /api/users/{profile}/activate'],
+  ['registry.set_active(), then switch_active_db() rebinds the engine and runs init_db()','db.py: new tables and columns appear here'],
+  ['The scheduler reloads that profile\'s spreadsheet id, key path and interval','scheduler._load_settings_for_active_user'],
+  ['Browser stores the login-gate flag in sessionStorage and loads the Dashboard','lib/loginGate.ts']]],
+ ['--red','Edit, delete, restore, permanent delete','Deletes are soft until the Sheet agrees',[
+  ['Edit: PUT /api/transactions/{id} rewrites fields, recomputes content_hash, sets pending','Next push updates the same Sheet row'],
+  ['Delete: sets deleted_at and pending; the row moves to Trash','The Sheet row gets its deleted flag on the next push'],
+  ['Restore: clears deleted_at, sets pending','POST /{id}/restore'],
+  ['Permanent delete is refused until the deletion has synced','can_permanently_delete in /trash'],
+  ['When allowed, the Sheet row is blanked first, then the local row removed','_clear_synced_rows_from_sheet, clear_sheet_rows'],
+  ['If clearing the Sheet fails, nothing is deleted locally','Otherwise the row would come back on the next pull']]],
+ ['--red','Conflict resolution','When both sides changed a row differently',[
+  ['Pull finds the Sheet and app both changed and disagree','upsert_from_sheet returns "conflict"'],
+  ['Sheet values are saved as conflict_sheet_snapshot; the app values stay','Row shows a conflict badge'],
+  ['Conflicts page lists app and Sheet side by side','GET /api/conflicts'],
+  ['User picks keep app, keep Sheet, or keep both','POST /api/conflicts/{id}/resolve'],
+  ['Keep app: marked pending, pushed over the Sheet. Keep Sheet: snapshot applied. Both: a copy is created','Next cycle settles it']]],
+ ['--green','Dashboard figures, groups and custom KPIs','How a period becomes tiles, with no figure hard-coded per bucket',[
+  ['Dashboard asks for the period: GET /api/dashboard/summary and GET /api/kpis/values','Same range, worked out on the server'],
+  ['Each expense row lands in the group of its category; a group that counts as spending also adds to Expenses','calculations.totals() returns one total per group'],
+  ['The UI draws one tile per group except Expenses, so a new group in Settings is a new tile','Dashboard.tsx maps over summary.groups'],
+  ['The formula of each custom KPI is parsed with ast and walked: only numbers, + - * /, brackets and known names','kpi_formula.evaluate(); income, expenses, net and every group key'],
+  ['A formula that fails for this period returns its reason, shown on that tile only','e.g. Division by zero'],
+  ['Moving a category to another group in Settings moves every past transaction with it','PUT /api/categories/{id}/group; no recategorizing'],
+  ['Groups and KPIs are written to the Config tab; the phone rebuilds both from it','reports.regenerate_config_tab, viewers._apply_config']]],
+ ['--amber','Import from CSV or bank PDF','Preview first, commit only what the user keeps',[
+  ['File uploaded to the preview endpoint','POST /api/imports/csv/preview or /pdf/preview'],
+  ['Parser finds date, description, amount and type columns or statement lines','imports/csv_parser.py, pdf_parser.py, post_parser.py'],
+  ['Each row gets a category guess and a duplicate check (same date, type and amount)','TransactionRepository.find_duplicates'],
+  ['User edits categories and unticks duplicates in the preview table','pages/Import.tsx'],
+  ['Commit creates the rows as pending; the next cycle pushes them','POST /api/imports/csv/commit']]],
+ ['--amber','Ask, AI search and insights','The model phrases; Python computes',[
+  ['Ask: Qwen3 4B extracts category, type, range and intent as schema-checked JSON','query_parse task'],
+  ['The figure and the matching rows are computed in Python from SQLite','api/llm.py: ask'],
+  ['The model phrases the answer; it is kept only if it still contains the computed number','_answer_is_faithful, else a plain fallback sentence'],
+  ['Answer, rows, confidence and model are saved to the chat thread','chat_threads, chat_messages'],
+  ['AI search reuses query_parse to fill the Transactions filters directly','POST /api/llm/search_parse']]],
+ ['--green','The Android phone','A read-only copy that pulls on its own',[
+  ['Desktop writes the Viewers and Registry Backup tabs after each sync','reports.regenerate_viewer_manifest'],
+  ['Phone\'s refresh loop reads the manifest, then each viewer\'s Transactions and Config tabs','viewers.refresh_all'],
+  ['Rows are pulled into viewer_<name>.db with the same pull() the desktop uses','No push: writes are blocked'],
+  ['A browser on the Wi-Fi enters the LAN password, picks a viewer, gets its own cookie','server.py, per-request session'],
+  ['Any POST, PUT or DELETE returns 403','enforce_read_only middleware']]],
+ ['--blue','Start and stop','What happens when run.bat starts and stops the server',[
+  ['run.bat builds the frontend, prepares the venv, starts uvicorn','run.bat'],
+  ['A hidden poller waits for /health to answer, then opens the browser','Up to 30 tries'],
+  ['Startup: init_db, default categories, LAN-password migration, registry recovery if the file was missing','main.on_startup'],
+  ['The scheduler starts and fires its first cycle at once; the AI models warm up','scheduler.start, llm_router.warm_up'],
+  ['Ctrl+C runs one last sync so pending rows reach the Sheet, then stops the scheduler','main.on_shutdown'],
+  ['Closing the window or a forced kill skips that final sync; the rows stay pending for next time','Nothing is lost']]]
+];
+document.getElementById('flows').innerHTML=F.map((f,i)=>`<details class="flow" style="--fc:var(${f[0]})"${i===0?' open':''}><summary><i></i><div><b>${esc(f[1])}</b><span>${esc(f[2])}</span></div><em>+</em></summary><ol class="seq">${f[3].map(st=>'<li>'+esc(st[0])+'<small><code>'+esc(st[1])+'</code></small></li>').join('')}</ol></details>`).join('');
+}
+</script>
