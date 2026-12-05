@@ -29,7 +29,8 @@ function MetricChip({
   );
 }
 
-export function MetricsRow({ highlights }: { highlights: Highlights | undefined }) {
+/** `extra` items join the same draggable row (e.g. the AI Explain chip). */
+export function MetricsRow({ highlights, extra = [] }: { highlights: Highlights | undefined; extra?: SortableGridItem[] }) {
   const comparison = highlights?.comparison;
   // A rupee difference, not a percentage: Net can be zero or negative (a
   // losing week is a valid state), so a PERCENTAGE change against a
@@ -92,5 +93,5 @@ export function MetricsRow({ highlights }: { highlights: Highlights | undefined 
     },
   ];
 
-  return <SortableGrid storageKey="dashboard.metricsOrder" items={items} className="mb-5 flex flex-wrap gap-3" />;
+  return <SortableGrid storageKey="dashboard.metricsOrder" items={[...items, ...extra]} className="mb-5 flex flex-wrap gap-3" />;
 }

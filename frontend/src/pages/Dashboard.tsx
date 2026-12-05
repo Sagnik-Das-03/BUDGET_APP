@@ -11,7 +11,7 @@ import { KpiRow, type KpiTileData } from '../components/KpiRow';
 import { TrendChart } from '../components/TrendChart';
 import { CategoryChart } from '../components/CategoryChart';
 import { BudgetChart } from '../components/BudgetChart';
-import { InsightCard } from '../components/InsightCard';
+import { InsightChip, InsightPanel } from '../components/InsightCard';
 import { CategoryTrends } from '../components/CategoryTrends';
 import { CategoryConsistency } from '../components/CategoryConsistency';
 import { SpendingPatternCard } from '../components/SpendingPatternCard';
@@ -324,14 +324,15 @@ export function Dashboard() {
       </div>
 
       <AlertBanner alerts={alerts.data} />
-      <MetricsRow highlights={highlights.data} />
+      <MetricsRow
+        highlights={highlights.data}
+        extra={readOnly ? [] : [{
+          id: 'ai-explain',
+          node: <InsightChip range={effectiveRange} dateBounds={effectiveBounds} label={categoryLabel} />,
+        }]}
+      />
+      {!readOnly && <InsightPanel range={effectiveRange} dateBounds={effectiveBounds} label={categoryLabel} />}
       <KpiRow tiles={tiles} />
-
-      {!readOnly && (
-        <div className="mb-5">
-          <InsightCard range={effectiveRange} dateBounds={effectiveBounds} label={categoryLabel} />
-        </div>
-      )}
 
       <SortableGrid
         storageKey="dashboard.cardOrder"
