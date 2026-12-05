@@ -116,6 +116,22 @@ class SavingsGoal(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
+class DismissedRecurringIncome(Base):
+    """A recurring-income suggestion the user explicitly dismissed for one
+    specific month - see TransactionRepository.missing_recurring_income's
+    docstring for how the suggestion itself is computed. Keyed by (amount,
+    period_key), not dismissed globally - skipping "already got this one"
+    for THIS month doesn't suppress it forever; it suggests again next
+    month if the same amount keeps recurring."""
+    __tablename__ = "dismissed_recurring_incomes"
+    __table_args__ = (UniqueConstraint("amount", "period_key", name="uq_dismissed_recurring_income"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    amount: Mapped[float] = mapped_column(MoneyPaise, nullable=False)
+    period_key: Mapped[str] = mapped_column(String(7), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
 class AppSetting(Base):
     """Generic runtime-editable key/value store - e.g. a sync interval override
     from the UI - that takes effect immediately and survives restarts, unlike

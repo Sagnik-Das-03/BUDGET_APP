@@ -9,7 +9,10 @@ from app.models import Account, Category, SyncStatus, Transaction, TransactionTy
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
 from app.repositories.transactions import TransactionRepository
-from app.schemas import BulkCreateIn, BulkDeleteIn, RecurringIncomeSuggestion, TransactionIn, TransactionOut, TransactionTrashOut
+from app.schemas import (
+    BulkCreateIn, BulkDeleteIn, DismissRecurringIncomeIn, RecurringIncomeSuggestion, TransactionIn, TransactionOut,
+    TransactionTrashOut,
+)
 from app.sync import scheduler
 from app.sync.engine import clear_sheet_rows
 from app.utils import period_key_for
@@ -215,6 +218,17 @@ def recurring_income(session: Session = Depends(get_session)):
     so "recurring_income" isn't swallowed as an id, same reasoning as /pending above."""
     current_period_key = period_key_for(date_type.today())
     return TransactionRepository(session).missing_recurring_income(current_period_key)
+
+
+@router.post("/recurring_income/dismiss")
+def dismiss_recurring_income(payload: DismissRecurringIncomeIn, session: Session = Depends(get_session)):
+    """"Not this time" for one recurring_income() suggestion, for the
+    CURRENT month only - see TransactionRepository.dismiss_recurring_income.
+    It reappears next month if the same amount keeps recurring; this isn't
+    a permanent "never suggest this amount again"."""
+    current_period_key = period_key_for(date_type.today())
+    TransactionRepository(session).dismiss_recurring_income(payload.amount, current_period_key)
+    return {"dismissed": True}
 
 
 @router.put("/{transaction_id}", response_model=TransactionOut)

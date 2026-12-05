@@ -110,6 +110,10 @@ class RecurringIncomeSuggestion(BaseModel):
     occurrences: int
 
 
+class DismissRecurringIncomeIn(BaseModel):
+    amount: float
+
+
 class SuggestViewNameIn(BaseModel):
     category: list[str] = []
     category_exclude: bool = False

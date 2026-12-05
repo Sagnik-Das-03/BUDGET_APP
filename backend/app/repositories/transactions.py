@@ -4,7 +4,7 @@ from datetime import date as date_type, datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
-from app.models import Account, Category, SyncStatus, Transaction, TransactionSource, TransactionType
+from app.models import Account, Category, DismissedRecurringIncome, SyncStatus, Transaction, TransactionSource, TransactionType
 from app.utils import content_hash, next_transaction_id, normalize_description, period_key_for, shift_period_key, utcnow
 from typing import Optional
 
@@ -174,11 +174,16 @@ class TransactionRepository:
             by_amount.setdefault(round(t.amount, 2), []).append(t)
 
         recent_period_keys = {shift_period_key(current_period_key, -1), shift_period_key(current_period_key, -2)}
+        dismissed_amounts = set(self.session.scalars(
+            select(DismissedRecurringIncome.amount).where(DismissedRecurringIncome.period_key == current_period_key)
+        ))
 
         suggestions = []
         for amount, txns in by_amount.items():
             months = {t.period_key for t in txns}
             if len(months) < RECURRING_RULE_MIN_COUNT or current_period_key in months:
+                continue
+            if round(amount, 2) in dismissed_amounts:
                 continue
             latest = txns[0]  # already ordered by date desc
             if latest.period_key not in recent_period_keys:
@@ -190,6 +195,22 @@ class TransactionRepository:
             })
         suggestions.sort(key=lambda s: -s["amount"])
         return suggestions
+
+    def dismiss_recurring_income(self, amount: float, period_key: str) -> None:
+        """Hides one missing_recurring_income() suggestion for just the one
+        month it was shown for - e.g. "not this time" for a paycheck that
+        didn't actually land this month. Idempotent (a unique constraint on
+        (amount, period_key) backs this, so dismissing twice is a no-op, not
+        an error) since the caller has no easy way to know if it already did."""
+        existing = self.session.scalar(
+            select(DismissedRecurringIncome).where(
+                DismissedRecurringIncome.amount == round(amount, 2),
+                DismissedRecurringIncome.period_key == period_key,
+            )
+        )
+        if existing is None:
+            self.session.add(DismissedRecurringIncome(amount=round(amount, 2), period_key=period_key))
+            self.session.commit()
 
     def find_duplicates(self, *, date: date_type, amount: float, transaction_type: str) -> list[Transaction]:
         """Same date + type + amount (to the paisa) as an existing active transaction -

@@ -258,6 +258,10 @@ export function Transactions() {
   function updateRow(id: number, patch: Partial<NewRow>) {
     setNewRows((rows) => rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   }
+  const dismissRecurringIncome = useMutation({
+    mutationFn: (amount: number) => api.dismissRecurringIncome(amount),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['recurringIncome'] }),
+  });
   function addRecurringIncomeRow(s: RecurringIncomeSuggestion) {
     setShowAddForm(true);
     const row: NewRow = {
@@ -518,6 +522,13 @@ const saveView = useMutation({
                 </span>
                 <Button size="sm" variant="outline" className="ml-auto" onClick={() => addRecurringIncomeRow(s)}>
                   Add it
+                </Button>
+                <Button
+                  size="sm" variant="ghost"
+                  disabled={dismissRecurringIncome.isPending}
+                  onClick={() => dismissRecurringIncome.mutate(s.amount)}
+                >
+                  Discard
                 </Button>
               </div>
             ))}

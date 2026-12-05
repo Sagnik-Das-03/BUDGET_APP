@@ -138,6 +138,10 @@ export const api = {
   // A fixed amount (salary, say) recurring across 3+ distinct months that
   // hasn't shown up yet this month - see the backend's missing_recurring_income.
   recurringIncome: () => request<RecurringIncomeSuggestion[]>('/api/transactions/recurring_income'),
+  dismissRecurringIncome: (amount: number) =>
+    request<{ dismissed: boolean }>('/api/transactions/recurring_income/dismiss', {
+      method: 'POST', body: JSON.stringify({ amount }),
+    }),
 
   // ---------- trash ----------
   listTrash: () => request<TrashedTransaction[]>('/api/transactions/trash'),
