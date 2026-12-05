@@ -287,10 +287,15 @@ export interface TrendForRange {
   rows: TrendRow[];
 }
 
+/** "cap" = a spending budget (over is bad); "target" = a savings/investment
+ * goal (reaching it is good) - decided by the category's group. */
+export type BudgetKind = 'cap' | 'target';
+
 export interface BudgetVsActual {
   category: string;
   goal: number;
   actual: number;
+  kind: BudgetKind;
 }
 
 export interface BudgetAlert {
@@ -298,7 +303,8 @@ export interface BudgetAlert {
   goal: number;
   actual: number;
   pct: number;
-  status: 'warning' | 'critical';
+  status: 'warning' | 'critical' | 'met';
+  kind: BudgetKind;
 }
 
 export interface Budget {

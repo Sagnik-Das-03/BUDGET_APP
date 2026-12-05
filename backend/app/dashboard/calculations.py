@@ -332,13 +332,19 @@ def _range_previous_month(current_start: date_type) -> tuple[date_type, date_typ
 
 
 def budget_vs_actual(session: Session, period_key: str) -> list[dict]:
+    """One row per category with a goal or spending this period. `kind` says
+    what the goal means, from the category's group: "cap" for spending
+    (going over is bad) or "target" for money set aside - Savings,
+    Investments, any non-spending group - where reaching it is good."""
     budget_repo = BudgetRepository(session)
     goals = budget_repo.for_period(period_key)
     actuals = {row["category"]: row["total"] for row in by_category(
         session, date_from=period_start(period_key), date_to=period_end(period_key), transaction_type="Expense")}
+    spending = {c.name: c.counts_as_expense for c in session.scalars(select(Category))}
     categories = set(goals) | set(actuals)
     return sorted(
-        [{"category": c, "goal": goals.get(c, 0.0), "actual": actuals.get(c, 0.0)} for c in categories],
+        [{"category": c, "goal": goals.get(c, 0.0), "actual": actuals.get(c, 0.0),
+          "kind": "cap" if spending.get(c, True) else "target"} for c in categories],
         key=lambda r: r["category"],
     )
 
@@ -359,20 +365,28 @@ def savings_goal_progress(session: Session, period_key: str, warning_threshold: 
 
 
 def budget_alerts(session: Session, period_key: str, warning_threshold: float = 0.9) -> list[dict]:
-    """Categories with a goal set (goal > 0) that have hit warning_threshold (default
-    90%) or gone over it this period. Only categories with an actual goal are
-    considered - one with no goal set can't be 'over budget'."""
+    """Categories with a goal set (goal > 0) worth a banner this period. For a
+    spending cap: 'warning' from warning_threshold (default 90%), 'critical' at
+    100% or more. For a savings/investment target (see budget_vs_actual's
+    `kind`), going over is good news, so it only ever gets 'met' at 100% or
+    more - falling short mid-month isn't flagged, since the month isn't over."""
     rows = budget_vs_actual(session, period_key)
     alerts = []
     for row in rows:
         if row["goal"] <= 0:
             continue
         pct = row["actual"] / row["goal"]
-        if pct < warning_threshold:
+        if row["kind"] == "target":
+            if pct < 1.0:
+                continue
+            status = "met"
+        elif pct < warning_threshold:
             continue
+        else:
+            status = "critical" if pct >= 1.0 else "warning"
         alerts.append({
             "category": row["category"], "goal": row["goal"], "actual": row["actual"],
-            "pct": round(pct, 4), "status": "critical" if pct >= 1.0 else "warning",
+            "pct": round(pct, 4), "status": status, "kind": row["kind"],
         })
     alerts.sort(key=lambda r: -r["pct"])
     return alerts

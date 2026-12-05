@@ -163,7 +163,8 @@ export function Dashboard() {
   // category that actually has a goal set - reuses the same query BudgetChart
   // already fetches, no extra API call.
   const budgetUtilization = useMemo(() => {
-    const budgeted = (budget.data ?? []).filter((r) => r.goal > 0);
+    // Spending caps only - a savings/investment target isn't money "used" from a budget.
+    const budgeted = (budget.data ?? []).filter((r) => r.goal > 0 && r.kind === 'cap');
     if (!budgeted.length) return null;
     const totalGoal = budgeted.reduce((sum, r) => sum + r.goal, 0);
     const totalActual = budgeted.reduce((sum, r) => sum + r.actual, 0);
@@ -234,7 +235,7 @@ export function Dashboard() {
     {
       id: 'budget-utilization', label: 'Budget Utilization',
       value: budgetUtilization ? fmtPct(budgetUtilization.pct) : '—',
-      description: 'Total actual spend vs. total budgeted goal, summed across every category that has a goal set.',
+      description: 'Total actual spend vs. total budget, across spending categories that have a budget. Savings and investment targets aren’t included — reaching those is good, not budget used.',
       sub: budgetUtilization ? {
         text: `${fmtMoney(budgetUtilization.totalActual)} of ${fmtMoney(budgetUtilization.totalGoal)} budgeted`,
         className: budgetUtilization.pct >= 1 ? 'behind' : undefined,
