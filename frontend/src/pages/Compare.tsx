@@ -104,6 +104,19 @@ export function Compare() {
     queryFn: () => api.summary('custom', { date_from: resolvedB!.date_from, date_to: resolvedB!.date_to }),
     enabled: !!resolvedB,
   });
+  // Whether a change is good news depends on the category's group: more
+  // spending is bad, but more put into Savings or Investments is good.
+  // Unknown names (list not loaded yet) are treated as spending.
+  const categories = useQuery({ queryKey: ['categories'], queryFn: api.listCategories });
+  const tone = (row: { category: string; delta: number }): 'good' | 'bad' | null => {
+    if (row.delta === 0) return null;
+    const spending = categories.data?.find((c) => c.name === row.category)?.counts_as_expense ?? true;
+    return (row.delta > 0) === spending ? 'bad' : 'good';
+  };
+  const toneText = (row: { category: string; delta: number }) => {
+    const t = tone(row);
+    return t === 'bad' ? 'text-destructive' : t === 'good' ? 'text-emerald-600 dark:text-emerald-400' : undefined;
+  };
   const categoryA = useQuery({
     queryKey: ['compareCategory', resolvedA],
     queryFn: () => api.byCategory('custom', 'Expense', { date_from: resolvedA!.date_from, date_to: resolvedA!.date_to }),
@@ -240,7 +253,7 @@ export function Compare() {
           {biggestMover && (
             <div className={cn(
               'mb-5 flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-sm',
-              biggestMover.delta > 0
+              tone(biggestMover) === 'bad'
                 ? 'border-red-200 bg-red-50 text-red-900 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200'
                 : 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200',
             )}>
@@ -318,15 +331,13 @@ export function Compare() {
                     <TableCell className="text-right tabular-nums">{fmtMoney(row.b)}</TableCell>
                     <TableCell className={cn(
                       'text-right tabular-nums font-medium',
-                      row.delta > 0 && 'text-destructive',
-                      row.delta < 0 && 'text-emerald-600 dark:text-emerald-400',
+                      toneText(row),
                     )}>
                       {row.delta > 0 ? '+' : ''}{fmtMoney(row.delta)}
                     </TableCell>
                     <TableCell className={cn(
                       'text-right tabular-nums',
-                      row.delta > 0 && 'text-destructive',
-                      row.delta < 0 && 'text-emerald-600 dark:text-emerald-400',
+                      toneText(row),
                     )}>
                       {row.b === 0 ? (
                         <span className="text-muted-foreground">New</span>
