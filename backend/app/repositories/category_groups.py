@@ -58,7 +58,9 @@ class CategoryGroupRepository:
 
     def category_counts(self) -> dict[int, int]:
         rows = self.session.execute(
-            select(Category.group_id, func.count(Category.id)).where(Category.is_active.is_(True)).group_by(Category.group_id)
+            select(Category.group_id, func.count(Category.id))
+            .where(Category.is_active.is_(True), Category.is_income.is_(False))  # income isn't money going out
+            .group_by(Category.group_id)
         )
         return {gid: n for gid, n in rows if gid is not None}
 

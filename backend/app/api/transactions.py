@@ -83,7 +83,7 @@ def list_transactions(
 def create_transaction(payload: TransactionIn, session: Session = Depends(get_session)):
     cat_repo, acct_repo, tx_repo = CategoryRepository(session), AccountRepository(session), TransactionRepository(session)
     category = cat_repo.add(payload.category)
-    account = acct_repo.get_or_create(payload.account)
+    account = acct_repo.resolve(payload.account)
     txn = tx_repo.create(
         date=payload.date, description=payload.description, amount=payload.amount,
         transaction_type=TransactionType(payload.transaction_type), category=category, account=account,
@@ -99,7 +99,7 @@ def bulk_create_transactions(payload: BulkCreateIn, session: Session = Depends(g
     created = []
     for row in payload.transactions:
         category = cat_repo.add(row.category)
-        account = acct_repo.get_or_create(row.account)
+        account = acct_repo.resolve(row.account)
         created.append(tx_repo.create(
             date=row.date, description=row.description, amount=row.amount,
             transaction_type=TransactionType(row.transaction_type), category=category, account=account,
@@ -235,7 +235,7 @@ def dismiss_recurring_income(payload: DismissRecurringIncomeIn, session: Session
 def update_transaction(transaction_id: str, payload: TransactionIn, session: Session = Depends(get_session)):
     cat_repo, acct_repo, tx_repo = CategoryRepository(session), AccountRepository(session), TransactionRepository(session)
     category = cat_repo.add(payload.category)
-    account = acct_repo.get_or_create(payload.account)
+    account = acct_repo.resolve(payload.account)
     txn = tx_repo.update(
         transaction_id, date=payload.date, description=payload.description, amount=payload.amount,
         transaction_type=TransactionType(payload.transaction_type), category=category, account=account,

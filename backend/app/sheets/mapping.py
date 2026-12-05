@@ -91,7 +91,7 @@ def parse_row(row_number: int, raw: list[str]) -> tuple[Optional[ParsedRow], Opt
         return None, RowError(row_number, tid, f"Type must be Income or Expense, got {txn_type!r}")
 
     category = _cell(raw, COL["Category"]) or "Other"
-    account = _cell(raw, COL["Account"]) or "Primary"
+    account = _cell(raw, COL["Account"])  # blank -> the default account, resolved by the caller
     notes = _cell(raw, COL["Notes"]) or None
     deleted = _cell(raw, COL["Deleted"]).upper() in ("TRUE", "YES", "1")
 

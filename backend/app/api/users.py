@@ -32,6 +32,8 @@ class UserOut(BaseModel):
     # which the frontend uses to show "log into this account" rather than a
     # per-tenant password prompt.
     account: Optional[str] = None
+    # Set here so the frontend never compares usernames to "admin" itself.
+    is_admin: bool = False
 
 
 class CreateUserIn(BaseModel):
@@ -71,6 +73,7 @@ class UserStatOut(BaseModel):
     has_password: bool
     tags: list[str] = []
     account: Optional[str] = None
+    is_admin: bool = False
 
 
 class UserStatsOut(BaseModel):
@@ -102,6 +105,7 @@ def _to_out(entry: dict, active: str) -> UserOut:
         username=entry["username"], is_active=entry["username"] == active,
         db_size_bytes=db_file_size(entry["db_file"]), has_password=bool(entry.get("password_hash")),
         tags=entry.get("tags", []), account=entry.get("account"),
+        is_admin=entry["username"] == ADMIN_USERNAME,
     )
 
 
@@ -128,7 +132,7 @@ def user_stats():
             username=u["username"], is_active=u["username"] == active,
             db_size_bytes=db_file_size(u["db_file"]), transaction_count=count,
             has_password=bool(u.get("password_hash")), tags=u.get("tags", []),
-            account=u.get("account"),
+            account=u.get("account"), is_admin=u["username"] == ADMIN_USERNAME,
         ))
     return UserStatsOut(
         total_users=len(out), total_size_bytes=sum(u.db_size_bytes for u in out),
@@ -169,6 +173,7 @@ def create_user(payload: CreateUserIn):
     return UserOut(
         username=payload.username, is_active=registry.get_active() == payload.username,
         db_size_bytes=db_file_size(db_file), has_password=True,
+        is_admin=payload.username == ADMIN_USERNAME,
     )
 
 

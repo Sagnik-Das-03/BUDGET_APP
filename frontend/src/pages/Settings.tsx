@@ -651,7 +651,7 @@ export function Settings() {
               <TableRow><TableHead className="pl-6">Category</TableHead><TableHead className="text-right">Monthly Goal</TableHead><TableHead className="pr-6"></TableHead></TableRow>
             </TableHeader>
             <TableBody>
-              {categories.data?.filter((c) => c.name !== 'Income').map((c) => {
+              {categories.data?.filter((c) => !c.is_income).map((c) => {
                 const goal = goalByCategory[c.name];
                 const inputValue = budgetInputs[c.name] ?? (goal ? String(goal) : '');
                 return (
@@ -704,7 +704,7 @@ export function Settings() {
                   onChange={(color) => updateCategoryColor.mutate({ id: c.id, name: c.name, color })}
                 />
                 {c.name}
-                {c.name !== 'Income' && (
+                {!c.is_income && (
                   <button
                     type="button"
                     className={c.is_essential ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'}
@@ -714,7 +714,7 @@ export function Settings() {
                     {c.is_essential ? 'Essential' : 'Discretionary'}
                   </button>
                 )}
-                {c.name !== 'Income' && (
+                {!c.is_income && (
                   <select
                     aria-label={`${c.name} group`}
                     title="Which group (dashboard bucket) this category's money counts toward"

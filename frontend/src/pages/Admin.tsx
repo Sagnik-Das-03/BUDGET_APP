@@ -101,7 +101,7 @@ export function Admin() {
     },
   });
 
-  const admin = stats.data?.users.find((u) => u.username.toLowerCase() === 'admin');
+  const admin = stats.data?.users.find((u) => u.is_admin);
   const changeAdminPw = useMutation({
     mutationFn: () => api.setUserPassword(admin!.username, nextAdminPw, currentAdminPw || undefined),
     onSuccess: () => {

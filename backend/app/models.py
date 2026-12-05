@@ -69,6 +69,9 @@ class Category(Base):
     # CategoryGroupRepository keeps the two in step - so the many calculations
     # that only ask "is this real spending?" don't need to know about groups.
     group_id: Mapped[Optional[int]] = mapped_column(ForeignKey("category_groups.id"), nullable=True)
+    # The category income lands in (imports, the Income row on Settings). A
+    # flag, not the name "Income", so the category can be renamed freely.
+    is_income: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     transactions: Mapped[list["Transaction"]] = relationship(back_populates="category")
@@ -118,6 +121,10 @@ class Account(Base):
     name: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
     account_type: Mapped[str] = mapped_column(String(32), default="General")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Where a transaction goes when it names no account (a blank Sheet cell,
+    # Quick add, an import). A flag rather than the name "Primary", so the
+    # account can be renamed without new rows recreating a "Primary".
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     transactions: Mapped[list["Transaction"]] = relationship(back_populates="account")

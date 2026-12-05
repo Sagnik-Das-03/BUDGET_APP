@@ -78,7 +78,10 @@ if errorlevel 1 (
 cd ..
 
 set APK_SRC=android\app\build\outputs\apk\debug\app-debug.apk
-set DRIVE_DIR=G:\My Drive
+REM Where the APK is copied. Set APK_DRIVE_DIR (e.g. "setx APK_DRIVE_DIR D:\Drive")
+REM to use another Drive letter or folder instead of editing this file.
+set "DRIVE_DIR=G:\My Drive"
+if defined APK_DRIVE_DIR set "DRIVE_DIR=%APK_DRIVE_DIR%"
 if not exist "%APK_SRC%" (
     echo.
     echo ERROR: Build reported success but %APK_SRC% wasn't found.

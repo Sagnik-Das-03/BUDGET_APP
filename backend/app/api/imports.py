@@ -100,8 +100,13 @@ def _stream_preview(result: ParseResult, session: Session):
     #      default is worth spending real time to improve during import.
     guesses: list[str] = []
     unresolved: list[int] = []
+    income = CategoryRepository(session).income_category()
+    income_name = income.name if income else ""
     for row in result.rows:
         exact = tx_repo.category_for_description(row.description)
+        if row.transaction_type == "Income":
+            guesses.append(exact or income_name)
+            continue
         guesses.append(exact or row.category_guess)
         if not exact and row.category_guess == "Other":
             unresolved.append(len(guesses) - 1)
@@ -109,13 +114,13 @@ def _stream_preview(result: ParseResult, session: Session):
     yield json.dumps({"type": "start", "total_rows": len(result.rows), "unresolved": len(unresolved)}) + "\n"
 
     if unresolved:
-        # "Income" is excluded here: these rows are already known Expense-type
-        # (income rows always resolve to the literal "Income" guess up front
-        # and never reach this tier - see csv_parser._guess_category), so
+        # The income category is excluded here: these rows are already known
+        # Expense-type (income rows go to the income category up front and
+        # never reach this tier), so
         # offering it as a pickable category just invites the model to
         # mislabel an expense as income. Mirrors the regex rules' own
         # Income/Expense split, which never lets a pattern match into Income.
-        categories = [c.name for c in CategoryRepository(session).list() if c.name != "Income"]
+        categories = [c.name for c in CategoryRepository(session).list() if not c.is_income]
         processed = 0
         for start in range(0, len(unresolved), LLM_CATEGORIZE_BATCH_SIZE):
             batch_indices = unresolved[start:start + LLM_CATEGORIZE_BATCH_SIZE]
@@ -191,7 +196,7 @@ def commit_csv(payload: ImportCommitIn, session: Session = Depends(get_session))
     created_ids = []
     for row in payload.rows:
         category = cat_repo.add(row.category)
-        account = acct_repo.get_or_create(row.account)
+        account = acct_repo.resolve(row.account)
         txn = tx_repo.create(
             date=row.date, description=row.description, amount=row.amount,
             transaction_type=TransactionType(row.transaction_type), category=category, account=account,

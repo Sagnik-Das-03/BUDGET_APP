@@ -22,7 +22,7 @@ export function Import() {
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState<string | null>(null);
-  const [account, setAccount] = useState('Primary');
+  const [chosenAccount, setAccount] = useState<string | null>(null);
   const [rowStates, setRowStates] = useState<RowState[] | null>(null);
   const [meta, setMeta] = useState<Pick<ImportPreviewResult, 'skipped_rows'> | null>(null);
   const [result, setResult] = useState<{ created_count: number } | null>(null);
@@ -33,6 +33,8 @@ export function Import() {
 
   const categories = useQuery({ queryKey: ['categories'], queryFn: api.listCategories });
   const accounts = useQuery({ queryKey: ['accounts'], queryFn: api.listAccounts });
+  // Starts on the profile's default account (found by flag, whatever it's named) until one is picked.
+  const account = chosenAccount ?? accounts.data?.find((a) => a.is_default)?.name ?? '';
 
   const preview = useMutation({
     mutationFn: (file: File) => {

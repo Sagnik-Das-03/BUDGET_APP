@@ -369,7 +369,8 @@ def quick_add(payload: QuickAddIn, session: Session = Depends(get_session)):
 
     return QuickAddOut(
         date=txn_date, description=description,
-        amount=round(amount, 2), transaction_type=ttype, category=category, account="Primary",
+        amount=round(amount, 2), transaction_type=ttype, category=category,
+        account=AccountRepository(session).default().name,
     )
 
 

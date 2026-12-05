@@ -72,7 +72,7 @@ def pull(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str,
         id_to_row_number[assigned_id] = row_number
 
         category = cat_repo.add(parsed.category)
-        account = acct_repo.get_or_create(parsed.account)
+        account = acct_repo.resolve(parsed.account)
         _, action = tx_repo.upsert_from_sheet(
             transaction_id=assigned_id, date=parsed.date, description=parsed.description,
             amount=parsed.amount, transaction_type=parsed.transaction_type, category=category,

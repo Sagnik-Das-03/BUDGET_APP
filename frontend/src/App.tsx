@@ -22,14 +22,14 @@ import { ModeToggle } from './components/ModeToggle';
 // /admin either.
 function RequireNonAdmin({ children }: { children: React.ReactNode }) {
   const users = useQuery({ queryKey: ['users'], queryFn: () => api.listUsers() });
-  const isAdmin = users.data?.some((u) => u.is_active && u.username.toLowerCase() === 'admin') ?? false;
+  const isAdmin = users.data?.some((u) => u.is_active && u.is_admin) ?? false;
   if (isAdmin) return <Navigate to="/admin" replace />;
   return <>{children}</>;
 }
 
 function RequireAdmin({ children }: { children: React.ReactNode }) {
   const users = useQuery({ queryKey: ['users'], queryFn: () => api.listUsers() });
-  const isAdmin = users.data?.some((u) => u.is_active && u.username.toLowerCase() === 'admin') ?? false;
+  const isAdmin = users.data?.some((u) => u.is_active && u.is_admin) ?? false;
   if (users.data && !isAdmin) return <Navigate to="/" replace />;
   return <>{children}</>;
 }
@@ -56,7 +56,7 @@ function AppShell() {
   // Same query NavBar/UserSwitcher already run, so this is a cache hit -
   // just used here to decide whether Ask/Logs show at all.
   const users = useQuery({ queryKey: ['users'], queryFn: () => api.listUsers(), enabled: !readOnly });
-  const isAdmin = !readOnly && (users.data?.some((u) => u.is_active && u.username.toLowerCase() === 'admin') ?? false);
+  const isAdmin = !readOnly && (users.data?.some((u) => u.is_active && u.is_admin) ?? false);
 
   // /login is a standalone, full-screen page - no sidebar, no fixed
   // top-right bar, no "which profile is active" chrome at all, since the

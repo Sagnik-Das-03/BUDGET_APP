@@ -35,7 +35,7 @@ export function NavBar() {
   const users = useQuery({
     queryKey: ['users'], queryFn: () => api.listUsers(), enabled: loaded && !readOnly,
   });
-  const isAdmin = !readOnly && (users.data?.some((u) => u.is_active && u.username.toLowerCase() === 'admin') ?? false);
+  const isAdmin = !readOnly && (users.data?.some((u) => u.is_active && u.is_admin) ?? false);
   // admin isn't a financial profile - it never has transactions of its own,
   // so it gets only user management, not the rest of the app's nav. The
   // Android server only exposes Dashboard + Transactions (both list-only,

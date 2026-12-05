@@ -53,7 +53,7 @@ def test_debit_credit_columns_map_to_expense_income():
 def test_income_rows_always_categorized_as_income():
     result = parse_csv(SBI_STYLE_CSV)
     income = [r for r in result.rows if r.transaction_type == "Income"][0]
-    assert income.category_guess == "Income"
+    assert income.category_guess == ""  # filled from the flagged income category by app/api/imports.py
 
 
 def test_category_guessing_matches_known_merchants():

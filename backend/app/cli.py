@@ -30,7 +30,7 @@ def add_transaction(
     amount: float = typer.Option(..., "--amount", "-a"),
     type: str = typer.Option("Expense", "--type", "-t"),
     category: str = typer.Option("Other", "--category", "-c"),
-    account: str = typer.Option("Primary", "--account"),
+    account: str = typer.Option(None, "--account", help="defaults to the default account"),
     date: str = typer.Option(None, "--date", help="YYYY-MM-DD, defaults to today"),
     notes: str = typer.Option(None, "--notes"),
 ):
@@ -38,7 +38,7 @@ def add_transaction(
     d = date_type.fromisoformat(date) if date else date_type.today()
     with session_scope() as session:
         cat = CategoryRepository(session).add(category)
-        acct = AccountRepository(session).get_or_create(account)
+        acct = AccountRepository(session).resolve(account)
         txn = TransactionRepository(session).create(
             date=d, description=description, amount=amount, transaction_type=TransactionType(type),
             category=cat, account=acct, notes=notes,

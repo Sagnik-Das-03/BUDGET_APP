@@ -27,7 +27,8 @@ CREDIT_HEADER_RE = re.compile(r"credit|deposit", re.IGNORECASE)
 AMOUNT_HEADER_RE = re.compile(r"^amount$", re.IGNORECASE)
 
 # (pattern, category name) - matched against Expense-type descriptions only;
-# Income-type rows always land in "Income" (see _guess_category). Category names
+# Income-type rows get no guess here (see _guess_category) - the import API
+# puts them in whichever category is flagged as income. Category names
 # match app.repositories.categories.DEFAULT_CATEGORIES; unmatched rows default
 # to "Other" rather than inventing new category names the user didn't create.
 CATEGORY_RULES: list[tuple[re.Pattern, str]] = [
@@ -88,8 +89,10 @@ def _clean_description(raw: str) -> str:
 
 
 def _guess_category(description: str, transaction_type: str) -> str:
+    """"" for an Income row: the parser can't know the profile's income
+    category (it's a flag, renameable), so app/api/imports.py fills it in."""
     if transaction_type == "Income":
-        return "Income"
+        return ""
     for pattern, label in CATEGORY_RULES:
         if pattern.search(description):
             return label

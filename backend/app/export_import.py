@@ -60,7 +60,7 @@ def export_tenant_data(session: Session, tenant_username: str) -> dict[str, Any]
             {
                 "name": c.name, "color_hex": c.color_hex, "is_active": c.is_active,
                 "counts_as_expense": c.counts_as_expense, "is_essential": c.is_essential,
-                "group": c.group.key if c.group else None,
+                "is_income": c.is_income, "group": c.group.key if c.group else None,
             }
             for c in categories
         ],
@@ -69,7 +69,7 @@ def export_tenant_data(session: Session, tenant_username: str) -> dict[str, Any]
             for k in KpiRepository(session).list()
         ],
         "accounts": [
-            {"name": a.name, "account_type": a.account_type, "is_active": a.is_active}
+            {"name": a.name, "account_type": a.account_type, "is_active": a.is_active, "is_default": a.is_default}
             for a in accounts
         ],
         "budgets": [
@@ -133,11 +133,15 @@ def import_tenant_data(session: Session, data: dict[str, Any]) -> dict[str, int]
         cat_repo.set_is_essential(cat.id, bool(c.get("is_essential", True)))
         if c.get("group"):
             cat_repo.set_group(cat.id, c["group"])
+        if c.get("is_income"):
+            cat.is_income = True
         if not c.get("is_active", True):
             cat_repo.deactivate(cat.id)
 
     for a in data.get("accounts", []):
-        acct_repo.get_or_create(a["name"], a.get("account_type", "General"))
+        acct = acct_repo.get_or_create(a["name"], a.get("account_type", "General"))
+        if a.get("is_default"):
+            acct_repo.set_default(acct)
 
     for b in data.get("budgets", []):
         cat = cat_repo.get_or_create(b["category"])
@@ -161,7 +165,7 @@ def import_tenant_data(session: Session, data: dict[str, Any]) -> dict[str, int]
             skipped_existing += 1
             continue
         category = cat_repo.get_or_create(t["category"])
-        account = acct_repo.get_or_create(t["account"])
+        account = acct_repo.resolve(t.get("account"))
         tx_repo.create(
             transaction_id=t["transaction_id"],
             date=datetime.fromisoformat(t["date"]).date(),

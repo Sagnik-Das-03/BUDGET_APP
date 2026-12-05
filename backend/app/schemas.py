@@ -18,6 +18,7 @@ class CategoryOut(FromAttributes):
     is_active: bool
     counts_as_expense: bool
     is_essential: bool
+    is_income: bool = False
     group_id: Optional[int] = None
 
 
@@ -78,6 +79,7 @@ class AccountOut(FromAttributes):
     name: str
     account_type: str
     is_active: bool
+    is_default: bool = False
 
 
 class TransactionIn(BaseModel):
@@ -86,7 +88,7 @@ class TransactionIn(BaseModel):
     amount: float
     transaction_type: str  # "Income" | "Expense"
     category: str
-    account: str = "Primary"
+    account: Optional[str] = None  # None or blank -> the default account
     notes: Optional[str] = None
 
     @field_validator("transaction_type")
@@ -342,7 +344,7 @@ class ImportRowIn(BaseModel):
     amount: float
     transaction_type: str
     category: str
-    account: str = "Primary"
+    account: Optional[str] = None  # None or blank -> the default account
 
     @field_validator("transaction_type")
     @classmethod

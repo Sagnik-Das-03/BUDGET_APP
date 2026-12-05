@@ -170,5 +170,14 @@ class CategoryRepository:
                 cat.group_id = group.id
             if cat.counts_as_expense != group.counts_as_expense:
                 cat.counts_as_expense = group.counts_as_expense
+        # The income category is found by flag; a profile from before the flag
+        # existed has its category named "Income" (the default seed) flagged once.
+        if self.income_category() is None:
+            seeded = self.get_by_name("Income")
+            if seeded is not None:
+                seeded.is_income = True
         self.session.flush()
         KpiRepository(self.session).seed_defaults()
+
+    def income_category(self) -> Optional[Category]:
+        return self.session.scalar(select(Category).where(Category.is_income.is_(True)).order_by(Category.id))

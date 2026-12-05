@@ -9,6 +9,8 @@ export interface AppUser {
   // (now-unused) per-tenant password. Absent for admin and any other
   // account-less profile, which still uses has_password as before.
   account?: string | null;
+  /** Set by the server - the frontend never compares usernames to "admin". */
+  is_admin: boolean;
 }
 
 export interface AccountTenant {
@@ -30,6 +32,7 @@ export interface UserStat {
   has_password: boolean;
   tags: string[];
   account?: string | null;
+  is_admin: boolean;
 }
 
 export interface UserStats {
@@ -47,6 +50,7 @@ export interface Category {
   is_active: boolean;
   counts_as_expense: boolean;
   is_essential: boolean;
+  is_income: boolean;
   group_id: number | null;
 }
 
@@ -100,6 +104,8 @@ export interface Account {
   name: string;
   account_type: string;
   is_active: boolean;
+  /** Where a transaction with no account goes - found by flag, not by name. */
+  is_default: boolean;
 }
 
 export interface Transaction {

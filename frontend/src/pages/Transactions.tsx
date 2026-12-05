@@ -51,7 +51,7 @@ interface NewRow {
 function emptyRow(): NewRow {
   return {
     id: nextRowId++, date: new Date().toISOString().slice(0, 10), description: '', amount: '',
-    transaction_type: 'Expense', category: '', account: 'Primary',
+    transaction_type: 'Expense', category: '', account: '',  // blank = the default account (server decides)
   };
 }
 
@@ -171,6 +171,8 @@ export function Transactions() {
 
   const categories = useQuery({ queryKey: ['categories'], queryFn: api.listCategories });
   const accounts = useQuery({ queryKey: ['accounts'], queryFn: api.listAccounts });
+  // Shown as the placeholder of a blank Account field - that's where the row goes.
+  const defaultAccountName = accounts.data?.find((a) => a.is_default)?.name;
   const transactions = useQuery({
     queryKey: ['transactions', appliedFilters],
     queryFn: () => api.listTransactions(appliedFilters),
@@ -203,7 +205,7 @@ export function Transactions() {
   const updateTxn = useMutation({
     mutationFn: ({ id, draft }: { id: string; draft: EditDraft }) => api.updateTransaction(id, {
       date: draft.date, description: draft.description, amount: parseFloat(draft.amount),
-      transaction_type: draft.transaction_type, category: draft.category, account: draft.account || 'Primary',
+      transaction_type: draft.transaction_type, category: draft.category, account: draft.account || null,
     }),
     onSuccess: () => {
       setEditingId(null);
@@ -341,7 +343,7 @@ export function Transactions() {
   const bulkCreateTxn = useMutation({
     mutationFn: () => api.bulkCreateTransactions(validRows.map((r) => ({
       date: r.date, description: r.description, amount: parseFloat(r.amount),
-      transaction_type: r.transaction_type, category: r.category, account: r.account || 'Primary',
+      transaction_type: r.transaction_type, category: r.category, account: r.account || null,
     }))),
     onSuccess: () => {
       setShowAddForm(false);
@@ -793,7 +795,7 @@ const saveView = useMutation({
                       </Select>
                     </TableCell>
                     <TableCell>
-                      <Input type="text" placeholder="Account" value={row.account}
+                      <Input type="text" placeholder={defaultAccountName ?? 'Account'} value={row.account}
                         onChange={(e) => updateRow(row.id, { account: e.target.value })} className="w-28" />
                     </TableCell>
                     <TableCell className="pr-6">
