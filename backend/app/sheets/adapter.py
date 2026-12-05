@@ -7,7 +7,9 @@ import time
 from dataclasses import dataclass
 from typing import Optional, Any, Callable, TypeVar
 
+import httplib2
 from google.oauth2 import service_account
+from google_auth_httplib2 import AuthorizedHttp
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
@@ -19,6 +21,19 @@ SCOPES = [
 ]
 
 T = TypeVar("T")
+
+# httplib2's own default is no timeout at all - a stalled connection (dead
+# Wi-Fi, a firewall silently dropping packets, Google's end hanging) would
+# then block a .execute() call, and with it the WHOLE sync cycle (run_once()
+# holds _sync_lock for its entire duration), forever - no exception, nothing
+# in the logs, just "Syncing..." until the process is killed. A real incident
+# this surfaced: a sync cycle sat in "syncing" for minutes straight with no
+# error, blocking every later scheduled tick behind it ("maximum number of
+# running instances reached"). 60s is generous for a single Sheets/Drive call
+# (even a large get_rows on a big sheet) while still turning "hangs forever"
+# into "fails after a bounded wait" - from there with_retry()'s own backoff
+# and run_once()'s error state take over normally.
+_REQUEST_TIMEOUT_SECONDS = 60
 
 # Shared across every caller in the process - the desktop sync scheduler AND
 # (once several Android viewers are each refreshed on their own timer) the
@@ -82,8 +97,12 @@ class GoogleSheetsService:
         # read (and expect to be plain JSON) itself.
         info = json.loads(read_service_account_text(credentials_path))
         creds = service_account.Credentials.from_service_account_info(info, scopes=SCOPES)
-        self._sheets = build("sheets", "v4", credentials=creds, cache_discovery=False)
-        self._drive = build("drive", "v3", credentials=creds, cache_discovery=False)
+        # build(..., http=...) instead of credentials=... (mutually exclusive
+        # in googleapiclient) so the underlying httplib2.Http can be given a
+        # timeout - see _REQUEST_TIMEOUT_SECONDS above for why that matters.
+        http = AuthorizedHttp(creds, http=httplib2.Http(timeout=_REQUEST_TIMEOUT_SECONDS))
+        self._sheets = build("sheets", "v4", http=http, cache_discovery=False)
+        self._drive = build("drive", "v3", http=http, cache_discovery=False)
         self.service_account_email = creds.service_account_email
 
     # ---------- spreadsheet-level ----------

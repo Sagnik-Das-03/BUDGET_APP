@@ -319,7 +319,7 @@ export interface SavingsGoalProgress {
 }
 
 export interface SyncStatus {
-  state: 'not_configured' | 'idle' | 'syncing' | 'error';
+  state: 'not_configured' | 'idle' | 'syncing' | 'error' | 'rate_limited';
   last_synced_at: string | null;
   last_summary: Record<string, unknown> | null;
   last_error: string | null;

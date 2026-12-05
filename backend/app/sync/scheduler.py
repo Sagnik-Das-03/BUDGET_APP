@@ -37,7 +37,7 @@ logger = logging.getLogger("budget_tracker.scheduler")
 _sync_lock = threading.Lock()
 _status_lock = threading.Lock()
 _status = {
-    "state": "not_configured",  # not_configured | idle | syncing | error
+    "state": "not_configured",  # not_configured | idle | syncing | error | rate_limited
     "last_synced_at": None,
     "last_summary": None,
     "last_error": None,
@@ -68,6 +68,23 @@ def get_status() -> dict:
 def _set_status(**kwargs) -> None:
     with _status_lock:
         _status.update(kwargs)
+
+
+# googleapiclient's HttpError has no separate __str__ - it's an alias for
+# __repr__, which always embeds the literal status code right after
+# "HttpError " (see its source), so this substring is a stable way to
+# recognize one from the already-stringified text summary["errors"]/
+# last_error carry, without needing the original exception object (each
+# sync phase in app/sync/engine.py's run_sync_cycle already converts its
+# exception to a string before appending it, including the plain Exception
+# path run_once() itself falls into below). "Quota exceeded"/
+# "rateLimitExceeded" catch the same thing surfacing from a different
+# Google API error shape than HttpError's own.
+_RATE_LIMIT_MARKERS = ("HttpError 429", "rateLimitExceeded", "Quota exceeded", "RESOURCE_EXHAUSTED")
+
+
+def _is_rate_limited(text: str) -> bool:
+    return any(marker.lower() in text.lower() for marker in _RATE_LIMIT_MARKERS)
 
 
 def credentials_path_or_default() -> Optional[str]:
@@ -117,17 +134,19 @@ def run_once() -> dict:
                 sort_descending=_current_sort_descending, tab_sort_descending=_current_tab_sort_descending,
             )
         ok = not summary.get("errors")
+        error_text = None if ok else "; ".join(summary["errors"])
         _set_status(
-            state="idle" if ok else "error",
+            state="idle" if ok else ("rate_limited" if _is_rate_limited(error_text) else "error"),
             last_synced_at=datetime.now(timezone.utc).isoformat(),
             last_summary=dict(summary),
-            last_error=None if ok else "; ".join(summary["errors"]),
+            last_error=error_text,
         )
         return dict(summary)
     except Exception as e:
         logger.exception("sync cycle crashed")
-        _set_status(state="error", last_error=str(e))
-        return {"error": str(e)}
+        error_text = str(e)
+        _set_status(state="rate_limited" if _is_rate_limited(error_text) else "error", last_error=error_text)
+        return {"error": error_text}
     finally:
         _sync_lock.release()
 
