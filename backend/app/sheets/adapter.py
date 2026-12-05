@@ -1,6 +1,7 @@
 """All Google Sheets/Drive API calls live here and ONLY here (spec section 25).
 The rest of the app talks to GoogleSheetsService, never to googleapiclient directly.
 """
+import json
 import threading
 import time
 from dataclasses import dataclass
@@ -9,6 +10,8 @@ from typing import Optional, Any, Callable, TypeVar
 from google.oauth2 import service_account
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
+
+from app.credentials_crypto import read_service_account_text
 
 SCOPES = [
     "https://www.googleapis.com/auth/spreadsheets",
@@ -73,7 +76,12 @@ class SheetInfo:
 
 class GoogleSheetsService:
     def __init__(self, credentials_path: str):
-        creds = service_account.Credentials.from_service_account_file(credentials_path, scopes=SCOPES)
+        # from_service_account_info, not _file - the key may be encrypted at
+        # rest (see app.credentials_crypto), so it's read/decrypted into
+        # memory here rather than handed to google-auth as a path it would
+        # read (and expect to be plain JSON) itself.
+        info = json.loads(read_service_account_text(credentials_path))
+        creds = service_account.Credentials.from_service_account_info(info, scopes=SCOPES)
         self._sheets = build("sheets", "v4", credentials=creds, cache_discovery=False)
         self._drive = build("drive", "v3", credentials=creds, cache_discovery=False)
         self.service_account_email = creds.service_account_email

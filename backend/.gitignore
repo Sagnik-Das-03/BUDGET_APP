@@ -10,6 +10,7 @@ data/*.db
 data/*.db-journal
 data/*.bak
 data/.account_session_secret
+data/.credentials_key
 *.log
 # .litertlm model files for local AI features - large binaries, fetched/placed
 # manually (see app/llm/config.py and .env's LITE_LLM_MODELS_DIR).

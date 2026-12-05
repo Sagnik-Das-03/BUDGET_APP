@@ -1,20 +1,18 @@
 import json
 from datetime import timezone
-from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.config import BASE_DIR, settings
+from app.config import settings
+from app.credentials_crypto import CREDENTIALS_DIR, encrypt_text, read_service_account_text
 from app.db import get_session
 from app.repositories.sync import SyncRepository
 from app.sync import scheduler
 from app.user_registry import registry
 
 router = APIRouter(prefix="/api/sync", tags=["sync"])
-
-CREDENTIALS_DIR = BASE_DIR / "data" / "credentials"
 
 
 class IntervalIn(BaseModel):
@@ -54,7 +52,7 @@ def _configured_client_email() -> str | None:
     if not path:
         return None
     try:
-        return json.loads(Path(path).read_text()).get("client_email")
+        return json.loads(read_service_account_text(path)).get("client_email")
     except (OSError, json.JSONDecodeError):
         return None
 
@@ -110,7 +108,7 @@ def upload_credentials(payload: CredentialsIn):
         raise HTTPException(409, "No active user")
     CREDENTIALS_DIR.mkdir(parents=True, exist_ok=True)
     path = CREDENTIALS_DIR / f"{username}.json"
-    path.write_text(payload.credentials_json)
+    path.write_bytes(encrypt_text(payload.credentials_json))
 
     scheduler.set_credentials_path(str(path))
     return {"configured": True, "client_email": parsed["client_email"]}
