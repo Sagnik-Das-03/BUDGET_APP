@@ -13,19 +13,28 @@ is the honest limit of what's possible without a separate secrets store on
 a single-user local app.
 """
 from pathlib import Path
-from typing import Optional
-
-from cryptography.fernet import Fernet, InvalidToken
+from typing import TYPE_CHECKING, Optional
 
 from app.config import BASE_DIR
+
+if TYPE_CHECKING:
+    from cryptography.fernet import Fernet
+
+# cryptography is imported only where a key is actually encrypted or
+# decrypted, never at module load: the Android host imports this module
+# (via the Sheets adapter) but only ever reads its plain dashboard key from
+# outside data/credentials/, and cryptography - a compiled package - isn't
+# installed there. Importing it at the top crashed the phone on startup.
 
 CREDENTIALS_DIR = BASE_DIR / "data" / "credentials"
 
 _KEY_PATH = BASE_DIR / "data" / ".credentials_key"
-_fernet: Optional[Fernet] = None
+_fernet: Optional["Fernet"] = None
 
 
-def _get_fernet() -> Fernet:
+def _get_fernet() -> "Fernet":
+    from cryptography.fernet import Fernet
+
     global _fernet
     if _fernet is not None:
         return _fernet
@@ -66,6 +75,8 @@ def read_service_account_text(path: str) -> str:
     raw = p.read_bytes()
     if not _is_ours(p):
         return raw.decode("utf-8")
+    from cryptography.fernet import InvalidToken
+
     try:
         return _get_fernet().decrypt(raw).decode("utf-8")
     except InvalidToken:

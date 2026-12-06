@@ -31,6 +31,13 @@ chaquopy {
             install("apscheduler==3.11.0")
             install("python-dotenv==1.0.1")
             install("python-multipart==0.0.20")
+            // users_registry.yaml (app/user_registry.py) - pure Python. Missing
+            // this crashed the app on startup ("No module named 'yaml'"), since
+            // app.db imports the registry before anything else runs.
+            install("PyYAML==6.0.3")
+            // Deliberately NOT cryptography: it's only needed to encrypt the
+            // desktop's uploaded Google keys (app/credentials_crypto.py imports
+            // it lazily), and this host only reads its own plain key file.
         }
     }
 }

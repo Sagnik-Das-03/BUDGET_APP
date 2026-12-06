@@ -69,16 +69,18 @@ engine = create_engine(f"sqlite:///{_initial_db_path()}", connect_args={"check_s
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 
-def _add_missing_columns() -> None:
+def _add_missing_columns(target=None) -> None:
     """Lightweight, dependency-free migration for a single-user SQLite app: for
     each mapped table that already exists, ADD COLUMN for any column the model
     defines that the live table doesn't have yet. New tables are handled by
-    create_all() below; this only covers columns added to an existing table
-    (e.g. Category.counts_as_expense) so the app never needs a full DB wipe
-    just because a model gained a field."""
-    inspector = inspect(engine)
+    create_all(); this only covers columns added to an existing table (e.g.
+    Category.group_id) so the app never needs a full DB wipe just because a
+    model gained a field. `target` is the engine to migrate - the active one
+    by default."""
+    target = target or engine
+    inspector = inspect(target)
     existing_tables = set(inspector.get_table_names())
-    with engine.begin() as conn:
+    with target.begin() as conn:
         for table in Base.metadata.sorted_tables:
             if table.name not in existing_tables:
                 continue
@@ -86,7 +88,7 @@ def _add_missing_columns() -> None:
             for column in table.columns:
                 if column.name in existing_cols:
                     continue
-                col_type = column.type.compile(dialect=engine.dialect)
+                col_type = column.type.compile(dialect=target.dialect)
                 default_clause = ""
                 if column.default is not None and column.default.is_scalar:
                     default_clause = f" DEFAULT {column.default.arg!r}" if isinstance(column.default.arg, str) \
@@ -135,15 +137,20 @@ def switch_active_db(db_file: str) -> None:
 
 
 def create_empty_db(db_file: str) -> None:
-    """Initializes a brand-new user's SQLite file with the current schema,
+    """Brings a SQLite file up to the current schema - creating it if new -
     using a throwaway engine so it does NOT disturb this process's currently
-    active engine/session - for creating a user without switching into it."""
+    active engine/session. Adds missing columns as well as missing tables:
+    the Android host opens its per-viewer files only through this (never
+    init_db), and a file saved by an older version of the app otherwise
+    crashed on the first query touching a newer column (a real incident:
+    "no such column: categories.group_id" after category groups shipped)."""
     from app import models  # noqa: F401 - ensures models are registered on Base
 
     path = _db_path_for(db_file)
     tmp_engine = create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False})
     try:
         Base.metadata.create_all(bind=tmp_engine)
+        _add_missing_columns(tmp_engine)
     finally:
         tmp_engine.dispose()
 
