@@ -53,10 +53,11 @@ rationale - the short version:
 
 ## Architecture
 
-Two interactive guides ship with the app — open **Docs** in the sidebar, or go to `/docs/codebase.html` on the running server. The source files live in [`frontend/public/docs/`](frontend/public/docs/), so Vite copies them into every build:
+An interactive guide ships with the app — open **Docs** in the sidebar, or go to `/docs/index.html` on the running server. It's one page, [`frontend/public/docs/index.html`](frontend/public/docs/index.html), which Vite copies into every build, with a tab bar on top (each tab is linkable, e.g. `/docs/index.html#flows`):
 
-- [`codebase.html`](frontend/public/docs/codebase.html) — the repo as a clickable folder tree linked to a module diagram, plus "I want to…" routes showing which files to open for common changes.
-- [`dataflow.html`](frontend/public/docs/dataflow.html) — low-level design: one transaction's journey through write, sync and back to the UI, the three-way merge rules, and every other flow step by step.
+- **Codebase:** *Repo map* (a clickable folder tree linked to a module diagram), *I want to…* (which files to open, in order, for common changes), *Feature lines* and *Rules*.
+- **Data flow:** *Journey* (one transaction through write, sync and back to the UI), *Merge rules*, *Sync cycle*, *Flows* (every other flow step by step) and *Where state lives*.
+- **Database:** *Live schema* reads the active profile's database through `GET /api/schema` ([`backend/app/api/schema.py`](backend/app/api/schema.py)) and draws the tables as a graph. It shows row counts, keys and links, and flags anything the file and the code disagree on: a foreign key declared in code but missing from an older file, or a leftover column the code no longer uses.
 
 ```mermaid
 flowchart LR

@@ -72,7 +72,7 @@ export function NavBar() {
             link in a new tab so the SPA router doesn't swallow the URL. */}
         {!readOnly && (
           <a
-            href="/docs/codebase.html"
+            href="/docs/index.html"
             target="_blank"
             rel="noopener"
             className="mt-auto mb-1 flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"

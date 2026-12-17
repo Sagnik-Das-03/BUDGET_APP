@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api import (
     account_login, accounts, appearance, budgets, categories, category_groups, conflicts, dashboard, data_export,
-    imports, kpis, llm, saved_views, savings_goal, sync, transactions, users,
+    imports, kpis, llm, saved_views, savings_goal, schema, sync, transactions, users,
 )
 from app.auth import require_auth
 from app.config import settings
@@ -56,6 +56,7 @@ app.include_router(transactions.router, dependencies=_auth)
 app.include_router(categories.router, dependencies=_auth)
 app.include_router(category_groups.router, dependencies=_auth)
 app.include_router(kpis.router, dependencies=_auth)
+app.include_router(schema.router, dependencies=_auth)
 app.include_router(accounts.router, dependencies=_auth)
 app.include_router(budgets.router, dependencies=_auth)
 app.include_router(savings_goal.router, dependencies=_auth)
