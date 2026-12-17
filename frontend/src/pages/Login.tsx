@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ShieldCheck, User as UserIcon, Wallet } from 'lucide-react';
+import { ShieldCheck, User as UserIcon } from 'lucide-react';
 import { api } from '../lib/api';
 import { markLoginGatePassed } from '../lib/loginGate';
 import { Button } from '@/components/ui/button';
@@ -203,7 +203,7 @@ export function Login() {
     <div className="flex min-h-screen items-center justify-center bg-background p-6">
       <Card className="w-full max-w-sm p-6">
         <div className="mb-5 flex items-center gap-2 text-lg font-semibold">
-          <Wallet className="size-5 text-primary" />
+          <img src="/favicon.svg" alt="" className="size-6 rounded-md" />
           Budget Tracker
         </div>
 

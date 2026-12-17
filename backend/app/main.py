@@ -3,14 +3,14 @@ import os
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api import (
-    account_login, accounts, appearance, budgets, categories, category_groups, conflicts, dashboard, data_export,
+    account_login, accounts, appearance, budgets, categories, category_groups, conflicts, dashboard, data_export, docs_live,
     imports, kpis, llm, saved_views, savings_goal, schema, sync, transactions, users,
 )
-from app.auth import require_auth
+from app.auth import is_admin_profile_active, require_admin_profile, require_auth
 from app.config import settings
 from app import db
 from app.db import init_db, session_scope, switch_active_db
@@ -56,7 +56,10 @@ app.include_router(transactions.router, dependencies=_auth)
 app.include_router(categories.router, dependencies=_auth)
 app.include_router(category_groups.router, dependencies=_auth)
 app.include_router(kpis.router, dependencies=_auth)
-app.include_router(schema.router, dependencies=_auth)
+# Docs data: admin profile only (see auth.require_admin_profile).
+_docs = _auth + [Depends(require_admin_profile)]
+app.include_router(schema.router, dependencies=_docs)
+app.include_router(docs_live.router, dependencies=_docs)
 app.include_router(accounts.router, dependencies=_auth)
 app.include_router(budgets.router, dependencies=_auth)
 app.include_router(savings_goal.router, dependencies=_auth)
@@ -146,6 +149,12 @@ def health():
 
 
 # ---------- serve the built React/Vite frontend ----------
+_DOCS_FORBIDDEN = """<!doctype html><meta charset="utf-8"><title>Docs</title><link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<body style="font:16px system-ui;max-width:34rem;margin:15vh auto;padding:0 1rem;line-height:1.5">
+<h1 style="font-size:22px">The docs are for the admin profile</h1>
+<p>Switch to the <b>admin</b> profile in the app, then open Docs from the sidebar.</p>
+<p><a href="/">Back to the app</a></p></body>"""
+
 # Registered after /health and all /api/* routers so nothing above is shadowed.
 if FRONTEND_DIST.is_dir():
     # On the Android host, the static bundle itself must load WITHOUT the
@@ -164,6 +173,9 @@ if FRONTEND_DIST.is_dir():
         """Serves a real static file if one exists at that path (favicon.svg, etc.),
         otherwise falls back to index.html so React Router's client-side routes
         (e.g. /transactions, /settings) work on direct load and refresh."""
+        if full_path == "docs" or full_path.startswith("docs/"):
+            if not is_admin_profile_active():
+                return HTMLResponse(_DOCS_FORBIDDEN, status_code=403)
         candidate = FRONTEND_DIST / full_path
         if full_path and candidate.is_file():
             return FileResponse(candidate)

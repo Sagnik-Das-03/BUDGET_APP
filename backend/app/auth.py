@@ -71,3 +71,19 @@ def require_auth(credentials: HTTPBasicCredentials = Depends(security)) -> None:
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized",
             headers={"WWW-Authenticate": "Basic"},
         )
+
+
+def is_admin_profile_active() -> bool:
+    """The in-app docs (frontend/public/docs and the live /api/schema and
+    /api/docs/* endpoints behind them) are for whoever runs the install:
+    only while the admin profile is active, and never on the read-only
+    Android host. Admin is gated by its own password, so this is the same
+    bar as the Admin page itself."""
+    from app.config import settings
+    from app.user_registry import ADMIN_USERNAME, registry
+    return not settings.read_only_mode and registry.get_active() == ADMIN_USERNAME
+
+
+def require_admin_profile() -> None:
+    if not is_admin_profile_active():
+        raise HTTPException(status_code=403, detail="Only the admin profile can open the docs.")

@@ -1,9 +1,11 @@
-from fastapi import APIRouter, Depends
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 
 from app import models  # noqa: F401 - registers every model on Base
-from app.db import Base, get_session
+from app.db import Base, _db_path_for, get_session, session_for
 from app.user_registry import registry
 
 router = APIRouter(prefix="/api/schema", tags=["schema"])
@@ -20,7 +22,7 @@ VALUE_LINKS = [
 
 
 @router.get("")
-def live_schema(session: Session = Depends(get_session)):
+def live_schema(profile: Optional[str] = None, session: Session = Depends(get_session)):
     """The active profile's database as it really is on disk - tables,
     columns, row counts and links - compared against the models in code.
     Read-only. An edge's `kind` is "fk" (a foreign key in the file),
@@ -28,7 +30,23 @@ def live_schema(session: Session = Depends(get_session)):
     column added to an older file by db._add_missing_columns, which can't add
     the constraint) or "value" (matched by value, see VALUE_LINKS). A column
     or table with in_code false is left over in the file from an older
-    version of the app."""
+    version of the app.
+
+    `profile` reads another profile's file instead of the active one, through
+    a one-off read-only session (nothing is switched)."""
+    active = registry.get_active()
+    if profile and profile != active:
+        db_file = registry.get_db_file(profile)
+        if not db_file:
+            raise HTTPException(404, f"No profile named {profile!r}")
+        if not _db_path_for(db_file).exists():
+            raise HTTPException(404, f"Profile {profile!r} has no database file yet")
+        with session_for(db_file) as other:
+            return _describe(other, profile, db_file)
+    return _describe(session, active, registry.get_db_file(active) if active else None)
+
+
+def _describe(session: Session, profile: Optional[str], db_file: Optional[str]) -> dict:
     engine = session.get_bind()
     insp = inspect(engine)
     code_tables = {t.name: t for t in Base.metadata.sorted_tables}
@@ -72,10 +90,11 @@ def live_schema(session: Session = Depends(get_session)):
         if frm in live_names and to in live_names:
             edges.append({"from": frm, "column": col, "to": to, "to_column": to_col, "kind": "value"})
 
-    active = registry.get_active()
     return {
-        "profile": active,
-        "db_file": registry.get_db_file(active) if active else None,
+        "profile": profile,
+        "active_profile": registry.get_active(),
+        "profiles": [u["username"] for u in registry.list_users()],
+        "db_file": db_file,
         "sqlite_version": session.execute(text("select sqlite_version()")).scalar(),
         "tables": tables,
         "edges": edges,

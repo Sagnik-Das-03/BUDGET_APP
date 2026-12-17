@@ -39,6 +39,16 @@ export function ThemeProvider({
     root.classList.add(theme);
   }, [theme]);
 
+  // The docs page (frontend/public/docs) has its own switch on the same key;
+  // follow it when it changes in another tab.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === storageKey) setThemeState((e.newValue as Theme) || defaultTheme);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [storageKey, defaultTheme]);
+
   const setTheme = (t: Theme) => {
     localStorage.setItem(storageKey, t);
     setThemeState(t);

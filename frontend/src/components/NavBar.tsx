@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { NavLink } from 'react-router-dom';
 import {
   AlertTriangle, ArrowLeftRight, BookOpen, GitCompare, LayoutDashboard,
-  ShieldCheck, Settings, Trash2, Upload, Wallet,
+  ShieldCheck, Settings, Trash2, Upload,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -46,7 +46,7 @@ export function NavBar() {
   return (
     <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col border-r bg-card/80 backdrop-blur supports-backdrop-filter:bg-card/60">
       <div className="flex items-center gap-2 px-5 py-4 text-[15px] font-semibold">
-        <Wallet className="size-5 shrink-0 text-primary" />
+        <img src="/favicon.svg" alt="" className="size-6 shrink-0 rounded-md" />
         Budget Tracker
       </div>
       <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-3">
@@ -69,12 +69,12 @@ export function NavBar() {
           </NavLink>
         ))}
         {/* Static pages from frontend/public/docs, not React routes - a plain
-            link in a new tab so the SPA router doesn't swallow the URL. */}
-        {!readOnly && (
+            full-page link (not a NavLink) so the SPA router doesn't swallow the URL;
+            it opens in the same tab, and the docs' "← App" link comes back. Admin
+            only: the server refuses /docs and its live endpoints otherwise. */}
+        {isAdmin && (
           <a
             href="/docs/index.html"
-            target="_blank"
-            rel="noopener"
             className="mt-auto mb-1 flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
           >
             <BookOpen className="size-4 shrink-0" />
