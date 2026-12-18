@@ -217,7 +217,10 @@ def push(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str,
 
 def run_sync_cycle(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str,
                     sort_descending: bool = True, tab_sort_descending: bool = True,
-                    progress: Progress = _no_progress) -> SyncSummary:
+                    progress: Progress = _no_progress,
+                    give_way: Callable[[], bool] = lambda: False) -> SyncSummary:
+    """`give_way`: something more urgent wants to sync, so leave the report
+    tabs for another time."""
     sync_repo = SyncRepository(session)
     summary = SyncSummary(pull=None, push=None, compact=None, periods_discovered=[],
                            reports=None, tab_order=None, errors=[])
@@ -308,7 +311,7 @@ def run_sync_cycle(session: Session, sheets: GoogleSheetsService, spreadsheet_id
                 session, sheets, spreadsheet_id,
                 on_tab=lambda done, total: progress("reports", "running", {"done": done, "total": total}),
                 # A change made meanwhile shouldn't wait minutes for this.
-                should_stop=lambda: tx_repo.count_waiting()[0] > left_over,
+                should_stop=lambda: give_way() or tx_repo.count_waiting()[0] > left_over,
             )
             if result is None:
                 summary["reports"] = REPORTS_PAUSED

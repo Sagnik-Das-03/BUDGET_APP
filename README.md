@@ -47,8 +47,11 @@ rationale - the short version:
   Settings), each group gets its own Dashboard tile, and you can define your
   own tiles as formulas such as `income - savings - investment`. See
   "Category groups & custom KPIs" below.
+- **Your whole account at once**: the All profiles page adds up every profile
+  an account owns, and syncs them all with one button.
 - **On your phone too**: an Android app hosts the same dashboard, view-only,
-  for any device on your Wi-Fi, from this same codebase. See "Viewing your
+  for any device on your Wi-Fi, from this same codebase. Transactions queued
+  there go to the desktop when you send them, and count once you accept them. See "Viewing your
   dashboard from your phone" below.
 - **Runs entirely locally**: one process, one port, a local SQLite file as the
   source of truth. Google Sheets and the local LLM are both optional add-ons,
@@ -525,6 +528,7 @@ budget_tracker/
       api/                         the REST/JSON API - the only thing the frontend talks to
       auth.py                      optional HTTP Basic Auth (off unless configured) - global, not per-user
       user_registry.py             Accounts, profiles → db files, password hashes; see "Multi-user & admin"
+      phone_link/                  transactions queued on the phone: linking, encryption, the queue, the desktop's inbox
       features.yaml                which features the desktop and the phone each show
       demo_data.py                  synthetic year of transactions for a "fill with demo data" user
       cli.py                       command-line interface
@@ -537,7 +541,8 @@ budget_tracker/
       credentials/<profile>.enc                    each profile's Google key, encrypted
   frontend/
     src/
-      pages/            Dashboard, Transactions, Import, Compare, Conflicts, Trash, Settings, Admin, Login
+      pages/            Dashboard, Transactions, Import, Compare, Conflicts, Trash, Settings, Admin, Login,
+                        AccountView (All profiles), Phone (desktop), Queue (phone)
       components/       NavBar, TopRightDrawers (Ask/Logs), UserSwitcher, SyncStatus, chart cards, etc.
       lib/api.ts         typed fetch wrappers - one function per backend endpoint
     dist/                the built app FastAPI serves (generated, gitignored)
@@ -618,6 +623,8 @@ branch inside the application code itself:
   route doesn't exist, so a typo can't leave a feature open.
   Restart the desktop app, or rebuild the phone app, after changing it. The
   server refuses a switched-off feature too, it isn't just hidden.
+- **One thing can be added on the phone: its queue.** See "Queue on the phone,
+  accept on the desktop" below.
 - **The same login, per browser.** `viewers.py` mirrors the published
   manifest into a real `users_registry.yaml`, so the desktop's own account,
   user, admin and docs endpoints answer from it unchanged. The one
@@ -677,6 +684,8 @@ branch inside the application code itself:
   Data card only lists them.
 - **The app's own screen.** Start and stop the server, see its address and
   uptime (also in the notification, which has its own Stop button), and:
+  - *Open dashboard* - shows it on top of the app, in a tab of the phone's own
+    browser. Works without Wi-Fi too, for the queue.
   - *Connections* - each device and browser that has used the server, the
     profile it has open, when it was last active and how many wrong passwords
     it tried (`traffic.py`). Kept in memory only, without page addresses;
@@ -697,6 +706,40 @@ branch inside the application code itself:
   itself. A biometric (or device PIN/pattern) lock guards the app itself on
   launch/resume; the LAN address card has a Copy button for pasting into
   another device's browser.
+
+### Queue on the phone, accept on the desktop
+
+Note down a transaction on the phone's *Queue* page, for any profile of your
+account. When both are on the same Wi-Fi, send it to the desktop, which asks
+before adding anything.
+
+1. **Link them, once.** In the phone app start the server and tap *Link a
+   desktop*. On the desktop open *Phone* and press *Look for phone*, pick it,
+   and check that both show the same 6-digit number.
+2. **Later on**, press *Look for desktop* on the phone (app or Queue page) and
+   *Look for phone* on the desktop. Once they're connected, tap *Send*.
+3. The desktop shows what arrived, from all profiles of the logged-in account:
+   *Accept*, *Decline* or *Review* (where you can change the category). Accepted
+   ones are saved in their own profile and synced to its Sheet, also when that
+   profile isn't the open one.
+
+How it's kept safe (`backend/app/phone_link/`):
+
+- **Off unless you switch it on.** Nothing looks, listens or answers otherwise.
+  It switches itself off after about 5 minutes without activity.
+- **The desktop always calls the phone**, so it never has to be open to your
+  network.
+- **Encrypted with keys only those two have**, agreed while linking. The same
+  number on both screens means nobody sat in between. The key is stored
+  encrypted on both; either side can *Unlink*.
+- **The phone's Google key stays view-only.** The queue never touches a Sheet:
+  the desktop adds the transaction, and the phone sees it on its next refresh.
+- **Nothing is added twice or lost** if the connection drops halfway: each entry
+  has its own id, and stays open on the phone until the desktop's answer arrives.
+
+Not found? Guest networks and some routers keep devices apart. Use *Enter its
+address* on the desktop with the address the phone app shows. One phone can be
+linked at a time.
 
 **Setup:**
 1. Create a second Google Cloud service account (steps 3-4 of
@@ -727,7 +770,8 @@ branch inside the application code itself:
 To try the phone's version without a phone (made-up data, no Google account):
 `python tests/android_host.py 8123 <an empty folder>` from `backend`, then open
 `http://127.0.0.1:8123` (LAN password `lan`, account `Asha` / `asha-pw`,
-admin `admin-pw`).
+admin `admin-pw`). Type `on`, `yes` or `off` and Enter in its window to press
+the phone app's Desktop buttons.
 
 ## Running tests
 

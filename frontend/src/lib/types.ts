@@ -488,5 +488,65 @@ export interface SyncConfig {
   features: Record<Feature, boolean>;
 }
 
+export interface AccountViewData {
+  account: string;
+  total: {
+    income: number; expenses: number; net: number; savings_rate: number;
+    groups: { key: string; name: string; color_hex: string; counts_as_expense: boolean; total: number }[];
+  };
+  profiles: { name: string; income: number; expenses: number; net: number; savings_rate: number }[];
+  trend: TrendForRange;
+  categories: CategoryDrilldownNode[];
+  recent: {
+    profile: string; transaction_id: string; date: string; description: string; amount: number;
+    transaction_type: 'Income' | 'Expense'; category: string;
+  }[];
+}
+
+export interface ProfileSync {
+  name: string;
+  state: 'not_configured' | 'idle' | 'queued' | 'syncing' | 'error';
+  /** Changes not in the Sheet yet. */
+  waiting: number;
+  synced_at: string | null;
+  error: string;
+}
+
+interface QueuedTransaction {
+  id: string;
+  profile: string;
+  date: string;
+  description: string;
+  amount: number;
+  transaction_type: 'Income' | 'Expense';
+  category: string;
+  account: string | null;
+  notes: string | null;
+}
+
+/** The desktop's side of the phone queue (backend/app/phone_link/desktop.py). */
+export interface PhoneInbox {
+  /** Its name, or '' when none is linked. */
+  phone: string;
+  looking: boolean;
+  nearby: boolean;
+  error: string;
+  linking: { name: string; code: string } | null;
+  items: (QueuedTransaction & { received_at: number; profile_exists: boolean })[];
+  categories: Record<string, string[]>;
+}
+
+export interface NearbyPhone { address: string; name: string }
+
+export type QueueState = 'waiting' | 'sent' | 'delivered' | 'added' | 'declined';
+
+/** The phone's side (backend/app/phone_link/queue.py). */
+export interface PhoneQueue {
+  link: { desktop: string; nearby: boolean; seconds_left: number };
+  profiles: { name: string; categories: { name: string; is_income: boolean }[]; accounts: string[] }[];
+  items: (QueuedTransaction & { state: QueueState; created_at: number })[];
+}
+
 export type Feature =
-  'import' | 'conflicts' | 'compare' | 'trash' | 'settings' | 'sync_logs' | 'ai' | 'admin' | 'docs';
+  'import' | 'conflicts' | 'compare' | 'trash' | 'settings' | 'sync_logs' | 'ai' | 'admin' | 'docs' |
+  'account_view' | 'phone_inbox' | 'phone_queue';

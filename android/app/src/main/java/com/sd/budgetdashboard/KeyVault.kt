@@ -12,17 +12,21 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * The read-only Google service account key, encrypted on disk with an
- * AES-GCM key that lives in the phone's own keystore and can't be read out of
- * it. The file is useless on any other device, and the APK itself carries no
- * key at all. Decrypted only into memory, to hand to Python.
+ * The app's secrets - the read-only Google service account key, and the key
+ * shared with the linked desktop - each encrypted on disk with an AES-GCM key
+ * that lives in the phone's own keystore and can't be read out of it. The
+ * files are useless on any other device, and the APK itself carries no key at
+ * all. Decrypted only into memory, to hand to Python.
  */
 object KeyVault {
+    const val GOOGLE = "google_key"
+    const val LINK = "desktop_link" // used by link_glue.py
+
     private const val ALIAS = "google_key"
     private const val CIPHER = "AES/GCM/NoPadding"
     private const val IV_BYTES = 12
 
-    private fun file(context: Context) = File(context.filesDir, "google_key.enc")
+    private fun file(context: Context, name: String) = File(context.filesDir, "$name.enc")
 
     private fun secret(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -39,20 +43,22 @@ object KeyVault {
         }
     }
 
-    fun exists(context: Context) = file(context).exists()
+    fun exists(context: Context, name: String) = file(context, name).exists()
 
-    fun save(context: Context, text: String) {
+    @JvmStatic
+    fun save(context: Context, name: String, text: String) {
         val cipher = Cipher.getInstance(CIPHER).apply { init(Cipher.ENCRYPT_MODE, secret()) }
         val sealed = cipher.iv + cipher.doFinal(text.toByteArray())
         // Written beside it and renamed, so a crash never leaves half a key.
-        val tmp = File(context.filesDir, "google_key.tmp")
+        val tmp = File(context.filesDir, "$name.tmp")
         tmp.writeBytes(sealed)
-        check(tmp.renameTo(file(context))) { "Couldn't store the key" }
+        check(tmp.renameTo(file(context, name))) { "Couldn't store the key" }
     }
 
     /** Null if there is none, or the keystore no longer accepts it (then it has to be added again). */
-    fun load(context: Context): String? = try {
-        file(context).takeIf { it.exists() }?.readBytes()?.let { sealed ->
+    @JvmStatic
+    fun load(context: Context, name: String): String? = try {
+        file(context, name).takeIf { it.exists() }?.readBytes()?.let { sealed ->
             val cipher = Cipher.getInstance(CIPHER)
             cipher.init(Cipher.DECRYPT_MODE, secret(), GCMParameterSpec(128, sealed, 0, IV_BYTES))
             String(cipher.doFinal(sealed, IV_BYTES, sealed.size - IV_BYTES))
@@ -60,5 +66,10 @@ object KeyVault {
     } catch (e: Exception) {
         Log.e("KeyVault", "Stored key can't be decrypted", e)
         null
+    }
+
+    @JvmStatic
+    fun delete(context: Context, name: String) {
+        file(context, name).delete()
     }
 }

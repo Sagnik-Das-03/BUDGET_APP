@@ -11,6 +11,10 @@ import { Trash } from './pages/Trash';
 import { Settings } from './pages/Settings';
 import { Admin } from './pages/Admin';
 import { Login } from './pages/Login';
+import { AccountView } from './pages/AccountView';
+import { Phone } from './pages/Phone';
+import { Queue } from './pages/Queue';
+import { PhoneRequestDialog } from './components/PhoneRequestDialog';
 import { api } from './lib/api';
 import { hasPassedLoginGate } from './lib/loginGate';
 import { useCapabilities } from './lib/useCapabilities';
@@ -87,6 +91,7 @@ function AppShell() {
       ) : (
         <TopRightDrawers />
       )}
+      {!isAdmin && has('phone_inbox') && <PhoneRequestDialog />}
       {/* pt-16 (not py-8's 2rem) - the fixed top-right drawer bar above
           sits at top-4 and is taller than that gap, so any page's own
           top-right content (e.g. Transactions' "Edits locked" toggle)
@@ -96,6 +101,9 @@ function AppShell() {
           <Routes>
             <Route path="/" element={<RequireLoginGate><RequireNonAdmin><Dashboard /></RequireNonAdmin></RequireLoginGate>} />
             <Route path="/transactions" element={<RequireLoginGate><RequireNonAdmin><Transactions /></RequireNonAdmin></RequireLoginGate>} />
+            {has('account_view') && <Route path="/account" element={<RequireLoginGate><RequireNonAdmin><AccountView /></RequireNonAdmin></RequireLoginGate>} />}
+            {has('phone_inbox') && <Route path="/phone" element={<RequireLoginGate><RequireNonAdmin><Phone /></RequireNonAdmin></RequireLoginGate>} />}
+            {has('phone_queue') && <Route path="/queue" element={<RequireLoginGate><RequireNonAdmin><Queue /></RequireNonAdmin></RequireLoginGate>} />}
             {has('compare') && <Route path="/compare" element={<RequireLoginGate><RequireNonAdmin><Compare /></RequireNonAdmin></RequireLoginGate>} />}
             {has('trash') && <Route path="/trash" element={<RequireLoginGate><RequireNonAdmin><Trash /></RequireNonAdmin></RequireLoginGate>} />}
             {has('settings') && <Route path="/settings" element={<RequireLoginGate><RequireNonAdmin><Settings /></RequireNonAdmin></RequireLoginGate>} />}

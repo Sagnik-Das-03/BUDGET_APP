@@ -8,6 +8,7 @@ Its own process on purpose: the phone's settings (BUDGET_TRACKER_HOME,
 read-only mode) are read once, when app.config is first imported."""
 import os
 import sys
+import threading
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -57,6 +58,18 @@ class FakeSheets:
         return [list(r) for r in self.data.get((spreadsheet_id, tab), [])]
 
 
+def _phone_screen() -> None:
+    """Stands in for the phone app's Desktop card, typed instead of tapped:
+    on, off, unlink, yes (the numbers match), status."""
+    from app.phone_link import host
+    actions = {"on": host.switch_on, "off": host.switch_off, "unlink": host.unlink, "status": lambda: None,
+               "yes": lambda: host.confirm(host.status()["code"])}
+    for line in sys.stdin:
+        if line.strip() in actions:
+            actions[line.strip()]()
+            print("SCREEN " + host.status_json(), flush=True)
+
+
 def main(port: int, home: str) -> None:
     os.environ["BUDGET_TRACKER_HOME"] = home
     os.environ["READ_ONLY_MODE"] = "true"
@@ -73,6 +86,7 @@ def main(port: int, home: str) -> None:
     viewers._sheets_client = lambda: fake
     auth_glue.set_password(LAN_PASSWORD)
     viewers.refresh_all()
+    threading.Thread(target=_phone_screen, daemon=True).start()
     server.start_server(host="127.0.0.1", port=port)
 
 

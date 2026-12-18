@@ -1,0 +1,93 @@
+"""On the desktop: the linked phone, and what it sent that waits for a yes."""
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+
+from app.api.account_view import logged_in_account
+from app.phone_link import desktop
+from app.phone_link.wire import Refused
+
+router = APIRouter(prefix="/api/phone_inbox", tags=["phone inbox"])
+
+
+class AddressIn(BaseModel):
+    address: str = Field(default="", max_length=15)
+
+
+class Decision(BaseModel):
+    id: str
+    add: bool
+    category: Optional[str] = Field(default=None, max_length=64)
+
+
+class DecisionsIn(BaseModel):
+    decisions: list[Decision]
+
+
+def _view(account: str) -> dict:
+    return {**desktop.status(), **desktop.waiting_for(account)}
+
+
+def _try(action, *args):
+    try:
+        return action(*args)
+    except ValueError as e:
+        raise HTTPException(409, str(e)) from e
+    except (OSError, Refused) as e:
+        raise HTTPException(502, "The phone didn't answer. Check that its app is still looking for a desktop.") from e
+
+
+@router.get("")
+def show(account: str = Depends(logged_in_account)):
+    return _view(account)
+
+
+@router.post("/search")
+def search(account: str = Depends(logged_in_account)):
+    _try(desktop.start_session)
+    return _view(account)
+
+
+@router.post("/stop")
+def stop(account: str = Depends(logged_in_account)):
+    desktop.stop_session()
+    return _view(account)
+
+
+@router.post("/decide")
+def decide(payload: DecisionsIn, account: str = Depends(logged_in_account)):
+    result = desktop.decide(account, [(d.id, d.add, d.category) for d in payload.decisions])
+    return {**result, "inbox": _view(account)}
+
+
+# ---------- linking ----------
+
+@router.post("/link/look")
+def look(payload: AddressIn, account: str = Depends(logged_in_account)):
+    return _try(desktop.look_for_new, payload.address.strip())
+
+
+@router.post("/link/start")
+def link_start(payload: AddressIn, account: str = Depends(logged_in_account)):
+    _try(desktop.start_linking, payload.address)
+    return _view(account)
+
+
+@router.post("/link/confirm")
+def link_confirm(account: str = Depends(logged_in_account)):
+    """`phone`, in the answer, is still empty while the phone hasn't confirmed."""
+    _try(desktop.finish_linking)
+    return _view(account)
+
+
+@router.post("/link/cancel")
+def link_cancel(account: str = Depends(logged_in_account)):
+    desktop.cancel_linking()
+    return _view(account)
+
+
+@router.post("/unlink")
+def unlink(account: str = Depends(logged_in_account)):
+    desktop.unlink()
+    return _view(account)

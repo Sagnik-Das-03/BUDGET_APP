@@ -1,0 +1,248 @@
+"""The phone's side of the link. Off until someone taps the button: the rest of
+the time it doesn't listen for a desktop and refuses one that calls. Once
+linked, it answers only that desktop, even while it's on."""
+import json
+import logging
+import secrets
+import socket
+import threading
+import time
+from typing import Callable, Optional
+
+from app.config import BASE_DIR
+from app.phone_link import queue, wire
+from app.phone_link.wire import Keys, Refused
+
+logger = logging.getLogger("budget_tracker.phone_link")
+
+ACTIVE_SECONDS = 300
+STAY_SECONDS = 60  # after the last word from the desktop
+NEARBY_SECONDS = 20  # the desktop calls every few seconds
+
+_PLAIN = BASE_DIR / "data" / ".phone_link_host"
+
+
+class PlainStore:
+    """For running the phone's server on a computer. The phone itself keeps
+    the key in its keystore (android/.../server.py)."""
+
+    load = staticmethod(lambda: _PLAIN.read_text("utf-8") if _PLAIN.exists() else None)
+    save = staticmethod(lambda text: _PLAIN.write_text(text, "utf-8"))
+    clear = staticmethod(lambda: _PLAIN.unlink(missing_ok=True))
+
+
+_lock = threading.RLock()
+_store = PlainStore
+_name: Callable[[], str] = socket.gethostname
+_link: Optional[dict] = None  # {"keys", "name"}
+_loaded = False
+_active_until = 0.0
+_switched_on = threading.Event()
+_pairing: Optional[dict] = None
+_last_contact = 0.0
+
+
+def setup(store=None, name: Optional[Callable[[], str]] = None) -> None:
+    global _store, _name
+    _store, _name = store or _store, name or _name
+
+
+def _current() -> Optional[dict]:
+    """Call with _lock held."""
+    global _link, _loaded
+    if not _loaded:
+        _loaded = True
+        try:
+            text = _store.load()
+            if text:
+                saved = json.loads(text)
+                _link = {"keys": Keys(bytes.fromhex(saved["root"])), "name": saved["name"]}
+        except Exception:
+            logger.exception("The stored link can't be read - the desktop has to be linked again")
+    return _link
+
+
+def _open_pairing() -> Optional[dict]:
+    global _pairing
+    if _pairing and time.time() > _pairing["until"]:
+        _pairing = None
+    return _pairing
+
+
+# ---------- for the phone's own screen ----------
+
+def switch_on() -> None:
+    """The button. Finds the linked desktop, or lets a new one link if there
+    is none."""
+    global _active_until
+    with _lock:
+        _active_until = time.time() + ACTIVE_SECONDS
+        _switched_on.set()
+
+
+def switch_off() -> None:
+    """Also the answer to "these numbers differ"."""
+    global _active_until, _pairing
+    with _lock:
+        _active_until, _pairing = 0.0, None
+
+
+def confirm(code: str) -> None:
+    """`code` is the one the person was looking at, in case another took its
+    place in between."""
+    with _lock:
+        pairing = _open_pairing()
+        if not pairing or not pairing.get("keys") or pairing["keys"].code != code:
+            raise ValueError("That took too long. Try linking again.")
+        pairing["confirmed"] = True
+
+
+def unlink() -> None:
+    global _link, _last_contact
+    with _lock:
+        _current()
+        _store.clear()
+        _link, _last_contact = None, 0.0
+        switch_off()
+
+
+def status() -> dict:
+    with _lock:
+        link, pairing, now = _current(), _open_pairing(), time.time()
+        keys = pairing.get("keys") if pairing else None
+        return {
+            "desktop": link["name"] if link else "", "nearby": bool(link) and now - _last_contact < NEARBY_SECONDS,
+            "seconds_left": max(0, round(_active_until - now)),
+            "code": keys.code if keys else "", "code_from": pairing["name"] if keys else "",
+            "confirmed": bool(pairing and pairing["confirmed"]),
+        }
+
+
+def status_json() -> str:
+    return json.dumps(status())
+
+
+# ---------- for the desktop ----------
+
+def handle(message: dict) -> dict:
+    with _lock:
+        if time.time() >= _active_until:
+            raise Refused("switched off")
+        if message.get("step") == "hello":
+            return _hello(message)
+        if message.get("step") == "reveal":
+            return _reveal(message)
+        return _sealed(message)
+
+
+def _hello(message: dict) -> dict:
+    global _pairing
+    current = _open_pairing()
+    if _current() or (current and current.get("keys")):
+        raise Refused("not linking now")
+    if not isinstance(message.get("commitment"), str):
+        raise Refused("unreadable")
+    private, public = wire.crypto.new_key()
+    _pairing = {"private": private, "mine": (bytes(public), secrets.token_bytes(16)),
+                "commitment": message["commitment"], "confirmed": False, "until": time.time() + 20}
+    return {"public": wire.b64(_pairing["mine"][0]), "nonce": wire.b64(_pairing["mine"][1]),
+            "name": wire.clean_name(_name())}
+
+
+def _reveal(message: dict) -> dict:
+    global _pairing
+    pairing = _open_pairing()
+    if not pairing or pairing.get("keys"):
+        raise Refused("not linking now")
+    public, nonce = wire.unb64(message.get("public")), wire.unb64(message.get("nonce"))
+    if not wire.same(pairing["commitment"], wire.commitment(public, nonce)):
+        _pairing = None
+        raise Refused("the keys were swapped on the way")
+    pairing["keys"] = wire.agree(pairing.pop("private"), public, (public, nonce), pairing["mine"])
+    pairing.update(name=wire.clean_name(message.get("name")), until=time.time() + wire.CODE_SECONDS)
+    return {"ok": True}
+
+
+def _sealed(message: dict) -> dict:
+    global _link, _pairing
+    link, pairing = _current(), _open_pairing()
+    if link and message.get("id") == link["keys"].id:
+        keys = link["keys"]
+    elif pairing and pairing.get("keys") and message.get("id") == pairing["keys"].id:
+        keys = pairing["keys"]
+    else:
+        raise Refused("not linked")
+    request = keys.open(wire.TO_PHONE, message)
+    op = request.get("op")
+
+    if op == "unlink":
+        if link and keys is link["keys"]:
+            unlink()
+        else:
+            _pairing = None
+        answer: dict = {}
+    elif link and keys is link["keys"]:
+        answer = _exchange(request)
+    elif not pairing["confirmed"]:
+        answer = {"wait": True}
+    else:
+        # Saved before it is used: a link that can't be kept isn't one.
+        _store.save(json.dumps({"root": keys.root.hex(), "name": pairing["name"]}))
+        _link, _pairing = {"keys": keys, "name": pairing["name"]}, None
+        answer = _exchange(request)
+    return keys.seal(wire.TO_DESKTOP, answer, answers=message["n"])
+
+
+def _exchange(request: dict) -> dict:
+    global _last_contact, _active_until
+    _last_contact = time.time()
+    _active_until = max(_active_until, _last_contact + STAY_SECONDS)
+    answers = request.get("answers")
+    return {"name": wire.clean_name(_name()), "items": queue.exchange(answers if isinstance(answers, dict) else {})}
+
+
+def answer_probe(data: bytes, port: int) -> Optional[bytes]:
+    packet = wire.read_packet(data)
+    if not packet:
+        return None
+    reply = {"app": wire.APP, "n": packet["n"], "port": port}
+    with _lock:
+        link = _current()
+        if time.time() >= _active_until:
+            return None
+        if link:
+            keys = link["keys"]
+            if packet.get("id") != keys.id or not wire.same(packet.get("mac"), keys.mac("where", packet["n"])):
+                return None
+            reply["mac"] = keys.mac("here", f"{packet['n']}:{port}")
+        elif "id" not in packet:
+            reply["name"] = wire.clean_name(_name())
+        else:
+            return None
+    return json.dumps(reply).encode()
+
+
+def answer_probes(stopped: threading.Event, host: str, port: int) -> None:
+    """Runs next to the web server, on the same port number. The socket only
+    exists while switched on."""
+    while not stopped.is_set():
+        if not _switched_on.wait(1):
+            continue
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.bind((host, port))
+                s.settimeout(1)
+                while not stopped.is_set() and time.time() < _active_until:
+                    try:
+                        data, sender = s.recvfrom(1024)
+                        reply = answer_probe(data, port)
+                        if reply:
+                            s.sendto(reply, sender)
+                    except (TimeoutError, ConnectionResetError):
+                        pass
+            with _lock:
+                if time.time() >= _active_until:
+                    _switched_on.clear()
+        except Exception:
+            logger.exception("Discovery stopped - trying again")
+            stopped.wait(5)

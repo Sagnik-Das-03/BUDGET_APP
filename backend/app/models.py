@@ -211,6 +211,8 @@ class Transaction(Base):
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     source: Mapped[TransactionSource] = mapped_column(Enum(TransactionSource), default=TransactionSource.app)
+    # The phone queue entry this was added from, so approving it twice adds it once.
+    phone_queue_id: Mapped[Optional[str]] = mapped_column(String(32), nullable=True, index=True)
     row_hint: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # last known sheet row, perf hint only
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     last_synced_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)

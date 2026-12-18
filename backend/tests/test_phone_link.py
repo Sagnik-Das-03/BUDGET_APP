@@ -1,0 +1,465 @@
+"""The phone's queue, end to end: the desktop's code in this process against
+the phone's real server in another, over real sockets."""
+import json
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+from pathlib import Path
+
+import pytest
+from sqlalchemy import select
+
+from app import credentials_crypto, db
+from app.api import account_view
+from app.models import SyncStatus, Transaction
+from app.phone_link import desktop, host, queue, wire
+from app.phone_link.store import JsonFile
+from app.phone_link.wire import Refused
+from app.repositories.accounts import AccountRepository
+from app.repositories.app_settings import CREDENTIALS_PATH_KEY, SPREADSHEET_ID_KEY, AppSettingRepository
+from app.repositories.categories import CategoryRepository
+from app.sync import profiles, scheduler
+from app.user_registry import UserRegistry
+from tests.android_host import ROOT
+from tests.fakes import FakeGoogleSheetsService
+from tests.test_android_host import Browser
+
+pytestmark = pytest.mark.skipif(not (ROOT / "android").is_dir(), reason="no Android project in this checkout")
+
+LOCAL = "127.0.0.1"
+
+
+def coffee(**changes):
+    return {"date": "2026-12-01", "description": "Coffee", "amount": 120.5, "transaction_type": "Expense",
+            "category": "Food", "account": None, "notes": None, **changes}
+
+
+class Phone:
+    def __init__(self, home: Path):
+        with socket.socket() as s:
+            s.bind((LOCAL, 0))
+            self.port = s.getsockname()[1]
+        self.log = open(home / "server.log", "w")
+        self.process = subprocess.Popen(
+            [sys.executable, str(Path(__file__).with_name("android_host.py")), str(self.port), str(home)],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.log, text=True)
+        self.url = f"http://{LOCAL}:{self.port}"
+        for _ in range(300):
+            assert self.process.poll() is None, (home / "server.log").read_text()
+            try:
+                urllib.request.urlopen(self.url + "/health", timeout=1)
+                break
+            except OSError:
+                time.sleep(0.1)
+
+    def tap(self, button: str) -> dict:
+        self.process.stdin.write(button + "\n")
+        self.process.stdin.flush()
+        while not (line := self.process.stdout.readline()).startswith("SCREEN "):
+            assert line
+        return json.loads(line[7:])
+
+    def browser(self, account="Asha", password="asha-pw"):
+        b = Browser(self.url)
+        assert b.post("/api/account/login", {"username": account, "password": password})[0] == 200
+        return b
+
+    def close(self):
+        self.process.kill()
+        self.process.wait()
+        self.log.close()
+
+
+@pytest.fixture(scope="module")
+def phone(tmp_path_factory):
+    p = Phone(tmp_path_factory.mktemp("phone"))
+    yield p
+    p.close()
+
+
+@pytest.fixture()
+def desk(tmp_path, monkeypatch):
+    """A desktop with Asha's two profiles and Ravi's one, in a folder of its own."""
+    reg = UserRegistry(tmp_path / "registry.yaml")
+    for account in ("Asha", "Ravi"):
+        reg.add_account(account, "pw")
+    monkeypatch.setattr(db, "_db_path_for", lambda name: tmp_path / name)
+    # One was renamed on the desktop since the phone last read the list.
+    for name, sheet, account in (("Asha-HDFC", "s1", "Asha"), ("Asha-SBI-new", "s2", "Asha"), ("Ravi", "s3", "Ravi")):
+        db.create_empty_db(f"{name}.db")
+        with db.session_for(f"{name}.db") as s:
+            CategoryRepository(s).ensure_defaults()
+            AccountRepository(s).ensure_default()
+            s.commit()
+        reg.add_user(name, f"{name}.db")
+        reg.set_tenant_account(name, account)
+        reg.set_spreadsheet_id(name, sheet)
+    reg.set_active("Ravi")
+    for module in (desktop, scheduler, account_view, profiles):
+        monkeypatch.setattr(module, "registry", reg)
+    monkeypatch.setattr(credentials_crypto, "_KEY_PATH", tmp_path / "key")
+    monkeypatch.setattr(credentials_crypto, "_fernet", None)
+    monkeypatch.setattr(desktop, "_LINK_PATH", tmp_path / "link")
+    monkeypatch.setattr(desktop, "_inbox_file", JsonFile(tmp_path / "inbox.json", {"items": {}}))
+    monkeypatch.setattr(desktop, "sync_soon", list)
+    monkeypatch.setattr(profiles, "_file", JsonFile(tmp_path / "due.json", {"due": []}))
+    monkeypatch.setattr(profiles, "_state", {})
+    monkeypatch.setattr(desktop, "CALL_EVERY", 0.1)
+    monkeypatch.setattr(desktop, "_own_addresses", lambda: [LOCAL])
+    yield reg
+    # Before the files below are the real ones again.
+    desktop.stop_session()
+    for thread in threading.enumerate():
+        if thread.name in ("phone-session", "profile-sync"):
+            thread.join(15)
+            assert not thread.is_alive()
+    for name, value in (("_pairing", None), ("_nearby", {})):
+        monkeypatch.setattr(desktop, name, value)
+
+
+def transactions(name: str) -> list[Transaction]:
+    with db.session_for(f"{name}.db") as s:
+        return list(s.scalars(select(Transaction).order_by(Transaction.id)))
+
+
+def wait_until(check, seconds=8):
+    end = time.time() + seconds
+    while time.time() < end:
+        if check():
+            return
+        time.sleep(0.05)
+    raise AssertionError("never happened")
+
+
+def link(phone, monkeypatch):
+    monkeypatch.setattr(wire, "PORT", phone.port)
+    phone.tap("unlink")
+    phone.tap("on")
+    assert [p["address"] for p in desktop.look_for_new(LOCAL)] == [LOCAL]
+    desktop.start_linking(LOCAL)
+    shown = phone.tap("status")
+    assert shown["code"] == desktop.status()["linking"]["code"] and len(shown["code"]) == 6
+    assert desktop.finish_linking() is False  # yes on the desktop alone isn't enough
+    assert phone.tap("yes")["confirmed"]
+    assert desktop.finish_linking() is True
+
+
+def test_from_the_phone_to_two_profiles(phone, desk, monkeypatch):
+    asha, ravi = phone.browser(), phone.browser("Ravi", "ravi-pw")
+    for profile, t in (("Asha-HDFC", coffee()), ("Asha-SBI", coffee(description="Bonus", transaction_type="Income")),
+                       ("Asha-SBI", coffee(description="Mistake"))):
+        assert asha.post("/api/phone_queue", {"profile": profile, "transaction": t})[0] == 200
+    assert ravi.post("/api/phone_queue", {"profile": "Ravi", "transaction": coffee(description="Ravi's")})[0] == 200
+    # Nobody queues into someone else's profile, or without logging in.
+    assert ravi.post("/api/phone_queue", {"profile": "Asha-HDFC", "transaction": coffee()})[0] == 404
+    assert Browser(phone.url).post("/api/phone_queue", {"profile": "Ravi", "transaction": coffee()})[0] == 403
+    assert [i["description"] for i in ravi.get("/api/phone_queue")[1]["items"]] == ["Ravi's"]
+
+    link(phone, monkeypatch)
+    wait_until(lambda: desktop.status()["nearby"])
+    assert asha.get("/api/phone_queue")[1]["link"]["nearby"]
+    assert desktop.waiting_for("Asha")["items"] == []  # nothing leaves before Send
+
+    asha.post("/api/phone_queue/send")
+    ravi.post("/api/phone_queue/send")
+    wait_until(lambda: len(desktop.waiting_for("Asha")["items"]) == 3 and desktop.waiting_for("Ravi")["items"])
+    inbox = desktop.waiting_for("Asha")["items"]
+    assert {i["profile"] for i in inbox} == {"Asha-HDFC", "Asha-SBI-new"}
+    assert not transactions("Asha-HDFC")  # and nothing is added before a yes
+    item = asha.get("/api/phone_queue")[1]["items"][0]
+    assert item["state"] == "delivered" and asha.post(f"/api/phone_queue/{item['id']}/remove")[0] == 409
+
+    ids = {i["description"]: i["id"] for i in inbox}
+    # Ravi can't answer for Asha.
+    assert desktop.decide("Ravi", [(ids["Coffee"], True, None)])["added"] == 0
+    result = desktop.decide("Asha", [(ids["Coffee"], True, "Travel"), (ids["Bonus"], True, None), (ids["Mistake"], False, None)])
+    assert (result["added"], result["declined"], result["problems"]) == (2, 1, [])
+    (bought,), (bonus,) = transactions("Asha-HDFC"), transactions("Asha-SBI-new")
+    assert bought.amount == 120.5 and bought.sync_status == SyncStatus.pending and bought.phone_queue_id == ids["Coffee"]
+    assert bonus.description == "Bonus" and bonus.transaction_type.value == "Income"
+    assert not transactions("Ravi") and len(desktop.waiting_for("Ravi")["items"]) == 1
+
+    wait_until(lambda: {i["state"] for i in asha.get("/api/phone_queue")[1]["items"]} == {"added", "declined"})
+    wait_until(lambda: list(desktop._inbox_file.read()["items"]) == [desktop.waiting_for("Ravi")["items"][0]["id"]])
+    assert desktop.decide("Asha", [(ids["Coffee"], True, None)])["added"] == 0
+    assert len(transactions("Asha-HDFC")) == 1
+
+
+def test_off_means_off(phone, desk, monkeypatch):
+    link(phone, monkeypatch)
+    wait_until(lambda: desktop.status()["nearby"])
+    desktop.stop_session()
+    sent = []
+    monkeypatch.setattr(desktop, "_post", lambda *a: sent.append(a))
+    monkeypatch.setattr(desktop, "_look", lambda *a, **k: sent.append(a) or {})
+    time.sleep(0.5)
+    sent.clear()  # a call that was already on its way
+    time.sleep(0.5)
+    assert not sent and not desktop.status()["looking"]
+
+
+def test_a_switched_off_phone_is_silent(phone, desk, monkeypatch):
+    link(phone, monkeypatch)
+    desktop.stop_session()
+    keys = desktop._read_link()["keys"]
+    assert desktop._look(keys, LOCAL)
+    phone.tap("off")
+    time.sleep(1.2)
+    assert not desktop._look(keys, LOCAL) and not desktop.look_for_new(LOCAL)
+    with pytest.raises(Refused):
+        desktop._say(desktop._read_link(), {"op": "exchange"})
+    phone.tap("on")
+    time.sleep(1.2)
+    assert desktop._look(keys, LOCAL)
+    assert not desktop.look_for_new(LOCAL)  # linked already: strangers still get nothing
+
+
+def test_unlinking_on_the_desktop_unlinks_the_phone(phone, desk, monkeypatch):
+    link(phone, monkeypatch)
+    desktop.unlink()
+    assert phone.tap("status")["desktop"] == "" and desktop.status()["phone"] == ""
+
+
+# ---------- someone else on the Wi-Fi ----------
+
+@pytest.fixture()
+def pair(tmp_path, monkeypatch, desk):
+    """Both sides in this process, so a test can sit between them."""
+    saved = {}
+
+    class Store:
+        load = staticmethod(lambda: saved.get("x"))
+        save = staticmethod(lambda text: saved.update(x=text))
+        clear = staticmethod(saved.clear)
+
+    for name, value in (("_store", Store), ("_link", None), ("_loaded", False), ("_pairing", None), ("_active_until", 0.0)):
+        monkeypatch.setattr(host, name, value)
+    monkeypatch.setattr(queue, "_file", JsonFile(tmp_path / "queue.json", {"items": []}))
+    wires: list = []
+
+    def post(_host, _port, message):
+        wires.append(message)
+        return json.loads(json.dumps(host.handle(json.loads(json.dumps(message)))))
+
+    monkeypatch.setattr(desktop, "_post", post)
+    monkeypatch.setattr(desktop, "start_session", lambda: None)
+    monkeypatch.setattr(desktop, "_nearby", {LOCAL: {"name": "Phone", "port": 1}})
+    host.switch_on()
+    return wires
+
+
+def linked(pair):
+    desktop.start_linking(LOCAL)
+    host.confirm(host.status()["code"])
+    assert desktop.finish_linking()
+    return desktop._read_link()
+
+
+def test_nothing_readable_crosses_the_wifi(pair):
+    to = linked(pair)
+    queue.add("Asha", "Asha-HDFC", "s1", coffee(description="Secret gift"))
+    queue.send("Asha")
+    desktop._call(to)
+    assert desktop.waiting_for("Asha")["items"]
+    assert all(set(m) == {"id", "n", "c"} for m in pair[2:])
+    assert "Secret" not in json.dumps(pair) and to["keys"].root.hex() not in json.dumps(pair)
+    assert b"root" not in desktop._LINK_PATH.read_bytes()
+
+
+def test_a_key_swapped_on_the_way_is_caught(pair, monkeypatch):
+    honest = desktop._post
+    private, public = wire.crypto.new_key()
+
+    def in_between(h, p, message):
+        if message.get("step") == "reveal":
+            message = {**message, "public": wire.b64(public)}
+        return honest(h, p, message)
+
+    monkeypatch.setattr(desktop, "_post", in_between)
+    with pytest.raises(Refused):
+        desktop.start_linking(LOCAL)
+    assert host.status()["code"] == ""
+
+
+def test_someone_in_between_shows_two_different_numbers(pair, monkeypatch):
+    honest = desktop._post
+    private, public = wire.crypto.new_key()
+    nonce = b"x" * 16
+
+    def in_between(h, p, message):
+        if message.get("step") == "hello":
+            honest(h, p, {"step": "hello", "commitment": wire.commitment(public, nonce)})
+            return {"public": wire.b64(public), "nonce": wire.b64(nonce), "name": "Phone"}
+        return honest(h, p, {"step": "reveal", "public": wire.b64(public), "nonce": wire.b64(nonce), "name": "Desktop"})
+
+    monkeypatch.setattr(desktop, "_post", in_between)
+    desktop.start_linking(LOCAL)
+    assert desktop.status()["linking"]["code"] != host.status()["code"]
+
+
+def test_altered_replayed_or_foreign_messages_are_refused(pair):
+    to = linked(pair)
+    sealed = to["keys"].seal(wire.TO_PHONE, {"op": "exchange"})
+    answer = host.handle(sealed)
+    # An answer is only good for its own question, and not as a question.
+    with pytest.raises(Refused):
+        to["keys"].open(wire.TO_DESKTOP, answer, answers="another")
+    with pytest.raises(Refused):
+        host.handle(answer)
+    for broken in ({**sealed, "c": sealed["c"][:-6] + "AAAAA="}, {**sealed, "n": wire.b64(b"0" * 12)}, {**sealed, "id": "0" * 16},
+                   {"id": sealed["id"]}, {}, {**sealed, "c": 5}, wire.Keys(b"0" * 32).seal(wire.TO_PHONE, {"op": "unlink"})):
+        with pytest.raises(Refused):
+            host.handle(broken)
+    assert host.status()["desktop"]
+
+
+def test_a_linked_phone_links_nobody_else(pair):
+    linked(pair)
+    with pytest.raises(Refused):
+        desktop.start_linking(LOCAL)
+
+
+def test_probes_from_strangers(pair):
+    _, stranger = wire.probe()
+    assert b"name" in host.answer_probe(stranger, 1)  # linking: be found
+    to = linked(pair)
+    _, known = wire.probe(to["keys"])
+    _, guess = wire.probe(wire.Keys(b"0" * 32))
+    assert host.answer_probe(known, 1) and not host.answer_probe(stranger, 1) and not host.answer_probe(guess, 1)
+    for junk in (b"", b"[]", b"\xff", b'{"app": "x"}', json.dumps({"app": wire.APP}).encode()):
+        assert host.answer_probe(junk, 1) is None
+    host.switch_off()
+    assert host.answer_probe(known, 1) is None
+
+
+@pytest.mark.parametrize("address", ["8.8.8.8", "example.com", "192.168.0.1/x", "0.0.0.0", "::1"])
+def test_only_home_addresses(address):
+    with pytest.raises(ValueError):
+        desktop.look_for_new(address)
+
+
+def test_what_the_phone_sends_is_checked_again(pair):
+    rows = [{"id": f"{n:032d}", "account": "Asha", "profile": "Asha-HDFC", "spreadsheet_id": "s1", "transaction": t}
+            for n, t in enumerate([coffee(amount=-5), coffee(amount=float("inf")), coffee(category=" "), coffee(date="x"), None, coffee()])]
+    desktop._collect({"items": rows + [{"id": "../../x"}]})
+    assert [i["id"] for i in desktop.waiting_for("Asha")["items"]] == [f"{5:032d}"]
+    assert len(desktop._unsent_answers()) == 5
+
+
+# ---------- nothing twice, nothing lost ----------
+
+def test_a_crash_after_saving_adds_nothing_twice(pair):
+    queue.add("Asha", "Asha-HDFC", "s1", coffee())
+    queue.send("Asha")
+    to = linked(pair)
+    desktop._call(to)
+    before = desktop._inbox_file.read()
+    (item,) = desktop.waiting_for("Asha")["items"]
+    assert desktop.decide("Asha", [(item["id"], True, None)])["added"] == 1
+    desktop._inbox_file.write(before)  # as if it stopped before noting it down
+    assert desktop.decide("Asha", [(item["id"], True, None)])["added"] == 1
+    assert len(transactions("Asha-HDFC")) == 1
+
+
+def test_a_lost_reply_is_asked_for_again(pair, monkeypatch):
+    queue.add("Asha", "Asha-HDFC", "s1", coffee())
+    queue.send("Asha")
+    to, honest = linked(pair), desktop._post
+    desktop._call(to)
+    (item,) = desktop.waiting_for("Asha")["items"]
+    desktop.decide("Asha", [(item["id"], False, None)])
+
+    def lost(*a):
+        honest(*a)
+        raise OSError
+
+    monkeypatch.setattr(desktop, "_look", lambda *a: {})
+    monkeypatch.setattr(desktop, "_post", lost)
+    with pytest.raises(OSError):
+        desktop._call(to)
+    assert desktop._unsent_answers()
+    monkeypatch.setattr(desktop, "_post", honest)
+    desktop._call(to)
+    assert not desktop._inbox_file.read()["items"] and queue.items_for("Asha")[0]["state"] == "declined"
+
+
+def test_a_queued_one_can_be_taken_back(pair):
+    queue.add("Asha", "Asha-HDFC", "s1", coffee())
+    (item,) = queue.items_for("Asha")
+    assert not queue.remove("Ravi", item["id"]) and queue.remove("Asha", item["id"]) and not queue.items_for("Asha")
+
+
+# ---------- a profile that isn't open gets to its Sheet ----------
+
+def test_another_profile_is_synced_with_its_own_sheet(desk, monkeypatch, tmp_path):
+    (tmp_path / "own.json").write_text("{}")
+    with db.session_for("Asha-HDFC.db") as s:
+        settings = AppSettingRepository(s)
+        settings.set(SPREADSHEET_ID_KEY, "s1")
+        settings.set(CREDENTIALS_PATH_KEY, str(tmp_path / "own.json"))
+        s.commit()
+    desktop._add({"id": "a" * 32, "transaction": coffee()}, desk.get_user("Asha-HDFC"), None)
+    sheet, keys = FakeGoogleSheetsService(), []
+    monkeypatch.setattr(scheduler, "GoogleSheetsService", lambda path: keys.append(path) or sheet)
+    assert profiles.status([desk.get_user("Asha-HDFC")])[0]["waiting"] == 1
+    assert scheduler.sync_profile("Asha-HDFC") is None
+    assert keys == [str(tmp_path / "own.json")]
+    assert any("Coffee" in row for row in sheet.values["Transactions"])
+    assert transactions("Asha-HDFC")[0].sync_status == SyncStatus.synced
+    assert scheduler.sync_profile("Gone") is None
+
+
+def test_a_failed_sync_stays_due(desk, monkeypatch):
+    tries = []
+    monkeypatch.setattr(scheduler, "sync_profile", lambda name: tries.append(name) or ("no network" if len(tries) == 1 else None))
+    monkeypatch.setattr(profiles, "RETRY_SECONDS", 0.5)
+    profiles.sync_soon(["Asha-HDFC"])
+    user = desk.get_user("Asha-HDFC")
+    with db.session_for("Asha-HDFC.db") as s:
+        AppSettingRepository(s).set(SPREADSHEET_ID_KEY, "s1")
+        s.commit()
+    monkeypatch.setattr(scheduler, "usable_key", lambda own: "key")
+    wait_until(lambda: profiles.status([user])[0]["error"] == "no network")
+    assert profiles._file.read()["due"] == ["Asha-HDFC"]
+    wait_until(lambda: profiles.status([user])[0]["synced_at"])
+    assert tries == ["Asha-HDFC"] * 2 and profiles._file.read()["due"] == []
+
+
+def test_sync_all_leaves_out_profiles_without_a_sheet(desk, monkeypatch):
+    asked, open_one = [], []
+    monkeypatch.setattr(profiles, "sync_soon", lambda names: asked.extend(names))
+    monkeypatch.setattr(scheduler, "run_soon", lambda: open_one.append(1))
+    monkeypatch.setattr(scheduler, "usable_key", lambda own: "key")
+    for user in desk.list_users():
+        if user["username"] == "Asha-SBI-new":
+            user = {**user, "spreadsheet_id": ""}
+        profiles.sync_all([user])
+    assert asked == ["Asha-HDFC"] and open_one == [1]
+
+
+# ---------- the account's profiles added up ----------
+
+def test_account_view_adds_up_its_own_profiles_only(desk):
+    today = time.strftime("%Y-%m-%d")
+    for n, (name, t) in enumerate([
+        ("Asha-HDFC", coffee(date=today)), ("Asha-SBI-new", coffee(date=today, category="food", amount=79.5)),
+        ("Asha-SBI-new", coffee(date=today, category="Salary", transaction_type="Income", amount=1000)),
+        ("Ravi", coffee(date=today, amount=5000)),
+    ]):
+        desktop._add({"id": f"{n:032d}", "transaction": t}, desk.get_user(name), None)
+    view = account_view.account_view(range="this_month", date_from=None, date_to=None, account="Asha")
+    assert (view["total"]["income"], view["total"]["expenses"], view["total"]["net"]) == (1000, 200, 800)
+    assert [(p["name"], p["expenses"]) for p in view["profiles"]] == [("Asha-HDFC", 120.5), ("Asha-SBI-new", 79.5)]
+    assert [(c["name"].lower(), c["value"], len(c["children"])) for c in view["categories"]] == [("food", 200, 2)]
+    assert sum(r["net"] for r in view["trend"]["rows"]) == 800
+    assert len(view["recent"]) == 3 and "Ravi" not in json.dumps(view, default=str)
+
+
+def test_account_view_needs_the_account_login(desk):
+    for cookie in (None, "Asha", "Asha:9999999999:00"):
+        with pytest.raises(Exception) as refused:
+            account_view.logged_in_account(cookie)
+        assert refused.value.status_code == 403

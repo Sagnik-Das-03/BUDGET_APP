@@ -1,0 +1,116 @@
+"""Syncing profiles other than the open one. The regular sync only covers the
+open profile; the others get a turn here when someone presses "Sync all", or
+when something was added to them from the phone. One at a time, and tried again
+until it works, also after a restart."""
+import logging
+import threading
+from datetime import datetime, timezone
+from typing import Iterable, Optional
+
+from app.config import BASE_DIR
+from app.db import create_empty_db, session_for
+from app.phone_link.store import JsonFile
+from app.repositories.app_settings import CREDENTIALS_PATH_KEY, SPREADSHEET_ID_KEY, AppSettingRepository
+from app.repositories.transactions import TransactionRepository
+from app.sync import scheduler
+from app.user_registry import registry
+
+logger = logging.getLogger("budget_tracker.profile_sync")
+
+RETRY_SECONDS = 60
+_file = JsonFile(BASE_DIR / "data" / "profiles_to_sync.json", {"due": []})
+_lock = threading.RLock()
+_wanted = threading.Event()
+_worker: Optional[threading.Thread] = None
+_state: dict[str, dict] = {}  # profile -> {"state", "error", "synced_at"}, since the app started
+
+
+def _set_due(name: str, due: bool) -> None:
+    with _lock:
+        names = [n for n in _file.read()["due"] if n != name]
+        _file.write({"due": names + ([name] if due else [])})
+
+
+def _note(name: str, state: str, error: str = "", synced: bool = False) -> None:
+    with _lock:
+        before = _state.get(name, {})
+        _state[name] = {"state": state, "error": error,
+                        "synced_at": datetime.now(timezone.utc).isoformat() if synced else before.get("synced_at")}
+
+
+def sync_soon(names: Iterable[str] = ()) -> None:
+    """Without names: only what is left over from before."""
+    global _worker
+    with _lock:
+        for name in names:
+            _set_due(name, True)
+            _note(name, "queued")
+        if not _file.read()["due"]:
+            return
+        _wanted.set()
+        if _worker is None or not _worker.is_alive():
+            _worker = threading.Thread(target=_work, name="profile-sync", daemon=True)
+            _worker.start()
+
+
+def _work() -> None:
+    global _worker
+    while True:
+        _wanted.clear()
+        with _lock:
+            due = _file.read()["due"]
+            if not due:
+                _worker = None
+                return
+        failed = False
+        for name in due:
+            # Off the list first, so a change made meanwhile puts it back.
+            _set_due(name, False)
+            _note(name, "syncing")
+            try:
+                error = scheduler.sync_profile(name)
+            except Exception as e:
+                logger.exception("Couldn't sync %s", name)
+                error = str(e)
+            if error is None:
+                _note(name, "idle", synced=True)
+            else:
+                _set_due(name, True)
+                _note(name, "error" if error else "queued", error)
+                failed = True
+        if failed:
+            _wanted.wait(RETRY_SECONDS)
+
+
+def status(profiles: list[dict]) -> list[dict]:
+    """For registry entries: where each one's sync is."""
+    open_profile, out = registry.get_active(), []
+    for user in profiles:
+        name = user["username"]
+        create_empty_db(user["db_file"])
+        with session_for(user["db_file"]) as session:
+            settings = AppSettingRepository(session)
+            configured = bool((settings.get(SPREADSHEET_ID_KEY) or user.get("spreadsheet_id"))
+                              and scheduler.usable_key(settings.get(CREDENTIALS_PATH_KEY)))
+            waiting = TransactionRepository(session).count_waiting()[0]
+        with _lock:
+            row = dict(_state.get(name) or {"state": "idle", "error": "", "synced_at": None})
+        if name == open_profile:
+            live = scheduler.get_status()
+            # Its transactions are done long before its report tabs are.
+            row = {"state": {"syncing": "syncing", "error": "error", "rate_limited": "error"}.get(live["state"], "idle"),
+                   "error": live["last_error"] or "", "synced_at": live["transactions_synced_at"]}
+            if row["state"] == "syncing" and any(s["key"] == "push" and s["state"] == "done" for s in live["steps"]):
+                row["state"] = "idle"
+        if not configured:
+            row["state"] = "not_configured"
+        out.append({"name": name, "waiting": waiting, **row})
+    return out
+
+
+def sync_all(profiles: list[dict]) -> None:
+    open_profile = registry.get_active()
+    due = [p["name"] for p in status(profiles) if p["state"] != "not_configured"]
+    sync_soon(n for n in due if n != open_profile)
+    if open_profile in due:
+        scheduler.run_soon()

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, ChevronDown, Circle, Clock, Loader2, MinusCircle, RefreshCw, Settings2, TriangleAlert, XCircle } from 'lucide-react';
+import { CheckCircle2, Circle, Clock, Info, Loader2, MinusCircle, RefreshCw, Settings2, TriangleAlert, XCircle } from 'lucide-react';
 import { api } from '../lib/api';
 import type { SyncStatus, SyncStep } from '../lib/types';
 import { Button } from '@/components/ui/button';
@@ -124,7 +124,7 @@ export function SyncStatusWidget() {
           <button type="button" className="flex min-w-0 items-center gap-1.5 rounded-sm text-left hover:underline" title="Show sync details">
             <Icon className={cn('size-3.5 shrink-0', spin && 'animate-spin')} />
             <span>{label}</span>
-            <ChevronDown className="size-3 shrink-0 opacity-60" />
+            <Info className="size-3 shrink-0 opacity-60" />
           </button>
         </PopoverTrigger>
         <PopoverContent side="top" align="start" className="w-80 text-xs">

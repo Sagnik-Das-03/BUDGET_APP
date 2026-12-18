@@ -54,6 +54,10 @@ def encrypt_text(text: str) -> bytes:
     return _get_fernet().encrypt(text.encode("utf-8"))
 
 
+def decrypt_bytes(data: bytes) -> str:
+    return _get_fernet().decrypt(data).decode("utf-8")
+
+
 def _is_ours(path: Path) -> bool:
     try:
         path.resolve().relative_to(CREDENTIALS_DIR.resolve())

@@ -1,7 +1,9 @@
 package com.sd.budgetdashboard.ui
 
-import android.content.Intent
+import android.content.Context
 import android.net.Uri
+import android.widget.Toast
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -60,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sd.budgetdashboard.Connection
 import com.sd.budgetdashboard.DataStatus
+import com.sd.budgetdashboard.DesktopLink
 import com.sd.budgetdashboard.PORT
 import com.sd.budgetdashboard.Phase
 import com.sd.budgetdashboard.Profile
@@ -92,12 +95,15 @@ fun HomeScreen(
     var ip by remember { mutableStateOf<String?>(null) }
     var changingPassword by remember { mutableStateOf(false) }
     var confirmRebuild by remember { mutableStateOf(false) }
+    var link by remember { mutableStateOf<DesktopLink?>(null) }
+    var confirmUnlink by remember { mutableStateOf(false) }
     var blocking by remember { mutableStateOf<String?>(null) }
 
     suspend fun reload() {
         ip = withContext(Dispatchers.IO) { localIpAddress() }
         status = withContext(Dispatchers.IO) { runCatching { PyHost.status() }.getOrNull() } ?: status
         connections = withContext(Dispatchers.IO) { runCatching { PyHost.connections() }.getOrNull() } ?: connections
+        link = withContext(Dispatchers.IO) { runCatching { PyHost.desktopLink() }.getOrNull() } ?: link
     }
 
     LaunchedEffect(message) {
@@ -110,7 +116,7 @@ fun HomeScreen(
     LaunchedEffect(Unit) {
         while (true) {
             reload()
-            delay(3000)
+            delay(if ((link?.secondsLeft ?: 0) > 0) 1000 else 3000)
         }
     }
     LaunchedEffect(Unit) {
@@ -162,6 +168,46 @@ fun HomeScreen(
                 ) { Text("Block") }
             },
             dismissButton = { TextButton(onClick = { blocking = null }) { Text("Cancel") } },
+        )
+    }
+    link?.takeIf { it.code.isNotEmpty() && !it.confirmed }?.let { linking ->
+        AlertDialog(
+            onDismissRequest = {}, // only a clear yes or no
+            title = { Text("Link ${linking.codeFrom}?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        linking.code.chunked(3).joinToString(" "), fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold,
+                    )
+                    Text("Does your desktop show the same number? If it doesn't, someone else may be trying to link.")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    run("Now confirm it on the desktop too.") { PyHost.confirmDesktop(linking.code) }
+                }) { Text("Same number") }
+            },
+            dismissButton = {
+                TextButton(onClick = { run("Not linked.") { PyHost.findDesktop(false) } }) { Text("No, cancel") }
+            },
+        )
+    }
+    if (confirmUnlink) {
+        AlertDialog(
+            onDismissRequest = { confirmUnlink = false },
+            title = { Text("Unlink ${link?.desktop}?") },
+            text = { Text("It can't collect from this phone any more until you link it again. What you queued stays here.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmUnlink = false
+                        run("Unlinked.") { PyHost.unlinkDesktop() }
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text("Unlink") }
+            },
+            dismissButton = { TextButton(onClick = { confirmUnlink = false }) { Text("Cancel") } },
         )
     }
     if (changingPassword) {
@@ -228,6 +274,11 @@ fun HomeScreen(
                     onClear = { run("Connection history deleted.") { PyHost.clearConnections() } },
                 )
             }
+            DesktopCard(
+                link,
+                onFind = { on -> run(if (on) "Press the Look button on the desktop's Phone page." else "Stopped looking.") { PyHost.findDesktop(on) } },
+                onUnlink = { confirmUnlink = true },
+            )
             DataCard(
                 status, now,
                 onRefresh = { runData("Up to date with Google Sheets.") { PyHost.refresh() } },
@@ -295,6 +346,11 @@ private fun ServerCard(ip: String?, now: Long, onStart: () -> Unit, onStop: () -
         }
 
         if (phase == Phase.RUNNING) {
+            val context = LocalContext.current
+            val dark = ThemeChoice.isDark()
+            Button(onClick = { openDashboard(context, dark) }, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+                IconText(R.drawable.ic_open, "Open dashboard")
+            }
             if (ip == null) Muted("This phone isn't on a Wi-Fi network, so other devices can't reach it.")
             else AddressPanel("http://$ip:$PORT")
         }
@@ -313,10 +369,21 @@ private fun ServerCard(ip: String?, now: Long, onStart: () -> Unit, onStop: () -
     }
 }
 
+/**
+ * On top of this app, in a tab of the phone's own browser. By the phone's
+ * address for itself, which works without Wi-Fi and never changes, so the
+ * login there lasts.
+ */
+private fun openDashboard(context: Context, dark: Boolean) {
+    val colors = if (dark) CustomTabsIntent.COLOR_SCHEME_DARK else CustomTabsIntent.COLOR_SCHEME_LIGHT
+    val tab = CustomTabsIntent.Builder().setColorScheme(colors).setShowTitle(true).build()
+    runCatching { tab.launchUrl(context, Uri.parse("http://127.0.0.1:$PORT")) }
+        .onFailure { Toast.makeText(context, "No browser found on this phone.", Toast.LENGTH_LONG).show() }
+}
+
 @Composable
 private fun AddressPanel(url: String) {
     val clipboard = LocalClipboardManager.current
-    val context = LocalContext.current
     Column(
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(12.dp)).padding(14.dp),
     ) {
@@ -332,14 +399,8 @@ private fun AddressPanel(url: String) {
             )
         }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        FilledTonalButton(onClick = { clipboard.setText(AnnotatedString(url)) }, modifier = Modifier.weight(1f)) {
-            IconText(R.drawable.ic_copy, "Copy")
-        }
-        FilledTonalButton(
-            onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } },
-            modifier = Modifier.weight(1f),
-        ) { IconText(R.drawable.ic_open, "Open here") }
+    FilledTonalButton(onClick = { clipboard.setText(AnnotatedString(url)) }, modifier = Modifier.fillMaxWidth()) {
+        IconText(R.drawable.ic_copy, "Copy address")
     }
 }
 
@@ -420,6 +481,43 @@ private fun ConnectionRow(
             !thisPhone -> TextButton(
                 onClick = onBlock, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
             ) { Text("Block") }
+        }
+    }
+}
+
+/** Off until the button is tapped, and off again by itself after a few minutes. */
+@Composable
+private fun DesktopCard(link: DesktopLink?, onFind: (Boolean) -> Unit, onUnlink: () -> Unit) {
+    val running = ServerService.phase == Phase.RUNNING
+    val desktop = link?.desktop.orEmpty()
+    val looking = running && (link?.secondsLeft ?: 0) > 0
+    Section(
+        "Desktop",
+        when {
+            link == null -> "Loading…"
+            link.confirmed -> "Waiting for the desktop to confirm…"
+            looking && link.nearby -> "Connected to $desktop"
+            looking && desktop.isEmpty() -> "Visible to desktops on this Wi-Fi"
+            looking -> "Looking for $desktop…"
+            desktop.isEmpty() -> "Link your desktop app to send it the transactions you queue here"
+            else -> "Linked to $desktop"
+        },
+    ) {
+        if (looking && link?.nearby == false) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (looking) {
+            OutlinedButton(onClick = { onFind(false) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Stop (${link!!.secondsLeft / 60}:${"%02d".format(link.secondsLeft % 60)})")
+            }
+        } else {
+            FilledTonalButton(onClick = { onFind(true) }, enabled = running && link != null, modifier = Modifier.fillMaxWidth()) {
+                IconText(R.drawable.ic_link, if (desktop.isEmpty()) "Link a desktop" else "Look for desktop")
+            }
+            if (!running) Muted("Start the server first.")
+        }
+        if (desktop.isNotEmpty() && !looking) {
+            TextButton(onClick = onUnlink, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+                Text("Unlink")
+            }
         }
     }
 }

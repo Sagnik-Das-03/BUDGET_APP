@@ -8,8 +8,8 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api import (
-    account_login, accounts, appearance, budgets, categories, category_groups, conflicts, dashboard, data_export, docs_live,
-    imports, kpis, llm, saved_views, savings_goal, schema, sync, transactions, users,
+    account_login, account_view, accounts, appearance, budgets, categories, category_groups, conflicts, dashboard, data_export, docs_live,
+    imports, kpis, llm, phone_inbox, phone_queue, saved_views, savings_goal, schema, sync, transactions, users,
 )
 from app.auth import is_admin_profile_active, require_admin_profile, require_auth
 from app.config import settings
@@ -20,7 +20,7 @@ from app.llm.router import llm_router
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
 from app.sheets.adapter import GoogleSheetsService
-from app.sync import scheduler
+from app.sync import profiles as profile_sync, scheduler
 from app.sync.reports import recover_registry_after_fresh_bootstrap
 from app.user_registry import registry
 
@@ -38,10 +38,12 @@ else:
 
 app = FastAPI(title="Budget Tracker")
 
-# The only POSTs a read-only host accepts: they decide WHO is looking (a
-# cookie), never what's in the ledger. The Android host replaces the last two
-# with per-browser versions (android/app/src/main/python/server.py).
-_SESSION_POST_RE = re.compile(r"/api/account/(login|logout)|/api/users/[A-Za-z0-9_-]+/activate")
+# The only POSTs a read-only host accepts. The first two decide WHO is looking
+# (a cookie; the Android host replaces them with per-browser versions, see
+# android/app/src/main/python/server.py). The others are the phone's queue,
+# which is kept apart from the ledger until the desktop adds from it.
+_READ_ONLY_POST_RE = re.compile(
+    r"/api/account/(login|logout)|/api/users/[A-Za-z0-9_-]+/activate|/api/link|/api/phone_queue(/[a-z0-9/]+)?")
 
 
 @app.middleware("http")
@@ -52,7 +54,7 @@ async def enforce_read_only(request: Request, call_next):
     desktop/Docker, where the flag defaults to False and this middleware
     never rejects anything."""
     if settings.read_only_mode and request.method not in ("GET", "HEAD", "OPTIONS") \
-            and not (request.method == "POST" and _SESSION_POST_RE.fullmatch(request.url.path)):
+            and not (request.method == "POST" and _READ_ONLY_POST_RE.fullmatch(request.url.path)):
         return JSONResponse(
             {"detail": "This server is read-only - editing happens in the main app."},
             status_code=403,
@@ -91,6 +93,10 @@ app.include_router(saved_views.router, dependencies=_auth)
 app.include_router(users.router, dependencies=_auth)
 app.include_router(account_login.router, dependencies=_auth)
 app.include_router(data_export.router, dependencies=_auth)
+app.include_router(account_view.router, dependencies=_auth)
+app.include_router(phone_inbox.router, dependencies=_auth)
+app.include_router(phone_queue.router, dependencies=_auth)
+app.include_router(phone_queue.link_router)
 check_routes(r.path for r in app.routes)
 
 
@@ -151,6 +157,7 @@ def on_startup() -> None:
     # push even if something tried to.
     if not settings.read_only_mode:
         scheduler.start()
+        profile_sync.sync_soon()  # only if the last run left something unsent
     if FEATURES["ai"]:
         llm_router.warm_up()
 

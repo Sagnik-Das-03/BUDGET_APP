@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { NavLink } from 'react-router-dom';
 import {
-  AlertTriangle, ArrowLeftRight, BookOpen, GitCompare, LayoutDashboard, Menu,
-  ShieldCheck, Settings, Trash2, Upload, type LucideIcon,
+  AlertTriangle, ArrowLeftRight, BookOpen, GitCompare, Layers, LayoutDashboard, ListPlus, Menu,
+  ShieldCheck, Settings, Smartphone, Trash2, Upload, type LucideIcon,
 } from 'lucide-react';
 import type { Feature } from '@/lib/types';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useCapabilities } from '@/lib/useCapabilities';
+import { usePhoneInbox } from '@/lib/usePhoneInbox';
 import { SyncStatusWidget } from './SyncStatus';
 import { UserSwitcher } from './UserSwitcher';
 import { Button } from '@/components/ui/button';
@@ -18,6 +19,9 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from 
 const LINKS: { to: string; label: string; icon: LucideIcon; end?: boolean; feature?: Feature }[] = [
   { to: '/', label: 'Dashboard', end: true, icon: LayoutDashboard },
   { to: '/transactions', label: 'Transactions', icon: ArrowLeftRight },
+  { to: '/queue', label: 'Queue', icon: ListPlus, feature: 'phone_queue' },
+  { to: '/account', label: 'All profiles', icon: Layers, feature: 'account_view' },
+  { to: '/phone', label: 'Phone', icon: Smartphone, feature: 'phone_inbox' },
   { to: '/import', label: 'Import', icon: Upload, feature: 'import' },
   { to: '/compare', label: 'Compare', icon: GitCompare, feature: 'compare' },
   { to: '/conflicts', label: 'Conflicts', icon: AlertTriangle, feature: 'conflicts' },
@@ -36,6 +40,7 @@ function NavContent({ onNavigate }: { onNavigate?: () => void }) {
   // Same query UserSwitcher already runs, so this is a cache hit, not an
   // extra request - just used here to decide the nav's whole shape.
   const users = useQuery({ queryKey: ['users'], queryFn: () => api.listUsers() });
+  const fromPhone = usePhoneInbox().data?.items.length ?? 0;
   const isAdmin = users.data?.some((u) => u.is_active && u.is_admin) ?? false;
   // admin isn't a financial profile - it never has transactions of its own,
   // so it gets only user management, not the rest of the app's nav.
@@ -61,6 +66,9 @@ function NavContent({ onNavigate }: { onNavigate?: () => void }) {
           >
             <l.icon className="size-4 shrink-0" />
             {l.label}
+            {l.to === '/phone' && fromPhone > 0 && (
+              <span className="ml-auto rounded-full bg-primary px-1.5 text-xs text-primary-foreground tabular-nums">{fromPhone}</span>
+            )}
           </NavLink>
         ))}
         {/* Static pages from frontend/public/docs, not React routes - a plain

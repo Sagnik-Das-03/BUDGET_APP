@@ -10,7 +10,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 
 from app import db
 from app.config import settings
-from app.db import session_scope
+from app.db import session_for, session_scope
 from app.repositories.app_settings import (
     CREDENTIALS_PATH_KEY, PERIOD_TAB_SORT_DIRECTION_KEY, SHEET_SORT_DIRECTION_KEY, SPREADSHEET_ID_KEY,
     SYNC_INTERVAL_KEY, AppSettingRepository,
@@ -37,6 +37,8 @@ logger = logging.getLogger("budget_tracker.scheduler")
 # every sync-now call; keep these separate.
 _sync_lock = threading.Lock()
 _status_lock = threading.Lock()
+# The open profile's sync was turned away by another profile's (sync_profile).
+_open_profile_waiting = threading.Event()
 _NEVER_SYNCED = {
     "state": "not_configured",  # not_configured | idle | syncing | error | rate_limited
     "started_at": None,             # of the cycle running now, or the last one
@@ -123,8 +125,12 @@ def _is_rate_limited(text: str) -> bool:
 def credentials_path_or_default() -> Optional[str]:
     """The active user's own key file if they've uploaded one, else the
     shared default from .env - None if neither exists."""
-    if _current_credentials_path and Path(_current_credentials_path).exists():
-        return _current_credentials_path
+    return usable_key(_current_credentials_path)
+
+
+def usable_key(own: Optional[str]) -> Optional[str]:
+    if own and Path(own).exists():
+        return own
     if settings.google_service_account_key_path and Path(settings.google_service_account_key_path).exists():
         return settings.google_service_account_key_path
     return None
@@ -154,6 +160,7 @@ def run_once() -> dict:
         return {"error": "Google Sheets isn't configured for this user - set a Spreadsheet ID in Settings."}
 
     if not _sync_lock.acquire(blocking=False):
+        _open_profile_waiting.set()
         return {"error": "sync already in progress"}
     generation = _generation
     paused = False
@@ -199,6 +206,49 @@ def run_once() -> dict:
             # Send what interrupted the report tabs - or, after a profile
             # switch, run the new one's first sync, turned away meanwhile.
             _scheduler.modify_job("sync_cycle", next_run_time=datetime.now(timezone.utc) + timedelta(seconds=1))
+
+
+def run_soon() -> None:
+    """The open profile's sync, without waiting for it."""
+    if _scheduler is None or not is_credentials_configured() or not _current_spreadsheet_id:
+        return
+    if not _sync_lock.locked():
+        _set_status(state="syncing", started_at=_now(), last_error=None, steps=[])
+    _scheduler.modify_job("sync_cycle", next_run_time=datetime.now(timezone.utc))
+
+
+def sync_profile(username: str) -> Optional[str]:
+    """Syncs a profile that isn't the open one, with its own Sheet, key and
+    settings (see app/sync/profiles.py). None when there is nothing left to
+    do for it, otherwise what went wrong - empty if it only made way for the
+    open profile and has report tabs left."""
+    user = registry.get_user(username)
+    if not user:
+        return None
+    with _sync_lock:
+        _open_profile_waiting.clear()
+        if registry.get_active() == username:
+            return None  # the regular sync's job
+        try:
+            with session_for(user["db_file"]) as session:
+                repo = AppSettingRepository(session)
+                spreadsheet_id = repo.get(SPREADSHEET_ID_KEY) or user.get("spreadsheet_id")
+                path = usable_key(repo.get(CREDENTIALS_PATH_KEY))
+                if not spreadsheet_id or not path:
+                    return None  # not synced at all
+                summary = run_sync_cycle(
+                    session, GoogleSheetsService(path), spreadsheet_id,
+                    sort_descending=repo.get(SHEET_SORT_DIRECTION_KEY) != "asc",
+                    tab_sort_descending=repo.get(PERIOD_TAB_SORT_DIRECTION_KEY) != "asc",
+                    give_way=lambda: _open_profile_waiting.is_set() or registry.get_active() == username,
+                )
+                session.commit()
+                if summary["errors"]:
+                    return "; ".join(summary["errors"])
+                return "" if summary.get("reports") == REPORTS_PAUSED else None
+        finally:
+            if _open_profile_waiting.is_set() and _scheduler is not None:
+                _scheduler.modify_job("sync_cycle", next_run_time=datetime.now(timezone.utc) + timedelta(seconds=1))
 
 
 def run_compact_and_sort_once() -> dict:

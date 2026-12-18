@@ -14,8 +14,9 @@ TYPES = Path(__file__).resolve().parents[2] / "frontend/src/lib/types.ts"
 
 def test_the_shipped_file_is_valid_for_both():
     desktop, phone = parse(TEXT, "desktop", False), parse(TEXT, "android", True)
-    assert all(f.on for f in desktop.values())
+    assert [n for n, f in desktop.items() if not f.on] == ["phone_queue"]
     assert not phone["import"].on and not phone["ai"].on and phone["docs"].on
+    assert phone["phone_queue"].on and not phone["phone_inbox"].on
 
 
 def test_a_read_only_host_never_gets_a_writing_feature():

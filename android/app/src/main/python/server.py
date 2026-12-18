@@ -35,6 +35,7 @@ manifest spreadsheet AND on every profile's own spreadsheet it lists.
 """
 import env_setup  # noqa: F401 - side effect: sets env vars app.* reads, see its docstring
 
+import os
 import threading
 from contextvars import ContextVar
 from typing import Optional
@@ -44,9 +45,15 @@ import traffic
 import viewers
 from app.account_session import TOKEN_TTL_SECONDS, create_token, verify_token
 from app.auth import set_password_provider
+from app.features import FEATURES
+from app.phone_link import host as phone_host
 from app.user_registry import ADMIN_USERNAME, registry
 
 set_password_provider(auth_glue.check_password)
+
+if "ANDROID_DATA" in os.environ:
+    import link_glue
+    link_glue.install()
 
 # Which profile THIS browser is logged into: a signed token (the cookie can't
 # be forged to skip a password), copied off each request by _ProfileCookie.
@@ -203,6 +210,8 @@ def start_server(host: str = "0.0.0.0", port: int = 8000) -> None:
     ))
     stopped = threading.Event()
     threading.Thread(target=_background_refresh_loop, args=(stopped,), daemon=True).start()
+    if FEATURES["phone_queue"]:
+        threading.Thread(target=phone_host.answer_probes, args=(stopped, host, port), daemon=True).start()
     try:
         _server.run()
     finally:

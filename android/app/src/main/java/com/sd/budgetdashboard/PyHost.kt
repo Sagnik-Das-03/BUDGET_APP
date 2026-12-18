@@ -32,6 +32,16 @@ data class DataStatus(
     val profiles: List<Profile>,
 )
 
+/** [code] is empty unless a desktop is being linked right now. */
+data class DesktopLink(
+    val desktop: String,
+    val nearby: Boolean,
+    val secondsLeft: Int,
+    val code: String,
+    val codeFrom: String,
+    val confirmed: Boolean,
+)
+
 /** Every call into Python goes through here. All of them block - never call from the main thread. */
 object PyHost {
     private var keyHandedOver = false
@@ -43,7 +53,7 @@ object PyHost {
             Python.start(AndroidPlatform(context.applicationContext))
         }
         if (!keyHandedOver) {
-            KeyVault.load(context)?.let { module("viewers").callAttr("set_google_key", it) }
+            KeyVault.load(context, KeyVault.GOOGLE)?.let { module("viewers").callAttr("set_google_key", it) }
             keyHandedOver = true
         }
     }
@@ -60,7 +70,7 @@ object PyHost {
         try {
             val key = File(old, "dashboard_credentials.json")
             if (key.exists()) {
-                if (!KeyVault.exists(context)) KeyVault.save(context, key.readText())
+                if (!KeyVault.exists(context, KeyVault.GOOGLE)) KeyVault.save(context, KeyVault.GOOGLE, key.readText())
                 key.delete()
             }
             val password = File(old, "auth_config.json")
@@ -83,7 +93,7 @@ object PyHost {
     /** Checks the file first: a wrong one throws and leaves the stored key alone. */
     fun setGoogleKey(context: Context, text: String) {
         module("viewers").callAttr("set_google_key", text)
-        KeyVault.save(context, text)
+        KeyVault.save(context, KeyVault.GOOGLE, text)
     }
 
     /** Blocks until stopServer(). */
@@ -129,6 +139,35 @@ object PyHost {
 
     fun clearConnections() {
         module("traffic").callAttr("clear_history")
+    }
+
+    // "server" first: loading it is what gives the link this phone's keystore.
+    private fun link(): PyObject {
+        module("server")
+        return module("app.phone_link.host")
+    }
+
+    fun desktopLink(): DesktopLink = JSONObject(link().callAttr("status_json").toString()).run {
+        DesktopLink(
+            desktop = getString("desktop"),
+            nearby = getBoolean("nearby"),
+            secondsLeft = getInt("seconds_left"),
+            code = getString("code"),
+            codeFrom = getString("code_from"),
+            confirmed = getBoolean("confirmed"),
+        )
+    }
+
+    fun findDesktop(on: Boolean) {
+        link().callAttr(if (on) "switch_on" else "switch_off")
+    }
+
+    fun confirmDesktop(code: String) {
+        link().callAttr("confirm", code)
+    }
+
+    fun unlinkDesktop() {
+        link().callAttr("unlink")
     }
 
     fun status(): DataStatus {

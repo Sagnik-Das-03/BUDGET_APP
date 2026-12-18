@@ -1,9 +1,9 @@
 import type {
-  Account, AccountInfo, AppUser, AskResponse, Budget, BudgetAlert, BudgetVsActual, Category, CategoryDrilldownNode,
+  Account, AccountInfo, AccountViewData, AppUser, AskResponse, Budget, BudgetAlert, BudgetVsActual, Category, CategoryDrilldownNode,
   CategoryGroup, KpiDefinition, KpiValue, KpiVariable,
   CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow,
   EssentialSplit, Highlights, ImportCommitResult, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
-  MonthlyBreakdownRow, QuickAddResult, RecurringIncomeSuggestion, SavedView, SavingsGoalProgress, SavingsStreak,
+  MonthlyBreakdownRow, NearbyPhone, PhoneInbox, PhoneQueue, ProfileSync, QuickAddResult, RecurringIncomeSuggestion, SavedView, SavingsGoalProgress, SavingsStreak,
   SearchParseResult, SpendConcentration, SpendingPattern, SyncConfig, SyncLogEntry, SyncStatus, Totals, Transaction,
   TrashedTransaction, TrendForRange, UserStats, ViewFilters,
 } from './types';
@@ -411,5 +411,35 @@ export const api = {
     request<{ period_tab_sort_descending: boolean }>('/api/sync/tab_order_direction', { method: 'POST', body: JSON.stringify({ descending }) }),
   reorderTabsNow: () =>
     request<{ reordered: boolean } | { error: string }>('/api/sync/reorder_tabs', { method: 'POST' }),
+
+  // ---------- the whole account ----------
+  accountView: (range: string) => request<AccountViewData>(`/api/account_view${qs({ range })}`),
+  accountSync: () => request<ProfileSync[]>('/api/account_view/sync'),
+  accountSyncNow: () => request<ProfileSync[]>('/api/account_view/sync', { method: 'POST' }),
+
+  // ---------- phone queue, on the desktop ----------
+  phoneInbox: () => request<PhoneInbox>('/api/phone_inbox'),
+  phoneSearch: () => request<PhoneInbox>('/api/phone_inbox/search', { method: 'POST' }),
+  phoneStop: () => request<PhoneInbox>('/api/phone_inbox/stop', { method: 'POST' }),
+  phoneDecide: (decisions: { id: string; add: boolean; category?: string }[]) =>
+    request<{ added: number; declined: number; problems: string[]; inbox: PhoneInbox }>(
+      '/api/phone_inbox/decide', { method: 'POST', body: JSON.stringify({ decisions }) }),
+  phoneLook: (address: string) =>
+    request<NearbyPhone[]>('/api/phone_inbox/link/look', { method: 'POST', body: JSON.stringify({ address }) }),
+  phoneLinkStart: (address: string) =>
+    request<PhoneInbox>('/api/phone_inbox/link/start', { method: 'POST', body: JSON.stringify({ address }) }),
+  phoneLinkConfirm: () => request<PhoneInbox>('/api/phone_inbox/link/confirm', { method: 'POST' }),
+  phoneLinkCancel: () => request<PhoneInbox>('/api/phone_inbox/link/cancel', { method: 'POST' }),
+  phoneUnlink: () => request<PhoneInbox>('/api/phone_inbox/unlink', { method: 'POST' }),
+
+  // ---------- phone queue, on the phone ----------
+  phoneQueue: () => request<PhoneQueue>('/api/phone_queue'),
+  queueAdd: (profile: string, transaction: {
+    date: string; description: string; amount: number; transaction_type: string; category: string; account: string | null;
+  }) => request<PhoneQueue>('/api/phone_queue', { method: 'POST', body: JSON.stringify({ profile, transaction }) }),
+  queueSend: () => request<PhoneQueue>('/api/phone_queue/send', { method: 'POST' }),
+  queueSearch: (on: boolean) => request<PhoneQueue>('/api/phone_queue/search', { method: 'POST', body: JSON.stringify({ on }) }),
+  queueRemove: (id: string) => request<PhoneQueue>(`/api/phone_queue/${id}/remove`, { method: 'POST' }),
+
   syncLogs: (limit = 500) => request<SyncLogEntry[]>(`/api/sync/logs?limit=${limit}`),
 };
