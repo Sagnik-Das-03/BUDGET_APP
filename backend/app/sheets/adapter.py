@@ -44,9 +44,18 @@ _REQUEST_TIMEOUT_SECONDS = 60
 _MAX_CALLS_PER_MINUTE = 60
 _call_times: list[float] = []
 _rate_lock = threading.Lock()
+_waiting_until: Optional[float] = None
+
+
+def limit_wait_seconds() -> int:
+    """How much longer the current call is being held back by the limit above,
+    0 when nothing is - so the UI can say "waiting" instead of looking stuck."""
+    until = _waiting_until
+    return max(0, round(until - time.monotonic())) if until else 0
 
 
 def _rate_limit() -> None:
+    global _waiting_until
     with _rate_lock:
         now = time.monotonic()
         while _call_times and now - _call_times[0] > 60:
@@ -54,7 +63,9 @@ def _rate_limit() -> None:
         if len(_call_times) >= _MAX_CALLS_PER_MINUTE:
             wait = 60 - (now - _call_times[0])
             if wait > 0:
+                _waiting_until = now + wait
                 time.sleep(wait)
+                _waiting_until = None
         _call_times.append(time.monotonic())
 
 

@@ -4,9 +4,9 @@ charts, reusing the validated color palette from the earlier xlsx dashboard work
 Called at the end of every sync cycle that actually changed something, so these
 views can never drift from the canonical Transactions tab."""
 import json
-import time
 from datetime import date as date_type
-from typing import Optional
+from functools import partial
+from typing import Callable, Optional
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -39,11 +39,29 @@ CASH_SAVINGS_COLOR = "#0D9488"
 
 NOTE = "Auto-generated from the app database - do not edit directly. Edit via the app or the Transactions tab."
 
-# Each _rewrite_tab() call costs ~5 Sheets API write requests (clear, write, format,
-# chart delete, chart add). The write quota is 60/minute *per user* - at ~1 write/sec
-# sustained that's one tab roughly every 5 seconds, so pace tabs at that interval
-# rather than firing all of them back-to-back and tripping a 429 mid-regeneration.
-TAB_WRITE_PACING_SECONDS = 5.0
+# (spreadsheet id, tab) -> (sheet id, fingerprint) of what this process last wrote
+# there. Rewriting a tab costs ~5 calls out of Google's 60 a minute, and one edit
+# touches its month and a few totals, not the other twenty-odd months. Forgotten
+# on restart, so the first change after one rewrites everything.
+_written: dict[tuple[str, str], tuple[int, int]] = {}
+
+
+class _ReportTabs:
+    """The Sheets client for one round of report tabs: the list of tabs is read
+    once instead of once per tab, and a tab that would come out the same is
+    left alone. A deleted tab is noticed and made again."""
+
+    def __init__(self, sheets: GoogleSheetsService, spreadsheet_id: str):
+        self._sheets = sheets
+        self._ids = {s.title: s.sheet_id for s in sheets.get_sheets(spreadsheet_id)}
+
+    def __getattr__(self, name):
+        return getattr(self._sheets, name)
+
+    def ensure_sheet(self, spreadsheet_id: str, title: str) -> int:
+        if title not in self._ids:
+            self._ids[title] = self._sheets.create_sheet(spreadsheet_id, title)
+        return self._ids[title]
 
 
 def format_transactions_header(sheets: GoogleSheetsService, spreadsheet_id: str) -> None:
@@ -74,6 +92,10 @@ def _rewrite_tab(sheets: GoogleSheetsService, spreadsheet_id: str, tab_name: str
                   header_rows0: list[tuple[int, int]], currency_ranges: list[tuple[int, int, int, int]],
                   chart_specs: list[dict]) -> int:
     sheet_id = sheets.ensure_sheet(spreadsheet_id, tab_name)
+    key, now = (spreadsheet_id, tab_name), (sheet_id, hash(repr((grid, header_rows0, currency_ranges, chart_specs))))
+    if isinstance(sheets, _ReportTabs) and _written.get(key) == now:
+        return sheet_id
+    _written.pop(key, None)  # until all of it is written
     old_charts = sheets.get_chart_ids(spreadsheet_id, sheet_id)
     sheets.delete_charts(spreadsheet_id, old_charts)
     sheets.clear_and_write(spreadsheet_id, tab_name, grid)
@@ -90,7 +112,7 @@ def _rewrite_tab(sheets: GoogleSheetsService, spreadsheet_id: str, tab_name: str
         sheets.batch_format(spreadsheet_id, [
             formatting.basic_chart_request(sheet_id=sheet_id, **spec) for spec in chart_specs
         ])
-    time.sleep(TAB_WRITE_PACING_SECONDS)
+    _written[key] = now
     return sheet_id
 
 
@@ -613,21 +635,36 @@ def apply_password_resets_from_backup(sheets: GoogleSheetsService, manifest_spre
     return reset
 
 
-def regenerate_all(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str) -> dict:
-    regenerate_dashboard(session, sheets, spreadsheet_id)
-    regenerate_config_tab(session, sheets, spreadsheet_id)
+def regenerate_all(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str,
+                   on_tab: Callable[[int, int], None] = lambda done, total: None,
+                   should_stop: Callable[[], bool] = lambda: False) -> Optional[dict]:
+    """`on_tab(done, total)` is called before the first tab and after each one:
+    with Google's calls-per-minute limit a full round takes minutes. Returns
+    None if `should_stop` ended it early; the next round skips what's done."""
+    sheets = _ReportTabs(sheets, spreadsheet_id)
     periods = list(session.scalars(select(MonthlyPeriod).order_by(MonthlyPeriod.period_key)))
-    for period in periods:
-        regenerate_month_tab(session, sheets, spreadsheet_id, period)
-    regenerate_monthly_breakdown(session, sheets, spreadsheet_id)
-    regenerate_weekly_summary(session, sheets, spreadsheet_id)
-    regenerate_yearly_summary(session, sheets, spreadsheet_id)
-
     views = list(session.scalars(select(SavedView)))
-    for view in views:
+
+    def saved_view(view: SavedView) -> None:
         gid = regenerate_saved_view_tab(session, sheets, spreadsheet_id, view)
         if view.sheet_gid != gid:
             view.sheet_gid = gid
+
+    tabs = [
+        lambda: regenerate_dashboard(session, sheets, spreadsheet_id),
+        lambda: regenerate_config_tab(session, sheets, spreadsheet_id),
+        *(partial(regenerate_month_tab, session, sheets, spreadsheet_id, p) for p in periods),
+        lambda: regenerate_monthly_breakdown(session, sheets, spreadsheet_id),
+        lambda: regenerate_weekly_summary(session, sheets, spreadsheet_id),
+        lambda: regenerate_yearly_summary(session, sheets, spreadsheet_id),
+        *(partial(saved_view, v) for v in views),
+    ]
+    on_tab(0, len(tabs))
+    for done, regenerate in enumerate(tabs, start=1):
+        if should_stop():
+            return None
+        regenerate()
+        on_tab(done, len(tabs))
 
     return {
         "dashboard": True, "months": len(periods), "monthly_breakdown": True, "weekly": True, "yearly": True,

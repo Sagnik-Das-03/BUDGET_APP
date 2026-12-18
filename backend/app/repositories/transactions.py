@@ -1,7 +1,7 @@
 import json
 from datetime import date as date_type, datetime
 
-from sqlalchemy import select
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.orm import Session, joinedload
 
 from app.models import Account, Category, DismissedRecurringIncome, SyncStatus, Transaction, TransactionSource, TransactionType
@@ -32,8 +32,23 @@ class TransactionRepository:
         already encodes deleted_at as the Deleted column). Excluding them here
         was a bug: it meant no deletion ever reached Sheets, regardless of the
         sync interval - deletes stayed local-only forever."""
-        stmt = select(Transaction).where(Transaction.sync_status.in_([SyncStatus.pending, SyncStatus.error]))
-        return list(self.session.scalars(stmt))
+        return list(self.session.scalars(select(Transaction).where(self._needs_sending())))
+
+    @staticmethod
+    def _needs_sending():
+        """Includes a row marked synced whose content isn't what was last sent:
+        an edit saved in the same instant a sync finished."""
+        return or_(
+            Transaction.sync_status.in_([SyncStatus.pending, SyncStatus.error]),
+            and_(Transaction.sync_status == SyncStatus.synced,
+                 Transaction.content_hash != Transaction.last_synced_hash),
+        )
+
+    def count_waiting(self) -> tuple[int, int]:
+        """(changes not sent yet, conflicts needing a decision)"""
+        def count(condition) -> int:
+            return self.session.scalar(select(func.count()).select_from(Transaction).where(condition)) or 0
+        return count(self._needs_sending()), count(Transaction.sync_status == SyncStatus.conflict)
 
     def list_conflicts(self) -> list[Transaction]:
         stmt = select(Transaction).where(Transaction.sync_status == SyncStatus.conflict)
@@ -523,14 +538,20 @@ class TransactionRepository:
         self.session.flush()
         return existing, "conflict"
 
-    def mark_synced(self, transaction_id: str) -> None:
+    def mark_synced(self, transaction_id: str, sent_hash: Optional[str] = None) -> None:
+        """`sent_hash`: the content_hash of what was actually written to the
+        Sheet. Sending takes seconds to minutes, and the row may have been
+        edited meanwhile through another session - compared inside the
+        database, so that edit stays pending instead of being called synced."""
         txn = self.get_by_transaction_id(transaction_id)
         if not txn:
             return
-        txn.last_synced_hash = txn.content_hash
-        txn.last_synced_at = utcnow()
-        txn.sync_status = SyncStatus.synced
+        sent_hash = sent_hash or txn.content_hash
+        this_row = update(Transaction).where(Transaction.id == txn.id).execution_options(synchronize_session=False)
         self.session.flush()
+        self.session.execute(this_row.values(last_synced_hash=sent_hash, last_synced_at=utcnow()))
+        self.session.execute(this_row.where(Transaction.content_hash == sent_hash).values(sync_status=SyncStatus.synced))
+        self.session.expire(txn)
 
     def mark_error(self, transaction_id: str) -> None:
         txn = self.get_by_transaction_id(transaction_id)

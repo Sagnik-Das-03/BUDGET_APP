@@ -3,6 +3,7 @@ Each phase commits independently so a later-phase failure (e.g. report regenerat
 hitting a quota error) never rolls back an already-successful pull or push - the
 whole point of spec section 21 ("must not lose user data on API failure")."""
 import logging
+from typing import Callable
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -21,6 +22,23 @@ from app.utils import next_transaction_id
 logger = logging.getLogger("budget_tracker.sync")
 
 TRANSACTIONS_SHEET = "Transactions"
+REPORTS_PAUSED = "paused (new changes to send first)"
+
+
+# What one cycle does, in order. Transactions are safe in both places after the
+# first two; the rest only tidies the Sheet and redraws its report tabs.
+STEPS = ("pull", "push", "tidy", "months", "reports", "tab_order")
+
+# Spreadsheets whose report tabs were interrupted or failed: finished next cycle
+# even if nothing else changes.
+_reports_due: set[str] = set()
+
+# (step, state, details) with state: running | done | skipped | failed
+Progress = Callable[[str, str, dict], None]
+
+
+def _no_progress(step: str, state: str, details: dict) -> None:
+    pass
 
 
 class SyncSummary(dict):
@@ -169,7 +187,7 @@ def push(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str,
 
     updates: dict[int, list[str]] = {}
     appends: list[list[str]] = []
-    to_mark_synced: list[str] = []
+    sent: list[tuple[str, str]] = []
 
     for txn in pending:
         row = mapping.to_row(
@@ -183,64 +201,81 @@ def push(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str,
             updates[row_num] = row
         else:
             appends.append(row)
-        to_mark_synced.append(txn.transaction_id)
+        sent.append((txn.transaction_id, txn.content_hash))
 
     if updates:
         sheets.update_rows(spreadsheet_id, TRANSACTIONS_SHEET, updates)
     if appends:
         sheets.append_rows(spreadsheet_id, TRANSACTIONS_SHEET, appends)
 
-    for tid in to_mark_synced:
-        tx_repo.mark_synced(tid)
+    for tid, sent_hash in sent:
+        tx_repo.mark_synced(tid, sent_hash)
     session.commit()
 
-    return {"pushed": len(to_mark_synced), "updated": len(updates), "appended": len(appends)}
+    return {"pushed": len(sent), "updated": len(updates), "appended": len(appends)}
 
 
 def run_sync_cycle(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str,
-                    sort_descending: bool = True, tab_sort_descending: bool = True) -> SyncSummary:
+                    sort_descending: bool = True, tab_sort_descending: bool = True,
+                    progress: Progress = _no_progress) -> SyncSummary:
     sync_repo = SyncRepository(session)
     summary = SyncSummary(pull=None, push=None, compact=None, periods_discovered=[],
                            reports=None, tab_order=None, errors=[])
 
+    progress("pull", "running", {})
     try:
         raw_rows = _ensure_transactions_sheet(session, sheets, spreadsheet_id)
         pull_result = pull(session, sheets, spreadsheet_id, raw_rows)
         summary["pull"] = pull_result["counts"]
+        progress("pull", "done", pull_result["counts"])
     except Exception as e:
         logger.exception("pull phase failed")
         sync_repo.log(f"Pull failed: {e}", LogLevel.error)
         session.commit()
         summary["errors"].append(f"pull: {e}")
-        pull_result = {"id_to_row_number": {}}
+        progress("pull", "failed", {"error": str(e)})
+        pull_result = None
 
     try:
-        push_result = push(session, sheets, spreadsheet_id, pull_result.get("id_to_row_number", {}))
-        summary["push"] = push_result
+        if pull_result is None:
+            # Without the Sheet's rows, every changed transaction would look
+            # new and be appended as a duplicate. They stay pending instead.
+            progress("push", "skipped", {})
+        else:
+            progress("push", "running", {})
+            summary["push"] = push(session, sheets, spreadsheet_id, pull_result["id_to_row_number"])
+            progress("push", "done", summary["push"])
     except Exception as e:
         logger.exception("push phase failed")
         sync_repo.log(f"Push failed: {e}", LogLevel.error)
         session.commit()
         summary["errors"].append(f"push: {e}")
+        progress("push", "failed", {"error": str(e)})
 
+    progress("tidy", "running", {})
     try:
         summary["compact"] = compact_and_sort(sheets, spreadsheet_id, descending=sort_descending)
+        progress("tidy", "done", summary["compact"])
     except Exception as e:
         logger.exception("sheet compaction/sort failed")
         sync_repo.log(f"Sheet compaction failed: {e}", LogLevel.error)
         session.commit()
         summary["errors"].append(f"compact: {e}")
+        progress("tidy", "failed", {"error": str(e)})
 
+    progress("months", "running", {})
     try:
         periods_mod.ensure_periods_for_transactions(session)
         discovered = periods_mod.discover_sheet_periods(session, sheets, spreadsheet_id)
         summary["periods_discovered"] = discovered
         session.commit()
+        progress("months", "done", {"found": len(discovered)})
     except Exception as e:
         logger.exception("period discovery failed")
         sync_repo.log(f"Period discovery failed: {e}", LogLevel.error)
         session.commit()
         summary["errors"].append(f"periods: {e}")
+        progress("months", "failed", {"error": str(e)})
 
     # Regenerating every report tab costs ~5 Sheets API writes each (21 tabs at the
     # time of writing) - firing that on every cycle regardless of whether anything
@@ -260,30 +295,52 @@ def run_sync_cycle(session: Session, sheets: GoogleSheetsService, spreadsheet_id
         or push_counts.get("pushed", 0) > 0
         or bool(summary["periods_discovered"])
         or unsynced_view_exists
+        or spreadsheet_id in _reports_due
     )
     if data_changed:
+        progress("reports", "running", {})
+        _reports_due.add(spreadsheet_id)
+        tx_repo = TransactionRepository(session)
+        # Not sent this cycle (the Sheet couldn't be read, say): no reason to stop.
+        left_over = 0 if summary["push"] else tx_repo.count_waiting()[0]
         try:
-            report_result = reports_mod.regenerate_all(session, sheets, spreadsheet_id)
-            summary["reports"] = report_result
+            result = reports_mod.regenerate_all(
+                session, sheets, spreadsheet_id,
+                on_tab=lambda done, total: progress("reports", "running", {"done": done, "total": total}),
+                # A change made meanwhile shouldn't wait minutes for this.
+                should_stop=lambda: tx_repo.count_waiting()[0] > left_over,
+            )
+            if result is None:
+                summary["reports"] = REPORTS_PAUSED
+                progress("reports", "skipped", {"paused": True})
+            else:
+                summary["reports"] = result
+                _reports_due.discard(spreadsheet_id)
+                progress("reports", "done", {})
         except Exception as e:
             logger.exception("report regeneration failed")
             sync_repo.log(f"Report regeneration failed: {e}", LogLevel.error)
             session.commit()
             summary["errors"].append(f"reports: {e}")
+            progress("reports", "failed", {"error": str(e)})
     else:
+        progress("reports", "skipped", {})
         summary["reports"] = "skipped (nothing changed this cycle)"
 
+    progress("tab_order", "running", {})
     try:
         # Runs after report regeneration so any dated tab created THIS cycle
         # (a newly-discovered period) is already present to be placed in order,
         # rather than staying out of place until the next cycle catches it.
         summary["tab_order"] = periods_mod.reorder_period_tabs(
             session, sheets, spreadsheet_id, descending=tab_sort_descending)
+        progress("tab_order", "done", {})
     except Exception as e:
         logger.exception("period tab reorder failed")
         sync_repo.log(f"Period tab reorder failed: {e}", LogLevel.error)
         session.commit()
         summary["errors"].append(f"tab_order: {e}")
+        progress("tab_order", "failed", {"error": str(e)})
 
     sync_repo.touch_meta(spreadsheet_id, TRANSACTIONS_SHEET)
     # pull() still has to run every cycle regardless (it's the only way to notice

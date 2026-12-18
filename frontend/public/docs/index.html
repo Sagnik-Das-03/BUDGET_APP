@@ -502,12 +502,12 @@ select.sbtn{padding-right:28px}
     <tbody>
       <tr><td data-l="Phase">Ensure sheet</td><td data-l="Reads">Transactions tab</td><td data-l="Writes">Header row if missing</td><td data-l="Example" class="exc">Tab already there, nothing written</td></tr>
       <tr><td data-l="Phase">Pull</td><td data-l="Reads">Every Sheet row</td><td data-l="Writes">SQLite via the three-way merge; new ids back to the Sheet</td><td data-l="Example" class="exc">492 rows read: 1 hand edit copied into the app, 491 unchanged</td></tr>
-      <tr><td data-l="Phase">Push</td><td data-l="Reads">Rows with <code>sync_status = pending</code></td><td data-l="Writes">Update known rows, append new ones, mark synced</td><td data-l="Example" class="exc">TXN-2026-000493 (₹350 lunch) appended as row 494</td></tr>
+      <tr><td data-l="Phase">Push</td><td data-l="Reads">Rows with <code>sync_status = pending</code></td><td data-l="Writes">Update known rows, append new ones, mark synced unless edited meanwhile. Skipped if the pull failed</td><td data-l="Example" class="exc">TXN-2026-000493 (₹350 lunch) appended as row 494</td></tr>
       <tr><td data-l="Phase">Compact and sort</td><td data-l="Reads">Transactions tab</td><td data-l="Writes">Removes blank rows, sorts by date</td><td data-l="Example" class="exc">A row someone blanked in the middle is removed; rows re-sorted by date</td></tr>
       <tr><td data-l="Phase">Periods</td><td data-l="Reads">Transaction months, Sheet tabs</td><td data-l="Writes"><code>monthly_periods</code></td><td data-l="Example" class="exc">First January row of 2027 creates period 2027-01</td></tr>
-      <tr><td data-l="Phase">Reports</td><td data-l="Reads">All data, only if something changed</td><td data-l="Writes">Dashboard, month, weekly, yearly, saved-view and Config tabs</td><td data-l="Example" class="exc">Dec 2026 tab, Dashboard and yearly tab rebuilt with the new ₹350</td></tr>
+      <tr><td data-l="Phase">Reports</td><td data-l="Reads">All data, only if something changed</td><td data-l="Writes">Only the Dashboard, month, weekly, yearly, saved-view and Config tabs whose contents changed. A new change interrupts this, is sent first, and the rest follows</td><td data-l="Example" class="exc">Dec 2026 tab, Dashboard and yearly tab rebuilt with the new ₹350</td></tr>
       <tr><td data-l="Phase">Tab order</td><td data-l="Reads">Sheet tab list</td><td data-l="Writes">Month tabs reordered</td><td data-l="Example" class="exc">The new Jan 2027 tab is moved into its place among the month tabs</td></tr>
-      <tr><td data-l="Phase">Status</td><td data-l="Reads">Phase errors</td><td data-l="Writes"><code>idle</code>, <code>error</code> or <code>rate_limited</code>, <code>last_synced_at</code></td><td data-l="Example" class="exc">idle, last synced 12:01:02 (or rate_limited: “429 Quota exceeded”)</td></tr>
+      <tr><td data-l="Phase">Status</td><td data-l="Reads">Phase errors</td><td data-l="Writes"><code>idle</code>, <code>error</code> or <code>rate_limited</code>, <code>last_synced_at</code>. While running, each step and <code>transactions_synced_at</code>, set right after the push</td><td data-l="Example" class="exc">idle, last synced 12:01:02 (or rate_limited: “429 Quota exceeded”)</td></tr>
     </tbody>
   </table></div>
 </div></section>
@@ -881,7 +881,7 @@ const S=[
  ['s',['Reports','and tabs'],'Reports and tab order','If anything changed this cycle, every report tab is regenerated: dashboard, each month, weekly, yearly, saved views and the Config tab. Then month tabs are reordered. Quiet cycles skip the reports to save quota.',['backend/app/sync/reports.py','backend/app/sync/periods.py'],['This is the phase that can take a minute or more']],
  ['s',['Status','updated'],'Status recorded','The in-memory status becomes idle with a new last_synced_at, or error or rate_limited with the reason. After the cycle the viewer manifest and registry backup are republished for the phone.',['backend/app/sync/scheduler.py: _set_status'],['Lives in memory only; restarts reset it']],
  ['u',['Widget polls','every 15 s'],'The UI notices','SyncStatusWidget polls /api/sync/status. Long cycles show how many seconds they have run; failures show their reason on hover.',['frontend/src/components/SyncStatus.tsx'],['Switching back to the tab also triggers a refetch']],
- ['u',['invalidate','queries'],'Caches are marked stale','When last_synced_at changes, the widget calls invalidateQueries() with no key, so every query on the page refetches, wherever the cycle came from.',['frontend/src/components/SyncStatus.tsx','frontend/src/main.tsx'],['staleTime 10 s, refetch on window focus']],
+ ['u',['invalidate','queries'],'Caches are marked stale','When transactions_synced_at changes, the widget calls invalidateQueries() with no key, so every query on the page refetches, wherever the cycle came from.',['frontend/src/components/SyncStatus.tsx','frontend/src/main.tsx'],['staleTime 10 s, refetch on window focus']],
  ['u',['Row shows','synced'],'The badge turns green','The Transactions list refetches and the row now reads synced. The same row is in the Sheet, its month tab and the reports.',['frontend/src/pages/Transactions.tsx'],['Permanent delete is allowed only once synced']]
 ];
 
@@ -899,7 +899,7 @@ const EX=[
  ['Its id wasn\'t seen in the pull, so it is appended as a new row 494. Both hashes now match, which is what "synced" means.',{'sync_status':'synced','last_synced_hash':'9f3c…e1','In the Sheet':'row 494'}],
  ['Something changed this cycle, so the reports are rebuilt: Food on the Dec 2026 tab and the Dashboard go up by ₹350.',{'In the Sheet':'row 494 + Dec 2026 tab, Dashboard'}],
  ['Status goes back to idle with last_synced_at 12:01:02.',{}],
- ['At 12:01:05 the widget\'s poll sees a new last_synced_at.',{}],
+ ['The widget checks every 1.5 s while a sync runs, and sees a new transactions_synced_at as soon as the push is done, before the report tabs are redrawn.',{}],
  ['invalidateQueries() marks every cached query stale: transactions, dashboard, budgets all refetch.',{}],
  ['The list refetches and the badge turns green. The same ₹350 lunch is now in the app, the Sheet and the reports.',{}]
 ];

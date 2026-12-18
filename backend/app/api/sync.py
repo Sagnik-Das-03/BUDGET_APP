@@ -10,6 +10,7 @@ from app.features import FEATURES
 from app.credentials_crypto import CREDENTIALS_DIR, encrypt_text, read_service_account_text
 from app.db import get_session
 from app.repositories.sync import SyncRepository
+from app.repositories.transactions import TransactionRepository
 from app.sync import scheduler
 from app.user_registry import registry
 
@@ -37,8 +38,9 @@ class CredentialsIn(BaseModel):
 
 
 @router.get("/status")
-def status():
-    return scheduler.get_status()
+def status(session: Session = Depends(get_session)):
+    waiting, conflicts = TransactionRepository(session).count_waiting()
+    return {**scheduler.get_status(), "waiting": waiting, "conflicts": conflicts}
 
 
 def _configured_client_email() -> str | None:

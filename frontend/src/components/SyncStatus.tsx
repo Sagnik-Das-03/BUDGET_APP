@@ -1,108 +1,184 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
-import { CheckCircle2, Clock, Loader2, RefreshCw, Settings2, TriangleAlert } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { CheckCircle2, ChevronDown, Circle, Clock, Loader2, MinusCircle, RefreshCw, Settings2, TriangleAlert, XCircle } from 'lucide-react';
 import { api } from '../lib/api';
+import type { SyncStatus, SyncStep } from '../lib/types';
 import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
+
+const STEP_LABEL: Record<SyncStep['key'], string> = {
+  pull: 'Read your Google Sheet',
+  push: 'Send your changes',
+  tidy: 'Tidy the Transactions tab',
+  months: 'Look for new month tabs',
+  reports: 'Update report tabs',
+  tab_order: 'Put tabs in order',
+};
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const clock = (iso: string) => new Date(iso).toLocaleTimeString();
+
+function stepDetail(step: SyncStep): string {
+  if (step.state === 'failed') return 'Failed';
+  if (step.paused) return 'Sending new changes first';
+  if (step.state === 'skipped') return step.key === 'push' ? 'Not sent' : 'Nothing changed';
+  if (step.key === 'reports' && step.state === 'running' && step.total) return `${step.done} of ${step.total}`;
+  if (step.state !== 'done') return '';
+  if (step.key === 'push') return step.pushed ? `${step.pushed} sent` : 'Nothing to send';
+  if (step.key === 'pull') {
+    const parts = [step.created ? `${step.created} new` : '', step.updated ? `${step.updated} changed` : ''].filter(Boolean);
+    return parts.join(', ') || 'No changes';
+  }
+  return 'Done';
+}
+
+const TONE = {
+  muted: 'text-muted-foreground',
+  good: 'text-emerald-600 dark:text-emerald-400',
+  wait: 'text-amber-600 dark:text-amber-400',
+  bad: 'text-destructive',
+};
+
+/** The one line in the sidebar. Transactions being safe in the Sheet and the
+ * Sheet's report tabs being redrawn are reported apart: the second can take
+ * minutes, or fail, long after the first is done. */
+function summarize(status: SyncStatus): { label: string; tone: keyof typeof TONE; Icon: typeof Clock; spin?: boolean } {
+  const step = (key: SyncStep['key']) => status.steps.find((s) => s.key === key);
+  const sent = step('push')?.state === 'done';
+  const waiting = status.waiting > 0 ? `${plural(status.waiting, 'change')} waiting` : '';
+
+  if (status.state === 'not_configured') return { label: 'Sync not configured', tone: 'muted', Icon: Settings2 };
+  if (status.state === 'syncing') {
+    if (!sent) return { label: 'Syncing transactions…', tone: 'muted', Icon: Loader2, spin: true };
+    const reports = step('reports');
+    const tabs = reports?.state === 'running' && reports.total ? ` ${reports.done}/${reports.total}` : '';
+    if (waiting) return { label: `${waiting} · sending next`, tone: 'wait', Icon: Loader2, spin: true };
+    return { label: tabs ? `Synced · updating reports${tabs}` : 'Synced · finishing up', tone: 'good', Icon: Loader2, spin: true };
+  }
+  if (status.state === 'rate_limited' || status.state === 'error') {
+    const limited = status.state === 'rate_limited';
+    if (sent) return { label: 'Synced · report tabs will retry', tone: 'wait', Icon: limited ? Clock : TriangleAlert };
+    return limited
+      ? { label: 'Rate limited — retrying soon', tone: 'wait', Icon: Clock }
+      : { label: 'Sync failed', tone: 'bad', Icon: TriangleAlert };
+  }
+  if (waiting) return { label: waiting, tone: 'wait', Icon: Clock };
+  if (status.transactions_synced_at) return { label: `Synced — ${clock(status.transactions_synced_at)}`, tone: 'good', Icon: CheckCircle2 };
+  return { label: 'Waiting for first sync', tone: 'muted', Icon: Clock };
+}
+
+function StepIcon({ state }: { state: SyncStep['state'] }) {
+  if (state === 'running') return <Loader2 className="size-3.5 animate-spin" />;
+  if (state === 'done') return <CheckCircle2 className={cn('size-3.5', TONE.good)} />;
+  if (state === 'failed') return <XCircle className={cn('size-3.5', TONE.bad)} />;
+  if (state === 'skipped') return <MinusCircle className="size-3.5 text-muted-foreground" />;
+  return <Circle className="size-3.5 text-muted-foreground/50" />;
+}
 
 export function SyncStatusWidget() {
   const queryClient = useQueryClient();
-  const { data: status } = useQuery({
+  const { data: status, isError } = useQuery({
     queryKey: ['syncStatus'],
     queryFn: api.syncStatus,
-    refetchInterval: 15000,
+    staleTime: 0,
+    // Quick while something is happening, so it never says "Syncing" long
+    // after the sync is over.
+    refetchInterval: (query) => (query.state.data?.state === 'syncing' ? 1500 : 10_000),
   });
 
-  // This widget polls syncStatus on its own timer regardless of WHO started
-  // the cycle - the background scheduler's own tick finishes just as often
-  // as a manual "Sync now" click, and both need the same refresh. Without
-  // this, every OTHER query (the Transactions table's per-row synced/
-  // pending state above all) kept showing whatever it looked like before
-  // the cycle ran until something else happened to refetch it - a page
-  // reload, in practice, which is exactly the bug report this fixes.
-  // Watching last_synced_at (not status.state) is what catches a cycle
-  // that ran automatically, not just one this tab's own mutation kicked off.
+  // Refreshes everything on the page (each transaction's synced/pending badge
+  // above all) as soon as transactions are through, whoever started the sync:
+  // this tab, another one, or the timer.
   const lastSyncedAtRef = useRef<string | null | undefined>(undefined);
+  const syncedAt = status?.transactions_synced_at;
   useEffect(() => {
-    if (status?.last_synced_at && status.last_synced_at !== lastSyncedAtRef.current) {
-      if (lastSyncedAtRef.current !== undefined) {
-        queryClient.invalidateQueries();
-      }
-      lastSyncedAtRef.current = status.last_synced_at;
+    if (syncedAt && syncedAt !== lastSyncedAtRef.current) {
+      if (lastSyncedAtRef.current !== undefined) queryClient.invalidateQueries();
+      lastSyncedAtRef.current = syncedAt;
     }
-  }, [status?.last_synced_at, queryClient]);
+  }, [syncedAt, queryClient]);
 
+  const refreshStatus = () => queryClient.invalidateQueries({ queryKey: ['syncStatus'] });
   const syncNow = useMutation({
     mutationFn: api.syncNow,
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ['syncStatus'] }),
+    // The request only returns when the whole cycle is over, so look right
+    // after it has begun.
+    onMutate: () => { setTimeout(refreshStatus, 300); },
+    onSettled: refreshStatus,
   });
-
-  // When a cycle has something real to report (a changed transaction, a new
-  // saved view), it regenerates every report tab - dozens of Sheets API
-  // writes, all going through adapter.py's own 60-calls/minute throttle, so
-  // a single cycle can legitimately take over a minute with nothing wrong
-  // at all. Without this, "Syncing..." sitting there that long reads as
-  // stuck/broken (a real observation, not hypothetical) - tracked here
-  // rather than in state so it doesn't need its own timer, just whatever
-  // render this 15s-polled query already causes.
-  const syncingSinceRef = useRef<number | null>(null);
-  if (status?.state === 'syncing') {
-    if (syncingSinceRef.current === null) syncingSinceRef.current = Date.now();
-  } else {
-    syncingSinceRef.current = null;
-  }
 
   if (!status) return null;
 
-  let label: string;
-  let icon = <RefreshCw className="size-3.5" />;
-  let cls = 'text-muted-foreground';
-  // Only "error"/"rate_limited" ever carry a last_error - shown as a native
-  // tooltip so the actual reason (which API call failed, or Google's own
-  // rate-limit message) is a hover away instead of invisible, without
-  // cluttering the compact nav-bar widget with the raw text all the time.
-  let title: string | undefined;
-
-  if (status.state === 'not_configured') {
-    label = 'Sync not configured';
-    icon = <Settings2 className="size-3.5" />;
-  } else if (status.state === 'syncing') {
-    const elapsed = syncingSinceRef.current ? Math.round((Date.now() - syncingSinceRef.current) / 1000) : 0;
-    label = elapsed > 20 ? `Syncing… (${elapsed}s — large change or rate limit, not stuck)` : 'Syncing…';
-    icon = <Loader2 className="size-3.5 animate-spin" />;
-  } else if (status.state === 'rate_limited') {
-    // Distinct from a hard "error" - this resolves on its own (the next
-    // scheduled cycle, or Google's quota window resetting), so it reads as
-    // "wait a moment" rather than "something is broken, go fix it".
-    label = 'Rate limited — retrying soon';
-    icon = <Clock className="size-3.5" />;
-    cls = 'text-amber-600 dark:text-amber-400';
-    title = status.last_error ?? undefined;
-  } else if (status.state === 'error') {
-    label = 'Sync failed';
-    icon = <TriangleAlert className="size-3.5" />;
-    cls = 'text-destructive';
-    title = status.last_error ?? undefined;
-  } else {
-    const when = status.last_synced_at ? new Date(status.last_synced_at).toLocaleTimeString() : 'never';
-    label = `Synced — ${when}`;
-    icon = <CheckCircle2 className="size-3.5" />;
-    cls = 'text-emerald-600 dark:text-emerald-400';
-  }
+  const { label, tone, Icon, spin } = isError
+    ? { label: "Can't reach the server", tone: 'bad' as const, Icon: TriangleAlert, spin: false }
+    : summarize(status);
+  const syncing = status.state === 'syncing';
+  const elapsed = syncing && status.started_at ? Math.max(0, Math.round((Date.now() - Date.parse(status.started_at)) / 1000)) : 0;
 
   return (
-    <div className={cn('flex flex-wrap items-center gap-1.5 text-xs font-medium', cls)} title={title}>
-      {icon}
-      <span>{label}</span>
-      <Button
-        variant="ghost"
-        size="sm"
-        className="h-6 px-2 text-xs"
-        onClick={() => syncNow.mutate()}
-        disabled={syncNow.isPending}
-      >
-        {syncNow.isPending ? '…' : 'Sync now'}
-      </Button>
+    <div className={cn('flex flex-wrap items-center gap-x-1.5 text-xs font-medium', TONE[tone])}>
+      <Popover>
+        <PopoverTrigger asChild>
+          <button type="button" className="flex min-w-0 items-center gap-1.5 rounded-sm text-left hover:underline" title="Show sync details">
+            <Icon className={cn('size-3.5 shrink-0', spin && 'animate-spin')} />
+            <span>{label}</span>
+            <ChevronDown className="size-3 shrink-0 opacity-60" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent side="top" align="start" className="w-80 text-xs">
+          <div className="flex flex-col gap-3">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-sm font-semibold">Google Sheets sync</span>
+              {syncing && <span className="text-muted-foreground tabular-nums">{elapsed}s</span>}
+            </div>
+
+            {status.steps.length > 0 && (
+              <ul className="flex flex-col gap-1.5">
+                {status.steps.map((step) => (
+                  <li key={step.key} className="flex items-center gap-2">
+                    <StepIcon state={step.state} />
+                    <span className={cn('flex-1', step.state === 'waiting' && 'text-muted-foreground')}>{STEP_LABEL[step.key]}</span>
+                    <span className="text-muted-foreground tabular-nums">{stepDetail(step)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {status.google_wait_seconds > 0 && (
+              <p className={TONE.wait}>
+                Google allows a limited number of calls a minute. Continuing in {status.google_wait_seconds}s.
+              </p>
+            )}
+            {status.last_error && !syncing && (
+              <p className="max-h-24 overflow-y-auto break-words text-destructive">{status.last_error}</p>
+            )}
+
+            <div className="flex flex-col gap-1 border-t pt-2.5 text-muted-foreground">
+              <span>
+                {status.waiting > 0
+                  ? `${plural(status.waiting, 'change')} not sent yet. ${status.waiting === 1 ? 'It goes' : 'They go'} with the next sync.`
+                  : 'All your changes are in the Sheet.'}
+              </span>
+              {status.transactions_synced_at && <span>Transactions last synced at {clock(status.transactions_synced_at)}</span>}
+              {status.conflicts > 0 && (
+                <Link to="/conflicts" className={cn('underline', TONE.wait)}>
+                  {plural(status.conflicts, 'conflict needs', 'conflicts need')} your decision
+                </Link>
+              )}
+            </div>
+          </div>
+        </PopoverContent>
+      </Popover>
+      {status.state !== 'not_configured' && (
+        <Button
+          variant="ghost" size="sm" className="h-6 px-2 text-xs"
+          onClick={() => syncNow.mutate()} disabled={syncNow.isPending || syncing}
+        >
+          <RefreshCw className="size-3" /> Sync now
+        </Button>
+      )}
     </div>
   );
 }

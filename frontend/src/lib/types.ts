@@ -379,9 +379,27 @@ export interface SavingsGoalProgress {
 
 export interface SyncStatus {
   state: 'not_configured' | 'idle' | 'syncing' | 'error' | 'rate_limited';
-  last_synced_at: string | null;
+  started_at: string | null;
+  transactions_synced_at: string | null; // the rest of a cycle only redraws the Sheet's report tabs
+  last_synced_at: string | null; // when the last whole cycle ended
+  steps: SyncStep[]; // of the cycle running now, or the last one
+  google_wait_seconds: number; // >0 while held back by Google's calls-per-minute limit
+  waiting: number; // changes not sent yet
+  conflicts: number;
   last_summary: Record<string, unknown> | null;
   last_error: string | null;
+}
+
+export interface SyncStep {
+  key: 'pull' | 'push' | 'tidy' | 'months' | 'reports' | 'tab_order';
+  state: 'waiting' | 'running' | 'done' | 'skipped' | 'failed';
+  error?: string;
+  done?: number; // report tabs
+  total?: number;
+  paused?: boolean;
+  created?: number; // pull
+  updated?: number;
+  pushed?: number; // push
 }
 
 export interface SyncLogEntry {
