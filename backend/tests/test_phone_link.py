@@ -506,38 +506,76 @@ def test_sync_all_leaves_out_profiles_without_a_sheet(desk, monkeypatch):
     assert asked == ["Asha-HDFC"] and open_one == [1]
 
 
-# ---------- the account's profiles added up ----------
+# ---------- the account's profiles side by side ----------
 
-def test_account_view_adds_up_its_own_profiles_only(desk):
-    today = time.strftime("%Y-%m-%d")
-    for n, (name, t) in enumerate([
-        ("Asha-HDFC", coffee(date=today)), ("Asha-SBI-new", coffee(date=today, category="food", amount=79.5)),
-        ("Asha-SBI-new", coffee(date=today, category="Salary", transaction_type="Income", amount=1000)),
-        ("Ravi", coffee(date=today, amount=5000)),
-    ]):
-        desktop._add({"id": f"{n:032d}", "transaction": t}, desk.get_user(name), None)
-    view = account_view.account_view(range="this_month", date_from=None, date_to=None, account="Asha")
-    (rupees,) = view["currencies"]
-    total = rupees["total"]
-    assert (total["income"], total["expenses"], total["net"]) == (1000, 200, 800)
-    assert [(p["name"], p["expenses"]) for p in view["profiles"]] == [("Asha-HDFC", 120.5), ("Asha-SBI-new", 79.5)]
-    assert [(c["name"].lower(), c["value"], len(c["children"])) for c in rupees["categories"]] == [("food", 200, 2)]
-    assert sum(r["net"] for r in rupees["trend"]["rows"]) == 800
-    assert len(view["recent"]) == 3 and "Ravi" not in json.dumps(view, default=str)
+def add_dated(reg, *entries):
+    for n, (name, day, fields) in enumerate(entries):
+        desktop._add({"id": f"{n:032d}", "transaction": coffee(date=day, **fields)}, reg.get_user(name), None)
 
 
-def test_currencies_are_kept_apart(desk):
+def on(monkeypatch, year, month, day):
+    class Day(date):
+        @classmethod
+        def today(cls):
+            return cls(year, month, day)
+    for module in (account_view, account_view.calc):
+        monkeypatch.setattr(module, "date_type", Day)
+
+
+def salary(amount):
+    return {"category": "Salary", "transaction_type": "Income", "amount": amount}
+
+
+def test_account_view_keeps_its_own_profiles_apart(desk, monkeypatch):
+    on(monkeypatch, 2026, 12, 18)
     with db.session_for("Asha-SBI-new.db") as s:
         currency.set_in(s, "USD")
         s.commit()
-    today = time.strftime("%Y-%m-%d")
-    for n, (name, amount) in enumerate([("Asha-HDFC", 120.5), ("Asha-SBI-new", 79.5)]):
-        desktop._add({"id": f"{n:032d}", "transaction": coffee(date=today, amount=amount)}, desk.get_user(name), None)
-    view = account_view.account_view(range="this_month", date_from=None, date_to=None, account="Asha")
-    assert [(c["currency"]["code"], c["total"]["expenses"], c["categories"][0]["value"], sum(r["expenses"] for r in c["trend"]["rows"]))
-            for c in view["currencies"]] == [("INR", 120.5, 120.5, 120.5), ("USD", 79.5, 79.5, 79.5)]
-    assert {(p["name"], p["currency"]) for p in view["profiles"]} == {("Asha-HDFC", "INR"), ("Asha-SBI-new", "USD")}
-    assert {(t["amount"], t["currency"]) for t in view["recent"]} == {(120.5, "INR"), (79.5, "USD")}
+    add_dated(desk, ("Asha-HDFC", "2026-12-02", salary(1000)), ("Asha-HDFC", "2026-12-03", {"amount": 250}),
+              ("Asha-HDFC", "2026-11-18", salary(800)), ("Asha-HDFC", "2026-11-19", {"amount": 70}),  # a day too late
+              ("Asha-HDFC", "2026-09-05", {"amount": 10}), ("Asha-SBI-new", "2026-12-04", {"amount": 79.5}),
+              ("Ravi", "2026-12-04", {"amount": 5000}))
+    view = account_view.account_view(range="this_month", account="Asha")
+    hdfc, sbi = view["profiles"]
+    assert (hdfc["name"], hdfc["income"], hdfc["expenses"], hdfc["net"], hdfc["savings_rate"]) == ("Asha-HDFC", 1000, 250, 750, 0.75)
+    assert (sbi["currency"]["code"], sbi["expenses"], sbi["savings_rate"]) == ("USD", 79.5, None)
+    assert hdfc["currency"]["code"] == "INR" and hdfc["top_category"]["total"] == 250
+    assert (hdfc["before"]["income"], hdfc["before"]["expenses"]) == (800, 0)
+    assert view["trend"]["months"] == ["2026-09", "2026-10", "2026-11", "2026-12"]
+    one, two = view["trend"]["series"]
+    assert one["savings_rate"] == [None, None, 0.9125, 0.75] and one["expenses"] == [10, 0, 70, 250]
+    assert two["expenses"] == [None, None, None, 79.5]
+    assert "Ravi" not in json.dumps(view)
+
+
+def test_an_investment_is_not_what_most_was_spent_on(desk, monkeypatch):
+    on(monkeypatch, 2026, 12, 18)
+    add_dated(desk, ("Asha-HDFC", "2026-12-02", {"category": "SIP", "amount": 900}), ("Asha-HDFC", "2026-12-03", {"amount": 50}))
+    profile = account_view.account_view(range="this_month", account="Asha")["profiles"][0]
+    assert profile["top_category"]["total"] == profile["expenses"] == 50
+    assert {g["name"]: g["total"] for g in profile["groups"]}["Investments"] == 900
+
+
+@pytest.mark.parametrize("range_, today, expected", [
+    ("this_week", (2026, 12, 16), ("2026-12-07", "2026-12-09")),
+    ("this_month", (2026, 3, 30), ("2026-02-01", "2026-02-28")),
+    ("this_month", (2026, 2, 28), ("2026-01-01", "2026-01-31")),  # a complete month with a complete one
+    ("this_month", (2026, 1, 5), ("2025-12-01", "2025-12-05")),
+    ("this_year", (2028, 2, 29), ("2027-01-01", "2027-02-28")),
+])
+def test_what_a_period_is_compared_with(range_, today, expected):
+    today = date(*today)
+    start = getattr(account_view.calc, f"range_{range_}")(today)[0]
+    assert tuple(map(str, account_view._same_days_before(range_, start, today))) == expected
+
+
+def test_how_far_back_the_trend_goes():
+    old = {"p": {"2024-05": {"income": 1, "expenses": 0, "net": 1}}}
+    months = {r: account_view._trend(old, r, date(2026, 3, 10))["months"] for r in ("this_week", "this_month", "this_year", "all_time")}
+    assert (months["this_month"][0], len(months["this_month"])) == ("2025-04", 12) and months["this_week"] == months["this_month"]
+    assert months["this_year"] == ["2026-01", "2026-02", "2026-03"]
+    assert (months["all_time"][0], len(months["all_time"])) == ("2024-05", 23)
+    assert account_view._trend({"new": {}}, "all_time", date(2026, 3, 10))["series"][0]["income"] == [None]
 
 
 def test_account_view_needs_the_account_login(desk):

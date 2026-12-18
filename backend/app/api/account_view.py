@@ -1,26 +1,27 @@
-"""Everything an account owns, added up across its profiles, each currency on
-its own. Reads each
-profile's own database; nothing is stored twice, and the open profile isn't
-touched."""
-from datetime import date as date_type
+"""An account's profiles next to each other: each one's own figures and trend,
+never added together. Reads each profile's own database; nothing is stored
+twice, and the open profile isn't touched."""
+from datetime import date as date_type, timedelta
 from typing import Optional
 
 import fastapi
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app import currency
 from app.account_session import verify_token
 from app.api.dashboard import _resolve_range
 from app.dashboard import calculations as calc
 from app.db import create_empty_db, session_for
-from app.models import Transaction
+from app.models import Category
 from app.sync import profiles
 from app.user_registry import registry
+from app.utils import period_key_for
 
 router = APIRouter(prefix="/api/account_view", tags=["account view"])
 
-RECENT = 15
+TREND_MONTHS = 12
 
 
 def logged_in_account(account_session: Optional[str] = fastapi.Cookie(default=None)) -> str:
@@ -35,84 +36,89 @@ def _own(account: str) -> list[dict]:
     return sorted(registry.tenants_for_account(account), key=lambda u: u["username"].casefold())
 
 
-def _merge_trends(trends: list[dict]) -> dict:
-    key = {"daily": "day", "weekly": "week_key", "monthly": "period_key", "yearly": "year"}[trends[0]["granularity"]]
-    rows: dict[str, dict] = {}
-    for row in (r for t in trends for r in t["rows"]):
-        into = rows.setdefault(row[key], {key: row[key], "income": 0.0, "expenses": 0.0, "net": 0.0})
-        for name in ("income", "expenses", "net"):
-            into[name] = round(into[name] + row[name], 2)
-    return {"granularity": trends[0]["granularity"], "rows": [rows[k] for k in sorted(rows)]}
+def _same_days_before(range_: str, start: date_type, today: date_type) -> Optional[tuple[date_type, date_type]]:
+    """The previous week, month or year up to the same day, so one that has only
+    begun isn't compared with a complete one."""
+    if range_ == "this_week":
+        return start - timedelta(days=7), today - timedelta(days=7)
+    if range_ == "this_month":
+        last = start - timedelta(days=1)
+        whole = today == calc.period_end(period_key_for(today))
+        return last.replace(day=1), last if whole else last.replace(day=min(today.day, last.day))
+    if range_ == "this_year":
+        day = 28 if (today.month, today.day) == (2, 29) else today.day
+        return start.replace(year=start.year - 1), today.replace(year=today.year - 1, day=day)
+    return None
 
 
-def _merge_groups(totals: list[dict]) -> list[dict]:
-    """The same group is the same key everywhere (Investments, Savings, ...)."""
-    groups: dict[str, dict] = {}
-    for g in (g for t in totals for g in t["groups"]):
-        into = groups.setdefault(g["key"], {k: g[k] for k in ("key", "name", "color_hex", "counts_as_expense")} | {"total": 0.0})
-        into["total"] = round(into["total"] + g["total"], 2)
-    return list(groups.values())
+def _figures(session: Session, start: Optional[date_type], end: Optional[date_type]) -> dict:
+    t = calc.totals(session, start, end)
+    return {
+        "income": t["income"], "expenses": t["expenses"], "net": t["net"],
+        "savings_rate": t["savings_rate"] if t["income"] else None,
+        # Money that is still yours: Investments, Savings, and the like.
+        "groups": [{k: g[k] for k in ("key", "name", "total")} for g in t["groups"] if not g["counts_as_expense"]],
+    }
 
 
-def _merge_categories(trees: list[tuple[str, list[dict]]]) -> list[dict]:
-    merged: dict[str, dict] = {}
-    for profile, tree in trees:
-        for node in tree:
-            into = merged.setdefault(node["name"].casefold(), {"name": node["name"], "color": node["color"], "value": 0.0, "children": []})
-            into["value"] = round(into["value"] + node["value"], 2)
-            into["children"] += [{**c, "name": f"{c['name']} ({profile})"} for c in node["children"]]
-    for node in merged.values():
-        node["children"].sort(key=lambda c: -c["value"])
-    return sorted(merged.values(), key=lambda n: -n["value"])
+def _top_category(session: Session, start: Optional[date_type], end: Optional[date_type]) -> Optional[dict]:
+    """What most was spent on; an investment isn't spending."""
+    spending = {c.name for c in session.scalars(select(Category)) if c.counts_as_expense}
+    return next(({"name": c["category"], "total": c["total"]} for c in calc.by_category(session, start, end)
+                 if c["category"] in spending), None)
+
+
+def _months(first: str, last: str) -> list[str]:
+    out = [first]
+    while out[-1] < last:
+        out.append(period_key_for(calc.period_end(out[-1]) + timedelta(days=1)))
+    return out
+
+
+def _trend(by_profile: dict[str, dict[str, dict]], range_: str, today: date_type) -> dict:
+    """Month by month whatever the range: with one salary a month, the share
+    saved in a single day or week says nothing. A profile has no value (None)
+    before its first transaction, nor a share saved without income."""
+    now = period_key_for(today)
+    started = {name: min(rows) for name, rows in by_profile.items() if rows}
+    first = min([now, *started.values()])
+    if range_ != "all_time":
+        since = f"{today.year}-01" if range_ == "this_year" else f"{today.year - 1}-{today.month:02d}"
+        first = max(first, since)
+    months = _months(first, now)
+    if range_ != "all_time":
+        months = months[-TREND_MONTHS:]
+    series = []
+    for name, rows in by_profile.items():
+        points = [rows.get(m) or (_EMPTY if name in started and m > started[name] else None) for m in months]
+        series.append({
+            "profile": name,
+            **{k: [p[k] if p else None for p in points] for k in ("income", "expenses", "net")},
+            "savings_rate": [round(p["net"] / p["income"], 4) if p and p["income"] else None for p in points],
+        })
+    return {"months": months, "series": series}
+
+
+_EMPTY = {"income": 0.0, "expenses": 0.0, "net": 0.0}
 
 
 @router.get("")
-def account_view(range: str = "this_month", date_from: Optional[date_type] = None, date_to: Optional[date_type] = None,
-                 account: str = fastapi.Depends(logged_in_account)):
-    d_from, d_to = _resolve_range(range, date_from, date_to)
-    rows, recent, by_currency = [], [], {}
+def account_view(range: str = "this_month", account: str = fastapi.Depends(logged_in_account)):
+    today = date_type.today()
+    start, end = _resolve_range(range, None, None)
+    before = _same_days_before(range, start, today) if start else None
+    rows, by_month = [], {}
     for user in _own(account):
         create_empty_db(user["db_file"])  # one saved by an older version may lack newer columns
         with session_for(user["db_file"]) as session:
-            used = currency.get(session)
-            totals = calc.totals(session, d_from, d_to)
-            rows.append({"name": user["username"], "currency": used.code,
-                         **{k: totals[k] for k in ("income", "expenses", "net", "savings_rate")}})
-            into = by_currency.setdefault(used, {"totals": [], "trends": [], "trees": []})
-            into["totals"].append(totals)
-            into["trends"].append(calc.trend_for_range(session, range, d_from, d_to))
-            into["trees"].append((user["username"], calc.category_drilldown(session, d_from, d_to)))
-            stmt = select(Transaction).where(Transaction.deleted_at.is_(None))
-            if d_from:
-                stmt = stmt.where(Transaction.date >= d_from)
-            if d_to:
-                stmt = stmt.where(Transaction.date <= d_to)
-            recent += [
-                {"profile": user["username"], "currency": used.code, "transaction_id": t.transaction_id, "date": t.date,
-                 "description": t.description, "amount": t.amount, "transaction_type": t.transaction_type.value,
-                 "category": t.category.name}
-                for t in session.scalars(stmt.order_by(Transaction.date.desc(), Transaction.id.desc()).limit(RECENT))
-            ]
-    return {
-        "account": account,
-        # The one most profiles use first.
-        "currencies": [_one_currency(c, parts) for c, parts in
-                       sorted(by_currency.items(), key=lambda kv: (-len(kv[1]["totals"]), kv[0].code))],
-        "profiles": rows,
-        "recent": sorted(recent, key=lambda t: t["date"], reverse=True)[:RECENT],
-    }
-
-
-def _one_currency(used: currency.Currency, parts: dict) -> dict:
-    income, expenses = (round(sum(t[k] for t in parts["totals"]), 2) for k in ("income", "expenses"))
-    net = round(income - expenses, 2)
-    return {
-        "currency": used.shown,
-        "total": {"income": income, "expenses": expenses, "net": net,
-                  "savings_rate": round(net / income, 4) if income else 0.0, "groups": _merge_groups(parts["totals"])},
-        "trend": _merge_trends(parts["trends"]),
-        "categories": _merge_categories(parts["trees"]),
-    }
+            rows.append({
+                "name": user["username"], "currency": currency.get(session).shown,
+                **_figures(session, start, end),
+                "top_category": _top_category(session, start, end),
+                "before": _figures(session, *before) if before else None,
+            })
+            by_month[user["username"]] = {m["period_key"]: m for m in calc.monthly_trend(session)}
+    return {"account": account, "profiles": rows, "trend": _trend(by_month, range, today)}
 
 
 @router.get("/sync")

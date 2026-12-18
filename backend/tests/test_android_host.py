@@ -185,7 +185,7 @@ def test_currency_comes_from_the_sheet(base):
     assert asha.get("/api/appearance/currency")[1]["code"] == "USD"
     assert asha.get("/api/savings_goal")[1]["goal_amount"] == 1500
     assert ravi.get("/api/appearance/currency")[1]["code"] == "INR"
-    assert [c["currency"]["code"] for c in asha.get("/api/account_view?range=all_time")[1]["currencies"]] == ["INR", "USD"]
+    assert {p["currency"]["code"] for p in asha.get("/api/account_view?range=all_time")[1]["profiles"]} == {"INR", "USD"}
     assert asha.call("PUT", "/api/appearance/currency", {"code": "EUR"})[0] == 403
 
 

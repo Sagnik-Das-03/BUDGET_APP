@@ -1,6 +1,5 @@
 """Which currency a profile's amounts are in. Only how a number looks changes;
-nothing is ever converted, and nothing adds up two currencies
-(app/api/account_view.py keeps them apart)."""
+nothing is ever converted, and nothing adds up two currencies."""
 import re
 from typing import NamedTuple, Optional
 

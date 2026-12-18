@@ -38,7 +38,7 @@ export function AccountSync() {
   const busy = profiles.some((p) => p.state === 'syncing' || p.state === 'queued');
   const configured = profiles.filter((p) => p.state !== 'not_configured').length;
 
-  // The Sheets may have brought something new for the totals.
+  // The Sheets may have brought something new for the figures.
   const wasBusy = useRef(false);
   useEffect(() => {
     if (wasBusy.current && !busy) {

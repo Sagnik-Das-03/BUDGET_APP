@@ -1,0 +1,73 @@
+import { TrendingDown, TrendingUp } from 'lucide-react';
+import { fmtMoney, fmtPct } from '../lib/format';
+import type { ProfileOverview } from '../lib/types';
+import { Badge } from '@/components/ui/badge';
+import { Card } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
+
+/** `by` is already written out; nothing is shown for no change. */
+function Change({ up, good, by }: { up: boolean; good: boolean; by: string }) {
+  const Icon = up ? TrendingUp : TrendingDown;
+  return (
+    <span className={cn('inline-flex items-center gap-1 text-xs font-medium whitespace-nowrap', good ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive')}>
+      <Icon className="size-3" aria-hidden /><span className="sr-only">{up ? 'up' : 'down'}</span>{by}
+    </span>
+  );
+}
+
+function Row({ label, now, before, p, upIsBad = false, net = false }: {
+  label: string; now: number; before?: number; p: ProfileOverview; upIsBad?: boolean; net?: boolean;
+}) {
+  const diff = before === undefined ? 0 : now - before;
+  // A percentage of nothing means nothing, nor does one of net savings, which
+  // can be near zero or a loss: say the amount.
+  const by = before && !net ? `${Math.round(Math.abs(diff / before) * 100)}%` : fmtMoney(Math.abs(diff), p.currency);
+  return (
+    <div className={cn('flex items-baseline justify-between gap-3', net && 'border-t pt-2 font-semibold')}>
+      <dt className={cn('min-w-0 truncate', !net && 'text-muted-foreground')}>{label}</dt>
+      <dd className="flex items-baseline gap-2 tabular-nums">
+        {/[1-9]/.test(by) && <Change up={diff > 0} good={diff > 0 !== upIsBad} by={by} />}
+        <span>{fmtMoney(now, p.currency)}</span>
+      </dd>
+    </div>
+  );
+}
+
+/** One profile's own figures. `groups`: the rows every card has, so that they line up. */
+export function ProfileCard({ p, color, best, groups }: {
+  p: ProfileOverview; color?: string; best: boolean; groups: { key: string; name: string }[];
+}) {
+  // Nothing at all back then is no comparison.
+  const before = p.before && (p.before.income || p.before.expenses || p.before.groups.some((g) => g.total)) ? p.before : null;
+  const points = p.savings_rate !== null && before && before.savings_rate !== null
+    ? Math.round((p.savings_rate - before.savings_rate) * 100) : 0;
+  const total = (of: { key: string; total: number }[], key: string) => of.find((g) => g.key === key)?.total ?? 0;
+
+  return (
+    <Card className="gap-3 px-5 py-4" role="group" aria-label={p.name}>
+      <div className="flex items-center gap-2">
+        <span className="size-2.5 shrink-0 rounded-full bg-muted-foreground" style={color ? { backgroundColor: color } : undefined} aria-hidden />
+        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold" title={p.name}>{p.name}</h2>
+        {best && <Badge variant="secondary">Saves most</Badge>}
+      </div>
+      <div>
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <span className="text-2xl font-semibold">{p.savings_rate === null ? '–' : fmtPct(p.savings_rate)}</span>
+          {points !== 0 && <Change up={points > 0} good={points > 0} by={`${Math.abs(points)} ${Math.abs(points) === 1 ? 'point' : 'points'}`} />}
+        </div>
+        <div className="text-xs text-muted-foreground">{p.savings_rate === null ? 'No income in this period' : 'of income saved'}</div>
+      </div>
+      <dl className="flex flex-col gap-2 text-sm">
+        <Row label="Income" now={p.income} before={before?.income} p={p} />
+        <Row label="Expenses" now={p.expenses} before={before?.expenses} p={p} upIsBad />
+        {groups.map((g) => (
+          <Row key={g.key} label={g.name} now={total(p.groups, g.key)} before={before ? total(before.groups, g.key) : undefined} p={p} />
+        ))}
+        <Row label="Net savings" now={p.net} before={before?.net} p={p} net />
+      </dl>
+      <p className="mt-auto truncate text-xs text-muted-foreground">
+        {p.top_category ? <>Most spent on <span className="text-foreground">{p.top_category.name}</span>, {fmtMoney(p.top_category.total, p.currency)}</> : 'Nothing spent'}
+      </p>
+    </Card>
+  );
+}

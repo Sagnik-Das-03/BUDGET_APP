@@ -499,23 +499,36 @@ export interface SyncConfig {
   features: Record<Feature, boolean>;
 }
 
+export interface ProfileFigures {
+  income: number;
+  expenses: number;
+  net: number;
+  /** Null without income. */
+  savings_rate: number | null;
+  /** Money that is still yours: Investments, Savings, and the like. */
+  groups: { key: string; name: string; total: number }[];
+}
+
+export interface ProfileOverview extends ProfileFigures {
+  name: string;
+  currency: Currency;
+  top_category: { name: string; total: number } | null;
+  /** The same days of the previous period. */
+  before: ProfileFigures | null;
+}
+
+export type TrendMetric = 'savings_rate' | 'income' | 'expenses' | 'net';
+
+/** One value per month and profile; null where there is none. */
+export interface ProfileTrends {
+  months: string[];
+  series: ({ profile: string } & Record<TrendMetric, (number | null)[]>)[];
+}
+
 export interface AccountViewData {
   account: string;
-  /** Never added together. The one most profiles use comes first. */
-  currencies: {
-    currency: Currency;
-    total: {
-      income: number; expenses: number; net: number; savings_rate: number;
-      groups: { key: string; name: string; color_hex: string; counts_as_expense: boolean; total: number }[];
-    };
-    trend: TrendForRange;
-    categories: CategoryDrilldownNode[];
-  }[];
-  profiles: { name: string; currency: string; income: number; expenses: number; net: number; savings_rate: number }[];
-  recent: {
-    profile: string; currency: string; transaction_id: string; date: string; description: string; amount: number;
-    transaction_type: 'Income' | 'Expense'; category: string;
-  }[];
+  profiles: ProfileOverview[];
+  trend: ProfileTrends;
 }
 
 export interface ProfileSync {

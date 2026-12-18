@@ -17,7 +17,7 @@
 
 import:     { desktop: true, android: false, routes: [/api/imports], needs_writing: true }    # Import page (CSV, bank PDFs)
 conflicts:  { desktop: true, android: false, routes: [/api/conflicts], needs_writing: true }  # Conflicts page
-account_view: { desktop: true, android: true, routes: [/api/account_view] }                    # All profiles page (an account's profiles added up)
+account_view: { desktop: true, android: true, routes: [/api/account_view] }                    # All profiles page (an account's profiles side by side)
 phone_inbox: { desktop: true, android: false, routes: [/api/phone_inbox], needs_writing: true } # Phone page: link a phone, accept what it sends
 phone_queue: { desktop: false, android: true, routes: [/api/phone_queue, /api/link] }          # Queue page: add on the phone, send to the desktop
 compare:    { desktop: true, android: true }                                                  # Compare page

@@ -49,10 +49,11 @@ rationale - the short version:
   "Category groups & custom KPIs" below.
 - **A currency per profile** (₹ unless you change it): Settings → Currency picks
   the symbol and digit grouping. Amounts are never converted, and All profiles
-  shows each currency's totals separately. The Sheets report tabs and the phone
+  shows each profile in its own. The Sheets report tabs and the phone
   follow with their next sync.
-- **Your whole account at once**: the All profiles page adds up every profile
-  an account owns, and syncs them all with one button.
+- **Your whole account at once**: the All profiles page puts every profile
+  an account owns side by side, with its figures and trend, and syncs them all
+  with one button. Nothing is added together.
 - **On your phone too**: an Android app hosts the same dashboard, view-only,
   for any device on your Wi-Fi, from this same codebase. Transactions queued
   there go to the desktop when you send them, and count once you accept them. See "Viewing your
