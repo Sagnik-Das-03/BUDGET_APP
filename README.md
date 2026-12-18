@@ -727,9 +727,15 @@ Helpers along the way:
 
 - **The category fills itself in** from what that profile filed the same
   description under before. Choosing one yourself always wins.
+- **Quick add** skips the dashboard: an *Add expense* tile in the phone's quick
+  settings opens a small form over whatever you're doing, with the server off
+  too. Choose its account in the app's *Quick add* card first. It opens without
+  your fingerprint, so it shows only that account's profile and category names,
+  never amounts, and can only add to the queue. A locked phone has to be
+  unlocked first.
 - **Possible duplicates are marked** on the desktop: same type and amount, two
   days apart at most, in the same profile. It's a warning; you can still accept.
-- **An evening reminder** on the phone, around 8 pm, if something hasn't been
+- **An evening reminder** on the phone, between 8 and 9 pm, if something hasn't been
   sent yet. It works with the server off. To switch it off: Android's settings
   for this app, *Notifications*, *Queue reminder*.
 

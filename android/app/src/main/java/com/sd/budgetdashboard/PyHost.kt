@@ -9,6 +9,9 @@ import com.chaquo.python.android.AndroidPlatform
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 data class Profile(val name: String, val account: String, val transactions: Int)
 
@@ -41,6 +44,8 @@ data class DesktopLink(
     val codeFrom: String,
     val confirmed: Boolean,
 )
+
+data class QuickProfile(val name: String, val categories: List<String>, val incomeCategory: String?)
 
 /** Every call into Python goes through here. All of them block - never call from the main thread. */
 object PyHost {
@@ -168,6 +173,31 @@ object PyHost {
 
     fun unlinkDesktop() {
         link().callAttr("unlink")
+    }
+
+    fun quickProfiles(account: String): List<QuickProfile> {
+        val rows = JSONArray(module("quick_add").callAttr("profiles_json", account).toString())
+        return (0 until rows.length()).map { i ->
+            val categories = rows.getJSONObject(i).getJSONArray("categories").let { c -> List(c.length()) { c.getJSONObject(it) } }
+            QuickProfile(
+                name = rows.getJSONObject(i).getString("name"),
+                categories = categories.map { it.getString("name") },
+                incomeCategory = categories.find { it.getBoolean("is_income") }?.getString("name"),
+            )
+        }
+    }
+
+    fun usualCategory(account: String, profile: String, description: String, income: Boolean): String =
+        module("quick_add").callAttr("usual_category", account, profile, description, if (income) "Income" else "Expense").toString()
+
+    fun quickAdd(account: String, profile: String, amount: Double, description: String, income: Boolean, category: String) {
+        val transaction = JSONObject()
+            .put("date", SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()))
+            .put("description", description)
+            .put("amount", amount)
+            .put("transaction_type", if (income) "Income" else "Expense")
+            .put("category", category)
+        module("quick_add").callAttr("add", account, profile, transaction.toString())
     }
 
     fun status(): DataStatus {

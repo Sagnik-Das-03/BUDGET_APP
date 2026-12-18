@@ -1,8 +1,12 @@
 package com.sd.budgetdashboard.ui
 
+import android.app.StatusBarManager
+import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.widget.Toast
+import androidx.annotation.RequiresApi
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
@@ -67,6 +71,8 @@ import com.sd.budgetdashboard.PORT
 import com.sd.budgetdashboard.Phase
 import com.sd.budgetdashboard.Profile
 import com.sd.budgetdashboard.PyHost
+import com.sd.budgetdashboard.QuickAdd
+import com.sd.budgetdashboard.QuickAddTile
 import com.sd.budgetdashboard.R
 import com.sd.budgetdashboard.ServerService
 import com.sd.budgetdashboard.localIpAddress
@@ -279,6 +285,7 @@ fun HomeScreen(
                 onFind = { on -> run(if (on) "Press the Look button on the desktop's Phone page." else "Stopped looking.") { PyHost.findDesktop(on) } },
                 onUnlink = { confirmUnlink = true },
             )
+            QuickAddCard(status)
             DataCard(
                 status, now,
                 onRefresh = { runData("Up to date with Google Sheets.") { PyHost.refresh() } },
@@ -518,6 +525,53 @@ private fun DesktopCard(link: DesktopLink?, onFind: (Boolean) -> Unit, onUnlink:
             TextButton(onClick = onUnlink, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
                 Text("Unlink")
             }
+        }
+    }
+}
+
+@Composable
+private fun QuickAddCard(status: DataStatus?) {
+    val context = LocalContext.current
+    var account by remember { mutableStateOf(QuickAdd.account(context)) }
+    var choosing by remember { mutableStateOf(false) }
+    val accounts = status?.profiles.orEmpty().map { it.account }.filter { it.isNotEmpty() }.distinct().sorted()
+
+    Section("Quick add", "Note something down from the quick settings, with the server off too") {
+        Box {
+            SettingRow(
+                R.drawable.ic_add, account?.let { "Account $it" } ?: "Off",
+                if (account == null) "Choose whose queue it adds to"
+                else "Opens without your fingerprint. Shows profile and category names, never amounts.",
+                if (account == null) "Turn on" else "Change",
+            ) { choosing = true }
+            DropdownMenu(choosing, onDismissRequest = { choosing = false }) {
+                (accounts + null).forEach { option ->
+                    DropdownMenuItem(text = { Text(option ?: "Off") }, onClick = {
+                        choosing = false
+                        QuickAdd.setAccount(context, option)
+                        account = option
+                    })
+                }
+            }
+        }
+        if (account != null) {
+            if (Build.VERSION.SDK_INT >= 33) {
+                OutlinedButton(onClick = { offerTile(context) }, modifier = Modifier.fillMaxWidth()) { IconText(R.drawable.ic_add, "Put it in quick settings") }
+            } else {
+                Muted("Swipe down twice, tap the pencil, and drag \u201cAdd expense\u201d up to your tiles.")
+            }
+        }
+    }
+}
+
+@RequiresApi(33)
+private fun offerTile(context: Context) {
+    context.getSystemService(StatusBarManager::class.java).requestAddTileService(
+        ComponentName(context, QuickAddTile::class.java), context.getString(R.string.quick_add_tile),
+        android.graphics.drawable.Icon.createWithResource(context, R.drawable.ic_add), context.mainExecutor,
+    ) { result ->
+        if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) {
+            Toast.makeText(context, "It's already there.", Toast.LENGTH_SHORT).show()
         }
     }
 }

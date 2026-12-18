@@ -390,6 +390,19 @@ def test_the_phone_remembers_categories(phone):
     assert Browser(phone.url).get("/api/phone_queue/category?profile=Ravi&description=Metro")[0] == 403
 
 
+def test_quick_add_lands_in_the_same_queue(phone):
+    def quick(profile="Asha-SBI", **changes):
+        return phone.tap("quick " + json.dumps({"account": "Asha", "profile": profile, "transaction": coffee(**changes)}))
+
+    done = quick(description="Quick tea")
+    assert done["error"] == "" and [p["name"] for p in done["profiles"]] == ["Asha-HDFC", "Asha-SBI"]
+    first = phone.browser().get("/api/phone_queue")[1]["items"][0]
+    assert (first["description"], first["profile"], first["state"]) == ("Quick tea", "Asha-SBI", "waiting")
+    assert quick("Ravi")["error"] == "That isn't one of your profiles."
+    assert quick(category=" ")["error"] == "Choose a category."
+    assert quick(amount=0)["error"] == quick(description="")["error"] == "Enter an amount and a description."
+
+
 def test_the_latest_choice_is_remembered_and_a_mixed_one_is_not_guessed(desk):
     with db.session_for("Asha-HDFC.db") as s:
         for day, description, category in ((1, "Swiggy", "Quick"), (2, "Swiggy", "Food"), (3, "Uber home", "Travel"), (4, "Uber eats", "Food")):

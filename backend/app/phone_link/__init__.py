@@ -2,6 +2,7 @@
 
     wire.py      what both sides share: keys, sealing, discovery packets
     queue.py     phone: the queue itself
+    entry.py     phone: what may be queued, for the Queue page and quick add
     host.py      phone: answers a desktop that is linked, or being linked
     desktop.py   desktop: finds the phone, collects, asks, adds
 

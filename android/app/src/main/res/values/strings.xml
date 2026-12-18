@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Budget Tracker</string>
+    <string name="quick_add_tile">Add expense</string>
 </resources>

@@ -6,6 +6,7 @@ hand to look at the phone's UI without a phone:
 
 Its own process on purpose: the phone's settings (BUDGET_TRACKER_HOME,
 read-only mode) are read once, when app.config is first imported."""
+import json
 import os
 import sys
 import threading
@@ -60,11 +61,21 @@ class FakeSheets:
 
 def _phone_screen() -> None:
     """Stands in for the phone app's Desktop card, typed instead of tapped:
-    on, off, unlink, yes (the numbers match), status."""
+    on, off, unlink, yes (the numbers match), status.
+    quick {"account", "profile", "transaction"} fills in the quick add form."""
     from app.phone_link import host
     actions = {"on": host.switch_on, "off": host.switch_off, "unlink": host.unlink, "status": lambda: None,
                "yes": lambda: host.confirm(host.status()["code"])}
     for line in sys.stdin:
+        if line.startswith("quick "):
+            import quick_add
+            form = json.loads(line[6:])
+            try:
+                quick_add.add(form["account"], form["profile"], json.dumps(form["transaction"]))
+                error = ""
+            except Exception as e:
+                error = str(e)
+            print("SCREEN " + json.dumps({"error": error, "profiles": json.loads(quick_add.profiles_json(form["account"]))}), flush=True)
         if line.strip() in actions:
             actions[line.strip()]()
             print("SCREEN " + host.status_json(), flush=True)

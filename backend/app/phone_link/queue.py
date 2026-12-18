@@ -36,7 +36,7 @@ def add(account: str, profile: str, spreadsheet_id: str, transaction: dict) -> d
     with _lock:
         items = _file.read()["items"]
         if sum(i["state"] in OPEN for i in items) >= MAX_OPEN:
-            raise ValueError(f"The queue is full ({MAX_OPEN}). Send it to the desktop first.")
+            raise OverflowError(f"The queue is full ({MAX_OPEN}). Send it to the desktop first.")
         _save(items + [item])
     return item
 

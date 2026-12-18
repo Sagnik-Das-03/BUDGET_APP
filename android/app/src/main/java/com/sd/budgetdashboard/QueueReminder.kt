@@ -48,7 +48,7 @@ class QueueReminder : BroadcastReceiver() {
         }
 
         // Not exact, which would need a permission of its own: Android may
-        // show it a few minutes later. One at a time, so 8 pm stays 8 pm
+        // show it up to an hour later. One at a time, so 8 pm stays 8 pm
         // through a clock change.
         private fun schedule(context: Context) {
             context.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(
