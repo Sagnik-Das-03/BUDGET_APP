@@ -152,7 +152,7 @@ class ServerService : Service() {
         return builder
             .setContentTitle("Budget Tracker is running")
             .setContentText(localIpAddress()?.let { "http://$it:$PORT" } ?: "Not on Wi-Fi")
-            .setSmallIcon(R.drawable.ic_book)
+            .setSmallIcon(R.drawable.ic_wallet)
             .setColor(0xFF155DFC.toInt())
             .setWhen(startedAt)
             .setShowWhen(true)

@@ -47,6 +47,10 @@ rationale - the short version:
   Settings), each group gets its own Dashboard tile, and you can define your
   own tiles as formulas such as `income - savings - investment`. See
   "Category groups & custom KPIs" below.
+- **A currency per profile** (₹ unless you change it): Settings → Currency picks
+  the symbol and digit grouping. Amounts are never converted, and All profiles
+  shows each currency's totals separately. The Sheets report tabs and the phone
+  follow with their next sync.
 - **Your whole account at once**: the All profiles page adds up every profile
   an account owns, and syncs them all with one button.
 - **On your phone too**: an Android app hosts the same dashboard, view-only,
@@ -305,7 +309,7 @@ it in Investments.
 tile, worked out for whatever period the Dashboard shows. A formula may use
 numbers, `+ - * /`, brackets, and these names: `income`, `expenses` (every
 spending group), `net` (income − expenses) and every group key. Show it as a
-₹ amount or as a % of income. **Remaining** (`income - savings - investment`)
+money amount or as a % of income. **Remaining** (`income - savings - investment`)
 is created once as a starter and is yours to edit or delete.
 
 Formulas are parsed with Python's `ast` module and walked by hand
@@ -524,6 +528,7 @@ budget_tracker/
       sheets/                      all Google Sheets API calls (only place that talks to Google)
       sync/                        two-way sync engine, background scheduler, report generation
                                     (the human-readable monthly/weekly/yearly/Dashboard sheet tabs)
+      currency.py                  the currencies to choose from, and reading amounts written in them
       dashboard/calculations.py    every number shown anywhere comes from here
       api/                         the REST/JSON API - the only thing the frontend talks to
       auth.py                      optional HTTP Basic Auth (off unless configured) - global, not per-user

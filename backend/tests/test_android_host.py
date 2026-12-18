@@ -178,6 +178,17 @@ def test_features_file_reaches_the_phone(base):
     assert status == 404 and "features.yaml" in body["detail"]
 
 
+def test_currency_comes_from_the_sheet(base):
+    asha, ravi = Browser(base), Browser(base)
+    asha.log_in("Asha", "asha-pw", "Asha-HDFC")
+    ravi.log_in("Ravi", "ravi-pw", "Ravi")
+    assert asha.get("/api/appearance/currency")[1]["code"] == "USD"
+    assert asha.get("/api/savings_goal")[1]["goal_amount"] == 1500
+    assert ravi.get("/api/appearance/currency")[1]["code"] == "INR"
+    assert [c["currency"]["code"] for c in asha.get("/api/account_view?range=all_time")[1]["currencies"]] == ["INR", "USD"]
+    assert asha.call("PUT", "/api/appearance/currency", {"code": "EUR"})[0] == 403
+
+
 def test_trash_comes_from_the_sheet(base):
     b = Browser(base)
     b.log_in("Asha", "asha-pw", "Asha-SBI")

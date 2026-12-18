@@ -11,6 +11,7 @@ from typing import Callable, Optional
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import currency
 from app.dashboard import calculations as calc
 from app.models import MonthlyPeriod, SavedView, SavingsGoal, Transaction, TransactionType
 from app.repositories.accounts import AccountRepository
@@ -90,9 +91,10 @@ def format_transactions_header(sheets: GoogleSheetsService, spreadsheet_id: str)
 
 def _rewrite_tab(sheets: GoogleSheetsService, spreadsheet_id: str, tab_name: str, grid: list[list],
                   header_rows0: list[tuple[int, int]], currency_ranges: list[tuple[int, int, int, int]],
-                  chart_specs: list[dict]) -> int:
+                  chart_specs: list[dict], money: str = "") -> int:
+    """`money` is the number format of `currency_ranges` (Currency.sheet_pattern)."""
     sheet_id = sheets.ensure_sheet(spreadsheet_id, tab_name)
-    key, now = (spreadsheet_id, tab_name), (sheet_id, hash(repr((grid, header_rows0, currency_ranges, chart_specs))))
+    key, now = (spreadsheet_id, tab_name), (sheet_id, hash(repr((grid, header_rows0, currency_ranges, chart_specs, money))))
     if isinstance(sheets, _ReportTabs) and _written.get(key) == now:
         return sheet_id
     _written.pop(key, None)  # until all of it is written
@@ -104,7 +106,7 @@ def _rewrite_tab(sheets: GoogleSheetsService, spreadsheet_id: str, tab_name: str
     for row0, ncols in header_rows0:
         reqs.append(formatting.bold_header_request(sheet_id, row0, ncols))
     for (r0, r1, c0, c1) in currency_ranges:
-        reqs.append(formatting.currency_format_request(sheet_id, r0, r1, c0, c1))
+        reqs.append(formatting.currency_format_request(sheet_id, r0, r1, c0, c1, money))
     reqs.append(formatting.column_width_request(sheet_id, 0, 180))
     sheets.batch_format(spreadsheet_id, reqs)
 
@@ -195,7 +197,8 @@ def regenerate_dashboard(session: Session, sheets: GoogleSheetsService, spreadsh
             series_colors=[GOAL_COLOR, INCOME_COLOR], anchor_row0=49, anchor_col0=6,
         ))
 
-    _rewrite_tab(sheets, spreadsheet_id, "Dashboard", grid, header_rows0, currency_ranges, chart_specs)
+    _rewrite_tab(sheets, spreadsheet_id, "Dashboard", grid, header_rows0, currency_ranges, chart_specs,
+                 currency.get(session).sheet_pattern)
 
 
 def regenerate_month_tab(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str,
@@ -248,7 +251,8 @@ def regenerate_month_tab(session: Session, sheets: GoogleSheetsService, spreadsh
     tx_data_end0 = len(grid)
     currency_ranges.append((tx_data_start0, tx_data_end0, 4, 5))
 
-    _rewrite_tab(sheets, spreadsheet_id, period.period_key, grid, header_rows0, currency_ranges, chart_specs)
+    _rewrite_tab(sheets, spreadsheet_id, period.period_key, grid, header_rows0, currency_ranges, chart_specs,
+                 currency.get(session).sheet_pattern)
 
 
 def regenerate_monthly_breakdown(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str) -> None:
@@ -276,7 +280,8 @@ def regenerate_monthly_breakdown(session: Session, sheets: GoogleSheetsService, 
             series_colors=[INCOME_COLOR, EXPENSE_COLOR, SIP_COLOR, CASH_SAVINGS_COLOR, NET_COLOR],
             anchor_row0=3, anchor_col0=8,
         ))
-    _rewrite_tab(sheets, spreadsheet_id, "Monthly Breakdown", grid, header_rows0, currency_ranges, chart_specs)
+    _rewrite_tab(sheets, spreadsheet_id, "Monthly Breakdown", grid, header_rows0, currency_ranges, chart_specs,
+                 currency.get(session).sheet_pattern)
 
 
 def regenerate_weekly_summary(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str) -> None:
@@ -291,7 +296,8 @@ def regenerate_weekly_summary(session: Session, sheets: GoogleSheetsService, spr
     if data_end0 > data_start0:
         chart_specs.append(_trend_chart_spec(title="Weekly Trend (last 26 weeks)",
                                               row_start0=3, row_end0=data_end0, anchor_row0=3))
-    _rewrite_tab(sheets, spreadsheet_id, "Weekly Summary", grid, header_rows0, currency_ranges, chart_specs)
+    _rewrite_tab(sheets, spreadsheet_id, "Weekly Summary", grid, header_rows0, currency_ranges, chart_specs,
+                 currency.get(session).sheet_pattern)
 
 
 def regenerate_yearly_summary(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str) -> None:
@@ -305,7 +311,8 @@ def regenerate_yearly_summary(session: Session, sheets: GoogleSheetsService, spr
     chart_specs = []
     if data_end0 > data_start0:
         chart_specs.append(_trend_chart_spec(title="Yearly Trend", row_start0=3, row_end0=data_end0, anchor_row0=3))
-    _rewrite_tab(sheets, spreadsheet_id, "Yearly Summary", grid, header_rows0, currency_ranges, chart_specs)
+    _rewrite_tab(sheets, spreadsheet_id, "Yearly Summary", grid, header_rows0, currency_ranges, chart_specs,
+                 currency.get(session).sheet_pattern)
 
 
 def _saved_view_transactions(session: Session, filters: dict) -> list[Transaction]:
@@ -373,7 +380,8 @@ def regenerate_saved_view_tab(session: Session, sheets: GoogleSheetsService, spr
     _add_section("Yearly", yearly)
     _add_section("Weekly (last 26)", weekly, limit=26)
 
-    return _rewrite_tab(sheets, spreadsheet_id, view.name, grid, header_rows0, currency_ranges, [])
+    return _rewrite_tab(sheets, spreadsheet_id, view.name, grid, header_rows0, currency_ranges, [],
+                 currency.get(session).sheet_pattern)
 
 
 def regenerate_config_tab(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str) -> None:
@@ -387,7 +395,8 @@ def regenerate_config_tab(session: Session, sheets: GoogleSheetsService, spreads
     budgets = BudgetRepository(session).list()
     savings_goals = list(session.scalars(select(SavingsGoal)))
 
-    grid: list[list] = [["App Configuration"], [NOTE], []]
+    # Currency comes before any section: an older phone skips what it finds there.
+    grid: list[list] = [["App Configuration"], [NOTE], ["Currency", currency.get(session).code], []]
     header_rows0: list[tuple[int, int]] = []
 
     # Groups come before Categories so a reader (the phone) has every group
@@ -443,7 +452,8 @@ def regenerate_config_tab(session: Session, sheets: GoogleSheetsService, spreads
     for v in session.scalars(select(SavedView)):
         grid.append([v.name, v.filters])
 
-    _rewrite_tab(sheets, spreadsheet_id, "Config", grid, header_rows0, currency_ranges, [])
+    _rewrite_tab(sheets, spreadsheet_id, "Config", grid, header_rows0, currency_ranges, [],
+                 currency.get(session).sheet_pattern)
 
 
 def regenerate_viewer_manifest(sheets: GoogleSheetsService, manifest_spreadsheet_id: str) -> None:

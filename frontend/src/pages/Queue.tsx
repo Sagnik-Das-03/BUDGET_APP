@@ -88,7 +88,7 @@ export function Queue() {
                     <div className="truncate text-xs text-muted-foreground">{i.date} · {i.category} · {i.profile}</div>
                     <Badge className={`mt-1 ${STATE[i.state].className}`}>{STATE[i.state].label}</Badge>
                   </div>
-                  <span className="tabular-nums">{i.transaction_type === 'Income' ? '+' : ''}{fmtMoneyExact(i.amount)}</span>
+                  <span className="tabular-nums">{i.transaction_type === 'Income' ? '+' : ''}{fmtMoneyExact(i.amount, data.profiles.find((p) => p.name === i.profile)?.currency)}</span>
                   {i.state !== 'delivered' && (
                     <Button variant="ghost" size="icon" aria-label={`Remove ${i.description}`} onClick={() => remove.mutate(i.id)}><X className="size-4" /></Button>
                   )}
@@ -154,7 +154,7 @@ function AddForm({ data, onAdded }: { data: PhoneQueue; onAdded: (d: PhoneQueue)
             <Input id="q-description" maxLength={255} value={description} onChange={(e) => setDescription(e.target.value)} />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="q-amount">Amount</Label>
+            <Label htmlFor="q-amount">Amount{profile ? ` (${profile.currency.symbol.trim()})` : ''}</Label>
             <Input id="q-amount" type="number" inputMode="decimal" step="0.01" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} />
           </div>
           <div className="flex min-w-0 flex-col gap-1.5">

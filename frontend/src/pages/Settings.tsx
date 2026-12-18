@@ -36,6 +36,7 @@ export function Settings() {
   const categories = useQuery({ queryKey: ['categories'], queryFn: api.listCategories });
   const accounts = useQuery({ queryKey: ['accounts'], queryFn: api.listAccounts });
   const palette = useQuery({ queryKey: ['chartPalette'], queryFn: api.getPalette });
+  const currency = useQuery({ queryKey: ['currency'], queryFn: api.getCurrency });
   const users = useQuery({ queryKey: ['users'], queryFn: () => api.listUsers() });
 
   const invalidate = (key: string) => queryClient.invalidateQueries({ queryKey: [key] });
@@ -245,6 +246,10 @@ export function Settings() {
     onSuccess: () => queryClient.invalidateQueries(),
   });
 
+  const setCurrency = useMutation({
+    mutationFn: api.setCurrency,
+    onSuccess: (data) => queryClient.setQueryData(['currency'], data),
+  });
   const setPalette = useMutation({
     mutationFn: (partial: Partial<ChartPalette>) => api.setPalette(partial),
     onSuccess: () => invalidate('chartPalette'),
@@ -761,6 +766,30 @@ export function Settings() {
       <CategoryGroupsCard />
 
       <CustomKpisCard />
+
+      {!readOnly && currency.data &&
+      <Card>
+        <CardHeader>
+          <CardTitle>Currency</CardTitle>
+          <CardDescription>
+            The symbol and digit grouping for every amount{activeUser ? ` in ${activeUser.username}` : ''}. Amounts aren't
+            converted: 500 stays 500. The report tabs in Google Sheets and the phone follow with their next sync.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <select
+            aria-label="Currency" value={currency.data.code} disabled={setCurrency.isPending}
+            onChange={(e) => setCurrency.mutate(e.target.value)}
+            className="h-9 rounded-md border bg-background px-2 text-sm"
+          >
+            {currency.data.options.map((c) => (
+              <option key={c.code} value={c.code}>{c.name} ({c.symbol === c.code ? c.code : `${c.symbol}, ${c.code}`})</option>
+            ))}
+          </select>
+          {setCurrency.isError && <p className="mt-2 text-sm text-destructive">{(setCurrency.error as Error).message}</p>}
+        </CardContent>
+      </Card>
+      }
 
       {!readOnly && 
       <Card>

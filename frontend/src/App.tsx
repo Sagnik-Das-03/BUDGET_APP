@@ -16,6 +16,7 @@ import { Phone } from './pages/Phone';
 import { Queue } from './pages/Queue';
 import { PhoneRequestDialog } from './components/PhoneRequestDialog';
 import { api } from './lib/api';
+import { showCurrency } from './lib/format';
 import { hasPassedLoginGate } from './lib/loginGate';
 import { useCapabilities } from './lib/useCapabilities';
 import { ModeToggle } from './components/ModeToggle';
@@ -63,6 +64,9 @@ function AppShell() {
   const users = useQuery({ queryKey: ['users'], queryFn: () => api.listUsers() });
   const isAdmin = users.data?.some((u) => u.is_active && u.is_admin) ?? false;
 
+  const currency = useQuery({ queryKey: ['currency'], queryFn: api.getCurrency, retry: false });
+  if (currency.data) showCurrency(currency.data);
+
   // /login is a standalone, full-screen page - just the theme toggle, no
   // sidebar, no "which profile is active" chrome at all, since the
   // whole point is picking one.
@@ -96,9 +100,11 @@ function AppShell() {
           sits at top-4 and is taller than that gap, so any page's own
           top-right content (e.g. Transactions' "Edits locked" toggle)
           would otherwise visually collide with it. */}
-      <main className="min-w-0 flex-1 px-4 pb-8 pt-20 md:px-6 md:pt-16">
+      {/* Keyed, because charts and other memoised parts would keep the old
+          symbol. Waits for the first answer, so no amount shows the wrong one. */}
+      <main key={currency.data?.code} className="min-w-0 flex-1 px-4 pb-8 pt-20 md:px-6 md:pt-16">
         <div className="mx-auto max-w-6xl">
-          <Routes>
+          {!currency.isPending && <Routes>
             <Route path="/" element={<RequireLoginGate><RequireNonAdmin><Dashboard /></RequireNonAdmin></RequireLoginGate>} />
             <Route path="/transactions" element={<RequireLoginGate><RequireNonAdmin><Transactions /></RequireNonAdmin></RequireLoginGate>} />
             {has('account_view') && <Route path="/account" element={<RequireLoginGate><RequireNonAdmin><AccountView /></RequireNonAdmin></RequireLoginGate>} />}
@@ -111,7 +117,7 @@ function AppShell() {
             {has('import') && <Route path="/import" element={<RequireLoginGate><RequireNonAdmin><Import /></RequireNonAdmin></RequireLoginGate>} />}
             {has('conflicts') && <Route path="/conflicts" element={<RequireLoginGate><RequireNonAdmin><Conflicts /></RequireNonAdmin></RequireLoginGate>} />}
             <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+          </Routes>}
         </div>
       </main>
     </div>

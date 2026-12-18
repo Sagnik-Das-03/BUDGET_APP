@@ -1,5 +1,6 @@
 """What both ways of noting something down on the phone share: the Queue page
 and the quick add form. No web framework here: that form has to open fast."""
+from app import currency
 from app._pydantic_compat import model_to_dict
 from app.db import session_for
 from app.phone_link import queue
@@ -16,6 +17,7 @@ def profiles(account: str) -> list[dict]:
         with session_for(user["db_file"]) as session:
             out.append({
                 "name": user["username"],
+                "currency": currency.get(session).shown,
                 "categories": [{"name": c.name, "is_income": c.is_income} for c in CategoryRepository(session).list()],
                 "accounts": [a.name for a in AccountRepository(session).list()],
             })

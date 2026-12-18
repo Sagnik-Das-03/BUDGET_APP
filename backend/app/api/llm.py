@@ -7,6 +7,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app import currency
 from app.api.dashboard import _resolve_range as _dashboard_resolve_range
 from app.dashboard import calculations as calc
 from app.db import get_session
@@ -254,10 +255,10 @@ def suggest_view_name(payload: SuggestViewNameIn):
     return SuggestViewNameOut(name=name[:60])
 
 
-_QUICK_ADD_AMOUNT = re.compile(r"(?:rs\.?|inr|₹)?\s?\d[\d,]*(?:\.\d+)?", re.IGNORECASE)
+_QUICK_ADD_AMOUNT = re.compile(r"(?:(?<![a-z])" + currency.PREFIX + r")?\s?\d[\d,]*(?:\.\d+)?", re.IGNORECASE)
 _QUICK_ADD_DATE_WORDS = re.compile(
     r"\b(today|yesterday|tomorrow|day before yesterday|on\s+the\s+\d{1,2}(?:st|nd|rd|th)?|"
-    r"the\s+\d{1,2}(?:st|nd|rd|th)?|\d{1,2}(?:st|nd|rd|th)?)\b", re.IGNORECASE,
+    r"the\s+\d{1,2}(?:st|nd|rd|th)?|(?<![.,\d])\d{1,2}(?:st|nd|rd|th)?(?![.,]\d))\b", re.IGNORECASE,
 )
 _QUICK_ADD_FILLER_WORDS = re.compile(r"\b(spent|paid|got|received|for|on|of|a|an)\b", re.IGNORECASE)
 
@@ -291,11 +292,8 @@ def _extract_quick_add_amount(raw_text: str) -> Optional[float]:
     match = _QUICK_ADD_AMOUNT.search(cleaned)
     if not match:
         return None
-    try:
-        value = float(re.sub(r"[^\d.]", "", match.group()))
-    except ValueError:
-        return None
-    return value if value > 0 else None
+    value = currency.parse_amount(match.group())
+    return value if value and value > 0 else None
 
 
 @router.post("/quick_add", response_model=QuickAddOut)
@@ -484,6 +482,7 @@ def insight(range: str = "this_month", date_from: Optional[date_type] = None, da
         raise HTTPException(503, "AI features are not available")
 
     d_from, d_to = _resolve_named_range(range, date_from, date_to)
+    cur = currency.get(session).in_text
     totals = calc.totals(session, d_from, d_to)
     top_categories = calc.by_category(session, d_from, d_to, transaction_type="Expense")[:8]
     anomalies = calc.detect_anomalies(session, d_from, d_to)
@@ -492,16 +491,16 @@ def insight(range: str = "this_month", date_from: Optional[date_type] = None, da
         return InsightOut(insight="Not enough data yet to generate an explanation for this period.", range=range)
 
     period_desc = label or _RANGE_LABELS.get(range) or (f"{d_from} to {d_to}" if d_from and d_to else "all time")
-    category_lines = "\n".join(f"- {c['category']}: Rs {c['total']:,.0f}" for c in top_categories) or "- (none)"
+    category_lines = "\n".join(f"- {c['category']}: {cur}{c['total']:,.0f}" for c in top_categories) or "- (none)"
     anomaly_lines = "\n".join(
-        f"- {a['description']}: Rs {a['amount']:,.0f} ({a['multiple']:.1f}x the usual Rs {a['category_avg']:,.0f} for {a['category']})"
+        f"- {a['description']}: {cur}{a['amount']:,.0f} ({a['multiple']:.1f}x the usual {cur}{a['category_avg']:,.0f} for {a['category']})"
         for a in anomalies
     ) or "- (nothing unusual flagged)"
     prompt = (
         f"Period: {period_desc}\n"
-        f"Income: Rs {totals['income']:,.0f}\n"
-        f"Expenses: Rs {totals['expenses']:,.0f}\n"
-        f"Net savings: Rs {totals['net']:,.0f}\n"
+        f"Income: {cur}{totals['income']:,.0f}\n"
+        f"Expenses: {cur}{totals['expenses']:,.0f}\n"
+        f"Net savings: {cur}{totals['net']:,.0f}\n"
         f"Savings rate: {totals['savings_rate'] * 100:.1f}%\n"
         f"Top expense categories:\n{category_lines}\n\n"
         f"Unusual transactions flagged this period:\n{anomaly_lines}\n\n"
@@ -537,6 +536,7 @@ def compare_recap(payload: CompareRecapIn, session: Session = Depends(get_sessio
     if not llm_router.available:
         raise HTTPException(503, "AI features are not available")
 
+    cur = currency.get(session).in_text
     totals_a = calc.totals(session, payload.date_from_a, payload.date_to_a)
     totals_b = calc.totals(session, payload.date_from_b, payload.date_to_b)
     cats_a = {c["category"]: c["total"] for c in calc.by_category(
@@ -545,15 +545,15 @@ def compare_recap(payload: CompareRecapIn, session: Session = Depends(get_sessio
         session, payload.date_from_b, payload.date_to_b, transaction_type="Expense")}
     names = sorted(set(cats_a) | set(cats_b), key=lambda n: -(cats_a.get(n, 0) + cats_b.get(n, 0)))[:8]
     category_lines = "\n".join(
-        f"- {n}: {payload.label_a}=Rs {cats_a.get(n, 0):,.0f}, {payload.label_b}=Rs {cats_b.get(n, 0):,.0f}"
+        f"- {n}: {payload.label_a}={cur}{cats_a.get(n, 0):,.0f}, {payload.label_b}={cur}{cats_b.get(n, 0):,.0f}"
         for n in names
     ) or "- (no expense categories in either period)"
 
     prompt = (
-        f"{payload.label_a}: Income Rs {totals_a['income']:,.0f}, Expenses Rs {totals_a['expenses']:,.0f}, "
-        f"Net Rs {totals_a['net']:,.0f}, Savings rate {totals_a['savings_rate'] * 100:.1f}%\n"
-        f"{payload.label_b}: Income Rs {totals_b['income']:,.0f}, Expenses Rs {totals_b['expenses']:,.0f}, "
-        f"Net Rs {totals_b['net']:,.0f}, Savings rate {totals_b['savings_rate'] * 100:.1f}%\n"
+        f"{payload.label_a}: Income {cur}{totals_a['income']:,.0f}, Expenses {cur}{totals_a['expenses']:,.0f}, "
+        f"Net {cur}{totals_a['net']:,.0f}, Savings rate {totals_a['savings_rate'] * 100:.1f}%\n"
+        f"{payload.label_b}: Income {cur}{totals_b['income']:,.0f}, Expenses {cur}{totals_b['expenses']:,.0f}, "
+        f"Net {cur}{totals_b['net']:,.0f}, Savings rate {totals_b['savings_rate'] * 100:.1f}%\n"
         f"Category breakdown:\n{category_lines}\n\n"
         f"Write a short, friendly 3-4 sentence comparison of {payload.label_a} vs {payload.label_b}. "
         "Call out the most notable changes (biggest category swing, income or savings-rate change). "
@@ -822,6 +822,7 @@ def ask(payload: AskIn, session: Session = Depends(get_session)):
         search=keyword or None,
     )
 
+    cur = currency.get(session).in_text
     breakdown: list[dict] = []
     if aggregation == "breakdown":
         totals_by_category: dict[str, float] = {}
@@ -839,7 +840,7 @@ def ask(payload: AskIn, session: Session = Depends(get_session)):
         else:
             top = breakdown[0]
             fallback_answer = (
-                f"Your top category {scope} {period_label} was {top['category']} at Rs {top['total']:,.0f}."
+                f"Your top category {scope} {period_label} was {top['category']} at {cur}{top['total']:,.0f}."
             )
     else:
         if aggregation == "count":
@@ -852,11 +853,11 @@ def ask(payload: AskIn, session: Session = Depends(get_session)):
         if aggregation == "count":
             fallback_answer = f"You had {int(value)} transaction{'s' if value != 1 else ''} {scope}{type_label} {period_label}."
         elif aggregation == "avg":
-            fallback_answer = f"Your average transaction {scope}{type_label} {period_label} was Rs {value:,.0f}."
+            fallback_answer = f"Your average transaction {scope}{type_label} {period_label} was {cur}{value:,.0f}."
         elif ttype == "Income":
-            fallback_answer = f"You received Rs {value:,.0f} {scope} {period_label}."
+            fallback_answer = f"You received {cur}{value:,.0f} {scope} {period_label}."
         else:
-            fallback_answer = f"You spent Rs {value:,.0f} {scope}{type_label} {period_label}."
+            fallback_answer = f"You spent {cur}{value:,.0f} {scope}{type_label} {period_label}."
 
     # A second, short model call to phrase the final answer naturally instead
     # of returning the rigid template above verbatim - it still does none of
@@ -878,7 +879,7 @@ def ask(payload: AskIn, session: Session = Depends(get_session)):
         # numbers that question type actually needs.
         context_line = ""
         if aggregation == "breakdown":
-            lines = "\n".join(f"- {r['category']}: Rs {r['total']:,.0f}" for r in breakdown) or "- (none)"
+            lines = "\n".join(f"- {r['category']}: {cur}{r['total']:,.0f}" for r in breakdown) or "- (none)"
             computed_line = f"Computed breakdown ({scope}{type_label}, {period_label}):\n{lines}\n"
         elif aggregation == "count":
             computed_line = (
@@ -887,18 +888,18 @@ def ask(payload: AskIn, session: Session = Depends(get_session)):
             )
         elif aggregation == "avg":
             computed_line = (
-                f"Computed answer: average = Rs {value:,.0f} per transaction, {scope}{type_label}, {period_label} "
+                f"Computed answer: average = {cur}{value:,.0f} per transaction, {scope}{type_label}, {period_label} "
                 f"(from {len(rows)} transaction{'s' if len(rows) != 1 else ''}).\n"
             )
         else:
             computed_line = (
-                f"Computed answer: sum = Rs {value:,.0f}, {scope}{type_label}, {period_label} "
+                f"Computed answer: sum = {cur}{value:,.0f}, {scope}{type_label}, {period_label} "
                 f"(from {len(rows)} transaction{'s' if len(rows) != 1 else ''}).\n"
             )
             period_totals = calc.totals(session, date_from, date_to)
             context_line = (
-                f"Period totals for context - Income: Rs {period_totals['income']:,.0f}, "
-                f"Expenses: Rs {period_totals['expenses']:,.0f}, Net: Rs {period_totals['net']:,.0f}.\n"
+                f"Period totals for context - Income: {cur}{period_totals['income']:,.0f}, "
+                f"Expenses: {cur}{period_totals['expenses']:,.0f}, Net: {cur}{period_totals['net']:,.0f}.\n"
             )
             # The extractor above resolves to only ONE aggregation, so a compound
             # question (e.g. "...and which category aside from rent") would have
@@ -910,7 +911,7 @@ def ask(payload: AskIn, session: Session = Depends(get_session)):
                     extra = [r for r in extra if r["category"] not in exclude_in]
                 extra = extra[:6]
                 if extra:
-                    extra_lines = "\n".join(f"- {r['category']}: Rs {r['total']:,.0f}" for r in extra)
+                    extra_lines = "\n".join(f"- {r['category']}: {cur}{r['total']:,.0f}" for r in extra)
                     context_line += f"\nTop expense categories this period (only ones you may name):\n{extra_lines}\n"
         # No conversation history here, on purpose: an earlier version included
         # the previous Q&A and told the model to "phrase it so the reply flows

@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { EChartsOption } from 'echarts';
 import { ArrowDown, ArrowUp, ArrowUpDown, TrendingDown, TrendingUp } from 'lucide-react';
 import { api } from '../lib/api';
-import { fmtMoney, fmtPct } from '../lib/format';
+import { currencySymbol, fmtMoney, fmtPct } from '../lib/format';
 import { monthToDateBounds, shiftMonthValue, shiftWeekValue, thisMonthValue, thisWeekValue } from '../lib/dates';
 import { PeriodPicker, resolvePeriod, type PeriodValue } from '../components/PeriodPicker';
 import { CompareRecapCard } from '../components/CompareRecapCard';
@@ -194,7 +194,7 @@ export function Compare() {
     return rows;
   }, [categoryComparison, sortKey, sortDir]);
 
-  // Biggest absolute change (₹), not biggest %, so a category going from ₹10 to
+  // Biggest absolute change (money), not biggest %, so a category going from ₹10 to
   // ₹50 (a dramatic-looking +400%) doesn't outrank a real ₹5,000 swing elsewhere.
   const biggestMover = useMemo(() => {
     if (!categoryComparison.length) return null;
@@ -324,7 +324,7 @@ export function Compare() {
                   <SortHead label="Category" sortKeyValue="category" />
                   <SortHead label={resolvedA.label} sortKeyValue="a" align="right" />
                   <SortHead label={resolvedB.label} sortKeyValue="b" align="right" />
-                  <SortHead label="Change (₹)" sortKeyValue="delta" align="right" />
+                  <SortHead label={`Change (${currencySymbol()})`} sortKeyValue="delta" align="right" />
                   <SortHead label="Change (%)" sortKeyValue="deltaPct" align="right" />
                 </TableRow>
               </TableHeader>

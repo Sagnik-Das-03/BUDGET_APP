@@ -6,7 +6,6 @@ import androidx.compose.ui.graphics.Color
 
 // The web app's palette (frontend/src/index.css), so the phone app and the
 // dashboard it serves look like one product.
-val BrandBlue = Color(0xFF155DFC)
 val RunningLight = Color(0xFF008300)
 val RunningDark = Color(0xFF34C759)
 

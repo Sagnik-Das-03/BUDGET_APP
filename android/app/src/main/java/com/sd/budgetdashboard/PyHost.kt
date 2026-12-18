@@ -42,7 +42,7 @@ data class DesktopLink(
     val confirmed: Boolean,
 )
 
-data class QuickProfile(val name: String, val categories: List<String>, val incomeCategory: String?)
+data class QuickProfile(val name: String, val currency: String, val categories: List<String>, val incomeCategory: String?)
 
 /** Every call into Python goes through here. All of them block - never call from the main thread. */
 object PyHost {
@@ -178,6 +178,7 @@ object PyHost {
             val categories = rows.getJSONObject(i).getJSONArray("categories").let { c -> List(c.length()) { c.getJSONObject(it) } }
             QuickProfile(
                 name = rows.getJSONObject(i).getString("name"),
+                currency = rows.getJSONObject(i).getJSONObject("currency").getString("symbol").trim(),
                 categories = categories.map { it.getString("name") },
                 incomeCategory = categories.find { it.getBoolean("is_income") }?.getString("name"),
             )

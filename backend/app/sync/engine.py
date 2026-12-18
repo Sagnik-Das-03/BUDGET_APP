@@ -33,6 +33,12 @@ STEPS = ("pull", "push", "tidy", "months", "reports", "tab_order")
 # even if nothing else changes.
 _reports_due: set[str] = set()
 
+
+def reports_due(spreadsheet_id: str) -> None:
+    """For a change the Transactions tab can't show, like the currency."""
+    _reports_due.add(spreadsheet_id)
+
+
 # (step, state, details) with state: running | done | skipped | failed
 Progress = Callable[[str, str, dict], None]
 

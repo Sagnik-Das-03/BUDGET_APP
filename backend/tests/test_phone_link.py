@@ -14,7 +14,7 @@ from urllib.parse import urlencode
 import pytest
 from sqlalchemy import select
 
-from app import credentials_crypto, db
+from app import credentials_crypto, currency, db
 from app.api import account_view
 from app.models import SyncStatus, Transaction, TransactionType
 from app.phone_link import desktop, host, queue, wire
@@ -396,6 +396,7 @@ def test_quick_add_lands_in_the_same_queue(phone):
 
     done = quick(description="Quick tea")
     assert done["error"] == "" and [p["name"] for p in done["profiles"]] == ["Asha-HDFC", "Asha-SBI"]
+    assert [p["currency"]["symbol"] for p in done["profiles"]] == ["$", "₹"]
     first = phone.browser().get("/api/phone_queue")[1]["items"][0]
     assert (first["description"], first["profile"], first["state"]) == ("Quick tea", "Asha-SBI", "waiting")
     assert quick("Ravi")["error"] == "That isn't one of your profiles."
@@ -516,11 +517,27 @@ def test_account_view_adds_up_its_own_profiles_only(desk):
     ]):
         desktop._add({"id": f"{n:032d}", "transaction": t}, desk.get_user(name), None)
     view = account_view.account_view(range="this_month", date_from=None, date_to=None, account="Asha")
-    assert (view["total"]["income"], view["total"]["expenses"], view["total"]["net"]) == (1000, 200, 800)
+    (rupees,) = view["currencies"]
+    total = rupees["total"]
+    assert (total["income"], total["expenses"], total["net"]) == (1000, 200, 800)
     assert [(p["name"], p["expenses"]) for p in view["profiles"]] == [("Asha-HDFC", 120.5), ("Asha-SBI-new", 79.5)]
-    assert [(c["name"].lower(), c["value"], len(c["children"])) for c in view["categories"]] == [("food", 200, 2)]
-    assert sum(r["net"] for r in view["trend"]["rows"]) == 800
+    assert [(c["name"].lower(), c["value"], len(c["children"])) for c in rupees["categories"]] == [("food", 200, 2)]
+    assert sum(r["net"] for r in rupees["trend"]["rows"]) == 800
     assert len(view["recent"]) == 3 and "Ravi" not in json.dumps(view, default=str)
+
+
+def test_currencies_are_kept_apart(desk):
+    with db.session_for("Asha-SBI-new.db") as s:
+        currency.set_in(s, "USD")
+        s.commit()
+    today = time.strftime("%Y-%m-%d")
+    for n, (name, amount) in enumerate([("Asha-HDFC", 120.5), ("Asha-SBI-new", 79.5)]):
+        desktop._add({"id": f"{n:032d}", "transaction": coffee(date=today, amount=amount)}, desk.get_user(name), None)
+    view = account_view.account_view(range="this_month", date_from=None, date_to=None, account="Asha")
+    assert [(c["currency"]["code"], c["total"]["expenses"], c["categories"][0]["value"], sum(r["expenses"] for r in c["trend"]["rows"]))
+            for c in view["currencies"]] == [("INR", 120.5, 120.5, 120.5), ("USD", 79.5, 79.5, 79.5)]
+    assert {(p["name"], p["currency"]) for p in view["profiles"]} == {("Asha-HDFC", "INR"), ("Asha-SBI-new", "USD")}
+    assert {(t["amount"], t["currency"]) for t in view["recent"]} == {(120.5, "INR"), (79.5, "USD")}
 
 
 def test_account_view_needs_the_account_login(desk):

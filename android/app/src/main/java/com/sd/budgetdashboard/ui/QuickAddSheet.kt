@@ -245,7 +245,7 @@ private fun Form(accounts: List<String>, onSaved: () -> Unit) {
     TextField(
         value = amount, onValueChange = { amount = cleanAmount(it) ?: amount },
         placeholder = { Text("0", style = MaterialTheme.typography.headlineMedium) },
-        prefix = { Text("₹ ", style = MaterialTheme.typography.headlineMedium) }, singleLine = true,
+        prefix = { Text(profile?.currency?.let { "$it " } ?: "", style = MaterialTheme.typography.headlineMedium) }, singleLine = true,
         textStyle = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
         shape = FieldShape, colors = fieldColors(),
@@ -279,7 +279,7 @@ private fun Form(accounts: List<String>, onSaved: () -> Unit) {
 
 /** What may stay in the amount field, or null to refuse the keystroke. "1,200.50" can be pasted. */
 internal fun cleanAmount(typed: String): String? =
-    typed.filterNot { it == ',' || it == ' ' || it == '₹' }.takeIf { Regex("""\d{0,11}(\.\d{0,2})?""").matches(it) }
+    typed.filterNot { it == ',' || it == ' ' || it.category == CharCategory.CURRENCY_SYMBOL }.takeIf { Regex("""\d{0,11}(\.\d{0,2})?""").matches(it) }
 
 private val FieldShape = RoundedCornerShape(14.dp)
 

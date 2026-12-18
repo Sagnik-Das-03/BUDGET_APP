@@ -26,7 +26,6 @@ import env_setup  # noqa: F401 - side effect: sets env vars app.* reads, see its
 import json
 import logging
 import os
-import re
 import threading
 import time
 from typing import Optional
@@ -34,7 +33,9 @@ from typing import Optional
 import yaml
 from sqlalchemy import func, select
 
+from app import currency
 from app.config import BASE_DIR, settings
+from app.currency import parse_amount
 from app.db import create_empty_db, db_file_size, delete_db_file, session_for
 from app.models import Transaction
 from app.repositories.app_settings import SPREADSHEET_ID_KEY, AppSettingRepository
@@ -61,21 +62,6 @@ _google_key: Optional[str] = None
 _refresh_lock = threading.Lock()
 _status = {"last_refresh": 0.0, "error": "", "busy": ""}
 
-_CURRENCY_PREFIX = re.compile(r"(?:₹|rs\.?|inr)\s*", re.IGNORECASE)
-
-
-def _parse_amount(value: str) -> Optional[float]:
-    """A budget/savings-goal amount cell often comes back Sheets-currency-
-    formatted (e.g. "₹2,000.00") rather than a bare number - same stripping
-    app/sheets/mapping.py's own _parse_amount does for transaction amounts."""
-    cleaned = _CURRENCY_PREFIX.sub("", value, count=1).replace(",", "").strip()
-    if not cleaned:
-        return None
-    try:
-        return float(cleaned)
-    except ValueError:
-        return None
-
 
 def _apply_config(session, rows: list[list[str]]) -> None:
     """Applies the "Config" tab (backend/app/sync/reports.py's
@@ -101,6 +87,10 @@ def _apply_config(session, rows: list[list[str]]) -> None:
     section: Optional[str] = None
     for row in rows:
         first = row[0].strip() if row else ""
+        if section is None and first == "Currency":
+            if len(row) >= 2 and row[1] in currency.CURRENCIES:
+                currency.set_in(session, row[1])
+            continue
         if first == "Category Groups":
             section = "groups"
             group_repo.ensure_built_ins()
@@ -124,8 +114,10 @@ def _apply_config(session, rows: list[list[str]]) -> None:
         if first == "Saved Views":
             section = "saved_views"
             continue
-        if first in ("Category", "Period", "Name", "Key", "App Configuration") or not first:
-            continue  # header row, or the tab's title row, or blank - not data
+        if first in ("Category", "Period", "Name", "Key", "App Configuration"):
+            continue  # header row, or the tab's title row - not data
+        if not first and section != "savings_goal":  # there a blank period is the recurring goal
+            continue
 
         if section == "groups" and len(row) >= 4:
             counts = row[3].strip().upper() == "TRUE"
@@ -146,13 +138,13 @@ def _apply_config(session, rows: list[list[str]]) -> None:
             if len(row) >= 5 and row[4]:  # older Config tabs have no Group column
                 cat_repo.set_group(cat.id, row[4].strip())
         elif section == "budgets" and len(row) >= 3:
-            amount = _parse_amount(row[2])
+            amount = parse_amount(row[2])
             if amount is None:
                 continue
             cat = cat_repo.get_or_create(row[0])
             budget_repo.set_goal(cat, amount, row[1] or None)
         elif section == "savings_goal" and len(row) >= 2:
-            amount = _parse_amount(row[1])
+            amount = parse_amount(row[1])
             if amount is not None:
                 goal_repo.set_goal(amount, row[0] or None)
         elif section == "saved_views" and len(row) >= 2 and row[0] and row[1]:

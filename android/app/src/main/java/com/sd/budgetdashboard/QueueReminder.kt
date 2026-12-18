@@ -97,7 +97,7 @@ class QueueReminder : BroadcastReceiver() {
             builder
                 .setContentTitle(if (count == 1) "1 transaction not sent yet" else "$count transactions not sent yet")
                 .setContentText("Send them to your desktop when you're home.")
-                .setSmallIcon(R.drawable.ic_book)
+                .setSmallIcon(R.drawable.ic_wallet)
                 .setColor(0xFF155DFC.toInt())
                 .setContentIntent(open)
                 .setAutoCancel(true)

@@ -1,7 +1,7 @@
 import type {
   Account, AccountInfo, AccountViewData, AppUser, AskResponse, Budget, BudgetAlert, BudgetVsActual, Category, CategoryDrilldownNode,
   CategoryGroup, KpiDefinition, KpiValue, KpiVariable,
-  CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow,
+  CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow, CurrencySetting,
   EssentialSplit, Highlights, ImportCommitResult, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
   MonthlyBreakdownRow, NearbyPhone, PhoneInbox, PhoneQueue, ProfileSync, QuickAddResult, RecurringIncomeSuggestion, SavedView, SavingsGoalProgress, SavingsStreak,
   SearchParseResult, SpendConcentration, SpendingPattern, SyncConfig, SyncLogEntry, SyncStatus, Totals, Transaction,
@@ -321,6 +321,9 @@ export const api = {
     }),
 
   // ---------- appearance ----------
+  getCurrency: () => request<CurrencySetting>('/api/appearance/currency'),
+  setCurrency: (code: string) =>
+    request<CurrencySetting>('/api/appearance/currency', { method: 'PUT', body: JSON.stringify({ code }) }),
   getPalette: () => request<ChartPalette>('/api/appearance/palette'),
   setPalette: (partial: Partial<ChartPalette>) =>
     request<ChartPalette>('/api/appearance/palette', { method: 'PUT', body: JSON.stringify(partial) }),

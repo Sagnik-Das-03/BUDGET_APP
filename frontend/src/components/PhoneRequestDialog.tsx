@@ -53,7 +53,7 @@ export function PhoneRequestDialog() {
                 <div className="truncate text-xs text-muted-foreground">{i.date} · {i.category} · {i.profile}</div>
                 <PossibleDuplicate item={i} />
               </div>
-              <span className="tabular-nums">{i.transaction_type === 'Income' ? '+' : ''}{fmtMoneyExact(i.amount)}</span>
+              <span className="tabular-nums">{i.transaction_type === 'Income' ? '+' : ''}{fmtMoneyExact(i.amount, i.currency)}</span>
             </li>
           ))}
           {items.length > SHOWN && <li className="px-3 py-2 text-xs text-muted-foreground">and {items.length - SHOWN} more</li>}

@@ -1,20 +1,36 @@
+import type { Currency } from './types';
+
+// The open profile's currency (Settings). Set by App before anything below it
+// renders, so most amounts stay a plain function call. Pages that list other
+// profiles too pass that profile's own.
+let shown: Currency = { code: 'INR', symbol: '₹', grouping: 'en-IN' };
+
+export function showCurrency(currency: Currency) {
+  shown = currency;
+}
+
+export function currencySymbol(): string {
+  return shown.symbol.trim();
+}
+
 // The minus goes before the symbol, and never in front of a rounded-off zero.
-function rupees(v: number | null | undefined, options: Intl.NumberFormatOptions): string {
+function money(v: number | null | undefined, options: Intl.NumberFormatOptions, currency?: Currency | null): string {
+  const { symbol, grouping } = currency ?? shown;
   const n = Number(v || 0);
-  const digits = Math.abs(n).toLocaleString('en-IN', options);
-  return (n < 0 && /[1-9]/.test(digits) ? '-₹' : '₹') + digits;
+  const digits = Math.abs(n).toLocaleString(grouping, options);
+  return (n < 0 && /[1-9]/.test(digits) ? '-' : '') + symbol + digits;
 }
 
-export function fmtMoney(v: number | null | undefined): string {
-  return rupees(v, { maximumFractionDigits: 0 });
+export function fmtMoney(v: number | null | undefined, currency?: Currency | null): string {
+  return money(v, { maximumFractionDigits: 0 }, currency);
 }
 
-// Like fmtMoney, but keeps paise when the value actually has them (e.g. a
-// transaction entered as 49.50) instead of always rounding to whole rupees -
+// Like fmtMoney, but keeps the decimals when the value actually has them (e.g. a
+// transaction entered as 49.50) instead of always rounding to whole numbers -
 // for per-transaction amounts, not aggregate totals, where rounding away a
 // real entered value would misrepresent it rather than just tidy a sum.
-export function fmtMoneyExact(v: number | null | undefined): string {
-  return rupees(v, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+export function fmtMoneyExact(v: number | null | undefined, currency?: Currency | null): string {
+  return money(v, { minimumFractionDigits: 0, maximumFractionDigits: 2 }, currency);
 }
 
 export function fmtPct(v: number | null | undefined): string {

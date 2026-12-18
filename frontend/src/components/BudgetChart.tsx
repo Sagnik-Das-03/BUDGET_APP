@@ -2,6 +2,7 @@ import ReactECharts from 'echarts-for-react';
 import { useMemo } from 'react';
 import type { EChartsOption } from 'echarts';
 import type { BudgetVsActual } from '../lib/types';
+import { fmtMoneyExact } from '../lib/format';
 import { usePalette } from '../lib/usePalette';
 import { ChartTypeToggle } from './ChartTypeToggle';
 import { useLocalStorage } from '../lib/useLocalStorage';
@@ -24,7 +25,7 @@ export function BudgetChart({ rows, height = 280 }: { rows: BudgetVsActual[] | u
       textStyle: { color: t.text },
       tooltip: {
         trigger: 'axis',
-        valueFormatter: (v) => `₹${Number(v).toLocaleString('en-IN')}`,
+        valueFormatter: (v) => fmtMoneyExact(Number(v)),
         backgroundColor: t.tooltipBg,
         borderColor: t.tooltipBorder,
         textStyle: { color: t.text },

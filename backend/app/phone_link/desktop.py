@@ -16,6 +16,7 @@ from typing import Optional
 from sqlalchemy import select as sql_select
 
 from app.config import BASE_DIR
+from app import currency
 from app.db import create_empty_db, session_for
 from app.models import Transaction, TransactionType
 from app.phone_link import wire
@@ -381,17 +382,18 @@ def _already_there(session, item: dict) -> Optional[dict]:
 def waiting_for(account: str) -> dict:
     with _inbox_lock:
         rows = _for_account(_inbox_file.read(), account)
-    profiles, duplicates = {}, {}
+    profiles, duplicates, currencies = {}, {}, {}
     for owner in {o["username"]: o for _, o in rows if o}.values():
         create_empty_db(owner["db_file"])
         with session_for(owner["db_file"]) as session:
             profiles[owner["username"]] = [c.name for c in CategoryRepository(session).list()]
+            currencies[owner["username"]] = currency.get(session).shown
             for item in (i for i, o in rows if o and o["username"] == owner["username"]):
                 duplicates[item["id"]] = _already_there(session, item)
     return {
         "items": [{"id": i["id"], "received_at": i["received_at"], **i["transaction"],
                    "profile": o["username"] if o else i["profile"], "profile_exists": o is not None,
-                   "duplicate": duplicates.get(i["id"])} for i, o in rows],
+                   "duplicate": duplicates.get(i["id"]), "currency": currencies.get(o["username"]) if o else None} for i, o in rows],
         "categories": profiles,
     }
 

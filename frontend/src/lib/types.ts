@@ -453,6 +453,17 @@ export interface ImportCommitResult {
   transaction_ids: string[];
 }
 
+export interface Currency {
+  code: string;
+  symbol: string;
+  /** The locale whose digit grouping it uses: 1,00,000 or 100,000. */
+  grouping: string;
+}
+
+export interface CurrencySetting extends Currency {
+  options: { code: string; name: string; symbol: string }[];
+}
+
 export interface ChartPalette {
   income: string;
   expenses: string;
@@ -490,15 +501,19 @@ export interface SyncConfig {
 
 export interface AccountViewData {
   account: string;
-  total: {
-    income: number; expenses: number; net: number; savings_rate: number;
-    groups: { key: string; name: string; color_hex: string; counts_as_expense: boolean; total: number }[];
-  };
-  profiles: { name: string; income: number; expenses: number; net: number; savings_rate: number }[];
-  trend: TrendForRange;
-  categories: CategoryDrilldownNode[];
+  /** Never added together. The one most profiles use comes first. */
+  currencies: {
+    currency: Currency;
+    total: {
+      income: number; expenses: number; net: number; savings_rate: number;
+      groups: { key: string; name: string; color_hex: string; counts_as_expense: boolean; total: number }[];
+    };
+    trend: TrendForRange;
+    categories: CategoryDrilldownNode[];
+  }[];
+  profiles: { name: string; currency: string; income: number; expenses: number; net: number; savings_rate: number }[];
   recent: {
-    profile: string; transaction_id: string; date: string; description: string; amount: number;
+    profile: string; currency: string; transaction_id: string; date: string; description: string; amount: number;
     transaction_type: 'Income' | 'Expense'; category: string;
   }[];
 }
@@ -536,6 +551,8 @@ export interface PhoneInbox {
     received_at: number; profile_exists: boolean;
     /** One already in that profile that is probably the same purchase. */
     duplicate: { date: string; description: string } | null;
+    /** Its profile's; null once that profile is gone. */
+    currency: Currency | null;
   })[];
   categories: Record<string, string[]>;
 }
@@ -547,7 +564,7 @@ export type QueueState = 'waiting' | 'sent' | 'delivered' | 'added' | 'declined'
 /** The phone's side (backend/app/phone_link/queue.py). */
 export interface PhoneQueue {
   link: { desktop: string; nearby: boolean; seconds_left: number };
-  profiles: { name: string; categories: { name: string; is_income: boolean }[]; accounts: string[] }[];
+  profiles: { name: string; currency: Currency; categories: { name: string; is_income: boolean }[]; accounts: string[] }[];
   items: (QueuedTransaction & { state: QueueState; created_at: number })[];
 }
 

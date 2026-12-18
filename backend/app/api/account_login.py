@@ -14,6 +14,7 @@ import fastapi
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
+from app import currency
 from app.account_session import TOKEN_TTL_SECONDS, create_token, verify_token
 from app.api.users import _require_admin
 from app.db import create_empty_db, db_file_size, delete_db_file, session_for
@@ -148,6 +149,7 @@ def create_tenant(username: str, payload: CreateTenantIn, account_session: Optio
         try:
             CategoryRepository(session).ensure_defaults()
             AccountRepository(session).ensure_default()
+            currency.set_in(session, currency.for_new_profile(username).code)
             if payload.seed_demo_data:
                 seed_demo_data(session)
             session.commit()

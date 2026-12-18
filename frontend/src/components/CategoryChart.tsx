@@ -1,7 +1,7 @@
 import ReactECharts from 'echarts-for-react';
 import { useMemo, useState } from 'react';
 import type { EChartsOption } from 'echarts';
-import type { CategoryDrilldownNode } from '../lib/types';
+import type { CategoryDrilldownNode, Currency } from '../lib/types';
 import { fmtMoney } from '../lib/format';
 import { ChartTypeToggle } from './ChartTypeToggle';
 import { useLocalStorage } from '../lib/useLocalStorage';
@@ -21,8 +21,8 @@ const TYPE_OPTIONS = [
 ];
 
 export function CategoryChart({
-  tree, rangeLabel, height = 280,
-}: { tree: CategoryDrilldownNode[] | undefined; rangeLabel: string; height?: number | string }) {
+  tree, rangeLabel, height = 280, currency,
+}: { tree: CategoryDrilldownNode[] | undefined; rangeLabel: string; height?: number | string; currency?: Currency }) {
   const [type, setType] = useLocalStorage('dashboard.chartType.category', 'bar');
   const [selected, setSelected] = useState<string | null>(null);
   const isDark = useIsDark();
@@ -37,7 +37,7 @@ export function CategoryChart({
       textStyle: { color: t.text },
       tooltip: {
         trigger: 'item',
-        valueFormatter: (v) => fmtMoney(v as number),
+        valueFormatter: (v) => fmtMoney(v as number, currency),
         backgroundColor: t.tooltipBg,
         borderColor: t.tooltipBorder,
         textStyle: { color: t.text },
@@ -115,7 +115,7 @@ export function CategoryChart({
           <div className="mt-3.5 border-t pt-3.5">
             <div className="mb-2.5 flex items-center justify-between">
               <strong className="text-sm">
-                {selectedNode.name} — {selectedNode.children.length} transaction(s), {fmtMoney(selectedNode.value)}
+                {selectedNode.name} — {selectedNode.children.length} transaction(s), {fmtMoney(selectedNode.value, currency)}
               </strong>
               <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setSelected(null)}>
                 <X className="size-3.5" /> Close
@@ -134,7 +134,7 @@ export function CategoryChart({
                   <TableRow key={i}>
                     <TableCell>{c.date}</TableCell>
                     <TableCell>{c.name}</TableCell>
-                    <TableCell className="text-right tabular-nums">{fmtMoney(c.value)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{fmtMoney(c.value, currency)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

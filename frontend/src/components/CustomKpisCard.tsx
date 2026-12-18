@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
+import { currencySymbol } from '../lib/format';
 import { useConfirmDialog } from '../lib/useConfirmDialog';
 import type { KpiDefinition, KpiFormat } from '../lib/types';
 import { Button } from '@/components/ui/button';
@@ -12,7 +13,8 @@ import { FormulaBuilder, FormulaChips, analyse, formulaFromTokens, parseFormula,
 
 type Draft = { id?: number; name: string; tokens: Token[]; format: KpiFormat; description: string };
 const EMPTY: Draft = { name: '', tokens: [], format: 'money', description: '' };
-const FORMAT_LABEL: Record<KpiFormat, string> = { money: '₹ amount', pct_of_income: '% of income' };
+const FORMATS: KpiFormat[] = ['money', 'pct_of_income'];
+const formatLabel = (f: KpiFormat) => (f === 'money' ? `${currencySymbol()} amount` : '% of income');
 
 const toDraft = (k: KpiDefinition): Draft => ({
   id: k.id, name: k.name, tokens: parseFormula(k.formula), format: k.format, description: k.description ?? '',
@@ -71,7 +73,7 @@ export function CustomKpisCard() {
             <div key={k.id} className="flex flex-wrap items-center gap-3 px-3 py-2">
               <span className="font-medium">{k.name}</span>
               <FormulaChips formula={k.formula} variables={vars} />
-              <span className="text-xs text-muted-foreground">{FORMAT_LABEL[k.format]}</span>
+              <span className="text-xs text-muted-foreground">{formatLabel(k.format)}</span>
               <span className="ml-auto flex gap-1">
                 <Button variant="ghost" size="icon" className="size-8" aria-label={`Edit ${k.name}`}
                   onClick={() => { setError(null); setDraft(toDraft(k)); }}>
@@ -98,7 +100,7 @@ export function CustomKpisCard() {
               <select id="kpi-format" value={draft.format} aria-label="Show as"
                 onChange={(e) => setDraft({ ...draft, format: e.target.value as KpiFormat })}
                 className="h-9 rounded-md border bg-background px-2 text-sm">
-                {(Object.keys(FORMAT_LABEL) as KpiFormat[]).map((f) => <option key={f} value={f}>Show as {FORMAT_LABEL[f]}</option>)}
+                {FORMATS.map((f) => <option key={f} value={f}>Show as {formatLabel(f)}</option>)}
               </select>
             </div>
             <FormulaBuilder tokens={draft.tokens} variables={vars} onChange={(tokens) => setDraft({ ...draft, tokens })} />

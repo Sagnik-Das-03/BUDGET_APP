@@ -274,7 +274,7 @@ function Waiting({ data }: { data: PhoneInbox }) {
                     </Select>
                   </TableCell>
                   <TableCell className="text-right whitespace-nowrap tabular-nums">
-                    {i.transaction_type === 'Income' ? '+' : ''}{fmtMoneyExact(i.amount)}
+                    {i.transaction_type === 'Income' ? '+' : ''}{fmtMoneyExact(i.amount, i.currency)}
                   </TableCell>
                   <TableCell className="pr-6 text-right whitespace-nowrap">
                     <Button size="sm" variant="ghost" disabled={decide.isPending} onClick={() => answer([i.id], false)} aria-label={`Decline ${i.description}`} title="Decline"><X className="size-4" /></Button>

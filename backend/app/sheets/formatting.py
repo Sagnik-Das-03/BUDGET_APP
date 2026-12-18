@@ -46,12 +46,13 @@ def freeze_row_request(sheet_id: int, count: int = 1) -> dict:
     }
 
 
-def currency_format_request(sheet_id: int, row_start0: int, row_end0: int, col_start0: int, col_end0: int) -> dict:
+def currency_format_request(sheet_id: int, row_start0: int, row_end0: int, col_start0: int, col_end0: int,
+                            pattern: str) -> dict:
     return {
         "repeatCell": {
             "range": {"sheetId": sheet_id, "startRowIndex": row_start0, "endRowIndex": row_end0,
                       "startColumnIndex": col_start0, "endColumnIndex": col_end0},
-            "cell": {"userEnteredFormat": {"numberFormat": {"type": "CURRENCY", "pattern": "₹#,##0.00"}}},
+            "cell": {"userEnteredFormat": {"numberFormat": {"type": "CURRENCY", "pattern": pattern}}},
             "fields": "userEnteredFormat.numberFormat",
         }
     }

@@ -10,6 +10,7 @@ import { RangeToggle } from '../components/RangeToggle';
 import { TrendChart } from '../components/TrendChart';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 const RANGE_LABEL: Record<RangeKey, string> = {
@@ -33,6 +34,11 @@ export function AccountView() {
   const [range, setRange] = useState<RangeKey>('this_month');
   const view = useQuery({ queryKey: ['accountView', range], queryFn: () => api.accountView(range), retry: false });
   const data = view.data;
+  // Remembered by code: another period can hold the same currencies in another order.
+  const [charted, setCharted] = useState('');
+  const several = (data?.currencies.length ?? 0) > 1;
+  const chart = data?.currencies.find((c) => c.currency.code === charted) ?? data?.currencies[0];
+  const currencyOf = (code: string) => data?.currencies.find((c) => c.currency.code === code)?.currency;
 
   return (
     <div>
@@ -49,14 +55,19 @@ export function AccountView() {
       {view.isError && <Card><CardContent className="text-sm text-destructive">{(view.error as Error).message}</CardContent></Card>}
       {data && (
         <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap gap-3">
-            <Tile label="Income" value={fmtMoney(data.total.income)} />
-            <Tile label="Expenses" value={fmtMoney(data.total.expenses)} />
-            {data.total.groups.filter((g) => !g.counts_as_expense && g.total > 0).map((g) => (
-              <Tile key={g.key} label={g.name} value={fmtMoney(g.total)} />
-            ))}
-            <Tile label="Net savings" value={fmtMoney(data.total.net)} sub={data.total.income ? `${fmtPct(data.total.savings_rate)} of income` : undefined} />
-          </div>
+          {data.currencies.map(({ currency, total }) => (
+            <section key={currency.code} aria-label={`Totals in ${currency.code}`}>
+              {several && <h2 className="mb-2 text-sm font-semibold">{currency.code}</h2>}
+              <div className="flex flex-wrap gap-3">
+                <Tile label="Income" value={fmtMoney(total.income, currency)} />
+                <Tile label="Expenses" value={fmtMoney(total.expenses, currency)} />
+                {total.groups.filter((g) => !g.counts_as_expense && g.total > 0).map((g) => (
+                  <Tile key={g.key} label={g.name} value={fmtMoney(g.total, currency)} />
+                ))}
+                <Tile label="Net savings" value={fmtMoney(total.net, currency)} sub={total.income ? `${fmtPct(total.savings_rate)} of income` : undefined} />
+              </div>
+            </section>
+          ))}
 
           <Card className="gap-0 py-0">
             <Table>
@@ -73,9 +84,9 @@ export function AccountView() {
                 {data.profiles.map((p) => (
                   <TableRow key={p.name}>
                     <TableCell className="pl-6 font-medium">{p.name}</TableCell>
-                    <TableCell className="text-right tabular-nums">{fmtMoney(p.income)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{fmtMoney(p.expenses)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{fmtMoney(p.net)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{fmtMoney(p.income, currencyOf(p.currency))}</TableCell>
+                    <TableCell className="text-right tabular-nums">{fmtMoney(p.expenses, currencyOf(p.currency))}</TableCell>
+                    <TableCell className="text-right tabular-nums">{fmtMoney(p.net, currencyOf(p.currency))}</TableCell>
                     <TableCell className="pr-6 text-right tabular-nums">{p.income ? fmtPct(p.savings_rate) : '–'}</TableCell>
                   </TableRow>
                 ))}
@@ -83,15 +94,26 @@ export function AccountView() {
             </Table>
             <p className="border-t px-6 py-2.5 text-xs text-muted-foreground">
               Money moved between your own profiles counts in both, as income in one and spending in the other.
+              {several && ' Currencies are never converted or added together.'}
             </p>
           </Card>
 
           {!readOnly && <AccountSync />}
 
-          <div className="grid gap-4 *:min-w-0 lg:grid-cols-2">
-            <TrendChart data={data.trend} height={300} />
-            <CategoryChart tree={data.categories} rangeLabel={RANGE_LABEL[range]} height={300} />
-          </div>
+          {several && (
+            <div className="flex items-center gap-3 text-sm">
+              <span className="text-muted-foreground">Charts in</span>
+              <ToggleGroup type="single" variant="outline" aria-label="Currency of the charts" value={chart?.currency.code} onValueChange={(v) => v && setCharted(v)}>
+                {data.currencies.map(({ currency: { code } }) => <ToggleGroupItem key={code} value={code} className="px-3">{code}</ToggleGroupItem>)}
+              </ToggleGroup>
+            </div>
+          )}
+          {chart && (
+            <div className="grid gap-4 *:min-w-0 lg:grid-cols-2">
+              <TrendChart data={chart.trend} height={300} />
+              <CategoryChart tree={chart.categories} rangeLabel={RANGE_LABEL[range]} height={300} currency={chart.currency} />
+            </div>
+          )}
 
           <Card className="gap-0 py-0">
             <CardHeader className="py-4"><CardTitle className="text-sm font-semibold">Latest transactions</CardTitle></CardHeader>
@@ -113,7 +135,7 @@ export function AccountView() {
                     <TableCell><Badge variant="secondary">{t.profile}</Badge></TableCell>
                     <TableCell>{t.category}</TableCell>
                     <TableCell className="pr-6 text-right tabular-nums">
-                      {t.transaction_type === 'Income' ? '+' : ''}{fmtMoneyExact(t.amount)}
+                      {t.transaction_type === 'Income' ? '+' : ''}{fmtMoneyExact(t.amount, currencyOf(t.currency))}
                     </TableCell>
                   </TableRow>
                 ))}

@@ -1,11 +1,13 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from typing import Optional
 
+from app import currency
 from app._pydantic_compat import model_to_dict
 from app.db import get_session
-from app.repositories.app_settings import AppSettingRepository
+from app.repositories.app_settings import SPREADSHEET_ID_KEY, AppSettingRepository
+from app.sync.engine import reports_due
 
 router = APIRouter(prefix="/api/appearance", tags=["appearance"])
 
@@ -61,3 +63,30 @@ def reset_palette(session: Session = Depends(get_session)):
         repo.clear(key)
     session.commit()
     return dict(DEFAULT_PALETTE)
+
+
+class CurrencyIn(BaseModel):
+    code: str
+
+
+def _currency_out(session: Session) -> dict:
+    return {**currency.get(session).shown,
+            "options": [{"code": c.code, "name": c.name, "symbol": c.symbol.strip()} for c in currency.CURRENCIES.values()]}
+
+
+@router.get("/currency")
+def get_currency(session: Session = Depends(get_session)):
+    return _currency_out(session)
+
+
+@router.put("/currency")
+def set_currency(payload: CurrencyIn, session: Session = Depends(get_session)):
+    """For the open profile only."""
+    if payload.code not in currency.CURRENCIES:
+        raise HTTPException(400, f"Unknown currency: {payload.code}")
+    currency.set_in(session, payload.code)
+    session.commit()
+    spreadsheet_id = AppSettingRepository(session).get(SPREADSHEET_ID_KEY)
+    if spreadsheet_id:
+        reports_due(spreadsheet_id)  # the report tabs show it, and the phone reads it there
+    return _currency_out(session)

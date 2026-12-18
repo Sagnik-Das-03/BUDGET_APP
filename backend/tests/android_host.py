@@ -48,6 +48,10 @@ def tabs(with_accounts: bool = True) -> dict:
         (MANIFEST, "Registry Backup"): [["Username", "DB File", "Password Hash", "Spreadsheet ID"],
                                         ["admin", "admin.db", admin, ""]],
         **{(f"s{i}", "Transactions"): _transactions(i) for i in (1, 2, 3)},
+        # Asha chose dollars for one profile; the others' desktop is older and says nothing.
+        **{(f"s{i}", "Config"): [["App Configuration"], ["note"], ["Currency", "USD"], [],
+                                 ["Savings Goal (blank Period = recurring monthly default)"], ["Period", "Goal Amount"], ["", "$1,500.00"]]
+           for i in (1,)},
     }
 
 

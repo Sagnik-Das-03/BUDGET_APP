@@ -1,4 +1,5 @@
-"""Everything an account owns, added up across its profiles. Reads each
+"""Everything an account owns, added up across its profiles, each currency on
+its own. Reads each
 profile's own database; nothing is stored twice, and the open profile isn't
 touched."""
 from datetime import date as date_type
@@ -8,6 +9,7 @@ import fastapi
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
 
+from app import currency
 from app.account_session import verify_token
 from app.api.dashboard import _resolve_range
 from app.dashboard import calculations as calc
@@ -68,34 +70,48 @@ def _merge_categories(trees: list[tuple[str, list[dict]]]) -> list[dict]:
 def account_view(range: str = "this_month", date_from: Optional[date_type] = None, date_to: Optional[date_type] = None,
                  account: str = fastapi.Depends(logged_in_account)):
     d_from, d_to = _resolve_range(range, date_from, date_to)
-    rows, trends, trees, recent = [], [], [], []
+    rows, recent, by_currency = [], [], {}
     for user in _own(account):
         create_empty_db(user["db_file"])  # one saved by an older version may lack newer columns
         with session_for(user["db_file"]) as session:
-            rows.append({"name": user["username"], **calc.totals(session, d_from, d_to)})
-            trends.append(calc.trend_for_range(session, range, d_from, d_to))
-            trees.append((user["username"], calc.category_drilldown(session, d_from, d_to)))
+            used = currency.get(session)
+            totals = calc.totals(session, d_from, d_to)
+            rows.append({"name": user["username"], "currency": used.code,
+                         **{k: totals[k] for k in ("income", "expenses", "net", "savings_rate")}})
+            into = by_currency.setdefault(used, {"totals": [], "trends": [], "trees": []})
+            into["totals"].append(totals)
+            into["trends"].append(calc.trend_for_range(session, range, d_from, d_to))
+            into["trees"].append((user["username"], calc.category_drilldown(session, d_from, d_to)))
             stmt = select(Transaction).where(Transaction.deleted_at.is_(None))
             if d_from:
                 stmt = stmt.where(Transaction.date >= d_from)
             if d_to:
                 stmt = stmt.where(Transaction.date <= d_to)
             recent += [
-                {"profile": user["username"], "transaction_id": t.transaction_id, "date": t.date,
+                {"profile": user["username"], "currency": used.code, "transaction_id": t.transaction_id, "date": t.date,
                  "description": t.description, "amount": t.amount, "transaction_type": t.transaction_type.value,
                  "category": t.category.name}
                 for t in session.scalars(stmt.order_by(Transaction.date.desc(), Transaction.id.desc()).limit(RECENT))
             ]
-    income, expenses = (round(sum(p[k] for p in rows), 2) for k in ("income", "expenses"))
-    net = round(income - expenses, 2)
     return {
         "account": account,
-        "total": {"income": income, "expenses": expenses, "net": net,
-                  "savings_rate": round(net / income, 4) if income else 0.0, "groups": _merge_groups(rows)},
-        "profiles": [{k: p[k] for k in ("name", "income", "expenses", "net", "savings_rate")} for p in rows],
-        "trend": _merge_trends(trends) if trends else {"granularity": "monthly", "rows": []},
-        "categories": _merge_categories(trees),
+        # The one most profiles use first.
+        "currencies": [_one_currency(c, parts) for c, parts in
+                       sorted(by_currency.items(), key=lambda kv: (-len(kv[1]["totals"]), kv[0].code))],
+        "profiles": rows,
         "recent": sorted(recent, key=lambda t: t["date"], reverse=True)[:RECENT],
+    }
+
+
+def _one_currency(used: currency.Currency, parts: dict) -> dict:
+    income, expenses = (round(sum(t[k] for t in parts["totals"]), 2) for k in ("income", "expenses"))
+    net = round(income - expenses, 2)
+    return {
+        "currency": used.shown,
+        "total": {"income": income, "expenses": expenses, "net": net,
+                  "savings_rate": round(net / income, 4) if income else 0.0, "groups": _merge_groups(parts["totals"])},
+        "trend": _merge_trends(parts["trends"]),
+        "categories": _merge_categories(parts["trees"]),
     }
 
 
