@@ -2,17 +2,20 @@ package com.sd.budgetdashboard
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -24,6 +27,7 @@ import com.sd.budgetdashboard.ui.LoadingScreen
 import com.sd.budgetdashboard.ui.LockScreen
 import com.sd.budgetdashboard.ui.SetPasswordScreen
 import com.sd.budgetdashboard.ui.theme.BudgetDashboardTheme
+import com.sd.budgetdashboard.ui.theme.ThemeChoice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -66,7 +70,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        ThemeChoice.load(this)
 
         lifecycleScope.launch {
             try {
@@ -81,7 +85,13 @@ class MainActivity : FragmentActivity() {
         }
 
         setContent {
-            BudgetDashboardTheme {
+            val dark = ThemeChoice.isDark()
+            LaunchedEffect(dark) {
+                // The clock and icons have to contrast with the chosen theme, not the system's.
+                val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
+                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+            }
+            BudgetDashboardTheme(dark) {
                 when {
                     !unlocked -> LockScreen(onUnlock = { authenticate() })
                     passwordSet == null -> LoadingScreen(loadError)

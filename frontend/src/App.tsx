@@ -59,14 +59,17 @@ function AppShell() {
   const users = useQuery({ queryKey: ['users'], queryFn: () => api.listUsers() });
   const isAdmin = users.data?.some((u) => u.is_active && u.is_admin) ?? false;
 
-  // /login is a standalone, full-screen page - no sidebar, no fixed
-  // top-right bar, no "which profile is active" chrome at all, since the
+  // /login is a standalone, full-screen page - just the theme toggle, no
+  // sidebar, no "which profile is active" chrome at all, since the
   // whole point is picking one.
   if (location.pathname === '/login') {
     return (
-      <Routes>
-        <Route path="/login" element={<Login />} />
-      </Routes>
+      <>
+        <div className="fixed right-4 top-2.5 z-40 md:right-6 md:top-4"><ModeToggle /></div>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+        </Routes>
+      </>
     );
   }
 

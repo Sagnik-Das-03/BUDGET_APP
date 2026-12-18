@@ -1,6 +1,6 @@
 """Android host entry point - Kotlin's ServerService.kt calls
 Python.getModule("server").callAttr("start_server"). Runs the REAL backend
-(app/, a copy of backend/app/ - see sync_app.bat) as a read-only host: sets
+(app/, a copy of backend/app/ - made by every Gradle build) as a read-only host: sets
 the environment overrides app/config.py and app/main.py already know how to
 read, BEFORE importing anything from app.*, then just serves it. Nothing in
 app/ itself contains an "if Android" branch - this file is the only

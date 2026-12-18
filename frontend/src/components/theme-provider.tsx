@@ -29,14 +29,20 @@ export function ThemeProvider({
 
   useEffect(() => {
     const root = window.document.documentElement;
-    root.classList.remove('light', 'dark');
-
-    if (theme === 'system') {
-      const systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-      root.classList.add(systemTheme);
+    const apply = (dark: boolean) => {
+      root.classList.toggle('dark', dark);
+      root.classList.toggle('light', !dark);
+    };
+    if (theme !== 'system') {
+      apply(theme === 'dark');
       return;
     }
-    root.classList.add(theme);
+    // Keeps following the device, e.g. one that turns dark in the evening.
+    const system = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => apply(system.matches);
+    onChange();
+    system.addEventListener('change', onChange);
+    return () => system.removeEventListener('change', onChange);
   }, [theme]);
 
   // The docs page (frontend/public/docs) has its own switch on the same key;

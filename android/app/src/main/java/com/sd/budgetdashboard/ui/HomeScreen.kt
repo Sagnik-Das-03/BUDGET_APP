@@ -5,7 +5,6 @@ import android.net.Uri
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,9 +26,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -65,8 +67,9 @@ import com.sd.budgetdashboard.PyHost
 import com.sd.budgetdashboard.R
 import com.sd.budgetdashboard.ServerService
 import com.sd.budgetdashboard.localIpAddress
-import com.sd.budgetdashboard.ui.theme.RunningDark
-import com.sd.budgetdashboard.ui.theme.RunningLight
+import com.sd.budgetdashboard.ui.theme.ThemeChoice
+import com.sd.budgetdashboard.ui.theme.ThemeMode
+import com.sd.budgetdashboard.ui.theme.running
 import com.sd.budgetdashboard.userMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -210,10 +213,11 @@ fun HomeScreen(
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)) {
                 Logo(40.dp)
                 Spacer(Modifier.width(12.dp))
-                Column {
+                Column(Modifier.weight(1f)) {
                     Text("Budget Tracker", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     Muted("Your dashboard, hosted on this phone")
                 }
+                ThemeMenu()
             }
             ServerCard(ip, now, onStart, onStop)
             if (ServerService.phase == Phase.RUNNING || connections.isNotEmpty()) {
@@ -234,13 +238,45 @@ fun HomeScreen(
     }
 }
 
+private val ThemeMode.icon: Int
+    get() = when (this) {
+        ThemeMode.SYSTEM -> R.drawable.ic_system
+        ThemeMode.LIGHT -> R.drawable.ic_sun
+        ThemeMode.DARK -> R.drawable.ic_moon
+    }
+
+@Composable
+private fun ThemeMenu() {
+    val context = LocalContext.current
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(painterResource(ThemeChoice.mode.icon), "Theme: ${ThemeChoice.mode.label}", Modifier.size(20.dp))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            ThemeMode.entries.forEach { mode ->
+                val chosen = mode == ThemeChoice.mode
+                DropdownMenuItem(
+                    text = { Text(mode.label, fontWeight = if (chosen) FontWeight.SemiBold else null) },
+                    leadingIcon = { Icon(painterResource(mode.icon), null, Modifier.size(18.dp)) },
+                    trailingIcon = { if (chosen) Icon(painterResource(R.drawable.ic_check), "Selected", Modifier.size(18.dp)) },
+                    onClick = {
+                        ThemeChoice.set(context, mode)
+                        open = false
+                    },
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun ServerCard(ip: String?, now: Long, onStart: () -> Unit, onStop: () -> Unit) {
     val phase = ServerService.phase
     Section {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val dot = when (phase) {
-                Phase.RUNNING -> if (isSystemInDarkTheme()) RunningDark else RunningLight
+                Phase.RUNNING -> MaterialTheme.colorScheme.running
                 Phase.STOPPED -> MaterialTheme.colorScheme.outline
                 else -> MaterialTheme.colorScheme.primary
             }
@@ -355,10 +391,9 @@ private fun ConnectionRow(
     onBlock: () -> Unit, onUnblock: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        val running = if (isSystemInDarkTheme()) RunningDark else RunningLight
         val dot = when {
             connection.blocked -> MaterialTheme.colorScheme.error
-            active -> running
+            active -> MaterialTheme.colorScheme.running
             else -> MaterialTheme.colorScheme.outline
         }
         Box(Modifier.size(8.dp).background(dot, CircleShape))

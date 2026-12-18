@@ -1,20 +1,22 @@
-import { Moon, Sun } from 'lucide-react';
+import { Monitor, Moon, Sun } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useTheme } from '@/components/theme-provider';
-import { useIsDark } from '@/lib/useIsDark';
+
+// Same order as the docs page's own switch (frontend/public/docs).
+const THEMES = {
+  system: { label: 'System', Icon: Monitor, next: 'light' },
+  light: { label: 'Light', Icon: Sun, next: 'dark' },
+  dark: { label: 'Dark', Icon: Moon, next: 'system' },
+} as const;
 
 export function ModeToggle() {
-  const { setTheme } = useTheme();
-  const isDark = useIsDark();
+  const { theme, setTheme } = useTheme();
+  const { label, Icon, next } = THEMES[theme] ?? THEMES.system;
+  const text = `Theme: ${label}. Click for ${THEMES[next].label}.`;
 
   return (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label="Toggle theme"
-      onClick={() => setTheme(isDark ? 'light' : 'dark')}
-    >
-      {isDark ? <Sun className="size-4" /> : <Moon className="size-4" />}
+    <Button variant="ghost" size="icon" aria-label={text} title={text} onClick={() => setTheme(next)}>
+      <Icon className="size-4" />
     </Button>
   );
 }

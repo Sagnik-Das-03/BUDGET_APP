@@ -683,6 +683,9 @@ branch inside the application code itself:
   - *Refresh* reads the Sheets now; *Rebuild* deletes every profile stored on
     the phone and reads it all again. The Google key and LAN password stay,
     and nothing is deleted if Google can't be reached.
+  - *Theme* (the icon at the top) - System, Light or Dark for this screen. It
+    follows the phone until you pick one. The dashboard has the same three
+    choices, top right, kept per browser.
   - *Security* - change the LAN password, add or replace the Google key. The
     key is encrypted by the phone's keystore (`KeyVault.kt`).
 - **Built with [Chaquopy](https://chaquo.com/chaquopy/)**, which embeds a
