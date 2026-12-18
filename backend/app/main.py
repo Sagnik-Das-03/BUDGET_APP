@@ -14,7 +14,7 @@ from app.api import (
 from app.auth import is_admin_profile_active, require_admin_profile, require_auth
 from app.config import settings
 from app import db
-from app.features import FEATURES, disabled_feature_for
+from app.features import FEATURES, check_routes, disabled_feature_for
 from app.db import init_db, session_scope, switch_active_db
 from app.llm.router import llm_router
 from app.repositories.accounts import AccountRepository
@@ -91,6 +91,7 @@ app.include_router(saved_views.router, dependencies=_auth)
 app.include_router(users.router, dependencies=_auth)
 app.include_router(account_login.router, dependencies=_auth)
 app.include_router(data_export.router, dependencies=_auth)
+check_routes(r.path for r in app.routes)
 
 
 def _ensure_defaults() -> None:

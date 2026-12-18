@@ -613,7 +613,9 @@ branch inside the application code itself:
   work there: anything that writes (Import, Conflicts, every edit control)
   and the local-AI features. No second build, no duplicated components.
 - **One file says what each version shows.** `backend/app/features.yaml` has a
-  desktop and an android switch per feature (Compare, Trash, AI, Admin...).
+  desktop and an android switch per feature (Compare, Trash, AI, Admin...),
+  plus the server routes that belong to it. The app won't start if a listed
+  route doesn't exist, so a typo can't leave a feature open.
   Restart the desktop app, or rebuild the phone app, after changing it. The
   server refuses a switched-off feature too, it isn't just hidden.
 - **The same login, per browser.** `viewers.py` mirrors the published

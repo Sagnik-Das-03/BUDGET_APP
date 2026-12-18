@@ -2,18 +2,25 @@
 # desktop and the phone both read this file, and only this file differs them.
 #
 # Flip a value, then restart the desktop app, or rebuild the phone app
-# (sync_android.bat). The server refuses a switched-off feature too; it isn't
-# just hidden.
+# (sync_android.bat).
 #
-# Editing isn't in here: the phone's Google key is view-only, so whatever needs
-# to write ("import", "conflicts") stays off there even if set to true.
+#   desktop, android   true or false, both required
+#   routes             server addresses that exist only for this feature, refused
+#                      while it's off (and everything below them). Leave out for
+#                      a page built from shared ones. The app won't start if one
+#                      doesn't exist, so a typo can't leave a feature open.
+#   needs_writing      true if it's useless without editing. Stays off on the
+#                      phone whatever it says here: its Google key is view-only.
+#
+# A new feature also needs its name in the Feature type in
+# frontend/src/lib/types.ts, and has('name') around its page or button.
 
-import:     { desktop: true, android: false }   # Import page (CSV, bank PDFs)
-conflicts:  { desktop: true, android: false }   # Conflicts page
-compare:    { desktop: true, android: true }    # Compare page
-trash:      { desktop: true, android: true }    # Trash page
-settings:   { desktop: true, android: true }    # Settings page (view-only on the phone)
-sync_logs:  { desktop: true, android: true }    # Sync Logs drawer
-ai:         { desktop: true, android: false }   # Ask, Explain, Quick add, AI search, Compare recap (local models)
-admin:      { desktop: true, android: true }    # Logging in as admin
-docs:       { desktop: true, android: true }    # Docs (admin only, wherever it's on)
+import:     { desktop: true, android: false, routes: [/api/imports], needs_writing: true }    # Import page (CSV, bank PDFs)
+conflicts:  { desktop: true, android: false, routes: [/api/conflicts], needs_writing: true }  # Conflicts page
+compare:    { desktop: true, android: true }                                                  # Compare page
+trash:      { desktop: true, android: true,  routes: [/api/transactions/trash] }              # Trash page
+settings:   { desktop: true, android: true }                                                  # Settings page (view-only on the phone)
+sync_logs:  { desktop: true, android: true,  routes: [/api/sync/logs] }                       # Sync Logs drawer
+ai:         { desktop: true, android: false, routes: [/api/llm] }                             # Ask, Explain, Quick add, AI search, Compare recap (local models)
+admin:      { desktop: true, android: true,  routes: [/api/users/admin/activate] }            # Logging in as admin
+docs:       { desktop: true, android: true,  routes: [/docs, /api/docs, /api/schema] }        # Docs (admin only, wherever it's on)

@@ -1,9 +1,8 @@
-"""Which features this host offers, read from features.yaml next to this file
-(the one place to switch something off for the desktop or the phone). The
-frontend gets the same answer through GET /api/sync/config."""
+"""Reads features.yaml, where every feature is described. Nothing here knows a
+feature by name. The frontend gets the same answer through GET /api/sync/config."""
 import logging
 import pkgutil
-from typing import Optional
+from typing import Iterable, NamedTuple, Optional
 
 import yaml
 
@@ -11,51 +10,75 @@ from app.config import settings
 
 logger = logging.getLogger("budget_tracker.features")
 
-# feature -> the URLs that exist only for it, refused while it's off. Pages
-# built from shared endpoints (Compare, Settings) have none of their own.
-_PATHS: dict[str, tuple[str, ...]] = {
-    "import": ("/api/imports",),
-    "conflicts": ("/api/conflicts",),
-    "compare": (),
-    "trash": ("/api/transactions/trash",),
-    "settings": (),
-    "sync_logs": ("/api/sync/logs",),
-    "ai": ("/api/llm",),
-    "admin": ("/api/users/admin/activate",),
-    "docs": ("/docs", "/api/docs", "/api/schema"),
-}
-_NEED_WRITING = {"import", "conflicts"}
+_PLATFORMS = ("desktop", "android")
+_KEYS = {*_PLATFORMS, "routes", "needs_writing"}
 
 
-def parse(text: str, platform: str, read_only: bool) -> dict[str, bool]:
+class Feature(NamedTuple):
+    on: bool
+    routes: tuple[str, ...]
+
+
+def parse(text: str, platform: str, read_only: bool) -> dict[str, Feature]:
     """Strict on purpose: a typo in the file should stop the start with a
-    sentence saying where, not quietly leave a feature on."""
-    data = yaml.safe_load(text) or {}
-    if set(data) != set(_PATHS):
-        wrong = sorted(set(data) ^ set(_PATHS))
-        raise ValueError(f"features.yaml: unknown or missing feature(s): {', '.join(map(str, wrong))}")
+    sentence saying where, not quietly leave a feature on. Both platforms are
+    checked on either, so a phone-only mistake shows up on the desktop."""
+    data = yaml.safe_load(text)
+    if not isinstance(data, dict):
+        raise ValueError("features.yaml: no features in it")
     out = {}
     for name, row in data.items():
-        value = row.get(platform) if isinstance(row, dict) else None
-        if not isinstance(value, bool):
-            raise ValueError(f"features.yaml: {name} needs '{platform}: true' or '{platform}: false'")
-        if value and read_only and name in _NEED_WRITING:
+        if not isinstance(row, dict):
+            raise ValueError(f"features.yaml: {name} needs {{ desktop: ..., android: ... }}")
+        if set(row) - _KEYS:
+            raise ValueError(f"features.yaml: {name} has unknown setting(s): {', '.join(map(str, set(row) - _KEYS))}")
+        for p in _PLATFORMS:
+            if not isinstance(row.get(p), bool):
+                raise ValueError(f"features.yaml: {name} needs '{p}: true' or '{p}: false'")
+        needs_writing, routes = row.get("needs_writing", False), row.get("routes", [])
+        if not isinstance(needs_writing, bool):
+            raise ValueError(f"features.yaml: {name} needs 'needs_writing: true' or 'false'")
+        if not isinstance(routes, list) or not all(isinstance(r, str) and r.startswith("/") for r in routes):
+            raise ValueError(f"features.yaml: {name} needs routes as a list, like [/api/something]")
+        on = row[platform]
+        if on and read_only and needs_writing:
             logger.warning("features.yaml: %s needs editing, which this read-only host can't do - left off", name)
-            value = False
-        out[name] = value
+            on = False
+        out[name] = Feature(on, tuple(r.rstrip("/") for r in routes))
     return out
 
 
+def _exists(route: str, path: str) -> bool:
+    """Is `path`, one of the app's own, at or below `route`? A {parameter} may
+    stand for a name in the middle (/api/users/admin/activate), but not for the
+    last part: /api/transactions/{id} would accept any typo of .../trash."""
+    wanted, have = route.split("/"), path.split("/")
+    return len(have) >= len(wanted) and all(
+        h == w or (h.startswith("{") and i < len(wanted) - 1) for i, (w, h) in enumerate(zip(wanted, have))
+    )
+
+
+def check_routes(app_paths: Iterable[str], features: Optional[dict[str, Feature]] = None) -> None:
+    """Stops the start if a listed route isn't real - switching its feature
+    off would refuse nothing."""
+    paths = list(app_paths)
+    for name, feature in (_LOADED if features is None else features).items():
+        for route in feature.routes:
+            if not any(_exists(route, p) for p in paths):
+                raise ValueError(f"features.yaml: {name} lists {route}, which isn't a route of this app")
+
+
+def disabled_feature_for(path: str, features: Optional[dict[str, Feature]] = None) -> Optional[str]:
+    """The switched-off feature this URL belongs to, if any."""
+    for name, feature in (_LOADED if features is None else features).items():
+        if not feature.on and any(path == r or path.startswith(r + "/") for r in feature.routes):
+            return name
+    return None
+
+
 # pkgutil, not open(): inside the Android app this package isn't a folder.
-FEATURES = parse(
+_LOADED = parse(
     (pkgutil.get_data("app", "features.yaml") or b"").decode("utf-8"),
     "android" if settings.read_only_mode else "desktop", settings.read_only_mode,
 )
-
-
-def disabled_feature_for(path: str, features: Optional[dict[str, bool]] = None) -> Optional[str]:
-    """The switched-off feature this URL belongs to, if any."""
-    for name, on in (FEATURES if features is None else features).items():
-        if not on and any(path == p or path.startswith(p + "/") for p in _PATHS[name]):
-            return name
-    return None
+FEATURES: dict[str, bool] = {name: feature.on for name, feature in _LOADED.items()}
