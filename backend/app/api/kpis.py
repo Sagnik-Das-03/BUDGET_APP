@@ -1,4 +1,4 @@
-from datetime import date as date_type
+from datetime import date as date_type, timedelta
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -10,7 +10,7 @@ from app.dashboard import calculations as calc
 from app.db import get_session
 from app.repositories.category_groups import CategoryGroupRepository
 from app.repositories.kpis import FORMATS, KpiRepository
-from app.schemas import KpiIn, KpiOut, KpiValueOut
+from app.schemas import KpiIn, KpiOut, KpiPreviewOut, KpiValueOut
 
 router = APIRouter(prefix="/api/kpis", tags=["kpis"])
 
@@ -44,6 +44,22 @@ def _check(payload: KpiIn, session: Session) -> None:
         kpi_formula.validate(payload.formula, {v["name"] for v in _variable_names(session)})
     except kpi_formula.FormulaError as e:
         raise HTTPException(400, str(e)) from e
+    if payload.format == "percent" and not kpi_formula.is_share(payload.formula):
+        raise HTTPException(400, "A % needs a division, such as Savings ÷ Income. An amount can be shown as % of income.")
+
+
+def _work_out(formula: str, format: str, totals: dict) -> dict:
+    value, error = kpi_formula.evaluate(formula, calc.kpi_variables(totals))
+    if value is None:
+        return {"value": None, "error": error}
+    if format == "money":
+        return {"value": round(value, 2), "error": None}
+    # A formula that is a share already must not be divided by income again.
+    if format == "pct_of_income" and not kpi_formula.is_share(formula):
+        if not totals["income"]:
+            return {"value": None, "error": "No income this period"}
+        value /= totals["income"]
+    return {"value": round(value, 4), "error": None}
 
 
 @router.get("/variables")
@@ -96,12 +112,21 @@ def kpi_values(range: str = "this_month", date_from: Optional[date_type] = None,
     divides by a zero total) comes back with `error` set instead of a value."""
     d_from, d_to = _resolve_range(range, date_from, date_to)
     totals = calc.totals(session, d_from, d_to)
-    names = calc.kpi_variables(totals)
-    out = []
-    for kpi in KpiRepository(session).list():
-        value, error = kpi_formula.evaluate(kpi.formula, names)
-        if value is not None and kpi.format == "pct_of_income":
-            value, error = (round(value / totals["income"], 4), None) if totals["income"] else (None, "No income this period")
-        out.append({"id": kpi.id, "name": kpi.name, "formula": kpi.formula, "format": kpi.format,
-                    "description": kpi.description, "value": value, "error": error})
-    return out
+    return [{"id": kpi.id, "name": kpi.name, "formula": kpi.formula, "format": kpi.format,
+             "description": kpi.description, **_work_out(kpi.formula, kpi.format, totals)}
+            for kpi in KpiRepository(session).list()]
+
+
+@router.get("/preview", response_model=KpiPreviewOut)
+def preview(formula: str, format: str = "money", session: Session = Depends(get_session)):
+    """What a formula gives before it is saved. Last month too: the current one
+    may not have its income yet."""
+    try:
+        is_share = kpi_formula.is_share(formula)
+    except kpi_formula.FormulaError as e:
+        raise HTTPException(400, str(e)) from e
+    start, end = calc.range_this_month()
+    last = start - timedelta(days=1)
+    return {"is_share": is_share,
+            "this_month": _work_out(formula, format, calc.totals(session, start, end)),
+            "last_month": _work_out(formula, format, calc.totals(session, last.replace(day=1), last))}

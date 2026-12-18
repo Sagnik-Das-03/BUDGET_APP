@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { api, type DateBounds } from '../lib/api';
-import { fmtMoney, fmtPct } from '../lib/format';
+import { fmtKpi, fmtMoney, fmtPct } from '../lib/format';
 import { monthBounds, monthLabel, yearBounds } from '../lib/dates';
 import type { RangeKey } from '../lib/types';
 import { RangeToggle } from '../components/RangeToggle';
@@ -212,7 +212,7 @@ export function Dashboard() {
       id: `kpi-${k.id}`,
       label: k.name,
       editHref: `/settings#kpi-${k.id}`,
-      value: k.value == null ? '—' : k.format === 'pct_of_income' ? fmtPct(k.value) : fmtMoney(k.value),
+      value: fmtKpi(k.value, k.format),
       description: `${k.description ? `${k.description} ` : ''}Formula: ${k.formula}`,
       sub: k.error
         ? { text: k.error, className: 'behind' }

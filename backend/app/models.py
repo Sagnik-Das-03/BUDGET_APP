@@ -107,8 +107,9 @@ class KpiDefinition(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(64), nullable=False)
     formula: Mapped[str] = mapped_column(String(300), nullable=False)
-    # "money" shows the value as currency; "pct_of_income" divides it by
-    # income and shows a percentage.
+    # "money" shows the value as currency; "pct_of_income" divides it by income
+    # and shows a percentage; "percent" shows a formula that is a share already,
+    # like savings / expenses.
     format: Mapped[str] = mapped_column(String(20), default="money")
     description: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

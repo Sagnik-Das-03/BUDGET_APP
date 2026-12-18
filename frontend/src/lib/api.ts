@@ -1,6 +1,6 @@
 import type {
   Account, AccountInfo, AccountViewData, AppUser, AskResponse, Budget, BudgetAlert, BudgetVsActual, Category, CategoryDrilldownNode,
-  CategoryGroup, KpiDefinition, KpiValue, KpiVariable,
+  CategoryGroup, KpiDefinition, KpiFormat, KpiPreview, KpiValue, KpiVariable,
   CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow, CurrencySetting,
   EssentialSplit, Highlights, ImportCommitResult, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
   MonthlyBreakdownRow, NearbyPhone, PhoneInbox, PhoneQueue, ProfileSync, QuickAddResult, RecurringIncomeSuggestion, SavedView, SavingsGoalProgress, SavingsStreak,
@@ -127,6 +127,7 @@ export const api = {
   listKpis: () => request<KpiDefinition[]>('/api/kpis'),
   kpiVariables: () => request<KpiVariable[]>('/api/kpis/variables'),
   kpiValues: (params: Record<string, QueryValue>) => request<KpiValue[]>(`/api/kpis/values${qs(params)}`),
+  kpiPreview: (formula: string, format: KpiFormat) => request<KpiPreview>(`/api/kpis/preview${qs({ formula, format })}`),
   createKpi: (k: Omit<KpiDefinition, 'id'>) =>
     request<KpiDefinition>('/api/kpis', { method: 'POST', body: JSON.stringify(k) }),
   updateKpi: (id: number, k: Omit<KpiDefinition, 'id'>) =>

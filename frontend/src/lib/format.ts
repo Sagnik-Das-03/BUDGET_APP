@@ -1,4 +1,4 @@
-import type { Currency } from './types';
+import type { Currency, KpiFormat } from './types';
 
 // The open profile's currency (Settings). Set by App before anything below it
 // renders, so most amounts stay a plain function call. Pages that list other
@@ -44,6 +44,11 @@ export function fmtWhen(iso: string): string {
 
 export function fmtPct(v: number | null | undefined): string {
   return (Number(v || 0) * 100).toFixed(1) + '%';
+}
+
+export function fmtKpi(v: number | null, format: KpiFormat): string {
+  if (v === null) return '—';
+  return format === 'money' ? fmtMoney(v) : fmtPct(v);
 }
 
 // Like fmtMoney, with a + on gains too.

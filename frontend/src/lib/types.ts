@@ -77,7 +77,8 @@ export interface GroupTotal {
   categories: { name: string; color_hex: string; total: number }[];
 }
 
-export type KpiFormat = 'money' | 'pct_of_income';
+/** `percent`: the formula is a share already, like savings / expenses. */
+export type KpiFormat = 'money' | 'pct_of_income' | 'percent';
 
 export interface KpiDefinition {
   id: number;
@@ -87,9 +88,17 @@ export interface KpiDefinition {
   description: string | null;
 }
 
-export interface KpiValue extends KpiDefinition {
+export interface KpiResult {
   value: number | null;
   error: string | null;
+}
+
+export type KpiValue = KpiDefinition & KpiResult;
+
+export interface KpiPreview {
+  is_share: boolean;
+  this_month: KpiResult;
+  last_month: KpiResult;
 }
 
 export interface KpiVariable {

@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session
 from app.models import KpiDefinition
 from app.repositories.app_settings import AppSettingRepository
 
-FORMATS = ("money", "pct_of_income")
+# An amount; an amount as a share of income; a formula that is a share already.
+FORMATS = ("money", "pct_of_income", "percent")
 
 # Seeded once per profile, then entirely the user's: editing or deleting one
 # is never undone, which is why seeding is tracked by a flag rather than by

@@ -1,11 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
-import { currencySymbol } from '../lib/format';
+import { currencySymbol, fmtKpi } from '../lib/format';
 import { useConfirmDialog } from '../lib/useConfirmDialog';
-import type { KpiDefinition, KpiFormat } from '../lib/types';
+import type { KpiDefinition, KpiFormat, KpiPreview } from '../lib/types';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -13,12 +13,48 @@ import { FormulaBuilder, FormulaChips, analyse, formulaFromTokens, parseFormula,
 
 type Draft = { id?: number; name: string; tokens: Token[]; format: KpiFormat; description: string };
 const EMPTY: Draft = { name: '', tokens: [], format: 'money', description: '' };
-const FORMATS: KpiFormat[] = ['money', 'pct_of_income'];
-const formatLabel = (f: KpiFormat) => (f === 'money' ? `${currencySymbol()} amount` : '% of income');
+const FORMATS: KpiFormat[] = ['money', 'pct_of_income', 'percent'];
+const formatLabel = (f: KpiFormat) => ({ money: `${currencySymbol()} amount`, pct_of_income: '% of income', percent: '%' })[f];
+
+// Offered while their groups exist and nothing has the same formula yet.
+const READY_MADE: Omit<KpiDefinition, 'id'>[] = [
+  { name: 'Fixed costs', formula: 'emi + insurance', format: 'money', description: 'What goes out every month whatever you do: EMI and insurance.' },
+  { name: 'Fixed cost share', formula: '( emi + insurance ) / income', format: 'percent', description: 'How much of your income is already promised to EMI and insurance.' },
+  { name: 'Left over', formula: 'income - expenses - savings - investment', format: 'money', description: 'What remains after all spending, savings and investments.' },
+  { name: 'Investment rate', formula: 'investment / income', format: 'percent', description: 'How much of your income you invest.' },
+  { name: 'Set aside per spending', formula: '( savings + investment ) / expenses', format: 'percent', description: 'Savings and investments compared with what you spend. Above 100% you set aside more than you spend.' },
+];
 
 const toDraft = (k: KpiDefinition): Draft => ({
   id: k.id, name: k.name, tokens: parseFormula(k.formula), format: k.format, description: k.description ?? '',
 });
+
+/** What the tile will show, before it is saved. */
+function Result({ preview, format, onFormat }: { preview: KpiPreview; format: KpiFormat; onFormat: (f: KpiFormat) => void }) {
+  const hint = preview.is_share && format !== 'percent' ? { text: 'This is already a share, not an amount.', to: 'percent' as const }
+    : !preview.is_share && format === 'percent' ? { text: 'This is an amount. A % needs a division, such as Savings ÷ Income.', to: 'pct_of_income' as const }
+    : null;
+  return (
+    <div className="space-y-2 rounded-md bg-muted/50 px-3 py-2.5" aria-live="polite">
+      {!(hint && format === 'percent') && (
+        <dl className="flex flex-wrap gap-x-8 gap-y-2">
+          {([['This month', preview.this_month], ['Last month', preview.last_month]] as const).map(([label, r]) => (
+            <div key={label}>
+              <dt className="text-xs text-muted-foreground">{label}</dt>
+              <dd className={r.error ? 'text-sm text-muted-foreground' : 'text-lg font-semibold tabular-nums'}>{r.error ?? fmtKpi(r.value, format)}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {hint && (
+        <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          {hint.text}
+          <Button type="button" size="sm" variant="outline" onClick={() => onFormat(hint.to)}>Show as {formatLabel(hint.to)}</Button>
+        </p>
+      )}
+    </div>
+  );
+}
 
 // Formulas are built from options (FormulaBuilder), never typed, and the
 // server still validates every one (app/kpi_formula.py) as a second check.
@@ -55,7 +91,19 @@ export function CustomKpisCard() {
   });
   const remove = useMutation({ mutationFn: (id: number) => api.deleteKpi(id), onSuccess: done });
 
-  const ready = !!draft && !!draft.name.trim() && analyse(draft.tokens, new Set(vars.map((v) => v.name))).complete;
+  const known = new Set(vars.map((v) => v.name));
+  const complete = !!draft && analyse(draft.tokens, known).complete;
+  const formula = complete ? formulaFromTokens(draft.tokens) : '';
+  const format = draft?.format ?? 'money';
+  const preview = useQuery({
+    queryKey: ['kpiPreview', formula, format], queryFn: () => api.kpiPreview(formula, format),
+    enabled: complete, retry: false, placeholderData: keepPreviousData,
+  });
+  const notAShare = format === 'percent' && preview.data?.is_share === false;
+  const ready = complete && !!draft.name.trim() && !notAShare;
+
+  const taken = new Set(kpis.data?.map((k) => formulaFromTokens(parseFormula(k.formula))));
+  const readyMade = READY_MADE.filter((k) => !taken.has(k.formula) && analyse(parseFormula(k.formula), known).complete);
 
   return (
     <Card ref={cardRef} id="custom-kpis">
@@ -63,7 +111,7 @@ export function CustomKpisCard() {
         <CardTitle>Custom KPIs</CardTitle>
         <CardDescription>
           Each KPI becomes a dashboard tile, worked out for whatever period the dashboard shows. Build its formula from
-          values and operators, e.g. Income − Savings − Investments, or (EMI + Insurance) ÷ Income shown as a % of income.
+          values and operators, e.g. Income − Savings − Investments, or (EMI + Insurance) ÷ Income shown as %.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -89,9 +137,18 @@ export function CustomKpisCard() {
         </div>
 
         {!draft ? (
-          <Button size="sm" variant="outline" onClick={() => { setError(null); setDraft({ ...EMPTY }); }}>
-            <Plus className="size-4" /> New KPI
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="outline" onClick={() => { setError(null); setDraft({ ...EMPTY }); }}>
+              <Plus className="size-4" /> New KPI
+            </Button>
+            {readyMade.length > 0 && <span className="ml-2 text-xs text-muted-foreground">Or start from</span>}
+            {readyMade.map((k) => (
+              <Button key={k.name} size="sm" variant="secondary" title={k.description ?? undefined}
+                onClick={() => { setError(null); setDraft({ ...toDraft({ ...k, id: 0 }), id: undefined }); }}>
+                {k.name}
+              </Button>
+            ))}
+          </div>
         ) : (
           <form className="space-y-4 rounded-md border p-3" onSubmit={(e) => { e.preventDefault(); if (ready) save.mutate(draft); }}>
             <div className="flex flex-wrap gap-3">
@@ -104,6 +161,9 @@ export function CustomKpisCard() {
               </select>
             </div>
             <FormulaBuilder tokens={draft.tokens} variables={vars} onChange={(tokens) => setDraft({ ...draft, tokens })} />
+            {complete && (preview.isError
+              ? <p className="text-sm text-destructive">{(preview.error as Error).message}</p>
+              : preview.data && <Result preview={preview.data} format={format} onFormat={(f) => setDraft({ ...draft, format: f })} />)}
             <Input id="kpi-description" value={draft.description} maxLength={300}
               onChange={(e) => setDraft({ ...draft, description: e.target.value })}
               placeholder="Optional: what it means (shown when hovering the tile)" className="h-9" />

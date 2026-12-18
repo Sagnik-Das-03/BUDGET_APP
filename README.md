@@ -310,7 +310,10 @@ it in Investments.
 tile, worked out for whatever period the Dashboard shows. A formula may use
 numbers, `+ - * /`, brackets, and these names: `income`, `expenses` (every
 spending group), `net` (income − expenses) and every group key. Show it as a
-money amount or as a % of income. **Remaining** (`income - savings - investment`)
+money amount, as a % of income (an amount, divided by income for you) or as a %
+(a formula that is a share already, such as `savings / expenses`). While you
+build it, the editor shows what it gives for this month and last month; click
+any part of the formula to change it, or start from a ready-made KPI. **Remaining** (`income - savings - investment`)
 is created once as a starter and is yours to edit or delete.
 
 Formulas are parsed with Python's `ast` module and walked by hand
@@ -356,7 +359,7 @@ erDiagram
         int id PK
         string name
         string formula "e.g. income - savings - investment"
-        string format "money or pct_of_income"
+        string format "money, pct_of_income or percent"
         string description
     }
     ACCOUNT {

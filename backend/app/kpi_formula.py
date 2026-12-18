@@ -7,6 +7,7 @@ Settings can't run code. Variables are the period's totals (income, expenses,
 net) plus one per category group, named by the group's key.
 """
 import ast
+import math
 import operator
 from typing import Optional
 
@@ -48,6 +49,30 @@ def _walk(node: ast.AST, variables: dict[str, float]) -> float:
     raise FormulaError("Only numbers, names, + - * / and brackets are allowed")
 
 
+def _money_power(node: ast.AST) -> Optional[int]:
+    """1 for an amount, 0 for an amount divided by an amount. None for a plain
+    number, which can be either (income - 5000, savings / income - 0.2)."""
+    if isinstance(node, ast.Name):
+        return 1
+    if isinstance(node, ast.UnaryOp):
+        return _money_power(node.operand)
+    if isinstance(node, ast.BinOp):
+        left, right = _money_power(node.left), _money_power(node.right)
+        if left is None and right is None:
+            return None
+        if isinstance(node.op, ast.Mult):
+            return (left or 0) + (right or 0)
+        if isinstance(node.op, ast.Div):
+            return (left or 0) - (right or 0)
+        return max(p for p in (left, right) if p is not None)
+    return None
+
+
+def is_share(formula: str) -> bool:
+    """Whether it already divides money by money, like savings / income."""
+    return _money_power(_parse(formula)) == 0
+
+
 def validate(formula: str, names: set[str]) -> None:
     """Raises FormulaError unless the formula would evaluate with these names.
     Division by zero is allowed here: it depends on the period's data, so it is
@@ -63,6 +88,7 @@ def evaluate(formula: str, variables: dict[str, float]) -> tuple[Optional[float]
     """Returns (value, None) or (None, reason) - never raises, so one broken
     KPI can't take down the rest of the dashboard."""
     try:
-        return round(_walk(_parse(formula), variables), 2), None
+        value = _walk(_parse(formula), variables)
+        return (value, None) if math.isfinite(value) else (None, "The result is too large")
     except FormulaError as e:
         return None, str(e)

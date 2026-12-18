@@ -69,6 +69,17 @@ class KpiValueOut(BaseModel):
     error: Optional[str] = None
 
 
+class KpiResult(BaseModel):
+    value: Optional[float] = None
+    error: Optional[str] = None
+
+
+class KpiPreviewOut(BaseModel):
+    is_share: bool
+    this_month: KpiResult
+    last_month: KpiResult
+
+
 class AccountIn(BaseModel):
     name: str = Field(min_length=1, max_length=64)
     account_type: str = "General"

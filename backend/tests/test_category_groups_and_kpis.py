@@ -1,8 +1,10 @@
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
+from fastapi import HTTPException
 
 from app import kpi_formula
+from app.api import kpis as kpis_api
 from app.dashboard import calculations as calc
 from app.models import TransactionType
 from app.repositories.accounts import AccountRepository
@@ -10,6 +12,7 @@ from app.repositories.categories import CategoryRepository
 from app.repositories.category_groups import CategoryGroupRepository, key_for
 from app.repositories.kpis import KpiRepository
 from app.repositories.transactions import TransactionRepository
+from app.schemas import KpiIn
 
 SEPT = (date(2026, 9, 1), date(2026, 9, 30))
 
@@ -109,3 +112,53 @@ def test_formulas_reject_anything_but_arithmetic_on_known_names(formula, reason)
 def test_division_by_zero_is_an_error_value_not_a_crash():
     kpi_formula.validate("income / expenses", {"income", "expenses"})  # allowed to save
     assert kpi_formula.evaluate("income / expenses", {"income": 5.0, "expenses": 0.0}) == (None, "Division by zero")
+
+
+@pytest.mark.parametrize("formula,share", [
+    ("income", False), ("income - 5000", False), ("savings * 12", False), ("expenses / 30", False),
+    ("savings / income", True), ("(emi + insurance) / income", True), ("1 - expenses / income", True),
+    ("savings / income * 100", True), ("income / income * savings", False), ("-savings / income", True), ("12", False),
+])
+def test_which_formulas_are_a_share_already(formula, share):
+    assert kpi_formula.is_share(formula) is share
+
+
+TOTALS = {"income": 90000.0, "expenses": 45000.0, "net": 45000.0,
+          "groups": [{"key": "emi", "total": 15000.0}, {"key": "insurance", "total": 3000.0}]}
+
+
+@pytest.mark.parametrize("formula,format,value", [
+    ("emi + insurance", "money", 18000), ("emi + insurance", "pct_of_income", 0.2),
+    ("(emi + insurance) / income", "pct_of_income", 0.2),  # once showed 0%: divided by income twice
+    ("(emi + insurance) / income", "percent", 0.2), ("insurance / expenses", "percent", 0.0667),
+])
+def test_what_a_kpi_shows(formula, format, value):
+    assert kpis_api._work_out(formula, format, TOTALS) == {"value": value, "error": None}
+
+
+def test_a_kpi_that_cannot_be_worked_out_says_why():
+    nothing = {**TOTALS, "income": 0.0}
+    assert kpis_api._work_out("emi", "pct_of_income", nothing)["error"] == "No income this period"
+    assert kpis_api._work_out("emi / income", "percent", nothing)["error"] == "Division by zero"
+    assert kpi_formula.evaluate(" * ".join(["9" * 60] * 4 + ["income"]), {"income": 1e100})[1] == "The result is too large"
+
+
+def test_a_percent_has_to_be_a_share(session):
+    with pytest.raises(HTTPException) as refused:
+        kpis_api.create_kpi(KpiIn(name="Odd", formula="savings", format="percent"), session)
+    assert refused.value.status_code == 400
+    assert kpis_api.create_kpi(KpiIn(name="Rate", formula="savings / income", format="percent"), session).format == "percent"
+
+
+def test_the_preview_has_this_month_and_the_last(session):
+    cat_repo, tx_repo = CategoryRepository(session), TransactionRepository(session)
+    account = AccountRepository(session).get_or_create("Primary")
+    start = calc.range_this_month()[0]
+    for day, amount in ((start, 100.0), (start - timedelta(days=1), 40.0)):
+        tx_repo.create(date=day, description="x", amount=amount, transaction_type=TransactionType.income,
+                       category=cat_repo.get_by_name("Income"), account=account)
+    session.commit()
+    shown = kpis_api.preview("income", "money", session)
+    assert (shown["is_share"], shown["this_month"]["value"], shown["last_month"]["value"]) == (False, 100, 40)
+    with pytest.raises(HTTPException):
+        kpis_api.preview("income +", "money", session)
