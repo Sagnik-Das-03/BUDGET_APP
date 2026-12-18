@@ -9,9 +9,6 @@ import com.chaquo.python.android.AndroidPlatform
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 data class Profile(val name: String, val account: String, val transactions: Int)
 
@@ -190,9 +187,10 @@ object PyHost {
     fun usualCategory(account: String, profile: String, description: String, income: Boolean): String =
         module("quick_add").callAttr("usual_category", account, profile, description, if (income) "Income" else "Expense").toString()
 
-    fun quickAdd(account: String, profile: String, amount: Double, description: String, income: Boolean, category: String) {
+    /** [date] as yyyy-MM-dd. */
+    fun quickAdd(account: String, profile: String, date: String, amount: Double, description: String, income: Boolean, category: String) {
         val transaction = JSONObject()
-            .put("date", SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()))
+            .put("date", date)
             .put("description", description)
             .put("amount", amount)
             .put("transaction_type", if (income) "Income" else "Expense")

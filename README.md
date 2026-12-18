@@ -684,8 +684,8 @@ branch inside the application code itself:
   Data card only lists them.
 - **The app's own screen.** Start and stop the server, see its address and
   uptime (also in the notification, which has its own Stop button), and:
-  - *Open dashboard* - shows it on top of the app, in a tab of the phone's own
-    browser. Works without Wi-Fi too, for the queue.
+  - *Open dashboard* - shows it inside the app, so it doesn't lock and *App home* goes
+    back. Works without Wi-Fi too, for the queue.
   - *Connections* - each device and browser that has used the server, the
     profile it has open, when it was last active and how many wrong passwords
     it tried (`traffic.py`). Kept in memory only, without page addresses;
@@ -729,8 +729,9 @@ Helpers along the way:
   description under before. Choosing one yourself always wins.
 - **Quick add** skips the dashboard: an *Add expense* tile in the phone's quick
   settings opens a small form over whatever you're doing, with the server off
-  too. Choose its account in the app's *Quick add* card first. It opens without
-  your fingerprint, so it shows only that account's profile and category names,
+  too. Switch on the accounts it may add to in the app's *Quick add* card
+  first; the form changes between them with a tap. It opens without your
+  fingerprint, so it shows only those accounts' profile and category names,
   never amounts, and can only add to the queue. A locked phone has to be
   unlocked first.
 - **Possible duplicates are marked** on the desktop: same type and amount, two

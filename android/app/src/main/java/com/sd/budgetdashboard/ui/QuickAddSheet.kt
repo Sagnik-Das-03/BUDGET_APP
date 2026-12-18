@@ -2,17 +2,22 @@ package com.sd.budgetdashboard.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,18 +25,24 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,6 +57,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -55,14 +70,21 @@ import androidx.compose.ui.unit.dp
 import com.sd.budgetdashboard.PyHost
 import com.sd.budgetdashboard.QuickAdd
 import com.sd.budgetdashboard.QuickProfile
+import com.sd.budgetdashboard.R
+import com.sd.budgetdashboard.dayLabel
+import com.sd.budgetdashboard.dayOf
+import com.sd.budgetdashboard.formatDay
 import com.sd.budgetdashboard.userMessage
+import java.util.Calendar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun QuickAddSheet(account: String?, onClose: () -> Unit, onOpenApp: () -> Unit, onSaved: () -> Unit) {
+fun QuickAddSheet(onClose: () -> Unit, onOpenApp: () -> Unit, onSaved: () -> Unit) {
+    val context = LocalContext.current
+    val accounts = remember { QuickAdd.accounts(context) }
     val still = remember { MutableInteractionSource() }
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f))
@@ -78,7 +100,7 @@ fun QuickAddSheet(account: String?, onClose: () -> Unit, onOpenApp: () -> Unit, 
                 Modifier.verticalScroll(rememberScrollState()).padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (account == null) NotSetUp(onOpenApp) else Form(account, onSaved)
+                if (accounts.isEmpty()) NotSetUp(onOpenApp) else Form(accounts, onSaved)
             }
         }
     }
@@ -87,7 +109,7 @@ fun QuickAddSheet(account: String?, onClose: () -> Unit, onOpenApp: () -> Unit, 
 @Composable
 private fun NotSetUp(onOpenApp: () -> Unit) {
     Title("Quick add is off")
-    Text("Choose an account for it in the app, under Quick add.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("Switch on an account for it in the app, under Quick add.", color = MaterialTheme.colorScheme.onSurfaceVariant)
     Button(onClick = onOpenApp, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("Open the app") }
 }
 
@@ -95,11 +117,13 @@ private fun NotSetUp(onOpenApp: () -> Unit) {
 private fun Title(text: String) =
     Text(text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Form(account: String, onSaved: () -> Unit) {
+private fun Form(accounts: List<String>, onSaved: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
+    var account by rememberSaveable { mutableStateOf(QuickAdd.account(context) ?: accounts.first()) }
     // Null while Python starts, which takes a moment. Typing works meanwhile.
     var profiles by remember { mutableStateOf<List<QuickProfile>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -107,12 +131,18 @@ private fun Form(account: String, onSaved: () -> Unit) {
     var amount by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
     var income by rememberSaveable { mutableStateOf(false) }
-    var chosenProfile by rememberSaveable { mutableStateOf(QuickAdd.lastProfile(context)) }
+    var chosenProfile by rememberSaveable { mutableStateOf<String?>(null) }
     var chosenCategory by rememberSaveable { mutableStateOf<String?>(null) }
+    val today = remember { dayOf(Calendar.getInstance()) }
+    var day by rememberSaveable { mutableStateOf(today) }
+    var choosingDay by remember { mutableStateOf(false) }
+    val keyboard = LocalFocusManager.current
     var usual by remember { mutableStateOf("") }
 
-    LaunchedEffect(Unit) {
-        focus.requestFocus()
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(account) {
+        profiles = null
+        error = null
         try {
             profiles = withContext(Dispatchers.IO) {
                 PyHost.start(context)
@@ -123,7 +153,7 @@ private fun Form(account: String, onSaved: () -> Unit) {
         }
     }
 
-    val profile = profiles?.let { all -> all.find { it.name == chosenProfile } ?: all.firstOrNull() }
+    val profile = profiles?.let { all -> all.find { it.name == (chosenProfile ?: QuickAdd.lastProfile(context, account)) } ?: all.firstOrNull() }
     LaunchedEffect(profile, description, income) {
         usual = ""
         if (profile == null || description.trim().length < 3) return@LaunchedEffect
@@ -144,9 +174,9 @@ private fun Form(account: String, onSaved: () -> Unit) {
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    PyHost.quickAdd(account, profile!!.name, amount.toDouble(), description.trim(), income, category!!)
+                    PyHost.quickAdd(account, profile!!.name, formatDay(day, "yyyy-MM-dd"), amount.toDouble(), description.trim(), income, category!!)
                 }
-                QuickAdd.rememberProfile(context, profile!!.name)
+                QuickAdd.rememberProfile(context, account, profile!!.name)
                 onSaved()
             } catch (e: Exception) {
                 error = e.userMessage()
@@ -155,29 +185,79 @@ private fun Form(account: String, onSaved: () -> Unit) {
         }
     }
 
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.weight(1f)) { Title("Quick add") }
-        SingleChoiceSegmentedButtonRow {
-            listOf("Expense", "Income").forEachIndexed { i, label ->
-                SegmentedButton(
-                    selected = income == (i == 1), onClick = { income = i == 1 },
-                    shape = SegmentedButtonDefaults.itemShape(i, 2), icon = {},
-                ) { Text(label) }
+    if (choosingDay) {
+        val picker = rememberDatePickerState(initialSelectedDateMillis = day)
+        DatePickerDialog(
+            onDismissRequest = { choosingDay = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    picker.selectedDateMillis?.let { day = it }
+                    choosingDay = false
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { choosingDay = false }) { Text("Cancel") } },
+        ) { DatePicker(picker) }
+    }
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Logo(40.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Title("Quick add")
+            Text(
+                account, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        FilledTonalButton(
+            onClick = { keyboard.clearFocus(); choosingDay = true }, shape = RoundedCornerShape(12.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp),
+        ) {
+            Icon(painterResource(R.drawable.ic_calendar), "Date", Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(dayLabel(day, today))
+        }
+    }
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        listOf("Expense", "Income").forEachIndexed { i, label ->
+            SegmentedButton(
+                selected = income == (i == 1), onClick = { income = i == 1 },
+                shape = SegmentedButtonDefaults.itemShape(i, 2), icon = {},
+            ) { Text(label) }
+        }
+    }
+    if (accounts.size > 1) {
+        // What was typed stays; the choices belong to the account left behind.
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            accounts.forEach { option ->
+                FilterChip(selected = option == account, label = { Text(option) }, onClick = {
+                    if (option != account && !saving) {
+                        account = option
+                        chosenProfile = null
+                        chosenCategory = null
+                        profiles = null
+                        QuickAdd.choose(context, option)
+                    }
+                })
             }
         }
     }
-    OutlinedTextField(
+    TextField(
         value = amount, onValueChange = { amount = cleanAmount(it) ?: amount },
-        label = { Text("Amount") }, prefix = { Text("₹") }, singleLine = true,
+        placeholder = { Text("0", style = MaterialTheme.typography.headlineMedium) },
+        prefix = { Text("₹ ", style = MaterialTheme.typography.headlineMedium) }, singleLine = true,
+        textStyle = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
-        modifier = Modifier.fillMaxWidth().focusRequester(focus),
+        shape = FieldShape, colors = fieldColors(),
+        modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Amount" },
     )
-    OutlinedTextField(
+    TextField(
         value = description, onValueChange = { description = it.take(255) },
-        label = { Text("Description") }, singleLine = true,
+        placeholder = { Text("What was it for?") }, singleLine = true,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { save() }),
-        modifier = Modifier.fillMaxWidth(),
+        shape = FieldShape, colors = fieldColors(),
+        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Description" },
     )
     when {
         profiles?.isEmpty() == true -> Text(
@@ -185,14 +265,14 @@ private fun Form(account: String, onSaved: () -> Unit) {
             color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
         )
         else -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Choice(profile?.name ?: "Loading…", profiles.orEmpty().map { it.name }, Modifier.weight(1f)) { chosenProfile = it }
-            Choice(category ?: "Category", known, Modifier.weight(1f)) { chosenCategory = it }
+            Choice("Profile", profile?.name ?: "Loading…", profiles.orEmpty().map { it.name }, Modifier.weight(1f)) { chosenProfile = it }
+            Choice("Category", category ?: "Choose", known, Modifier.weight(1f)) { chosenCategory = it }
         }
     }
     error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-    Button(enabled = ready && !saving, onClick = { save() }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("Add to queue") }
+    Button(enabled = ready && !saving, onClick = { save() }, shape = FieldShape, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Add to queue") }
     Text(
-        "Dated today. It counts once you send it and accept it on the desktop.",
+        "It counts once you send it and accept it on the desktop.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
@@ -201,16 +281,37 @@ private fun Form(account: String, onSaved: () -> Unit) {
 internal fun cleanAmount(typed: String): String? =
     typed.filterNot { it == ',' || it == ' ' || it == '₹' }.takeIf { Regex("""\d{0,11}(\.\d{0,2})?""").matches(it) }
 
+private val FieldShape = RoundedCornerShape(14.dp)
+
 @Composable
-private fun Choice(shown: String, options: List<String>, modifier: Modifier, onChoose: (String) -> Unit) {
+private fun fieldColors() = TextFieldDefaults.colors(
+    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+)
+
+@Composable
+private fun Choice(what: String, shown: String, options: List<String>, modifier: Modifier, onChoose: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
-        OutlinedButton(
-            onClick = { open = true }, enabled = options.isNotEmpty(), shape = RoundedCornerShape(10.dp),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-            modifier = Modifier.fillMaxWidth().height(48.dp),
-        ) { Text(shown, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        DropdownMenu(open, onDismissRequest = { open = false }, modifier = Modifier.heightIn(max = 320.dp)) {
+        Surface(
+            onClick = { open = true }, enabled = options.isNotEmpty(), shape = FieldShape,
+            color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(what, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        shown, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                Icon(painterResource(R.drawable.ic_down), null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        DropdownMenu(
+            open, onDismissRequest = { open = false }, modifier = Modifier.heightIn(max = 320.dp),
+            shape = FieldShape, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
             options.forEach { option ->
                 DropdownMenuItem(text = { Text(option) }, onClick = { open = false; onChoose(option) })
             }

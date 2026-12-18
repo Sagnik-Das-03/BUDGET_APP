@@ -3,11 +3,9 @@ package com.sd.budgetdashboard.ui
 import android.app.StatusBarManager
 import android.content.ComponentName
 import android.content.Context
-import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.annotation.RequiresApi
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -45,6 +43,7 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -59,6 +58,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -91,6 +92,7 @@ fun HomeScreen(
     onMessageShown: () -> Unit,
     onStart: () -> Unit,
     onStop: () -> Unit,
+    onOpenDashboard: () -> Unit,
     onPickKey: () -> Unit,
 ) {
     val snackbar = remember { SnackbarHostState() }
@@ -271,7 +273,7 @@ fun HomeScreen(
                 }
                 ThemeMenu()
             }
-            ServerCard(ip, now, onStart, onStop)
+            ServerCard(ip, now, onStart, onStop, onOpenDashboard)
             if (ServerService.phase == Phase.RUNNING || connections.isNotEmpty()) {
                 ConnectionsCard(
                     connections, ip, now,
@@ -329,7 +331,7 @@ private fun ThemeMenu() {
 }
 
 @Composable
-private fun ServerCard(ip: String?, now: Long, onStart: () -> Unit, onStop: () -> Unit) {
+private fun ServerCard(ip: String?, now: Long, onStart: () -> Unit, onStop: () -> Unit, onOpenDashboard: () -> Unit) {
     val phase = ServerService.phase
     Section {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -353,9 +355,7 @@ private fun ServerCard(ip: String?, now: Long, onStart: () -> Unit, onStop: () -
         }
 
         if (phase == Phase.RUNNING) {
-            val context = LocalContext.current
-            val dark = ThemeChoice.isDark()
-            Button(onClick = { openDashboard(context, dark) }, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+            Button(onClick = onOpenDashboard, modifier = Modifier.fillMaxWidth().height(50.dp)) {
                 IconText(R.drawable.ic_open, "Open dashboard")
             }
             if (ip == null) Muted("This phone isn't on a Wi-Fi network, so other devices can't reach it.")
@@ -374,18 +374,6 @@ private fun ServerCard(ip: String?, now: Long, onStart: () -> Unit, onStop: () -
             ) { IconText(R.drawable.ic_stop, "Stop server") }
         }
     }
-}
-
-/**
- * On top of this app, in a tab of the phone's own browser. By the phone's
- * address for itself, which works without Wi-Fi and never changes, so the
- * login there lasts.
- */
-private fun openDashboard(context: Context, dark: Boolean) {
-    val colors = if (dark) CustomTabsIntent.COLOR_SCHEME_DARK else CustomTabsIntent.COLOR_SCHEME_LIGHT
-    val tab = CustomTabsIntent.Builder().setColorScheme(colors).setShowTitle(true).build()
-    runCatching { tab.launchUrl(context, Uri.parse("http://127.0.0.1:$PORT")) }
-        .onFailure { Toast.makeText(context, "No browser found on this phone.", Toast.LENGTH_LONG).show() }
 }
 
 @Composable
@@ -532,29 +520,27 @@ private fun DesktopCard(link: DesktopLink?, onFind: (Boolean) -> Unit, onUnlink:
 @Composable
 private fun QuickAddCard(status: DataStatus?) {
     val context = LocalContext.current
-    var account by remember { mutableStateOf(QuickAdd.account(context)) }
-    var choosing by remember { mutableStateOf(false) }
-    val accounts = status?.profiles.orEmpty().map { it.account }.filter { it.isNotEmpty() }.distinct().sorted()
+    var allowed by remember { mutableStateOf(QuickAdd.accounts(context)) }
+    val accounts = (status?.profiles.orEmpty().map { it.account }.filter { it.isNotEmpty() } + allowed).distinct().sorted()
 
     Section("Quick add", "Note something down from the quick settings, with the server off too") {
-        Box {
-            SettingRow(
-                R.drawable.ic_add, account?.let { "Account $it" } ?: "Off",
-                if (account == null) "Choose whose queue it adds to"
-                else "Opens without your fingerprint. Shows profile and category names, never amounts.",
-                if (account == null) "Turn on" else "Change",
-            ) { choosing = true }
-            DropdownMenu(choosing, onDismissRequest = { choosing = false }) {
-                (accounts + null).forEach { option ->
-                    DropdownMenuItem(text = { Text(option ?: "Off") }, onClick = {
-                        choosing = false
-                        QuickAdd.setAccount(context, option)
-                        account = option
-                    })
-                }
+        accounts.forEach { account ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(account, Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                Switch(
+                    checked = account in allowed, modifier = Modifier.semantics { contentDescription = "Quick add for $account" },
+                    onCheckedChange = {
+                        QuickAdd.allow(context, account, it)
+                        allowed = QuickAdd.accounts(context)
+                    },
+                )
             }
         }
-        if (account != null) {
+        Muted(
+            if (allowed.isEmpty()) "Off. Switch on the accounts it may add to."
+            else "Opens without your fingerprint. Shows these accounts' profile and category names, never amounts.",
+        )
+        if (allowed.isNotEmpty()) {
             if (Build.VERSION.SDK_INT >= 33) {
                 OutlinedButton(onClick = { offerTile(context) }, modifier = Modifier.fillMaxWidth()) { IconText(R.drawable.ic_add, "Put it in quick settings") }
             } else {

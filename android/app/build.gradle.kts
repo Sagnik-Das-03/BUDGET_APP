@@ -118,7 +118,6 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.biometric)
-    implementation(libs.androidx.browser)
     // Biometric alone brings a version from before file pickers and permission
     // requests, which crashes on both ("Can only use lower 16 bits for requestCode").
     implementation(libs.androidx.fragment)

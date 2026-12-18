@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
+import com.sd.budgetdashboard.ui.DashboardScreen
 import com.sd.budgetdashboard.ui.HomeScreen
 import com.sd.budgetdashboard.ui.LoadingScreen
 import com.sd.budgetdashboard.ui.LockScreen
@@ -46,6 +47,10 @@ class MainActivity : FragmentActivity() {
     private var passwordSet by mutableStateOf<Boolean?>(null)
     private var loadError by mutableStateOf<String?>(null)
     private var message by mutableStateOf<String?>(null)
+
+    // Kept here, not in the UI: the lock replaces what's showing.
+    private val dashboard by lazy { Dashboard(this) }
+    private var dashboardOpen by mutableStateOf(false)
 
     // Registered on the activity, not in the UI: picking a file pauses it,
     // which locks the screen and discards whatever was showing.
@@ -92,16 +97,21 @@ class MainActivity : FragmentActivity() {
                 val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
                 enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
             }
+            LaunchedEffect(ServerService.phase) {
+                if (ServerService.phase != Phase.RUNNING) dashboardOpen = false
+            }
             BudgetDashboardTheme(dark) {
                 when {
                     !unlocked -> LockScreen(onUnlock = { authenticate() })
                     passwordSet == null -> LoadingScreen(loadError)
                     passwordSet == false -> SetPasswordScreen(onSaved = { passwordSet = true })
+                    dashboardOpen -> DashboardScreen(dashboard, dark, onHome = { dashboardOpen = false })
                     else -> HomeScreen(
                         message = message,
                         onMessageShown = { message = null },
                         onStart = { startServer() },
                         onStop = { ServerService.stop(this) },
+                        onOpenDashboard = { dashboardOpen = true },
                         onPickKey = { pickKey.launch(arrayOf("*/*")) },
                     )
                 }
@@ -128,6 +138,12 @@ class MainActivity : FragmentActivity() {
     override fun onPause() {
         super.onPause()
         unlocked = false // onStart asks again next time
+        dashboard.saveLogin()
+    }
+
+    override fun onDestroy() {
+        dashboard.close()
+        super.onDestroy()
     }
 
     private fun authenticate() {

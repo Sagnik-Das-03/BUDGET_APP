@@ -22,7 +22,6 @@ class QuickAddActivity : ComponentActivity() {
         setContent {
             BudgetDashboardTheme {
                 QuickAddSheet(
-                    account = QuickAdd.account(this),
                     onClose = { finish() },
                     onOpenApp = {
                         // Not into this one's own task, which is kept out of the recent apps.
