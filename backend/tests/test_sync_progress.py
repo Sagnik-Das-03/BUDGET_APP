@@ -1,11 +1,12 @@
 """What the sync reports while it runs, and what it must never get wrong when
 something happens at the same time."""
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from app.api import sync as sync_api
 from app.db import Base
 from app.models import SyncStatus, TransactionType
 from app.repositories.accounts import AccountRepository
@@ -229,3 +230,24 @@ def test_settings_of_one_profile_never_meet_the_data_of_another(live, monkeypatc
     assert "switched" in scheduler.run_once()["error"]
     assert "Transactions" not in live.values
     assert scheduler.get_status()["state"] == "idle"
+
+
+def test_the_last_sync_is_still_known_after_a_restart(live, Session, monkeypatch):
+    def shown():
+        with Session() as s:
+            return sync_api.status(s)["transactions_synced_at"]
+
+    def restart():
+        monkeypatch.setattr(scheduler, "_status", dict(scheduler._NEVER_SYNCED, state="idle"))
+
+    read = live.get_rows
+    monkeypatch.setattr(live, "get_rows", lambda *a: 1 / 0)
+    scheduler.run_once()
+    restart()
+    assert shown() is None  # a failed one doesn't count
+    monkeypatch.setattr(live, "get_rows", read)
+    scheduler.run_once()
+    restart()
+    assert datetime.fromisoformat(shown()).tzinfo
+    monkeypatch.setattr(scheduler, "_current_spreadsheet_id", "another sheet")
+    assert shown() is None

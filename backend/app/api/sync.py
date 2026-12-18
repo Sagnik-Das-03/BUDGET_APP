@@ -40,7 +40,11 @@ class CredentialsIn(BaseModel):
 @router.get("/status")
 def status(session: Session = Depends(get_session)):
     waiting, conflicts = TransactionRepository(session).count_waiting()
-    return {**scheduler.get_status(), "waiting": waiting, "conflicts": conflicts}
+    out = {**scheduler.get_status(), "waiting": waiting, "conflicts": conflicts}
+    # The scheduler only knows about syncs since the app started or the profile was opened.
+    out["transactions_synced_at"] = (
+        out["transactions_synced_at"] or SyncRepository(session).transactions_synced_at(scheduler.get_spreadsheet_id()))
+    return out
 
 
 def _configured_client_email() -> str | None:

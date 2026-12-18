@@ -33,6 +33,15 @@ export function fmtMoneyExact(v: number | null | undefined, currency?: Currency 
   return money(v, { minimumFractionDigits: 0, maximumFractionDigits: 2 }, currency);
 }
 
+/** A time, with its day unless that is today. */
+export function fmtWhen(iso: string): string {
+  const at = new Date(iso);
+  const time = at.toLocaleTimeString();
+  return at.toDateString() === new Date().toDateString()
+    ? time
+    : `${at.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${time}`;
+}
+
 export function fmtPct(v: number | null | undefined): string {
   return (Number(v || 0) * 100).toFixed(1) + '%';
 }

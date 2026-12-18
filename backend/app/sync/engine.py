@@ -252,6 +252,8 @@ def run_sync_cycle(session: Session, sheets: GoogleSheetsService, spreadsheet_id
         else:
             progress("push", "running", {})
             summary["push"] = push(session, sheets, spreadsheet_id, pull_result["id_to_row_number"])
+            sync_repo.touch_meta(spreadsheet_id, TRANSACTIONS_SHEET)
+            session.commit()
             progress("push", "done", summary["push"])
     except Exception as e:
         logger.exception("push phase failed")
@@ -356,7 +358,6 @@ def run_sync_cycle(session: Session, sheets: GoogleSheetsService, spreadsheet_id
         summary["errors"].append(f"tab_order: {e}")
         progress("tab_order", "failed", {"error": str(e)})
 
-    sync_repo.touch_meta(spreadsheet_id, TRANSACTIONS_SHEET)
     # pull() still has to run every cycle regardless (it's the only way to notice
     # something added outside the app - the mobile quick-add form, a manual sheet
     # edit) - but a cycle that finds and pushes nothing doesn't need to log

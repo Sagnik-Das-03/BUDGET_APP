@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Clock, Loader2, MinusCircle, RefreshCw, TriangleAlert } from 'lucide-react';
 import { api } from '../lib/api';
+import { fmtWhen } from '../lib/format';
 import type { ProfileSync } from '../lib/types';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -17,7 +18,7 @@ function describe(p: ProfileSync): { text: string; tone: string; Icon: typeof Cl
   if (p.state === 'queued') return { text: 'Next in line', tone: 'text-muted-foreground', Icon: Clock };
   if (p.state === 'error') return { text: `Failed, will retry${p.waiting ? ` · ${changes}` : ''}`, tone: 'text-destructive', Icon: TriangleAlert };
   if (p.waiting) return { text: changes, tone: WAIT, Icon: Clock };
-  if (p.synced_at) return { text: `Synced at ${new Date(p.synced_at).toLocaleTimeString()}`, tone: GOOD, Icon: CheckCircle2 };
+  if (p.synced_at) return { text: `Synced at ${fmtWhen(p.synced_at)}`, tone: GOOD, Icon: CheckCircle2 };
   return { text: 'Nothing to send', tone: 'text-muted-foreground', Icon: CheckCircle2 };
 }
 

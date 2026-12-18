@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, Circle, Clock, Info, Loader2, MinusCircle, RefreshCw, Settings2, TriangleAlert, XCircle } from 'lucide-react';
 import { api } from '../lib/api';
+import { fmtWhen } from '../lib/format';
 import type { SyncStatus, SyncStep } from '../lib/types';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -18,7 +19,6 @@ const STEP_LABEL: Record<SyncStep['key'], string> = {
 };
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const clock = (iso: string) => new Date(iso).toLocaleTimeString();
 
 function stepDetail(step: SyncStep): string {
   if (step.state === 'failed') return 'Failed';
@@ -65,8 +65,17 @@ function summarize(status: SyncStatus): { label: string; tone: keyof typeof TONE
       : { label: 'Sync failed', tone: 'bad', Icon: TriangleAlert };
   }
   if (waiting) return { label: waiting, tone: 'wait', Icon: Clock };
-  if (status.transactions_synced_at) return { label: `Synced — ${clock(status.transactions_synced_at)}`, tone: 'good', Icon: CheckCircle2 };
+  if (status.transactions_synced_at) return { label: `Synced — ${fmtWhen(status.transactions_synced_at)}`, tone: 'good', Icon: CheckCircle2 };
   return { label: 'Waiting for first sync', tone: 'muted', Icon: Clock };
+}
+
+/** Agrees with the line in the sidebar: nothing is "in the Sheet" before a first sync. */
+function whereChangesAre(status: SyncStatus): string {
+  if (status.state === 'not_configured') return "Sync isn't set up for this profile.";
+  if (status.waiting > 0) {
+    return `${plural(status.waiting, 'change')} not sent yet. ${status.waiting === 1 ? 'It goes' : 'They go'} with the next sync.`;
+  }
+  return status.transactions_synced_at ? 'All your changes are in the Sheet.' : "This profile hasn't synced with its Sheet yet.";
 }
 
 function StepIcon({ state }: { state: SyncStep['state'] }) {
@@ -156,12 +165,8 @@ export function SyncStatusWidget() {
             )}
 
             <div className="flex flex-col gap-1 border-t pt-2.5 text-muted-foreground">
-              <span>
-                {status.waiting > 0
-                  ? `${plural(status.waiting, 'change')} not sent yet. ${status.waiting === 1 ? 'It goes' : 'They go'} with the next sync.`
-                  : 'All your changes are in the Sheet.'}
-              </span>
-              {status.transactions_synced_at && <span>Transactions last synced at {clock(status.transactions_synced_at)}</span>}
+              <span>{whereChangesAre(status)}</span>
+              {status.transactions_synced_at && <span>Transactions last synced at {fmtWhen(status.transactions_synced_at)}</span>}
               {status.conflicts > 0 && (
                 <Link to="/conflicts" className={cn('underline', TONE.wait)}>
                   {plural(status.conflicts, 'conflict needs', 'conflicts need')} your decision

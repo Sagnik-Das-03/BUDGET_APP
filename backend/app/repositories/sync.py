@@ -1,5 +1,5 @@
 import json
-from datetime import datetime
+from datetime import timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -42,6 +42,7 @@ class SyncRepository:
         stmt = select(SyncLog).order_by(SyncLog.timestamp.desc()).limit(limit)
         return list(self.session.scalars(stmt))
 
-    def last_sync_at(self) -> Optional[datetime]:
-        stmt = select(SyncMeta.last_synced_at).order_by(SyncMeta.last_synced_at.desc()).limit(1)
-        return self.session.scalar(stmt)
+    def transactions_synced_at(self, spreadsheet_id: str) -> Optional[str]:
+        """When transactions last went through both ways, also before a restart."""
+        meta = self.get_meta(spreadsheet_id, "Transactions")
+        return meta.last_synced_at.replace(tzinfo=timezone.utc).isoformat() if meta and meta.last_synced_at else None

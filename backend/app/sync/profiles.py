@@ -11,6 +11,7 @@ from app.config import BASE_DIR
 from app.db import create_empty_db, session_for
 from app.phone_link.store import JsonFile
 from app.repositories.app_settings import CREDENTIALS_PATH_KEY, SPREADSHEET_ID_KEY, AppSettingRepository
+from app.repositories.sync import SyncRepository
 from app.repositories.transactions import TransactionRepository
 from app.sync import scheduler
 from app.user_registry import registry
@@ -90,9 +91,10 @@ def status(profiles: list[dict]) -> list[dict]:
         create_empty_db(user["db_file"])
         with session_for(user["db_file"]) as session:
             settings = AppSettingRepository(session)
-            configured = bool((settings.get(SPREADSHEET_ID_KEY) or user.get("spreadsheet_id"))
-                              and scheduler.usable_key(settings.get(CREDENTIALS_PATH_KEY)))
+            spreadsheet_id = settings.get(SPREADSHEET_ID_KEY) or user.get("spreadsheet_id")
+            configured = bool(spreadsheet_id and scheduler.usable_key(settings.get(CREDENTIALS_PATH_KEY)))
             waiting = TransactionRepository(session).count_waiting()[0]
+            before = SyncRepository(session).transactions_synced_at(spreadsheet_id) if spreadsheet_id else None
         with _lock:
             row = dict(_state.get(name) or {"state": "idle", "error": "", "synced_at": None})
         if name == open_profile:
@@ -102,6 +104,7 @@ def status(profiles: list[dict]) -> list[dict]:
                    "error": live["last_error"] or "", "synced_at": live["transactions_synced_at"]}
             if row["state"] == "syncing" and any(s["key"] == "push" and s["state"] == "done" for s in live["steps"]):
                 row["state"] = "idle"
+        row["synced_at"] = before or row["synced_at"]  # also known after a restart
         if not configured:
             row["state"] = "not_configured"
         out.append({"name": name, "waiting": waiting, **row})
