@@ -7,20 +7,23 @@ import sys
 import threading
 import time
 import urllib.request
+from datetime import date
 from pathlib import Path
+from urllib.parse import urlencode
 
 import pytest
 from sqlalchemy import select
 
 from app import credentials_crypto, db
 from app.api import account_view
-from app.models import SyncStatus, Transaction
+from app.models import SyncStatus, Transaction, TransactionType
 from app.phone_link import desktop, host, queue, wire
 from app.phone_link.store import JsonFile
 from app.phone_link.wire import Refused
 from app.repositories.accounts import AccountRepository
 from app.repositories.app_settings import CREDENTIALS_PATH_KEY, SPREADSHEET_ID_KEY, AppSettingRepository
 from app.repositories.categories import CategoryRepository
+from app.repositories.transactions import TransactionRepository
 from app.sync import profiles, scheduler
 from app.user_registry import UserRegistry
 from tests.android_host import ROOT
@@ -347,6 +350,55 @@ def test_what_the_phone_sends_is_checked_again(pair):
     desktop._collect({"items": rows + [{"id": "../../x"}]})
     assert [i["id"] for i in desktop.waiting_for("Asha")["items"]] == [f"{5:032d}"]
     assert len(desktop._unsent_answers()) == 5
+
+
+def test_a_probable_duplicate_is_pointed_out(pair):
+    def there(day, **changes):
+        fields = coffee(**changes)
+        with db.session_for("Asha-HDFC.db") as s:
+            TransactionRepository(s).create(
+                date=date(2026, 12, day), description=fields["description"], amount=fields["amount"],
+                transaction_type=TransactionType(fields["transaction_type"]),
+                category=CategoryRepository(s).add("Food"), account=AccountRepository(s).resolve(None), notes=None)
+            s.commit()
+
+    there(3, description="UPI CAFE")  # the bank booked it two days later
+    there(4, amount=50)  # three days
+    there(1, amount=60, transaction_type="Income")
+    for n, (profile, sheet, t) in enumerate([
+        ("Asha-HDFC", "s1", coffee()), ("Asha-HDFC", "s1", coffee(amount=50)), ("Asha-HDFC", "s1", coffee(amount=60)),
+        ("Asha-SBI-new", "s2", coffee()), ("Gone", "", coffee()),
+    ]):
+        desktop._collect({"items": [{"id": f"{n:032d}", "account": "Asha", "profile": profile, "spreadsheet_id": sheet, "transaction": t}]})
+    items = desktop.waiting_for("Asha")["items"]
+    assert [i["duplicate"] for i in items] == [{"date": "2026-12-03", "description": "UPI CAFE"}, None, None, None, None]
+    assert desktop.decide("Asha", [(items[0]["id"], True, None)])["added"] == 1  # a warning, not a refusal
+
+
+def test_the_phone_remembers_categories(phone):
+    asha = phone.browser()
+
+    def category(description, **changes):
+        query = urlencode({"profile": "Asha-HDFC", "description": description, **changes})
+        return asha.get(f"/api/phone_queue/category?{query}")
+
+    assert category("metro card 1 (06/10/26)") == (200, {"category": "Travel"})
+    assert category("Mutual fund") == (200, {"category": "SIP"})  # known as "Mutual fund 1"
+    assert category("Metro card 1", transaction_type="Income") == (200, {"category": ""})
+    assert category("Metr") == category("%%%") == (200, {"category": ""})
+    assert category("Metro card", profile="Ravi")[0] == 404
+    assert Browser(phone.url).get("/api/phone_queue/category?profile=Ravi&description=Metro")[0] == 403
+
+
+def test_the_latest_choice_is_remembered_and_a_mixed_one_is_not_guessed(desk):
+    with db.session_for("Asha-HDFC.db") as s:
+        for day, description, category in ((1, "Swiggy", "Quick"), (2, "Swiggy", "Food"), (3, "Uber home", "Travel"), (4, "Uber eats", "Food")):
+            TransactionRepository(s).create(
+                date=date(2026, 12, day), description=description, amount=1, transaction_type=TransactionType.expense,
+                category=CategoryRepository(s).add(category), account=AccountRepository(s).resolve(None), notes=None)
+        s.flush()
+        remembered = TransactionRepository(s).remembered_category
+        assert (remembered("swiggy", "Expense"), remembered("Uber", "Expense")) == ("Food", None)
 
 
 # ---------- nothing twice, nothing lost ----------

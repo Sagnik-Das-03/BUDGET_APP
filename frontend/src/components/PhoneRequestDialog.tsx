@@ -4,6 +4,7 @@ import { Smartphone } from 'lucide-react';
 import { fmtMoneyExact } from '../lib/format';
 import { useDecide, usePhoneInbox } from '../lib/usePhoneInbox';
 import { Button } from '@/components/ui/button';
+import { PossibleDuplicate } from './PossibleDuplicate';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 
 const SHOWN = 4;
@@ -18,7 +19,8 @@ export function PhoneRequestDialog() {
   const [open, setOpen] = useState(false);
   const decide = useDecide(() => setOpen(false));
   const data = inbox.data;
-  const items = data?.items ?? [];
+  // Possible duplicates first, so none hides under "and 3 more".
+  const items = [...(data?.items ?? [])].sort((a, b) => Number(!!b.duplicate) - Number(!!a.duplicate));
 
   useEffect(() => {
     const now = data?.items ?? [];
@@ -49,6 +51,7 @@ export function PhoneRequestDialog() {
               <div className="min-w-0 flex-1">
                 <div className="truncate font-medium">{i.description}</div>
                 <div className="truncate text-xs text-muted-foreground">{i.date} · {i.category} · {i.profile}</div>
+                <PossibleDuplicate item={i} />
               </div>
               <span className="tabular-nums">{i.transaction_type === 'Income' ? '+' : ''}{fmtMoneyExact(i.amount)}</span>
             </li>

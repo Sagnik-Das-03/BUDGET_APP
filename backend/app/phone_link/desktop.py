@@ -10,6 +10,7 @@ import select
 import socket
 import threading
 import time
+from datetime import date
 from typing import Optional
 
 from sqlalchemy import select as sql_select
@@ -33,6 +34,7 @@ SESSION_SECONDS = 300
 CALL_EVERY = 3
 PROBE_SECONDS = 0.8
 NEARBY_SECONDS = 12
+DUPLICATE_DAYS = 2  # a bank often books a payment later
 
 _LINK_PATH = BASE_DIR / "data" / ".phone_link"
 _inbox_file = JsonFile(BASE_DIR / "data" / "phone_inbox.json", {"items": {}})
@@ -364,17 +366,32 @@ def _for_account(inbox: dict, account: str) -> list[tuple[dict, Optional[dict]]]
     return out
 
 
+def _already_there(session, item: dict) -> Optional[dict]:
+    """Probably the same purchase, e.g. from a bank import."""
+    t = item["transaction"]
+    day = date.fromisoformat(t["date"])
+    found = TransactionRepository(session).find_duplicates(
+        date=day, amount=t["amount"], transaction_type=t["transaction_type"], days=DUPLICATE_DAYS)
+    if not found:
+        return None
+    closest = min(found, key=lambda f: abs(f.date - day))
+    return {"date": closest.date.isoformat(), "description": closest.description}
+
+
 def waiting_for(account: str) -> dict:
     with _inbox_lock:
         rows = _for_account(_inbox_file.read(), account)
-    profiles = {}
+    profiles, duplicates = {}, {}
     for owner in {o["username"]: o for _, o in rows if o}.values():
         create_empty_db(owner["db_file"])
         with session_for(owner["db_file"]) as session:
             profiles[owner["username"]] = [c.name for c in CategoryRepository(session).list()]
+            for item in (i for i, o in rows if o and o["username"] == owner["username"]):
+                duplicates[item["id"]] = _already_there(session, item)
     return {
         "items": [{"id": i["id"], "received_at": i["received_at"], **i["transaction"],
-                   "profile": o["username"] if o else i["profile"], "profile_exists": o is not None} for i, o in rows],
+                   "profile": o["username"] if o else i["profile"], "profile_exists": o is not None,
+                   "duplicate": duplicates.get(i["id"])} for i, o in rows],
         "categories": profiles,
     }
 

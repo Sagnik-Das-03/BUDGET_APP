@@ -1,5 +1,5 @@
 import json
-from datetime import date as date_type, datetime
+from datetime import date as date_type, datetime, timedelta
 
 from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.orm import Session, joinedload
@@ -122,6 +122,27 @@ class TransactionRepository:
         )
         return self.session.scalar(stmt)
 
+    def remembered_category(self, description: str, transaction_type: str) -> Optional[str]:
+        """What this was filed under last time, ignoring case and a trailing
+        date. Failing that, what "Swiggy dinner" and "Swiggy lunch" say about
+        "Swiggy" (or the other way round), if they all agree."""
+        base = normalize_description(description)
+        if len(base) < 3:
+            return None
+        related = set()
+        for past, category in self.session.execute(
+            select(Transaction.description, Category.name)
+            .join(Category, Transaction.category_id == Category.id)
+            .where(Transaction.deleted_at.is_(None), Transaction.transaction_type == transaction_type)
+            .order_by(Transaction.date.desc(), Transaction.id.desc())
+        ):
+            other = normalize_description(past)
+            if other == base:
+                return category
+            if len(other) >= 3 and (other.startswith(base + " ") or base.startswith(other + " ")):
+                related.add(category)
+        return related.pop() if len(related) == 1 else None
+
     def suggest_from_rules(self, description: str) -> Optional[dict]:
         """Recognizes a RECURRING transaction that category_for_description()'s
         exact match misses - e.g. "Zomato (06/10/26)" vs "Zomato (07/11/26)",
@@ -227,11 +248,12 @@ class TransactionRepository:
             self.session.add(DismissedRecurringIncome(amount=round(amount, 2), period_key=period_key))
             self.session.commit()
 
-    def find_duplicates(self, *, date: date_type, amount: float, transaction_type: str) -> list[Transaction]:
+    def find_duplicates(self, *, date: date_type, amount: float, transaction_type: str, days: int = 0) -> list[Transaction]:
         """Same date + type + amount (to the paisa) as an existing active transaction -
-        used by CSV import to flag likely-already-entered rows before they're committed."""
+        used by CSV import to flag likely-already-entered rows before they're committed.
+        `days` also accepts dates that far apart: a bank often books a payment later."""
         stmt = select(Transaction).where(
-            Transaction.date == date,
+            Transaction.date.between(date - timedelta(days=days), date + timedelta(days=days)),
             Transaction.transaction_type == transaction_type,
             Transaction.deleted_at.is_(None),
         )

@@ -723,6 +723,16 @@ before adding anything.
    ones are saved in their own profile and synced to its Sheet, also when that
    profile isn't the open one.
 
+Helpers along the way:
+
+- **The category fills itself in** from what that profile filed the same
+  description under before. Choosing one yourself always wins.
+- **Possible duplicates are marked** on the desktop: same type and amount, two
+  days apart at most, in the same profile. It's a warning; you can still accept.
+- **An evening reminder** on the phone, around 8 pm, if something hasn't been
+  sent yet. It works with the server off. To switch it off: Android's settings
+  for this app, *Notifications*, *Queue reminder*.
+
 How it's kept safe (`backend/app/phone_link/`):
 
 - **Off unless you switch it on.** Nothing looks, listens or answers otherwise.

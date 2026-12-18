@@ -1,6 +1,8 @@
 """On the phone: its queue, and the door the linked desktop knocks on. The
 queue is the one thing this otherwise read-only server lets anyone add to."""
-from fastapi import APIRouter, Body, Depends, HTTPException
+from typing import Literal
+
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from app._pydantic_compat import model_to_dict
@@ -10,6 +12,7 @@ from app.phone_link import host, queue
 from app.phone_link.wire import Refused
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
+from app.repositories.transactions import TransactionRepository
 from app.schemas import TransactionIn
 from app.user_registry import registry
 
@@ -46,6 +49,23 @@ def _view(account: str) -> dict:
     }
 
 
+def _profile(account: str, name: str) -> dict:
+    user = next((u for u in registry.tenants_for_account(account) if u["username"] == name), None)
+    if not user:
+        raise HTTPException(404, "That isn't one of your profiles.")
+    return user
+
+
+@router.get("/category")
+def category(
+    profile: str, description: str = Query(max_length=255), transaction_type: Literal["Income", "Expense"] = "Expense",
+    account: str = Depends(logged_in_account),
+):
+    """What that profile usually files this under, or ""."""
+    with session_for(_profile(account, profile)["db_file"]) as session:
+        return {"category": TransactionRepository(session).remembered_category(description, transaction_type) or ""}
+
+
 @router.get("")
 def show(account: str = Depends(logged_in_account)):
     return _view(account)
@@ -53,9 +73,7 @@ def show(account: str = Depends(logged_in_account)):
 
 @router.post("")
 def add(payload: QueueIn, account: str = Depends(logged_in_account)):
-    user = next((u for u in registry.tenants_for_account(account) if u["username"] == payload.profile), None)
-    if not user:
-        raise HTTPException(404, "That isn't one of your profiles.")
+    user = _profile(account, payload.profile)
     t = payload.transaction
     if not t.category.strip():
         raise HTTPException(422, "Choose a category.")

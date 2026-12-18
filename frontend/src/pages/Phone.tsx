@@ -7,6 +7,7 @@ import type { NearbyPhone, PhoneInbox } from '../lib/types';
 import { useConfirmDialog } from '../lib/useConfirmDialog';
 import { useDecide, usePhoneInbox } from '../lib/usePhoneInbox';
 import { PhoneRadar } from '../components/PhoneRadar';
+import { PossibleDuplicate } from '../components/PossibleDuplicate';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -260,6 +261,7 @@ function Waiting({ data }: { data: PhoneInbox }) {
                   <TableCell>
                     {i.description}
                     {i.notes && <div className="text-xs text-muted-foreground">{i.notes}</div>}
+                    <PossibleDuplicate item={i} />
                   </TableCell>
                   <TableCell>
                     <Badge variant="secondary">{i.profile}</Badge>

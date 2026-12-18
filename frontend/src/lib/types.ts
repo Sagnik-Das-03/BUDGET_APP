@@ -532,7 +532,11 @@ export interface PhoneInbox {
   nearby: boolean;
   error: string;
   linking: { name: string; code: string } | null;
-  items: (QueuedTransaction & { received_at: number; profile_exists: boolean })[];
+  items: (QueuedTransaction & {
+    received_at: number; profile_exists: boolean;
+    /** One already in that profile that is probably the same purchase. */
+    duplicate: { date: string; description: string } | null;
+  })[];
   categories: Record<string, string[]>;
 }
 

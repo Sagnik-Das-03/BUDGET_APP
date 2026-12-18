@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Monitor, Plus, Search, Send, X } from 'lucide-react';
 import { api } from '../lib/api';
@@ -117,7 +117,20 @@ function AddForm({ data, onAdded }: { data: PhoneQueue; onAdded: (d: PhoneQueue)
   const categories = profile?.categories ?? [];
   // Each profile has its own list; keep the choice only where it exists.
   const known = categories.some((c) => c.name === category) ? category : '';
-  const picked = known || (type === 'Income' ? categories.find((c) => c.is_income)?.name ?? '' : '');
+
+  // What this profile filed the same description under before. Choosing one by hand wins.
+  const typed = description.trim();
+  const [asked, setAsked] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setAsked(typed), 300);
+    return () => clearTimeout(timer);
+  }, [typed]);
+  const memory = useQuery({
+    queryKey: ['queueCategory', profile?.name, asked, type], queryFn: () => api.queueCategory(profile.name, asked, type),
+    enabled: !known && !!profile && asked.length >= 3, staleTime: 60_000, retry: false,
+  });
+  const remembered = asked === typed && categories.some((c) => c.name === memory.data?.category) ? memory.data!.category : '';
+  const picked = known || remembered || (type === 'Income' ? categories.find((c) => c.is_income)?.name ?? '' : '');
   const ready = !!profile && !!picked && !!description.trim() && Number(amount) > 0 && !!date;
 
   const add = useMutation({
@@ -125,7 +138,7 @@ function AddForm({ data, onAdded }: { data: PhoneQueue; onAdded: (d: PhoneQueue)
       date, description: description.trim(), amount: Number(amount), transaction_type: type, category: picked,
       account: profile.accounts.includes(account) ? account : null,
     }),
-    onSuccess: (d) => { onAdded(d); setDescription(''); setAmount(''); },
+    onSuccess: (d) => { onAdded(d); setDescription(''); setAmount(''); setCategory(''); },
   });
 
   return (
@@ -150,6 +163,9 @@ function AddForm({ data, onAdded }: { data: PhoneQueue; onAdded: (d: PhoneQueue)
           </div>
           <Choice id="q-profile" label="Profile" value={profile?.name ?? ''} onChange={setChosen} options={data.profiles.map((p) => p.name)} />
           <Choice id="q-category" label="Category" value={picked} onChange={setCategory} options={categories.map((c) => c.name)} placeholder="Choose…" />
+          {!known && remembered && (
+            <p className="col-span-2 -mt-1 text-xs text-muted-foreground">Category picked from your past transactions.</p>
+          )}
           {profile && profile.accounts.length > 1 && (
             <div className="col-span-2">
               <Choice id="q-account" label="Account" value={profile.accounts.includes(account) ? account : ''} onChange={setAccount} options={profile.accounts} placeholder="The usual one" />

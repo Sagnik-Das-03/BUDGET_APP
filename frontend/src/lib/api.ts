@@ -437,6 +437,8 @@ export const api = {
   queueAdd: (profile: string, transaction: {
     date: string; description: string; amount: number; transaction_type: string; category: string; account: string | null;
   }) => request<PhoneQueue>('/api/phone_queue', { method: 'POST', body: JSON.stringify({ profile, transaction }) }),
+  queueCategory: (profile: string, description: string, transaction_type: string) =>
+    request<{ category: string }>(`/api/phone_queue/category?${new URLSearchParams({ profile, description, transaction_type })}`),
   queueSend: () => request<PhoneQueue>('/api/phone_queue/send', { method: 'POST' }),
   queueSearch: (on: boolean) => request<PhoneQueue>('/api/phone_queue/search', { method: 'POST', body: JSON.stringify({ on }) }),
   queueRemove: (id: string) => request<PhoneQueue>(`/api/phone_queue/${id}/remove`, { method: 'POST' }),
