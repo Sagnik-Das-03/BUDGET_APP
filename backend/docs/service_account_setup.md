@@ -37,11 +37,18 @@ so it never touches the broad `idenza-vm` compute credential. This takes about
 
 ## 5. Wire it into the app
 
+The simplest way: in your own profile, open **Settings > Google Sheets sync**
+and upload the JSON file. It's stored encrypted, for that profile only, and you
+can delete the download afterwards. Then set the spreadsheet ID there too (step
+6) instead of in `.env`.
+
+To share one key between every profile that has none of its own, use `.env`:
+
 1. Move the downloaded JSON file somewhere outside this project folder, e.g.
    `C:\Users\<you>\.budget_tracker\credentials.json` - keeping credentials out
    of any folder that might later become a git repo is worth the small
    inconvenience.
-2. Open `budget_tracker\.env` (copy from `.env.example` if it doesn't exist yet)
+2. Open `budget_tracker\backend\.env` (copy from `.env.example` if it doesn't exist yet)
    and set:
    ```
    GOOGLE_SERVICE_ACCOUNT_KEY_PATH=C:\Users\<you>\.budget_tracker\credentials.json
@@ -62,7 +69,8 @@ spreadsheet, create it yourself:
    **Editor** access, and uncheck "Notify people" (it's a bot, not a person)
 3. Copy the spreadsheet ID out of its URL:
    `https://docs.google.com/spreadsheets/d/`**`THIS_PART`**`/edit`
-4. In `budget_tracker\.env`, set:
+4. Enter it in **Settings > Google Sheets sync**. For the very first
+   profile only, you can set it in `budget_tracker\backend\.env` instead:
    ```
    GOOGLE_SPREADSHEET_ID=<the ID you copied>
    OWNER_EMAIL=you@gmail.com
@@ -79,12 +87,23 @@ refused.)
 
 Start the app (`run.bat`), open **Settings**, and confirm "Credentials: ✓
 configured" and a spreadsheet ID is set. Click **Sync Now** on any page, or
-wait for the next automatic cycle. Check the **Logs** page for the result -
+wait for the next automatic cycle. Open **Sync Logs** (top right) for the result -
 errors there are self-explanatory (e.g. it'll tell you directly if the sheet
 isn't shared with the service account yet).
 
 ## Rotating or revoking the key later
 
 If the key is ever exposed: **APIs & Services > Credentials**, open the service
-account, **Keys** tab, delete the old key, create a new one, and update `.env`.
+account, **Keys** tab, delete the old key, create a new one, and upload it in
+Settings (or update `.env`, wherever the old one was).
 Deleting the key immediately revokes it - no separate "disconnect" step needed.
+
+## The phone app's key
+
+The Android app uses a **second** service account, so a lost phone can never
+change your Sheets. Repeat steps 3 and 4 with another name (e.g.
+`budget-tracker-phone`), then share the manifest spreadsheet and each profile's
+spreadsheet with its email as **Viewer**, not Editor. Copy the JSON file to the
+phone, choose it in the app under **Security > Google key**, and delete the
+file. The app keeps it encrypted. See "Viewing your dashboard from your phone"
+in the main README.

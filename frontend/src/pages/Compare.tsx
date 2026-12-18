@@ -8,6 +8,7 @@ import { fmtMoney, fmtPct } from '../lib/format';
 import { monthToDateBounds, shiftMonthValue, shiftWeekValue, thisMonthValue, thisWeekValue } from '../lib/dates';
 import { PeriodPicker, resolvePeriod, type PeriodValue } from '../components/PeriodPicker';
 import { CompareRecapCard } from '../components/CompareRecapCard';
+import { useCapabilities } from '../lib/useCapabilities';
 import { usePalette } from '../lib/usePalette';
 import { useIsDark } from '@/lib/useIsDark';
 import { chartTheme } from '@/lib/chartTheme';
@@ -35,15 +36,22 @@ function deltaPct(a: number, b: number): number | null {
   return (a - b) / Math.abs(b);
 }
 
-function DeltaCell({ a, b }: { a: number; b: number }) {
+// `upIsBad`: spending more is the one metric where a rise isn't good news.
+function DeltaCell({ a, b, upIsBad = false }: { a: number; b: number; upIsBad?: boolean }) {
   const d = deltaPct(a, b);
   if (d === null) return <span className="text-muted-foreground">—</span>;
-  const up = d >= 0;
+  if (Math.abs(d) < 0.0005) return <span className="text-muted-foreground">0.0%</span>;
+  const up = d > 0;
   return (
-    <span className={cn(up ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive')}>
+    <span className={cn(up !== upIsBad ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive')}>
       {up ? '▲' : '▼'} {Math.abs(d * 100).toFixed(1)}%
     </span>
   );
+}
+
+function fmtSignedPct(d: number): string {
+  const pct = Math.round(d * 100) || 0; // never "-0%"
+  return `${pct > 0 ? '+' : ''}${pct}%`;
 }
 
 function monthPeriod(month: string): PeriodValue {
@@ -69,6 +77,7 @@ function referenceMonthPeriod(targetMonth: string, todayDay: number): PeriodValu
 }
 
 export function Compare() {
+  const { has } = useCapabilities();
   const thisMonth = thisMonthValue();
   const thisWeek = thisWeekValue();
   const thisYear = String(new Date().getFullYear());
@@ -145,8 +154,8 @@ export function Compare() {
         borderColor: t.tooltipBorder,
         textStyle: { color: t.text },
       },
-      legend: { bottom: 0, textStyle: { color: t.muted } },
-      grid: { left: 60, right: 20, top: 20, bottom: 60 },
+      legend: { top: 0, type: 'scroll', textStyle: { color: t.muted } },
+      grid: { left: 0, right: 8, top: 40, bottom: 0, containLabel: true },
       xAxis: { type: 'category', data: names, axisLabel: { rotate: 30, color: t.muted }, axisLine: { lineStyle: { color: t.grid } } },
       yAxis: { type: 'value', splitLine: { lineStyle: { color: t.grid } }, axisLabel: { color: t.muted } },
       series: [
@@ -261,7 +270,7 @@ export function Compare() {
               <span className="font-semibold">Biggest mover: {biggestMover.category}</span>
               <span>
                 {biggestMover.delta > 0 ? 'up' : 'down'} {fmtMoney(Math.abs(biggestMover.delta))}
-                {biggestMover.deltaPct !== null && ` (${biggestMover.delta > 0 ? '+' : ''}${(biggestMover.deltaPct * 100).toFixed(0)}%)`}
+                {biggestMover.deltaPct !== null && ` (${fmtSignedPct(biggestMover.deltaPct)})`}
               </span>
             </div>
           )}
@@ -285,7 +294,7 @@ export function Compare() {
                       <TableCell>{m.label}</TableCell>
                       <TableCell className="text-right tabular-nums">{fmtMoney(a)}</TableCell>
                       <TableCell className="text-right tabular-nums">{fmtMoney(b)}</TableCell>
-                      <TableCell className="text-right"><DeltaCell a={a} b={b} /></TableCell>
+                      <TableCell className="text-right"><DeltaCell a={a} b={b} upIsBad={m.key === 'expenses'} /></TableCell>
                     </TableRow>
                   );
                 })}
@@ -344,7 +353,7 @@ export function Compare() {
                       ) : row.a === 0 ? (
                         <span className="text-muted-foreground">Gone</span>
                       ) : (
-                        `${row.deltaPct! > 0 ? '+' : ''}${(row.deltaPct! * 100).toFixed(0)}%`
+                        fmtSignedPct(row.deltaPct!)
                       )}
                     </TableCell>
                   </TableRow>
@@ -353,11 +362,11 @@ export function Compare() {
             </Table>
           </Card>
 
-          <CompareRecapCard
+          {has('ai') && <CompareRecapCard
             labelA={resolvedA.label} labelB={resolvedB.label}
             dateFromA={resolvedA.date_from} dateToA={resolvedA.date_to}
             dateFromB={resolvedB.date_from} dateToB={resolvedB.date_to}
-          />
+          />}
         </>
       )}
     </>

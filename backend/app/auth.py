@@ -35,6 +35,10 @@ def set_password_provider(fn: Optional[Callable[[str], Optional[bool]]]) -> None
     _password_provider = fn
 
 
+def has_password_provider() -> bool:
+    return _password_provider is not None
+
+
 def require_auth(credentials: HTTPBasicCredentials = Depends(security)) -> None:
     if _password_provider is not None:
         submitted = credentials.password if credentials is not None else ""
@@ -76,12 +80,12 @@ def require_auth(credentials: HTTPBasicCredentials = Depends(security)) -> None:
 def is_admin_profile_active() -> bool:
     """The in-app docs (frontend/public/docs and the live /api/schema and
     /api/docs/* endpoints behind them) are for whoever runs the install:
-    only while the admin profile is active, and never on the read-only
-    Android host. Admin is gated by its own password, so this is the same
-    bar as the Admin page itself."""
-    from app.config import settings
+    only while the admin profile is active. Admin is gated by its own
+    password, so this is the same bar as the Admin page itself. On the
+    Android host "active" means this browser's own signed login (see
+    UserRegistry.set_active_resolver)."""
     from app.user_registry import ADMIN_USERNAME, registry
-    return not settings.read_only_mode and registry.get_active() == ADMIN_USERNAME
+    return registry.get_active() == ADMIN_USERNAME
 
 
 def require_admin_profile() -> None:

@@ -18,6 +18,7 @@ from fastapi.routing import APIRoute
 from sqlalchemy import func, inspect, select
 
 from app import models
+from app.auth import has_password_provider
 from app.config import BASE_DIR, settings
 from app.db import Base, _db_path_for, db_file_size, session_for
 from app.repositories.app_settings import (
@@ -116,7 +117,7 @@ def registry_graph():
     return {
         "registry_file": "data/users_registry.yaml",
         "active": active,
-        "lan_password": bool(registry.get_lan_auth()),
+        "lan_password": has_password_provider() or bool(registry.get_lan_auth()),
         "secrets": {
             "credentials_key": (data_dir / ".credentials_key").exists(),
             "account_session_secret": (data_dir / ".account_session_secret").exists(),

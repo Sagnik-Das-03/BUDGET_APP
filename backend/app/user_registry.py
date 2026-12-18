@@ -5,7 +5,7 @@ import re
 import secrets
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 import yaml
 
@@ -54,6 +54,7 @@ class UserRegistry:
 
     def __init__(self, path: Path = REGISTRY_PATH):
         self.path = path
+        self._active_resolver: Optional[Callable[[], Optional[str]]] = None
 
     def _exists(self) -> bool:
         """Whether a registry already exists in EITHER format - used by
@@ -93,7 +94,17 @@ class UserRegistry:
     def list_users(self) -> list[dict]:
         return self._load()["users"]
 
+    def set_active_resolver(self, fn: Optional[Callable[[], Optional[str]]]) -> None:
+        """Lets a host decide who is active per REQUEST instead of per
+        install. The Android host serves several browsers at once, each
+        logged into its own profile, so it answers from that browser's cookie
+        (android/app/src/main/python/server.py); every route that asks "who
+        is active" then works there unchanged. Never set on desktop."""
+        self._active_resolver = fn
+
     def get_active(self) -> Optional[str]:
+        if self._active_resolver is not None:
+            return self._active_resolver()
         return self._load().get("active")
 
     def get_db_file(self, username: str) -> Optional[str]:

@@ -81,7 +81,7 @@ export function CategoryGroupsCard() {
           ))}
         </div>
         <form
-          className="flex flex-wrap items-center gap-3"
+          data-add-form className="flex flex-wrap items-center gap-3"
           onSubmit={(e) => { e.preventDefault(); if (name.trim()) create.mutate(); }}
         >
           <ColorSwatchInput size="sm" value={color} onChange={setColor} title="New group color" />

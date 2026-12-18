@@ -12,148 +12,207 @@ COLLECTS it changes (a shadcn password field instead of the browser's
 native prompt - see frontend/src/lib/lanAuth.ts). The frontend builds the
 same Authorization: Basic header itself and attaches it to every request.
 
-Where things live (all bundled inside this app's Python source tree, next
-to this file - Chaquopy extracts the whole src/main/python/ directory to
-app-private storage on install):
+Where things live: bundled code sits next to this file. Everything written at
+runtime goes to the app's private storage (env_setup.py's BUDGET_TRACKER_HOME),
+which survives app updates:
 
-    dashboard_credentials.json  - the READ-ONLY service account key. Must be
-                                  shared as VIEWER (never Editor) on the
-                                  manifest spreadsheet below AND on every
-                                  viewer's own spreadsheet it lists. NOT
-                                  checked into git - copy it here before
-                                  building (see auth_glue.py's docstring for
-                                  the LAN password, a separate concern).
     auth_config.json             the LAN password's salted hash (see
-                                  auth_glue.py) - set from the app's "LAN
-                                  Password" card, never over HTTP.
-    viewers.json                 the local mirror of the manifest sheet
-                                  (see viewers.py) - who can be viewed here,
-                                  refreshed automatically, never hand-edited.
-    data/                        per-viewer SQLite files (app/db.py's normal
-                                  per-user-file convention, reused here for
-                                  "viewer" instead of "user") plus the
-                                  registry app/db.py bootstraps by default -
-                                  unused here since viewers.py never touches
-                                  the registry, but harmless.
+                                  auth_glue.py) - set from the app's Security
+                                  card, never over HTTP.
+    data/                        users_registry.yaml, the local mirror of the
+                                  manifest sheet (see viewers.py) - who can
+                                  log in here, refreshed automatically, never
+                                  hand-edited - plus one SQLite file per
+                                  profile.
+
+The READ-ONLY service account key is in neither place: it's added from the
+app's Security card and stored encrypted by the phone's keystore (KeyVault.kt),
+never bundled in the APK. It must be shared as VIEWER (never Editor) on the
+manifest spreadsheet AND on every profile's own spreadsheet it lists.
+
     static/                      a copy of frontend/dist - the SAME build
                                   the desktop app serves.
 """
 import env_setup  # noqa: F401 - side effect: sets env vars app.* reads, see its docstring
 
 import threading
-import time
+from contextvars import ContextVar
+from typing import Optional
 
 import auth_glue
+import traffic
 import viewers
+from app.account_session import TOKEN_TTL_SECONDS, create_token, verify_token
 from app.auth import set_password_provider
+from app.user_registry import ADMIN_USERNAME, registry
 
 set_password_provider(auth_glue.check_password)
+
+# Which profile THIS browser is logged into: a signed token (the cookie can't
+# be forged to skip a password), copied off each request by _ProfileCookie.
+PROFILE_COOKIE = "profile_session"
+# Usernames can't contain ".", so an account's own login token - signed with
+# the same key - can never pass for the profile of the same name.
+_TOKEN_PREFIX = "profile."
+_request_profile: ContextVar[Optional[str]] = ContextVar("request_profile", default=None)
+
+
+def _profile_in(token: Optional[str]) -> Optional[str]:
+    value = verify_token(token)
+    if not value or not value.startswith(_TOKEN_PREFIX):
+        return None
+    name = value[len(_TOKEN_PREFIX):]
+    return name if registry.exists(name) else None
+
+
+def _current_profile() -> Optional[str]:
+    return _profile_in(_request_profile.get())
+
+
+# From here on every "who is active" in app/ means "in this browser".
+registry.set_active_resolver(_current_profile)
 
 REFRESH_INTERVAL_SECONDS = 60
 
 
-def _background_refresh_loop() -> None:
-    while True:
+def _background_refresh_loop(stopped: threading.Event) -> None:
+    while not stopped.is_set():
         try:
             viewers.refresh_all()
         except Exception:
             pass  # a transient Sheets/network hiccup - try again next tick
-        time.sleep(REFRESH_INTERVAL_SECONDS)
+        stopped.wait(REFRESH_INTERVAL_SECONDS)
 
 
-def _install_viewer_routes(app) -> None:
-    """The web app's UserSwitcher.tsx (ReadOnlyUserSwitcher) calls these -
-    the same small contract the old android_dashboard/server.py used to
-    serve directly. GET, not POST, even for switching: app/main.py's
-    enforce_read_only middleware blocks every non-GET/HEAD/OPTIONS request
-    on this `app` instance, including routes added here afterwards, and
-    picking who to VIEW isn't a ledger write worth carving a middleware
-    exception for. Spliced in at the FRONT of app.routes, not appended -
-    app/main.py's own catch-all SPA route ("/{full_path:path}") is a path
-    converter that matches everything, so routes added after it would never
-    be reached if simply appended.
+def _cookie_token(scope) -> Optional[str]:
+    from starlette.requests import Request
+    return Request(scope).cookies.get(PROFILE_COOKIE)
+
+
+class _ProfileCookie:
+    """Plain ASGI, not BaseHTTPMiddleware: a ContextVar set here is copied
+    into the routes' worker threads."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            _request_profile.set(_cookie_token(scope))
+        await self.app(scope, receive, send)
+
+
+def _install_session_routes(app) -> None:
+    """Replaces the two desktop routes that act on the whole install
+    (switching profile, logging out) with per-browser ones; every other
+    route is the desktop's own. Same rules as app/api/users.py's
+    activate_user. Spliced in at the FRONT of app.routes so they win over
+    the originals and the catch-all SPA route.
 
     dependencies=[Depends(require_auth)] is required here explicitly - a
-    freshly created APIRouter has no idea about the LAN password gate every
-    other router gets via app.main's `dependencies=_auth` on
-    include_router(). Without this, an early version of this file let
-    anyone on the LAN read the viewer list (names + whether each has a
-    password) with no LAN password at all."""
+    fresh APIRouter knows nothing of the LAN password gate the other routers
+    get in app.main."""
     import fastapi
     from fastapi import Depends
 
+    from app.api.account_login import ACCOUNT_COOKIE
+    from app.api.users import ActivateIn, UserOut, _to_out
     from app.auth import require_auth
 
     router = fastapi.APIRouter(dependencies=[Depends(require_auth)])
 
-    @router.get("/users")
-    def _list_viewers():
-        return [
-            {"name": name, "has_password": viewers.has_password(name)}
-            for name in viewers.list_viewers()
-        ]
+    @router.post("/api/users/{username}/activate", response_model=UserOut)
+    def _activate(
+        username: str, response: fastapi.Response, payload: ActivateIn = ActivateIn(),
+        account_session: Optional[str] = fastapi.Cookie(default=None),
+    ):
+        user = registry.get_user(username)
+        if not user:
+            raise fastapi.HTTPException(404, f"Profile {username!r} not found")
+        if username == ADMIN_USERNAME and not user.get("password_hash"):
+            # Desktop treats "no password yet" as open; here that would show
+            # every profile's details to the whole Wi-Fi.
+            raise fastapi.HTTPException(403, "Set an admin password in the main app first.")
+        if user.get("account"):
+            if verify_token(account_session) != user["account"]:
+                raise fastapi.HTTPException(403, f"Log in to account {user['account']!r} first")
+        elif not registry.verify_password(username, payload.password or ""):
+            raise fastapi.HTTPException(403, "Incorrect password")
+        response.set_cookie(
+            PROFILE_COOKIE, create_token(_TOKEN_PREFIX + username),
+            httponly=True, samesite="lax", max_age=TOKEN_TTL_SECONDS,
+        )
+        return _to_out(user, username)
 
-    @router.get("/api/active_user")
-    def _get_active_viewer(viewer: str = fastapi.Cookie(default=None)):
-        # This browser's own cookie wins if it names a real viewer -
-        # otherwise fall back to the server-wide default (set from
-        # MainActivity.kt, or auto-picked by get_active_viewer()). See
-        # viewers.py's module docstring for why there are two mechanisms.
-        name = viewer if (viewer and viewer in viewers.list_viewers()) else viewers.get_active_viewer()
-        if name is None:
-            raise fastapi.HTTPException(404, "No viewers available yet, or all require a password")
-        return {"name": name}
-
-    @router.get("/api/active_user/{name}")
-    def _set_active_viewer(name: str, response: fastapi.Response, password: str = ""):
-        # check_viewer_password(), NOT activate_viewer() - this must never
-        # touch the shared global default, or switching from one browser
-        # would yank every other device currently viewing the dashboard.
-        # The cookie scopes the choice to THIS browser only.
-        try:
-            viewers.check_viewer_password(name, password)
-        except viewers.WrongPassword as e:
-            raise fastapi.HTTPException(401, str(e)) from e
-        except ValueError as e:
-            raise fastapi.HTTPException(404, str(e)) from e
-        response.set_cookie("viewer", name, httponly=True, samesite="lax", max_age=60 * 60 * 24 * 30)
-        return {"name": name}
+    @router.post("/api/account/logout")
+    def _logout(response: fastapi.Response):
+        response.delete_cookie(ACCOUNT_COOKIE)
+        response.delete_cookie(PROFILE_COOKIE)
+        return {"logged_out": True}
 
     app.routes[0:0] = router.routes
 
 
 def _install_session_override(app) -> None:
-    """Makes every /api/* read (dashboard, transactions, categories, ...)
-    resolve per-browser instead of through app.db's single process-wide
-    "currently active" engine - without this, two devices open on the
-    dashboard at once would fight over one shared pointer: switching viewer
-    on one browser would silently switch what the OTHER browser sees too,
-    mid-session. FastAPI's dependency_overrides is the officially-supported
-    way to swap this in for exactly this `app` instance, with ZERO changes
-    to app/db.py or any app/api/*.py route - they all just keep writing
-    `Depends(get_session)` same as desktop."""
+    """Every /api/* read resolves to this browser's own profile instead of
+    app.db's single process-wide engine, so two devices never fight over one
+    pointer. dependency_overrides is FastAPI's supported way to swap that in
+    without touching any route."""
     import fastapi
 
     from app.db import get_session
 
-    def _per_browser_session(viewer: str = fastapi.Cookie(default=None)):
-        name = viewer if (viewer and viewer in viewers.list_viewers()) else viewers.get_active_viewer()
+    def _per_browser_session():
+        name = registry.get_active()
         if name is None:
-            raise fastapi.HTTPException(404, "No viewer selected - switch to one first")
+            raise fastapi.HTTPException(403, "Log in to a profile first")
         yield from viewers.get_request_session(name)
 
     app.dependency_overrides[get_session] = _per_browser_session
 
 
-def start_server(host: str = "0.0.0.0", port: int = 8000) -> None:
-    import uvicorn
+_app = None
+_server = None
 
+
+def build_app():
+    """Once per process: Start after Stop reuses the same app."""
+    global _app
+    if _app is not None:
+        return _app
     from app.main import app
 
-    _install_viewer_routes(app)
+    _install_session_routes(app)
     _install_session_override(app)
-    threading.Thread(target=_background_refresh_loop, daemon=True).start()
-    uvicorn.run(app, host=host, port=port, log_level="info")
+    app.add_middleware(_ProfileCookie)
+    # Last added is outermost.
+    app.add_middleware(traffic.TrafficMiddleware, profile_of=lambda scope: _profile_in(_cookie_token(scope)))
+    _app = app
+    return app
+
+
+def start_server(host: str = "0.0.0.0", port: int = 8000) -> None:
+    """Blocks until stop_server()."""
+    global _server
+    import uvicorn
+
+    # A short grace period: a browser holding a connection open would
+    # otherwise keep "Stop" waiting forever.
+    _server = uvicorn.Server(uvicorn.Config(
+        build_app(), host=host, port=port, log_level="info", timeout_graceful_shutdown=2,
+    ))
+    stopped = threading.Event()
+    threading.Thread(target=_background_refresh_loop, args=(stopped,), daemon=True).start()
+    try:
+        _server.run()
+    finally:
+        stopped.set()
+        _server = None
+
+
+def stop_server() -> None:
+    if _server is not None:
+        _server.should_exit = True
 
 
 if __name__ == "__main__":

@@ -90,12 +90,15 @@ class SheetInfo:
 
 
 class GoogleSheetsService:
-    def __init__(self, credentials_path: str):
+    def __init__(self, credentials_path: str = "", *, key_text: Optional[str] = None):
+        # key_text: a host that keeps the key somewhere other than a file (the
+        # Android app, encrypted by the phone's keystore) passes it directly.
+        #
         # from_service_account_info, not _file - the key may be encrypted at
         # rest (see app.credentials_crypto), so it's read/decrypted into
         # memory here rather than handed to google-auth as a path it would
         # read (and expect to be plain JSON) itself.
-        info = json.loads(read_service_account_text(credentials_path))
+        info = json.loads(key_text or read_service_account_text(credentials_path))
         creds = service_account.Credentials.from_service_account_info(info, scopes=SCOPES)
         # build(..., http=...) instead of credentials=... (mutually exclusive
         # in googleapiclient) so the underlying httplib2.Http can be given a

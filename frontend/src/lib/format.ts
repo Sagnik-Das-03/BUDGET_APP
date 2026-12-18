@@ -1,5 +1,12 @@
+// The minus goes before the symbol, and never in front of a rounded-off zero.
+function rupees(v: number | null | undefined, options: Intl.NumberFormatOptions): string {
+  const n = Number(v || 0);
+  const digits = Math.abs(n).toLocaleString('en-IN', options);
+  return (n < 0 && /[1-9]/.test(digits) ? '-₹' : '₹') + digits;
+}
+
 export function fmtMoney(v: number | null | undefined): string {
-  return '₹' + Number(v || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 });
+  return rupees(v, { maximumFractionDigits: 0 });
 }
 
 // Like fmtMoney, but keeps paise when the value actually has them (e.g. a
@@ -7,15 +14,14 @@ export function fmtMoney(v: number | null | undefined): string {
 // for per-transaction amounts, not aggregate totals, where rounding away a
 // real entered value would misrepresent it rather than just tidy a sum.
 export function fmtMoneyExact(v: number | null | undefined): string {
-  return '₹' + Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  return rupees(v, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }
 
 export function fmtPct(v: number | null | undefined): string {
   return (Number(v || 0) * 100).toFixed(1) + '%';
 }
 
-// Signed rupee amount with the +/- in front of the symbol (fmtMoney alone
-// would render a negative as "₹-1,000", sign after the symbol).
+// Like fmtMoney, with a + on gains too.
 export function fmtMoneySigned(v: number | null | undefined): string {
   const n = Number(v || 0);
   return (n < 0 ? '-' : '+') + fmtMoney(Math.abs(n));

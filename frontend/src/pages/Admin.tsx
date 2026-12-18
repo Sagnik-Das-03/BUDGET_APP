@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Check, Folder, FolderTree, List, Loader2, Pencil, Trash2, User, X } from 'lucide-react';
 import { api } from '../lib/api';
+import { useCapabilities } from '../lib/useCapabilities';
 import { useConfirmDialog } from '../lib/useConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,6 +24,7 @@ function fmtBytes(n: number): string {
 // its own (it's not a financial profile), so its own password control lives
 // here instead.
 export function Admin() {
+  const { readOnly } = useCapabilities();
   const queryClient = useQueryClient();
   const { confirm, dialog } = useConfirmDialog();
   const stats = useQuery({ queryKey: ['userStats'], queryFn: () => api.getUserStats() });
@@ -151,8 +153,9 @@ export function Admin() {
     <>
       <h1 className="text-2xl font-bold tracking-tight">Admin</h1>
       <p className="mb-6 mt-1 text-sm text-muted-foreground">
-        Manage user profiles - each one is a fully separate database, with its own (optional)
-        Google Sheet.
+        {readOnly
+          ? 'Every profile published to this phone. Creating, renaming and deleting happens in the main app.'
+          : 'Manage user profiles - each one is a fully separate database, with its own (optional) Google Sheet.'}
       </p>
 
       {stats.data && (
@@ -223,6 +226,7 @@ export function Admin() {
                       ) : (
                         <span className="flex items-center gap-1.5">
                           <Folder className="size-3.5 text-muted-foreground" />{account}
+                          {!readOnly && <>
                           <button
                             type="button" className="text-muted-foreground/50 hover:text-foreground"
                             onClick={() => startRenameAccount(account)} aria-label={`Rename account ${account}`}
@@ -237,6 +241,7 @@ export function Admin() {
                           >
                             <Trash2 className="size-3" />
                           </button>
+                          </>}
                         </span>
                       )}
                       <span className="text-xs font-normal text-muted-foreground">{fmtBytes(totalBytes)}</span>
@@ -291,7 +296,7 @@ export function Admin() {
         </Card>
       )}
 
-      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[1fr_320px]">
+      {!readOnly && <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[1fr_320px]">
         <div>
           <Card className="p-4">
             <h2 className="mb-1 text-sm font-semibold">Trash</h2>
@@ -406,7 +411,7 @@ export function Admin() {
             </div>
           </Card>
         </div>
-      </div>
+      </div>}
 
       {dialog}
     </>

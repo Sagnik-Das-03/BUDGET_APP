@@ -20,11 +20,7 @@ export class ApiError extends Error {
   }
 }
 
-// Exported (not just used internally by `api` below) so the Android server's
-// own small endpoints (/users, /api/active_user - see UserSwitcher.tsx's
-// ReadOnlyUserSwitcher) that don't fit the desktop `api` object's shape can
-// still get the same clean error-message handling instead of duplicating it.
-export async function request<T>(path: string, options?: RequestInit): Promise<T> {
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     headers: { 'Content-Type': 'application/json', ...lanAuthHeader() },
     ...options,

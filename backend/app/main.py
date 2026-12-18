@@ -1,5 +1,6 @@
 import logging
 import os
+import re
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Request
@@ -13,6 +14,7 @@ from app.api import (
 from app.auth import is_admin_profile_active, require_admin_profile, require_auth
 from app.config import settings
 from app import db
+from app.features import FEATURES, disabled_feature_for
 from app.db import init_db, session_scope, switch_active_db
 from app.llm.router import llm_router
 from app.repositories.accounts import AccountRepository
@@ -36,6 +38,11 @@ else:
 
 app = FastAPI(title="Budget Tracker")
 
+# The only POSTs a read-only host accepts: they decide WHO is looking (a
+# cookie), never what's in the ledger. The Android host replaces the last two
+# with per-browser versions (android/app/src/main/python/server.py).
+_SESSION_POST_RE = re.compile(r"/api/account/(login|logout)|/api/users/[A-Za-z0-9_-]+/activate")
+
 
 @app.middleware("http")
 async def enforce_read_only(request: Request, call_next):
@@ -44,12 +51,23 @@ async def enforce_read_only(request: Request, call_next):
     rather than annotating each mutating endpoint individually. A no-op on
     desktop/Docker, where the flag defaults to False and this middleware
     never rejects anything."""
-    if settings.read_only_mode and request.method not in ("GET", "HEAD", "OPTIONS"):
+    if settings.read_only_mode and request.method not in ("GET", "HEAD", "OPTIONS") \
+            and not (request.method == "POST" and _SESSION_POST_RE.fullmatch(request.url.path)):
         return JSONResponse(
             {"detail": "This server is read-only - editing happens in the main app."},
             status_code=403,
         )
     return await call_next(request)
+
+
+@app.middleware("http")
+async def refuse_disabled_features(request: Request, call_next):
+    """Whatever features.yaml switches off for this host."""
+    feature = disabled_feature_for(request.url.path)
+    if feature:
+        return JSONResponse({"detail": f"'{feature}' is switched off here (features.yaml)."}, status_code=404)
+    return await call_next(request)
+
 
 _auth = [Depends(require_auth)]
 app.include_router(transactions.router, dependencies=_auth)
@@ -132,7 +150,8 @@ def on_startup() -> None:
     # push even if something tried to.
     if not settings.read_only_mode:
         scheduler.start()
-    llm_router.warm_up()
+    if FEATURES["ai"]:
+        llm_router.warm_up()
 
 
 @app.on_event("shutdown")

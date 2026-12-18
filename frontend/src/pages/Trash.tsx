@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { RotateCcw, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { fmtMoneyExact } from '../lib/format';
+import { useCapabilities } from '../lib/useCapabilities';
 import { useConfirmDialog } from '../lib/useConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -11,6 +12,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 export function Trash() {
+  const { readOnly } = useCapabilities();
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
@@ -70,7 +72,9 @@ export function Trash() {
     <>
       <h1 className="text-2xl font-bold tracking-tight">Trash</h1>
       <p className="mb-5 mt-1 text-sm text-muted-foreground">
-        Deleted transactions stay here until you restore them or delete them permanently.
+        {readOnly
+          ? 'Deleted transactions - restoring or permanently deleting them happens in the main app.'
+          : 'Deleted transactions stay here until you restore them or delete them permanently.'}
       </p>
 
       {selected.size > 0 && (
@@ -106,16 +110,16 @@ export function Trash() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="w-8 pl-6">
+              {!readOnly && <TableHead className="w-8 pl-6">
                 <Checkbox
                   checked={allVisibleSelected}
                   onCheckedChange={(v) => toggleAll(v === true)}
                   aria-label="Select all trashed transactions"
                 />
-              </TableHead>
-              <TableHead>Date</TableHead><TableHead>Description</TableHead><TableHead>Category</TableHead>
+              </TableHead>}
+              <TableHead className={readOnly ? 'pl-6' : undefined}>Date</TableHead><TableHead>Description</TableHead><TableHead>Category</TableHead>
               <TableHead>Account</TableHead><TableHead>Type</TableHead>
-              <TableHead className="text-right">Amount</TableHead><TableHead>Deleted</TableHead><TableHead></TableHead>
+              <TableHead className="text-right">Amount</TableHead>{!readOnly && <><TableHead>Deleted</TableHead><TableHead></TableHead></>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -125,26 +129,27 @@ export function Trash() {
               </TableCell></TableRow>
             ) : trash.data.map((t) => (
               <TableRow key={t.transaction_id} data-state={selected.has(t.transaction_id) ? 'selected' : undefined}>
-                <TableCell className="pl-6">
+                {!readOnly && <TableCell className="pl-6">
                   <Checkbox
                     checked={selected.has(t.transaction_id)}
                     onCheckedChange={(v) => toggleRow(t.transaction_id, v === true)}
                     aria-label={`Select ${t.description}`}
                   />
-                </TableCell>
-                <TableCell className="whitespace-nowrap">{t.date}</TableCell>
+                </TableCell>}
+                <TableCell className={`whitespace-nowrap ${readOnly ? 'pl-6' : ''}`}>{t.date}</TableCell>
                 <TableCell className="max-w-[380px] whitespace-normal break-words">{t.description}</TableCell>
                 <TableCell>{t.category}</TableCell>
                 <TableCell>{t.account}</TableCell>
                 <TableCell>{t.transaction_type}</TableCell>
                 <TableCell className="text-right tabular-nums">{fmtMoneyExact(t.amount)}</TableCell>
-                <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+                {/* The Sheet only says THAT a row was deleted, so the phone has no real date. */}
+                {!readOnly && <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
                   {new Date(t.deleted_at).toLocaleDateString()}
                   {!t.can_permanently_delete && (
                     <Badge variant="secondary" className="ml-2">awaiting sync</Badge>
                   )}
-                </TableCell>
-                <TableCell className="flex gap-2">
+                </TableCell>}
+                {!readOnly && <TableCell className="flex gap-2">
                   <Button variant="outline" size="sm" onClick={() => restore.mutate(t.transaction_id)}>
                     <RotateCcw className="size-4" /> Restore
                   </Button>
@@ -161,7 +166,7 @@ export function Trash() {
                   >
                     Delete Permanently
                   </Button>
-                </TableCell>
+                </TableCell>}
               </TableRow>
             ))}
           </TableBody>

@@ -31,8 +31,8 @@ rationale - the short version:
 - **A dedicated `admin` profile** for user management only - create, delete
   (with a real confirmation dialog), and see disk usage/transaction counts for
   every profile. It has no financial data of its own and its nav is
-  restricted to just that page, enforced by route guards, not just a hidden
-  link.
+  restricted to the Admin page and the Docs, enforced by route guards, not
+  just a hidden link.
 - **"Ask your budget"**, a local-LLM chat that answers questions against your
   real transactions - never lets the model do arithmetic (Python computes the
   exact number, the model only phrases it), shows the actual matching rows it
@@ -47,6 +47,9 @@ rationale - the short version:
   Settings), each group gets its own Dashboard tile, and you can define your
   own tiles as formulas such as `income - savings - investment`. See
   "Category groups & custom KPIs" below.
+- **On your phone too**: an Android app hosts the same dashboard, view-only,
+  for any device on your Wi-Fi, from this same codebase. See "Viewing your
+  dashboard from your phone" below.
 - **Runs entirely locally**: one process, one port, a local SQLite file as the
   source of truth. Google Sheets and the local LLM are both optional add-ons,
   not requirements to use the app.
@@ -73,9 +76,9 @@ flowchart LR
         SYNC["sync engine + scheduler<br/>(app/sync)<br/>per-user spreadsheet + credentials cache"]
     end
 
-    REG[("users_registry.json<br/>username → db file, password hash")]
+    REG[("users_registry.yaml<br/>accounts, profiles → db file,<br/>password hashes")]
     DB[("SQLite<br/>ONE active user's file<br/>+ chat history + that user's<br/>own spreadsheet_id setting")]
-    CREDS[("data/credentials/&lt;username&gt;.json<br/>per-user service account key<br/>(optional - falls back to .env)")]
+    CREDS[("data/credentials/&lt;username&gt;.enc<br/>per-user service account key, encrypted<br/>(optional - falls back to .env)")]
     SHEETS[("Google Sheets<br/>THAT user's own spreadsheet<br/>human-editable mirror")]
     MODELS[["Local models<br/>Qwen3 0.6B / 4B-int4<br/>via LiteRT-LM"]]
 
@@ -166,12 +169,12 @@ log in once and switch freely between all of them with no further password
 prompt. `admin` is neither an Account nor owned by one; it's a separate,
 flat superuser role, and the *only* one that manages Accounts themselves.
 
-- **`app/user_registry.py`** is a small JSON file (`data/users_registry.json`)
+- **`app/user_registry.py`** is a small YAML file (`data/users_registry.yaml`)
   with three things: the list of **tenants** (`username → db file`, plus an
   optional `account` field linking it to its owning Account), the list of
   **accounts** (a login name + hashed password, and an optional `deleted_at`
   for a soft-deleted one - see below), and which tenant is currently active.
-  It has to be plain JSON, not a database table, because it's what decides
+  It has to be a plain file, not a database table, because it's what decides
   *which* database file this process even opens - it exists a layer below
   `app/db.py`.
 - **Switching profiles rebinds the process's live engine**, in place, via
@@ -184,7 +187,7 @@ flat superuser role, and the *only* one that manages Accounts themselves.
   the new one is confirmed live, specifically because a lingering pooled
   connection left on the old SQLite file blocks deleting that file on Windows.
 - **A brand new install starts on `admin`, alone, with nothing configured -
-  not even Sheets.** The first time `users_registry.json` doesn't exist yet
+  not even Sheets.** The first time `users_registry.yaml` doesn't exist yet
   (`UserRegistry.ensure_admin_exists()`), it's created with exactly one
   tenant, `admin`, active, and no Accounts at all - `admin` itself never
   gains transactions of its own. From there: `admin` creates your first
@@ -206,9 +209,8 @@ flat superuser role, and the *only* one that manages Accounts themselves.
   stdlib `hashlib` only), open-by-default until a password is deliberately
   set, for the same backward-compatible reason as always.
 - **Account sessions are a signed, httpOnly cookie** (`app/account_session.py`),
-  not a bare name - unlike the Android read-only host's own `viewer` cookie
-  (trusted only because it's set right after a real password check, and only
-  ever gates *viewing*), dropping per-tenant passwords makes the Account
+  not a bare name (the Android host signs its per-browser profile cookie the
+  same way) - dropping per-tenant passwords makes the Account
   login the *only* thing standing between a request and every profile it
   owns, so the token itself has to be unforgeable: HMAC-signed with a secret
   generated once into `data/.account_session_secret` and never checked in.
@@ -230,8 +232,8 @@ flat superuser role, and the *only* one that manages Accounts themselves.
   credentials - even across profiles under the same Account.** (`app/
   sync/scheduler.py`). Each profile has its own `spreadsheet_id` and,
   optionally, its own uploaded service account key
-  (`data/credentials/<username>.json`, validated as a real service-account
-  JSON - `type`, `client_email`, `private_key` - before being saved); a
+  (`data/credentials/<username>.enc`, validated as a real service-account
+  JSON - `type`, `client_email`, `private_key` - then saved encrypted); a
   profile with no key of its own falls back to the shared default in `.env`
   (`GOOGLE_SERVICE_ACCOUNT_KEY_PATH`). Both are cached in memory and reloaded
   by `reload_for_active_user()` on every switch - this exists because of a
@@ -241,8 +243,8 @@ flat superuser role, and the *only* one that manages Accounts themselves.
   next sync tick. `GOOGLE_SPREADSHEET_ID` in `.env` is now only ever
   consulted once, to migrate the original setup's spreadsheet into that same
   profile's own setting - never applied to any other/new profile.
-- **The Admin page** (`/admin` - while signed in as `admin`, it's the *only*
-  nav item shown, since that tenant is never a financial one) shows every
+- **The Admin page** (`/admin` - while signed in as `admin`, the only nav items
+  are this and Docs, since that tenant is never a financial one) shows every
   Account and its profiles as a tree (with live disk usage - `GET
   /api/users/stats`, opens a throwaway session per profile, same pattern as
   creation), lets you create/rename/soft-delete an Account, and has a Trash
@@ -466,22 +468,19 @@ above), not a record tied to one specific past conversation.
    `backend/.env.example` (first run only), and opens
    http://127.0.0.1:8000 in your browser.
 2. A brand new install lands you on the `admin` profile - no financial data,
-   no nav besides Admin, by design (see "Multi-user & admin"). Use the "New
-   user" button there (bottom of the left nav) to create your own profile -
-   no password required unless you want one - then switch into it. Dashboard
-   and Transactions work immediately from there - no Google account needed
-   yet.
+   no nav besides Admin and Docs, by design (see "Multi-user & admin").
+   Create an Account there, log out, then log in to that Account (leave the
+   password empty; you can set one in Settings) and name your first profile. Dashboard
+   and Transactions work immediately from there - no Google account needed yet.
 3. When you're ready to turn on sync, follow `backend/docs/service_account_setup.md`
    (about 5 minutes) to get a service account key, then upload it and set
    your spreadsheet ID from **Settings -> Google Sheets sync**, from inside
    your own profile (not `admin`, which has no Settings page). No restart or
    `.env` edit needed - it's saved straight into that profile.
 4. **To stop**: close the console window or press Ctrl+C in it. `run.bat`
-   deletes `backend/.venv` on the way out to save disk space, and rebuilds it
-   fresh (a ~10-20s pip install) the next time you launch it.
-   `frontend/node_modules` and `frontend/dist` are **not** deleted - npm
-   installs are slow, so only the Python venv gets the fresh-each-launch
-   treatment. `.env` and `data/*.db` are untouched either way.
+   then asks whether to clear `backend/.venv` and `frontend/node_modules` to
+   free disk space. Say no to keep the next start quick; say yes and it
+   reinstalls both. `.env` and everything in `data/` are untouched either way.
 
 ## Running with Docker (alternative to `run.bat`)
 
@@ -525,23 +524,25 @@ budget_tracker/
       dashboard/calculations.py    every number shown anywhere comes from here
       api/                         the REST/JSON API - the only thing the frontend talks to
       auth.py                      optional HTTP Basic Auth (off unless configured) - global, not per-user
-      user_registry.py             username → db file mapping, password hashes; see "Multi-user & admin"
+      user_registry.py             Accounts, profiles → db files, password hashes; see "Multi-user & admin"
+      features.yaml                which features the desktop and the phone each show
       demo_data.py                  synthetic year of transactions for a "fill with demo data" user
       cli.py                       command-line interface
     scripts/seed_from_existing_xlsx.py   the one-time historical importer
     tests/                         pytest suite - fake Sheets adapter, in-memory SQLite
     docs/service_account_setup.md
     data/
-      sagnik.db, demo.db, admin.db, ...             one file per user, named `{username}.db`
-      users_registry.json                          username → db file, active user, password hashes
+      <random id>.db, ...                           one file per profile
+      users_registry.yaml                          Accounts, profiles → db files, active profile, password hashes
+      credentials/<profile>.enc                    each profile's Google key, encrypted
   frontend/
     src/
-      pages/            Dashboard, Transactions, Import, Compare, Conflicts, Trash, Settings, Admin
+      pages/            Dashboard, Transactions, Import, Compare, Conflicts, Trash, Settings, Admin, Login
       components/       NavBar, TopRightDrawers (Ask/Logs), UserSwitcher, SyncStatus, chart cards, etc.
       lib/api.ts         typed fetch wrappers - one function per backend endpoint
     dist/                the built app FastAPI serves (generated, gitignored)
   android/                a separate Android Studio project (Chaquopy: embeds
-                          CPython + a COPY of backend/app/ - see sync_android.bat -
+                          CPython + a COPY of backend/app/, made by each build -
                           hosting the same backend read-only, over LAN) - see
                           "Viewing your dashboard from your phone" below
 ```
@@ -555,12 +556,12 @@ python scripts/seed_from_existing_xlsx.py "../../Monthly Budget Sagnik Das.xlsx"
 ```
 This only needs to run once - re-running it against the same file will create
 duplicate transactions (it always assigns fresh IDs), so don't re-run it
-unless you first clear `backend/data/sagnik.db`.
+unless you first clear that profile's data (Settings → Data management).
 
 ## Everyday use
 
 - **Web UI**: Dashboard / Transactions / Import / Compare / Conflicts / Trash /
-  Settings in the left nav (plus Admin, only while signed in as `admin`); Ask
+  Settings in the left nav (Admin and Docs instead, while signed in as `admin`); Ask
   and Sync Logs are drawers reachable from the top-right corner on every page
   instead, not routed tabs - Ask in particular keeps running (and keeps its
   chat state) if you switch left-nav tabs mid-question, since it's mounted
@@ -569,8 +570,8 @@ unless you first clear `backend/data/sagnik.db`.
   tiles are drag-to-reorder, and clicking a category in the breakdown chart
   drills into its transactions. The user switcher (bottom of the nav) is
   where you swap profiles or create a new one.
-- **CLI** (needs `backend/.venv`, which only exists while `run.bat`'s window
-  is open - run these from a *second* terminal):
+- **CLI** (needs `backend/.venv`, which `run.bat` creates - run these from a
+  *second* terminal):
   ```
   cd budget_tracker/backend
   .venv\Scripts\activate
@@ -598,7 +599,7 @@ unless you first clear `backend/data/sagnik.db`.
 ## Viewing your dashboard from your phone
 
 The Android app hosts the SAME backend (`backend/app/`, copied in as-is by
-`sync_android.bat`) and the SAME frontend (`frontend/dist`) as the desktop
+every Gradle build - see `syncBackend` in `android/app/build.gradle.kts`) and the SAME frontend (`frontend/dist`) as the desktop
 app - Android is a second *host* for identical application code, not a
 second implementation. What differs is entirely how that one codebase is
 configured at startup (`android/app/src/main/python/server.py`), never a
@@ -606,9 +607,23 @@ branch inside the application code itself:
 
 - **One frontend, capability-gated at runtime.** `frontend/src/lib/
   useCapabilities.ts` reads a `read_only` flag off `/api/sync/config` (now
-  literally `settings.read_only_mode`). `App.tsx`/`NavBar.tsx` show only the
-  Dashboard and Transactions tabs and hide the Ask/Sync-Logs drawers and AI
-  insight card when it's set - no second build, no duplicated components.
+  literally `settings.read_only_mode`). The phone has the desktop's login
+  screen, profile switcher, Dashboard, Transactions, Compare, Trash,
+  Settings, Admin, Docs and Sync Logs; what it leaves out is only what can't
+  work there: anything that writes (Import, Conflicts, every edit control)
+  and the local-AI features. No second build, no duplicated components.
+- **One file says what each version shows.** `backend/app/features.yaml` has a
+  desktop and an android switch per feature (Compare, Trash, AI, Admin...).
+  Restart the desktop app, or rebuild the phone app, after changing it. The
+  server refuses a switched-off feature too, it isn't just hidden.
+- **The same login, per browser.** `viewers.py` mirrors the published
+  manifest into a real `users_registry.yaml`, so the desktop's own account,
+  user, admin and docs endpoints answer from it unchanged. The one
+  difference is *who is active*: on the desktop that's one setting for the
+  whole install, on the phone `server.py` reads it from a signed cookie on
+  each request (`UserRegistry.set_active_resolver`), so two devices can look
+  at two profiles at once. Admin and Docs need the admin password, which
+  must be set on the desktop first.
 - **One backend, made Pydantic-version-agnostic.** The real blocker to
   reusing `backend/app/` on Android was Pydantic v2's dependency on
   `pydantic-core` (a Rust extension - no Android wheel, no Rust toolchain in
@@ -622,7 +637,9 @@ branch inside the application code itself:
 - **Read-only by construction, not just convention.** `app/main.py`'s
   `enforce_read_only` middleware rejects every non-GET/HEAD/OPTIONS request
   with a 403 when `settings.read_only_mode` is true (set only by
-  `server.py`) - one blanket rule, not per-route annotations. The real
+  `server.py`) - one blanket rule, not per-route annotations. The only
+  exceptions are logging in, logging out and switching profile, which set a
+  cookie and nothing else. The real
   backstop is Google's own: the service account behind this app must be
   shared as **Viewer** (never Editor) on every spreadsheet it reads,
   completely separate from the desktop sync's read-write one (see
@@ -641,7 +658,7 @@ branch inside the application code itself:
   existing Basic Auth gate (`require_auth`, already applied to every route)
   gained `set_password_provider()` - a verify-function hook Android registers
   at startup (`android/app/src/main/python/auth_glue.py`, a salted PBKDF2
-  hash set from the app's "LAN Password" card, never over HTTP) so a
+  hash set from the app's Security card, never over HTTP) so a
   password change takes effect immediately, no restart. Unlike the desktop's
   own optional, off-by-default static auth (untouched, still works exactly
   as before when no provider is registered), this one refuses every request
@@ -649,12 +666,25 @@ branch inside the application code itself:
   the LAN, not just localhost.
 - **Onboarding stays a desktop-only action.** The phone has no "add viewer"
   capability at all. `app/sync/reports.py`'s `regenerate_viewer_manifest()`
-  publishes every registered user's `{name, spreadsheet_id}` to a small,
+  publishes every registered profile's name, spreadsheet id, account and
+  password hash (never the password) to a small,
   dedicated manifest spreadsheet (shared as Viewer with the phone's service
-  account, same as any other) whenever a user is created/removed or their
-  spreadsheet id changes; `viewers.py`'s background loop reads that same
+  account, same as any other) on every start and whenever a profile or
+  password changes; `viewers.py`'s background loop reads that same
   sheet to keep the phone's viewer list in sync automatically. The app's
-  "Viewers" card only ever shows "View" - look, switch, nothing else.
+  Data card only lists them.
+- **The app's own screen.** Start and stop the server, see its address and
+  uptime (also in the notification, which has its own Stop button), and:
+  - *Connections* - each device and browser that has used the server, the
+    profile it has open, when it was last active and how many wrong passwords
+    it tried (`traffic.py`). Kept in memory only, without page addresses;
+    *Clear history* empties it. *Block* refuses a device by its network
+    address until you unblock it, even after a restart.
+  - *Refresh* reads the Sheets now; *Rebuild* deletes every profile stored on
+    the phone and reads it all again. The Google key and LAN password stay,
+    and nothing is deleted if Google can't be reached.
+  - *Security* - change the LAN password, add or replace the Google key. The
+    key is encrypted by the phone's keystore (`KeyVault.kt`).
 - **Built with [Chaquopy](https://chaquo.com/chaquopy/)**, which embeds a
   real CPython 3.13 inside the Android app - the server runs inside a
   foreground `Service` (survives backgrounding) bound to `0.0.0.0:8000`, so
@@ -674,17 +704,25 @@ branch inside the application code itself:
    spreadsheet's id, and set each onboarded user's spreadsheet id from
    Settings on desktop as usual - both automatically publish to the
    manifest from then on.
-4. Drop the new service account's downloaded key at `android/app/src/main/
-   python/dashboard_credentials.json` (gitignored - never commit it).
-5. From the repo root: `sync_android.bat` - builds the frontend and copies
-   both it and `backend/app/` into the Android project. Re-run this (then
-   rebuild) whenever either changes.
-6. Open `android/` in Android Studio (or run `.\gradlew.bat assembleDebug`
-   from there) to build/install the APK. Install it, unlock it (biometric/
-   PIN), set a LAN password, start the server, then visit `http://<phone's
+4. Download the new service account's key (a `.json` file) and copy it to the
+   phone. You add it in the app in step 6; it's never built into the APK.
+5. Build the APK: `sync_android.bat` from the repo root (also copies it to
+   Google Drive), or open `android/` in Android Studio, or run
+   `.\gradlew.bat assembleDebug` from there. All three rebuild the frontend
+   and copy it and `backend/app/` in first, so the phone is always built from
+   the current code.
+6. Install it, unlock it (biometric/
+   PIN), set a LAN password, add the key under Security > Google key (then
+   delete the file from the phone), start the server, then visit `http://<phone's
    LAN IP>:8000` (shown with a Copy button) from any device on the same
-   network, logging in with the LAN password you set. Onboarded viewers
-   show up in the "Viewers" card automatically within a minute.
+   network, entering the LAN password you set and then logging in to the
+   same account as on the desktop. Onboarded profiles show up automatically
+   within a minute.
+
+To try the phone's version without a phone (made-up data, no Google account):
+`python tests/android_host.py 8123 <an empty folder>` from `backend`, then open
+`http://127.0.0.1:8123` (LAN password `lan`, account `Asha` / `asha-pw`,
+admin `admin-pw`).
 
 ## Running tests
 
@@ -735,6 +773,9 @@ untouched and unaffected by anything in this repo.
 
 ## Known limitations, tradeoffs & future directions
 
+These describe the desktop app. The phone already tracks the open profile per
+browser (see "Viewing your dashboard from your phone").
+
 Every design choice here was made for what this app actually is - a personal,
 single-machine tool, not a hosted multi-tenant product - and would need
 revisiting if that ever changed.
@@ -751,7 +792,8 @@ user on every request) instead of a process-global "active user" flag - a
 significant rework, not a small patch.
 
 **A password gates *switching into* a profile, not standing sessions.**
-There's no login token or cookie - "being" a user is just whichever profile
+Logging in to an Account sets a signed cookie, but that's only checked when
+switching profile - after that, "being" a user is just whichever profile
 the shared process currently has active. Anyone at the machine (or on the
 network, if `APP_HOST` is ever bound beyond `127.0.0.1`) can attempt to
 switch into any profile; a password only stops the switch from completing,
@@ -771,7 +813,7 @@ engine only - a profile that hasn't been switched into since a schema change
 picks up the new column the next time it's activated, not immediately). More
 profiles also means more files to individually keep an eye on for growth,
 corruption, or backup coverage - there's no single place that covers all of
-them at once. `users_registry.json` itself has no locking, but a single
+them at once. `users_registry.yaml` itself has no locking, but a single
 Uvicorn worker process makes that a non-issue today.
 
 **Sync is polling-based and best-effort, not real-time or transactional.**

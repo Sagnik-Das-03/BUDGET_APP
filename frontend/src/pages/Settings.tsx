@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Loader2, Pencil, Plus, Tag, Trash2, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { fmtMoney } from '../lib/format';
+import { useCapabilities } from '../lib/useCapabilities';
 import { useConfirmDialog } from '../lib/useConfirmDialog';
 import type { ChartPalette } from '../lib/types';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -26,6 +27,7 @@ function extractSpreadsheetId(input: string): string {
 }
 
 export function Settings() {
+  const { readOnly } = useCapabilities();
   const queryClient = useQueryClient();
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const config = useQuery({ queryKey: ['syncConfig'], queryFn: api.syncConfig });
@@ -290,7 +292,13 @@ export function Settings() {
   return (
     <div className="flex flex-col gap-8">
       <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
+      {readOnly && (
+        <p className="-mt-6 text-sm text-muted-foreground">
+          How this profile is set up, live from Google Sheets. Changing it happens in the main app.
+        </p>
+      )}
 
+      {!readOnly && <>
       {activeUser?.account ? (
         <Card>
           <CardHeader>
@@ -617,7 +625,11 @@ export function Settings() {
           {reorderTabsMessage && <span className="w-full text-xs text-muted-foreground">{reorderTabsMessage}</span>}
         </CardContent>
       </Card>
+      </>}
 
+      {/* On the phone this is the same setup, mirrored from the Sheet, to look at:
+          the fieldset turns every control off natively and hides buttons and add-forms. */}
+      <fieldset disabled={readOnly} className="contents [&:disabled_button:not([role],[data-state-label])]:hidden [&:disabled_[data-add-form]]:hidden">
       <Card>
         <CardHeader>
           <CardTitle>Net Savings Goal</CardTitle>
@@ -706,7 +718,7 @@ export function Settings() {
                 {c.name}
                 {!c.is_income && (
                   <button
-                    type="button"
+                    type="button" data-state-label
                     className={c.is_essential ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'}
                     title="Click to toggle essential / discretionary"
                     onClick={() => setCategoryEssential.mutate({ id: c.id, isEssential: !c.is_essential })}
@@ -738,7 +750,7 @@ export function Settings() {
               </Badge>
             ))}
           </div>
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div data-add-form className="flex flex-wrap items-center gap-2.5">
             <Input type="text" placeholder="New category name" value={newCatName} onChange={(e) => setNewCatName(e.target.value)} className="w-48" />
             <ColorSwatchInput value={newCatColor} onChange={setNewCatColor} title="New category color" />
             <Button size="sm" disabled={!newCatName.trim()} onClick={() => addCategory.mutate()}>Add Category</Button>
@@ -750,6 +762,7 @@ export function Settings() {
 
       <CustomKpisCard />
 
+      {!readOnly && 
       <Card>
         <CardHeader>
           <CardTitle>Chart Colors</CardTitle>
@@ -774,6 +787,7 @@ export function Settings() {
           <Button size="sm" variant="outline" onClick={() => resetPalette.mutate()}>Reset to defaults</Button>
         </CardContent>
       </Card>
+      }
 
       <Card>
         <CardHeader>
@@ -793,13 +807,15 @@ export function Settings() {
               </Badge>
             ))}
           </div>
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div data-add-form className="flex flex-wrap items-center gap-2.5">
             <Input type="text" placeholder="New account name" value={newAcctName} onChange={(e) => setNewAcctName(e.target.value)} className="w-48" />
             <Button size="sm" disabled={!newAcctName.trim()} onClick={() => addAccount.mutate()}>Add Account</Button>
           </div>
         </CardContent>
       </Card>
+      </fieldset>
 
+      {!readOnly && <>
       <Card>
         <CardHeader>
           <CardTitle>Export / import{activeUser ? ` — ${activeUser.username}` : ''}</CardTitle>
@@ -888,6 +904,7 @@ export function Settings() {
           )}
         </CardContent>
       </Card>
+      </>}
 
       {confirmDialog}
     </div>

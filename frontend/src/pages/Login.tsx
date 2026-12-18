@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ShieldCheck, User as UserIcon } from 'lucide-react';
 import { api } from '../lib/api';
+import { useCapabilities } from '../lib/useCapabilities';
 import { markLoginGatePassed } from '../lib/loginGate';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -15,6 +16,7 @@ import { Input } from '@/components/ui/input';
 const DEFAULT_PASSWORD = 'password';
 
 function AccountSection() {
+  const { readOnly } = useCapabilities();
   const loginAccounts = useQuery({ queryKey: ['loginAccounts'], queryFn: () => api.listLoginAccounts() });
 
   const [account, setAccount] = useState<string | null>(null);
@@ -23,6 +25,7 @@ function AccountSection() {
   const [mustSetPassword, setMustSetPassword] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [noProfiles, setNoProfiles] = useState(false);
+  const [firstProfile, setFirstProfile] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -32,6 +35,7 @@ function AccountSection() {
     setTenants(null);
     setMustSetPassword(false);
     setNoProfiles(false);
+    setFirstProfile('');
     setError(null);
   }
 
@@ -43,6 +47,7 @@ function AccountSection() {
     const target = tenantList.find((t) => t.is_active) ?? tenantList[0];
     if (!target) {
       setNoProfiles(true);
+      setBusy(false);
       return;
     }
     setBusy(true);
@@ -57,13 +62,28 @@ function AccountSection() {
     }
   }
 
+  // Every other way to add a profile is inside the app, which needs one.
+  async function addFirstProfile() {
+    const name = firstProfile.trim();
+    if (!account || !name) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.createTenant(account, name);
+      await enterAccount([{ username: name, is_active: false }]);
+    } catch (e) {
+      setError((e as Error).message || 'Could not add the profile');
+      setBusy(false);
+    }
+  }
+
   async function logIn() {
     if (!account) return;
     setBusy(true);
     setError(null);
     try {
       const result = await api.accountLogin(account, password);
-      if (password === DEFAULT_PASSWORD) {
+      if (password === DEFAULT_PASSWORD && !readOnly) {
         setTenants(result.tenants);
         setMustSetPassword(true);
         setBusy(false);
@@ -136,10 +156,24 @@ function AccountSection() {
 
   if (noProfiles) {
     return (
-      <div className="flex flex-col gap-1.5">
-        <p className="text-sm text-muted-foreground">
-          <strong>{account}</strong> has no profiles yet - ask its owner to add one, or an admin to check it was set up right.
-        </p>
+      <div className="flex flex-col gap-2.5">
+        {readOnly ? (
+          <p className="text-sm text-muted-foreground">
+            <strong>{account}</strong> has no profiles yet. Add one in the desktop app.
+          </p>
+        ) : (
+          <>
+            <p className="text-sm">
+              Name the first profile for <strong>{account}</strong>, like a bank or a purpose. You can add more later in Settings.
+            </p>
+            <Input
+              autoFocus placeholder="Profile name" value={firstProfile}
+              onChange={(e) => setFirstProfile(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !busy) addFirstProfile(); }}
+            />
+            <Button disabled={!firstProfile.trim() || busy} onClick={addFirstProfile}>Create profile</Button>
+          </>
+        )}
         {error && <p className="text-xs text-destructive">{error}</p>}
         <button type="button" className="mt-1 text-left text-xs text-muted-foreground underline" onClick={() => pickAccount('')}>
           Back
@@ -197,6 +231,7 @@ function AdminSection() {
 }
 
 export function Login() {
+  const { has } = useCapabilities();
   const [section, setSection] = useState<'user' | 'admin'>('user');
 
   return (
@@ -207,7 +242,7 @@ export function Login() {
           Budget Tracker
         </div>
 
-        <div className="mb-4 flex gap-1 rounded-md bg-muted p-1">
+        {has('admin') && <div className="mb-4 flex gap-1 rounded-md bg-muted p-1">
           <button
             type="button"
             className={`flex flex-1 items-center justify-center gap-1.5 rounded px-2 py-1.5 text-sm ${section === 'user' ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground'}`}
@@ -222,7 +257,7 @@ export function Login() {
           >
             <ShieldCheck className="size-3.5" />Admin
           </button>
-        </div>
+        </div>}
 
         {section === 'user' ? <AccountSection /> : <AdminSection />}
       </Card>

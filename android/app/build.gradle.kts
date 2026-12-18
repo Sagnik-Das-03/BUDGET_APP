@@ -9,8 +9,7 @@ chaquopy {
         buildPython("py", "-3.13")
 
         pip {
-            // The REAL backend (see sync_android.bat, which copies
-            // backend/app/ here as-is) now runs on this host too - this is
+            // The REAL backend (copied here as-is by syncBackend below) runs on this host too - this is
             // backend/requirements.txt, trimmed to what it actually needs:
             // pydantic<2 instead of ==2.10.6 (v2 depends on pydantic-core,
             // a Rust extension with no Android wheel and no Rust toolchain
@@ -76,6 +75,38 @@ android {
         compose = true
     }
 }
+
+// ONE codebase: the phone has no source of its own for the app. Every build
+// (Android Studio or gradlew) rebuilds the frontend if it changed and mirrors
+// it and backend/app next to server.py. Both copies are gitignored.
+val repoRoot = rootDir.parentFile
+
+val buildFrontend by tasks.registering(Exec::class) {
+    val frontend = repoRoot.resolve("frontend")
+    workingDir = frontend
+    if (System.getProperty("os.name").startsWith("Windows")) commandLine("cmd", "/c", "npm run build")
+    else commandLine("npm", "run", "build")
+    inputs.files(fileTree(frontend) { exclude("node_modules", "dist", ".vite", "**/*.tsbuildinfo") })
+    outputs.dir(frontend.resolve("dist"))
+}
+
+val syncFrontend by tasks.registering(Sync::class) {
+    dependsOn(buildFrontend)
+    from(repoRoot.resolve("frontend/dist"))
+    into("src/main/python/static")
+}
+
+val syncBackend by tasks.registering(Sync::class) {
+    // Anything in that folder ends up readable in the APK. The key is added in
+    // the app instead (Security card), where the phone encrypts it.
+    val strayKey = file("src/main/python/dashboard_credentials.json")
+    doFirst { check(!strayKey.exists()) { "Move $strayKey out of the app: it would be packed into the APK unencrypted." } }
+    from(repoRoot.resolve("backend/app")) { exclude("cli.py", "**/__pycache__") }
+    into("src/main/python/app")
+}
+
+tasks.matching { it.name == "preBuild" || (it.name.startsWith("merge") && it.name.endsWith("PythonSources")) }
+    .configureEach { dependsOn(syncFrontend, syncBackend) }
 
 dependencies {
     implementation(platform(libs.androidx.compose.bom))

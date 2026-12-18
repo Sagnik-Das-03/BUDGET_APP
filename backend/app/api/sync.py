@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.features import FEATURES
 from app.credentials_crypto import CREDENTIALS_DIR, encrypt_text, read_service_account_text
 from app.db import get_session
 from app.repositories.sync import SyncRepository
@@ -75,6 +76,7 @@ def config():
         "sheet_sort_descending": scheduler.get_sort_descending(),
         "period_tab_sort_descending": scheduler.get_tab_sort_descending(),
         "read_only": settings.read_only_mode,
+        "features": FEATURES,
     }
 
 

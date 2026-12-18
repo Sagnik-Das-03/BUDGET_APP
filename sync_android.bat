@@ -15,57 +15,15 @@ echo ============================================
 echo  Budget Tracker (Android) - sync frontend + backend
 echo ============================================
 echo.
-echo There is only ONE frontend and ONE backend - this builds the frontend
-echo and copies both it and backend\app\ into the Android app, which hosts
-echo the real app read-only (see android\app\src\main\python\server.py).
-echo Then it builds the debug APK itself and copies it into your Google
-echo Drive folder, so it's one step from here to installing it on your phone.
+echo There is only ONE frontend and ONE backend - the Gradle build copies both
+echo into the Android app, which hosts the real app read-only (see
+echo android\app\build.gradle.kts and android\app\src\main\python\server.py).
+echo The finished APK is then copied into your Google Drive folder, so it's
+echo one step from here to installing it on your phone.
 echo.
 
-echo [1/4] Building frontend...
-cd frontend
-call npm run build
-if errorlevel 1 (
-    echo.
-    echo ERROR: Frontend build failed. See output above.
-    cd ..
-    pause
-    exit /b 1
-)
-cd ..
-
 echo.
-echo [2/4] Syncing frontend\dist into the Android app...
-robocopy frontend\dist android\app\src\main\python\static /MIR /NFL /NDL /NJH >nul
-if errorlevel 8 (
-    echo.
-    echo ERROR: Failed to copy frontend\dist into the Android app.
-    pause
-    exit /b 1
-)
-echo Done.
-
-echo.
-echo [3/4] Syncing backend\app into the Android app...
-robocopy backend\app android\app\src\main\python\app /MIR /XF cli.py /XD __pycache__ /NFL /NDL /NJH >nul
-if errorlevel 8 (
-    echo.
-    echo ERROR: Failed to copy backend\app into the Android app.
-    pause
-    exit /b 1
-)
-echo Done.
-
-if not exist "android\app\src\main\python\dashboard_credentials.json" (
-    echo.
-    echo WARNING: android\app\src\main\python\dashboard_credentials.json is missing -
-    echo the app will build fine but every dashboard request will fail with a 503
-    echo until you drop your read-only service account key there. See
-    echo "Viewing your dashboard from your phone" in README.md.
-)
-
-echo.
-echo [4/4] Building the debug APK and copying it to Google Drive...
+echo Building the frontend, syncing both into the Android app, building the APK...
 cd android
 call gradlew.bat assembleDebug
 if errorlevel 1 (

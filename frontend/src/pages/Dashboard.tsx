@@ -45,7 +45,7 @@ function cloneForMaximize(id: string, node: ReactNode): ReactNode {
 }
 
 export function Dashboard() {
-  const { readOnly } = useCapabilities();
+  const { readOnly, has } = useCapabilities();
   const [range, setRangeRaw] = useState<RangeKey>('this_month');
   const [selectedMonth, setSelectedMonthRaw] = useState<string | null>(null);
   const [selectedYear, setSelectedYearRaw] = useState<string | null>(null);
@@ -292,7 +292,7 @@ export function Dashboard() {
       <h1 className="text-2xl font-bold tracking-tight">Finance Dashboard</h1>
       <p className="mb-5 mt-1 text-sm text-muted-foreground">
         {readOnly
-          ? 'Read-only, live from Google Sheets — viewing and editing transactions happens in the main app.'
+          ? 'Read-only, live from Google Sheets — editing happens in the main app.'
           : config.data?.credentials_configured
           ? 'Live view of your budget, computed straight from the database.'
           : <>⚙ Google Sheets sync isn't configured yet — see <a href="/settings" className="underline underline-offset-2">Settings</a>. The dashboard below still works from local data.</>}
@@ -327,12 +327,12 @@ export function Dashboard() {
       <AlertBanner alerts={alerts.data} />
       <MetricsRow
         highlights={highlights.data}
-        extra={readOnly ? [] : [{
+        extra={!has('ai') ? [] : [{
           id: 'ai-explain',
           node: <InsightChip range={effectiveRange} dateBounds={effectiveBounds} label={categoryLabel} />,
         }]}
       />
-      {!readOnly && <InsightPanel range={effectiveRange} dateBounds={effectiveBounds} label={categoryLabel} />}
+      {has('ai') && <InsightPanel range={effectiveRange} dateBounds={effectiveBounds} label={categoryLabel} />}
       <KpiRow tiles={tiles} />
 
       <SortableGrid

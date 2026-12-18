@@ -15,9 +15,9 @@ function MetricChip({
   value: React.ReactNode;
 }) {
   return (
-    <Card className="flex-1 min-w-[190px] py-0">
-      <CardContent className="flex items-center gap-3 px-4 py-3">
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-accent-foreground">
+    <Card className="h-full flex-1 py-0 sm:min-w-[190px]">
+      <CardContent className="flex items-center gap-2.5 px-3 py-3 sm:gap-3 sm:px-4">
+        <div className="flex max-sm:hidden size-9 shrink-0 items-center justify-center rounded-full bg-accent text-accent-foreground">
           {icon}
         </div>
         <div className="min-w-0">
@@ -93,5 +93,5 @@ export function MetricsRow({ highlights, extra = [] }: { highlights: Highlights 
     },
   ];
 
-  return <SortableGrid storageKey="dashboard.metricsOrder" items={[...items, ...extra]} className="mb-5 flex flex-wrap gap-3" />;
+  return <SortableGrid storageKey="dashboard.metricsOrder" items={[...items, ...extra]} className="mb-5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-3" />;
 }

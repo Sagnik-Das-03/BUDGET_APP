@@ -439,30 +439,35 @@ def regenerate_viewer_manifest(sheets: GoogleSheetsService, manifest_spreadsheet
     The password hash (PBKDF2-HMAC-SHA256, salted - see
     user_registry.py's _hash_password) is published as-is, never the
     plaintext - same reasoning as storing it in the registry in the first
-    place. A tenant that belongs to an Account (see UserRegistry.
+    place. The Account column lets the phone show the same account login
+    the desktop has; phones built before it existed ignore it and use the
+    hash per profile. A profile whose account is in the trash is left out
+    entirely, matching the desktop, where that account can't be logged into.
+
+    A tenant that belongs to an Account (see UserRegistry.
     set_tenant_account) has no password_hash of its OWN anymore - its own
     account's login replaces it on desktop (app/api/users.py's
-    activate_user) - so Android, which only ever understands "one password
-    per viewer name" and has no concept of an account, is published that
-    ACCOUNT's password hash instead, applied uniformly to every tenant it
-    owns. A tenant with neither (account-less, no password, or an account
+    activate_user) - so it is published with that ACCOUNT's password hash
+    instead, applied uniformly to every tenant it owns. A tenant with neither (account-less, no password, or an account
     with no password of its own yet) published an empty string, and the
     phone then requires none to switch to them either, mirroring
     UserRegistry.verify_password's own "no password = open" behavior."""
     grid: list[list] = []
-    header_rows0 = [(len(grid), 3)]
-    grid.append(["Name", "Spreadsheet ID", "Password Hash"])
+    header_rows0 = [(len(grid), 4)]
+    grid.append(["Name", "Spreadsheet ID", "Password Hash", "Account"])
     for u in registry.list_users():
         if u["username"] == ADMIN_USERNAME:
+            continue
+        account = registry.get_account(u["account"]) if u.get("account") else None
+        if u.get("account") and account is None:
             continue
         spreadsheet_id = u.get("spreadsheet_id") or _recover_spreadsheet_id_from_own_db(u)
         if not spreadsheet_id:
             continue
         password_hash = u.get("password_hash", "")
-        if not password_hash and u.get("account"):
-            account = registry.get_account(u["account"])
-            password_hash = (account or {}).get("password_hash", "")
-        grid.append([u["username"], spreadsheet_id, password_hash])
+        if account is not None:
+            password_hash = account.get("password_hash", "")
+        grid.append([u["username"], spreadsheet_id, password_hash, u.get("account") or ""])
     _rewrite_tab(sheets, manifest_spreadsheet_id, "Viewers", grid, header_rows0, [], [])
 
 

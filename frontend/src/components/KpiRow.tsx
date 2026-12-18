@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import {
-  DndContext, type DragEndEvent, PointerSensor, closestCenter, useSensor, useSensors,
+  DndContext, type DragEndEvent, closestCenter,
 } from '@dnd-kit/core';
 import {
-  SortableContext, arrayMove, horizontalListSortingStrategy, useSortable,
+  SortableContext, arrayMove, rectSortingStrategy, useSortable,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, GripVertical, Info, Settings, X } from 'lucide-react';
 import { useLocalStorage } from '../lib/useLocalStorage';
+import { useTileSensors } from '../lib/useTileSensors';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -53,13 +54,13 @@ function SortableTile({
       ref={setNodeRef}
       style={style}
       className={cn(
-        'group relative min-w-[210px] flex-1 py-0 select-none',
+        'group relative min-w-[150px] flex-1 py-0 sm:min-w-[210px] select-none',
         isDragging && 'opacity-40 shadow-lg',
       )}
       {...attributes}
       {...listeners}
     >
-      <CardContent className="px-5 py-4">
+      <CardContent className="px-4 py-3.5 sm:px-5 sm:py-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1">
             <div className="truncate text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{tile.label}</div>
@@ -93,15 +94,15 @@ function SortableTile({
               type="button"
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => { e.stopPropagation(); onHide(tile.id); }}
-              className="text-muted-foreground/0 transition-colors group-hover:text-muted-foreground/60 hover:text-destructive!"
+              className="text-muted-foreground/0 transition-colors group-hover:text-muted-foreground/60 hover:text-destructive! [@media(hover:none)]:hidden"
               aria-label={`Hide ${tile.label} tile`}
             >
               <EyeOff className="size-3.5" />
             </button>
-            <GripVertical className="size-3.5 shrink-0 cursor-grab text-muted-foreground/0 transition-colors group-hover:text-muted-foreground/60 active:cursor-grabbing" />
+            <GripVertical className="size-3.5 shrink-0 cursor-grab [@media(hover:none)]:hidden text-muted-foreground/0 transition-colors group-hover:text-muted-foreground/60 active:cursor-grabbing" />
           </div>
         </div>
-        <div className="mt-1.5 text-2xl font-bold tabular-nums">{revealed ? tile.value : MASK}</div>
+        <div className="mt-1.5 text-xl font-bold tabular-nums sm:text-2xl">{revealed ? tile.value : MASK}</div>
         {tile.sub && (
           <div
             className={cn(
@@ -147,7 +148,7 @@ export function KpiRow({ tiles }: { tiles: KpiTileData[] }) {
   // masked every time the dashboard is opened (e.g. screen-sharing, or
   // someone glancing at your phone), not just once per device.
   const [revealed, setRevealed] = useState(false);
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
+  const sensors = useTileSensors();
 
   const orderedIds = order.filter((id) => tiles.some((t) => t.id === id));
   tiles.forEach((t) => { if (!orderedIds.includes(t.id)) orderedIds.push(t.id); });
@@ -195,8 +196,8 @@ export function KpiRow({ tiles }: { tiles: KpiTileData[] }) {
         </div>
       )}
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-        <SortableContext items={visibleIds} strategy={horizontalListSortingStrategy}>
-          <div className="mb-6 flex flex-wrap gap-4">
+        <SortableContext items={visibleIds} strategy={rectSortingStrategy}>
+          <div className="mb-6 flex flex-wrap gap-3 sm:gap-4">
             {ordered.map((tile) => (
               <SortableTile key={tile.id} tile={tile} revealed={revealed} onHide={hideTile} />
             ))}

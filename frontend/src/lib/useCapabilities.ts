@@ -1,16 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from './api';
+import type { Feature } from './types';
 
-// One frontend build serves both the desktop app and the Android read-only
-// server (see android_dashboard/server.py) - this is the single source of
-// truth for which one is currently talking to us, read off the same
-// /api/sync/config request Dashboard.tsx already makes (react-query dedupes
-// the ['syncConfig'] key, so calling this from several components costs one
-// network request, not several).
+// One frontend build serves both the desktop app and the phone's read-only
+// server (android/app/src/main/python/server.py). This is the single source
+// of truth for what the one we're talking to offers: `readOnly` for editing,
+// `has(feature)` for everything switched in backend/app/features.yaml. Read
+// off the ['syncConfig'] request LanPasswordGate already made, so it costs
+// nothing and is loaded before any page renders.
 export function useCapabilities() {
   const config = useQuery({ queryKey: ['syncConfig'], queryFn: api.syncConfig });
   return {
     readOnly: config.data?.read_only ?? false,
-    loaded: config.data !== undefined,
+    has: (feature: Feature) => config.data?.features[feature] ?? false,
   };
 }

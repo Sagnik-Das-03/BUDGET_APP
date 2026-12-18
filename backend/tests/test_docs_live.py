@@ -47,7 +47,6 @@ def test_docs_are_for_the_admin_profile_only(monkeypatch, tmp_path):
     from fastapi import HTTPException
 
     from app import auth, user_registry
-    from app.config import settings
 
     reg = UserRegistry(tmp_path / "users_registry.yaml")
     reg.add_user("admin", "a.db")
@@ -64,5 +63,6 @@ def test_docs_are_for_the_admin_profile_only(monkeypatch, tmp_path):
     assert auth.is_admin_profile_active() is True
     auth.require_admin_profile()  # no error
 
-    monkeypatch.setattr(settings, "read_only_mode", True)  # the Android host never serves docs
+    # The phone: who is active is asked per browser, whatever the file says.
+    reg.set_active_resolver(lambda: None)
     assert auth.is_admin_profile_active() is False

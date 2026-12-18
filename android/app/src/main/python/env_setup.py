@@ -4,7 +4,7 @@ Settings() singleton and BASE_DIR are both computed once, at first import,
 so whichever of server.py / auth_glue.py / viewers.py Kotlin happens to
 touch FIRST must have already set these. That's exactly the risk with
 putting this logic directly in server.py: MainActivity.kt's LAN-password
-and Viewers screens use auth_glue.py/viewers.py directly and can run before
+and profile cards use auth_glue.py/viewers.py directly and can run before
 the server has ever been started once, which would import app.config with
 Android's overrides missing. Import this module first, before any app.*
 import, from all three - re-importing it after the first time is a cheap
@@ -14,7 +14,14 @@ from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
 
-os.environ.setdefault("BUDGET_TRACKER_HOME", str(_HERE))
+# Not next to this file: Chaquopy wipes that folder on every app update, and
+# with it the LAN password, logins and pulled data. HOME is the app's private
+# files directory there (Chaquopy sets it).
+if "ANDROID_DATA" in os.environ and os.environ.get("HOME"):
+    os.environ.setdefault("BUDGET_TRACKER_HOME", str(Path(os.environ["HOME"]) / "budget"))
+else:
+    os.environ.setdefault("BUDGET_TRACKER_HOME", str(_HERE))
+Path(os.environ["BUDGET_TRACKER_HOME"]).mkdir(parents=True, exist_ok=True)
 os.environ.setdefault("BUDGET_TRACKER_FRONTEND_DIST", str(_HERE / "static"))
 os.environ.setdefault("READ_ONLY_MODE", "true")
 # The dedicated spreadsheet backend/app/sync/reports.py's

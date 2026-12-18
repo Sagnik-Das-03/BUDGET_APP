@@ -8,6 +8,7 @@ from pathlib import Path
 
 from apscheduler.schedulers.background import BackgroundScheduler
 
+from app import db
 from app.config import settings
 from app.db import session_scope
 from app.repositories.app_settings import (
@@ -411,6 +412,12 @@ def start() -> None:
     _scheduler = BackgroundScheduler(daemon=True)
     _scheduler.add_job(run_once, "interval", seconds=_current_interval,
                         id="sync_cycle", max_instances=1, coalesce=True, next_run_time=datetime.now())
+    # Once per start, so a manifest written by an older version picks up new
+    # columns without waiting for someone to edit a profile. Skipped on a
+    # just-bootstrapped registry: publishing that bare placeholder would
+    # overwrite the very backup it should be recovered from.
+    if not db.REGISTRY_WAS_BOOTSTRAPPED:
+        _scheduler.add_job(publish_viewer_manifest, id="publish_manifest")
     _scheduler.start()
     logger.info("Sync scheduler started (interval=%ss)", _current_interval)
 

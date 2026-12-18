@@ -1,11 +1,12 @@
 import type { CSSProperties, ReactNode } from 'react';
 import {
-  DndContext, type DragEndEvent, PointerSensor, closestCenter, useSensor, useSensors,
+  DndContext, type DragEndEvent, closestCenter,
 } from '@dnd-kit/core';
 import { SortableContext, arrayMove, rectSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { GripVertical } from 'lucide-react';
 import { useLocalStorage } from '../lib/useLocalStorage';
+import { useTileSensors } from '../lib/useTileSensors';
 import { cn } from '@/lib/utils';
 
 export interface SortableGridItem {
@@ -72,7 +73,7 @@ interface SortableGridProps {
 // is appended at the end rather than dropped.
 export function SortableGrid({ storageKey, items, className, handle = false }: SortableGridProps) {
   const [order, setOrder] = useLocalStorage<string[]>(storageKey, items.map((i) => i.id));
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
+  const sensors = useTileSensors();
 
   const orderedIds = order.filter((id) => items.some((i) => i.id === id));
   for (const item of items) {

@@ -464,8 +464,11 @@ export interface SyncConfig {
   sync_interval_min: number;
   sheet_sort_descending: boolean;
   period_tab_sort_descending: boolean;
-  // true only on the Android read-only server - the single frontend build
-  // uses this to hide editing/AI features and non-Dashboard nav at runtime
-  // instead of shipping a separate app/build for that backend.
+  // true only on the phone's server: hides every editing control.
   read_only: boolean;
+  // backend/app/features.yaml, already resolved for the host we're talking to.
+  features: Record<Feature, boolean>;
 }
+
+export type Feature =
+  'import' | 'conflicts' | 'compare' | 'trash' | 'settings' | 'sync_logs' | 'ai' | 'admin' | 'docs';

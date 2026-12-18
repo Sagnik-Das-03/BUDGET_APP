@@ -1,0 +1,80 @@
+"""Runs the Android host's real server.py on this machine, against an
+in-memory stand-in for Google Sheets - used by test_android_host.py, and by
+hand to look at the phone's UI without a phone:
+
+    python tests/android_host.py 8123 <empty folder>     LAN password: lan
+
+Its own process on purpose: the phone's settings (BUDGET_TRACKER_HOME,
+read-only mode) are read once, when app.config is first imported."""
+import os
+import sys
+from datetime import date, timedelta
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+LAN_PASSWORD = "lan"
+MANIFEST = "manifest"
+
+
+def _transactions(seed: int) -> list[list[str]]:
+    from app.sheets import mapping
+    rows = [mapping.HEADERS]
+    today = date.today()
+    samples = [("Salary", "Salary", "Income", 85000), ("Groceries", "Food", "Expense", 2350),
+               ("Electricity bill", "Utilities", "Expense", 1840), ("Metro card", "Travel", "Expense", 500),
+               ("Mutual fund", "SIP", "Expense", 10000), ("Dinner out", "Food", "Expense", 1260)]
+    for i in range(60):
+        desc, cat, kind, amount = samples[i % len(samples)]
+        d = today - timedelta(days=i * 5)
+        rows.append(mapping.to_row(
+            transaction_id=f"TXN-{d.year}-{i + 1:06d}", date=d, description=f"{desc} {seed}", category=cat,
+            account="Primary", amount=amount + seed * i, transaction_type=kind,
+            period_key=f"{d.year:04d}-{d.month:02d}", notes="", deleted=i == 7,
+        ))
+    return rows
+
+
+def tabs(with_accounts: bool = True) -> dict:
+    from app.user_registry import _hash_password
+    asha, ravi, admin = (_hash_password(p) for p in ("asha-pw", "ravi-pw", "admin-pw"))
+    viewers = [["Name", "Spreadsheet ID", "Password Hash", "Account"],
+               ["Asha-HDFC", "s1", asha, "Asha"], ["Asha-SBI", "s2", asha, "Asha"], ["Ravi", "s3", ravi]]
+    if not with_accounts:
+        viewers = [row[:3] for row in viewers]
+    return {
+        (MANIFEST, "Viewers"): viewers,
+        (MANIFEST, "Registry Backup"): [["Username", "DB File", "Password Hash", "Spreadsheet ID"],
+                                        ["admin", "admin.db", admin, ""]],
+        **{(f"s{i}", "Transactions"): _transactions(i) for i in (1, 2, 3)},
+    }
+
+
+class FakeSheets:
+    def __init__(self, data: dict):
+        self.data = data
+
+    def get_rows(self, spreadsheet_id: str, tab: str) -> list[list[str]]:
+        return [list(r) for r in self.data.get((spreadsheet_id, tab), [])]
+
+
+def main(port: int, home: str) -> None:
+    os.environ["BUDGET_TRACKER_HOME"] = home
+    os.environ["READ_ONLY_MODE"] = "true"
+    os.environ["VIEWER_MANIFEST_SPREADSHEET_ID"] = MANIFEST
+    os.environ["BUDGET_TRACKER_FRONTEND_DIST"] = str(ROOT / "frontend" / "dist")
+    # backend/app first: the phone's folder holds its own (possibly older) copy.
+    sys.path[:0] = [str(ROOT / "backend"), str(ROOT / "android" / "app" / "src" / "main" / "python")]
+    sys.dont_write_bytecode = True  # the phone folder is bundled as-is
+    import auth_glue
+    import server
+    import viewers
+    fake = FakeSheets(tabs())
+    viewers._google_key = "fake"
+    viewers._sheets_client = lambda: fake
+    auth_glue.set_password(LAN_PASSWORD)
+    viewers.refresh_all()
+    server.start_server(host="127.0.0.1", port=port)
+
+
+if __name__ == "__main__":
+    main(int(sys.argv[1]), sys.argv[2])

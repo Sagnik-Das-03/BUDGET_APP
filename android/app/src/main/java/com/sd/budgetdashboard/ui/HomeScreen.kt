@@ -1,0 +1,527 @@
+package com.sd.budgetdashboard.ui
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.sd.budgetdashboard.Connection
+import com.sd.budgetdashboard.DataStatus
+import com.sd.budgetdashboard.PORT
+import com.sd.budgetdashboard.Phase
+import com.sd.budgetdashboard.Profile
+import com.sd.budgetdashboard.PyHost
+import com.sd.budgetdashboard.R
+import com.sd.budgetdashboard.ServerService
+import com.sd.budgetdashboard.localIpAddress
+import com.sd.budgetdashboard.ui.theme.RunningDark
+import com.sd.budgetdashboard.ui.theme.RunningLight
+import com.sd.budgetdashboard.userMessage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+fun HomeScreen(
+    message: String?,
+    onMessageShown: () -> Unit,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    onPickKey: () -> Unit,
+) {
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    var status by remember { mutableStateOf<DataStatus?>(null) }
+    var connections by remember { mutableStateOf(emptyList<Connection>()) }
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    var ip by remember { mutableStateOf<String?>(null) }
+    var changingPassword by remember { mutableStateOf(false) }
+    var confirmRebuild by remember { mutableStateOf(false) }
+    var blocking by remember { mutableStateOf<String?>(null) }
+
+    suspend fun reload() {
+        ip = withContext(Dispatchers.IO) { localIpAddress() }
+        status = withContext(Dispatchers.IO) { runCatching { PyHost.status() }.getOrNull() } ?: status
+        connections = withContext(Dispatchers.IO) { runCatching { PyHost.connections() }.getOrNull() } ?: connections
+    }
+
+    LaunchedEffect(message) {
+        if (message != null) {
+            reload()
+            snackbar.showSnackbar(message)
+            onMessageShown()
+        }
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            reload()
+            delay(3000)
+        }
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(1000)
+        }
+    }
+
+    fun run(done: String, action: () -> Unit) {
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    action()
+                    done
+                } catch (e: Exception) {
+                    e.userMessage()
+                }
+            }
+            reload()
+            snackbar.showSnackbar(result)
+        }
+    }
+
+    // Reading the Sheets reports a problem in the status instead of throwing.
+    fun runData(done: String, action: () -> Unit) = run(done) {
+        action()
+        PyHost.status().error.let { if (it.isNotEmpty()) error(it) }
+    }
+
+    blocking?.let { address ->
+        AlertDialog(
+            onDismissRequest = { blocking = null },
+            title = { Text("Block $address?") },
+            text = {
+                Text(
+                    "Every browser on that device is refused straight away, until you unblock it here. " +
+                        "If it joins the Wi-Fi with a new address it can try again, so change the LAN password too " +
+                        "if someone knows it who shouldn't.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        blocking = null
+                        run("$address is blocked.") { PyHost.setBlocked(address, true) }
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text("Block") }
+            },
+            dismissButton = { TextButton(onClick = { blocking = null }) { Text("Cancel") } },
+        )
+    }
+    if (changingPassword) {
+        AlertDialog(
+            onDismissRequest = { changingPassword = false },
+            title = { Text("Change LAN password") },
+            text = {
+                PasswordForm(onSaved = {
+                    changingPassword = false
+                    scope.launch { snackbar.showSnackbar("Password changed. Other devices have to enter the new one.") }
+                })
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { changingPassword = false }) { Text("Cancel") } },
+        )
+    }
+    if (confirmRebuild) {
+        AlertDialog(
+            onDismissRequest = { confirmRebuild = false },
+            title = { Text("Rebuild from Google Sheets?") },
+            text = {
+                Text(
+                    "Deletes every profile stored on this phone and reads it all again from the Sheets. " +
+                        "Nothing in Google Sheets changes, and your Google key and LAN password stay. " +
+                        "Without a connection, nothing is deleted.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmRebuild = false
+                        runData("Everything was read again from Google Sheets.") { PyHost.rebuild() }
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text("Delete and rebuild") }
+            },
+            dismissButton = { TextButton(onClick = { confirmRebuild = false }) { Text("Cancel") } },
+        )
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { insets ->
+        Column(
+            Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)) {
+                Logo(40.dp)
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text("Budget Tracker", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    Muted("Your dashboard, hosted on this phone")
+                }
+            }
+            ServerCard(ip, now, onStart, onStop)
+            if (ServerService.phase == Phase.RUNNING || connections.isNotEmpty()) {
+                ConnectionsCard(
+                    connections, ip, now,
+                    onBlock = { blocking = it },
+                    onUnblock = { address -> run("$address can connect again.") { PyHost.setBlocked(address, false) } },
+                    onClear = { run("Connection history deleted.") { PyHost.clearConnections() } },
+                )
+            }
+            DataCard(
+                status, now,
+                onRefresh = { runData("Up to date with Google Sheets.") { PyHost.refresh() } },
+                onRebuild = { confirmRebuild = true },
+            )
+            SecurityCard(status, onChangePassword = { changingPassword = true }, onPickKey = onPickKey)
+        }
+    }
+}
+
+@Composable
+private fun ServerCard(ip: String?, now: Long, onStart: () -> Unit, onStop: () -> Unit) {
+    val phase = ServerService.phase
+    Section {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val dot = when (phase) {
+                Phase.RUNNING -> if (isSystemInDarkTheme()) RunningDark else RunningLight
+                Phase.STOPPED -> MaterialTheme.colorScheme.outline
+                else -> MaterialTheme.colorScheme.primary
+            }
+            Box(Modifier.size(10.dp).background(dot, CircleShape))
+            Spacer(Modifier.width(10.dp))
+            Text(
+                when (phase) {
+                    Phase.RUNNING -> "Running"
+                    Phase.STOPPED -> "Stopped"
+                    Phase.STARTING -> "Starting…"
+                    Phase.STOPPING -> "Stopping…"
+                },
+                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
+            )
+            if (phase == Phase.RUNNING) Muted("Up ${duration(now - ServerService.startedAt)}")
+        }
+
+        if (phase == Phase.RUNNING) {
+            if (ip == null) Muted("This phone isn't on a Wi-Fi network, so other devices can't reach it.")
+            else AddressPanel("http://$ip:$PORT")
+        }
+        ServerService.failure?.let { if (phase == Phase.STOPPED) Notice("The server stopped: $it") }
+
+        if (phase == Phase.STOPPED) {
+            Button(onClick = onStart, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+                IconText(R.drawable.ic_play, "Start server")
+            }
+        } else {
+            OutlinedButton(
+                onClick = onStop, enabled = phase != Phase.STOPPING, modifier = Modifier.fillMaxWidth().height(50.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) { IconText(R.drawable.ic_stop, "Stop server") }
+        }
+    }
+}
+
+@Composable
+private fun AddressPanel(url: String) {
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+    Column(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(12.dp)).padding(14.dp),
+    ) {
+        Text(
+            "Open on any device on this Wi-Fi",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+        Spacer(Modifier.height(4.dp))
+        SelectionContainer {
+            Text(
+                url, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        FilledTonalButton(onClick = { clipboard.setText(AnnotatedString(url)) }, modifier = Modifier.weight(1f)) {
+            IconText(R.drawable.ic_copy, "Copy")
+        }
+        FilledTonalButton(
+            onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } },
+            modifier = Modifier.weight(1f),
+        ) { IconText(R.drawable.ic_open, "Open here") }
+    }
+}
+
+private const val CONNECTIONS_SHOWN = 5
+
+@Composable
+private fun ConnectionsCard(
+    connections: List<Connection>, ip: String?, now: Long,
+    onBlock: (String) -> Unit, onUnblock: (String) -> Unit, onClear: () -> Unit,
+) {
+    var showAll by remember { mutableStateOf(false) }
+    val running = ServerService.phase == Phase.RUNNING
+    val active = if (running) connections.count { it.active } else 0
+    Section(
+        "Connections",
+        when {
+            connections.isEmpty() -> "Nobody has opened the dashboard yet"
+            active == 0 -> "Nobody connected right now"
+            active == 1 -> "1 device connected now"
+            else -> "$active devices connected now"
+        },
+    ) {
+        if (connections.isEmpty()) return@Section
+        Column {
+            (if (showAll) connections else connections.take(CONNECTIONS_SHOWN)).forEachIndexed { i, connection ->
+                if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                ConnectionRow(
+                    connection, running && connection.active, connection.loopback || connection.ip == ip, now,
+                    onBlock = { onBlock(connection.ip) }, onUnblock = { onUnblock(connection.ip) },
+                )
+            }
+        }
+        Row {
+            // Blocked devices that haven't been back are all that's left after clearing.
+            if (connections.any { it.requests > 0 }) TextButton(onClick = onClear) { Text("Clear history") }
+            Spacer(Modifier.weight(1f))
+            if (connections.size > CONNECTIONS_SHOWN) {
+                TextButton(onClick = { showAll = !showAll }) {
+                    Text(if (showAll) "Show fewer" else "Show all ${connections.size}")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConnectionRow(
+    connection: Connection, active: Boolean, thisPhone: Boolean, now: Long,
+    onBlock: () -> Unit, onUnblock: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        val running = if (isSystemInDarkTheme()) RunningDark else RunningLight
+        val dot = when {
+            connection.blocked -> MaterialTheme.colorScheme.error
+            active -> running
+            else -> MaterialTheme.colorScheme.outline
+        }
+        Box(Modifier.size(8.dp).background(dot, CircleShape))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(connection.device, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val requests = if (connection.requests == 1) "1 request" else "%,d requests".format(connection.requests)
+            Muted((if (thisPhone) "This phone" else connection.ip) + if (connection.requests > 0) " · $requests" else "")
+            val seen = if (active) "active now" else "${duration(now - connection.lastSeenMs)} ago"
+            when {
+                !connection.blocked -> Muted("${connection.profile.ifEmpty { "Not logged in" }} · $seen")
+                connection.lastSeenMs > 0 -> Muted("Blocked · last tried $seen")
+                else -> Muted("Blocked")
+            }
+            if (connection.wrongPasswords > 0) {
+                Text(
+                    if (connection.wrongPasswords == 1) "1 wrong password" else "${connection.wrongPasswords} wrong passwords",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+        when {
+            connection.blocked -> TextButton(onClick = onUnblock) { Text("Unblock") }
+            !thisPhone -> TextButton(
+                onClick = onBlock, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) { Text("Block") }
+        }
+    }
+}
+
+@Composable
+private fun DataCard(status: DataStatus?, now: Long, onRefresh: () -> Unit, onRebuild: () -> Unit) {
+    val busy = status?.busy.orEmpty()
+    Section(
+        "Data",
+        when {
+            status == null -> "Loading…"
+            busy == "rebuild" -> "Rebuilding from Google Sheets…"
+            busy == "refresh" -> "Reading from Google Sheets…"
+            status.lastRefreshMs == 0L -> "Read from Google Sheets every minute while the server runs"
+            else -> "Read from Google Sheets ${duration(now - status.lastRefreshMs)} ago"
+        },
+    ) {
+        if (busy.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
+        status?.error?.takeIf { it.isNotEmpty() && busy.isEmpty() }?.let { Notice(it) }
+
+        val profiles = status?.profiles.orEmpty()
+        if (profiles.isEmpty()) {
+            Muted("No profiles yet. They're added in the desktop app and show up here by themselves.")
+        } else {
+            Column {
+                profiles.forEachIndexed { i, profile ->
+                    if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    ProfileRow(profile)
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FilledTonalButton(
+                onClick = onRefresh, enabled = busy.isEmpty() && status?.hasKey == true, modifier = Modifier.weight(1f),
+            ) { IconText(R.drawable.ic_refresh, "Refresh") }
+            OutlinedButton(
+                onClick = onRebuild, enabled = busy.isEmpty() && status?.hasKey == true, modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) { Text("Rebuild…") }
+        }
+    }
+}
+
+@Composable
+private fun ProfileRow(profile: Profile) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(34.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(profile.name.take(1).uppercase(), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(profile.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (profile.account.isNotEmpty()) Muted("Account ${profile.account}")
+        }
+        Spacer(Modifier.width(8.dp))
+        Muted("%,d transactions".format(profile.transactions))
+    }
+}
+
+@Composable
+private fun SecurityCard(status: DataStatus?, onChangePassword: () -> Unit, onPickKey: () -> Unit) {
+    Section("Security") {
+        SettingRow(R.drawable.ic_lock, "LAN password", "Asked once per browser, before logging in", "Change", onChangePassword)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        val missing = status?.hasKey == false
+        SettingRow(
+            R.drawable.ic_key, "Google key",
+            if (missing) "Missing. Choose your read-only service account key (.json)"
+            else "View-only, stored encrypted by this phone",
+            if (missing) "Add" else "Replace", onPickKey,
+        )
+    }
+}
+
+@Composable
+private fun SettingRow(icon: Int, title: String, text: String, action: String, onClick: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(icon), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.Medium)
+            Muted(text)
+        }
+        TextButton(onClick = onClick) { Text(action) }
+    }
+}
+
+// ---------- pieces ----------
+
+@Composable
+private fun Section(title: String? = null, subtitle: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    OutlinedCard(
+        Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(Modifier.padding(18.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (title != null) {
+                Column {
+                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    if (subtitle != null) Muted(subtitle)
+                }
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun Muted(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun Notice(text: String) {
+    Text(
+        text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer,
+        modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(10.dp)).padding(12.dp),
+    )
+}
+
+@Composable
+private fun IconText(icon: Int, text: String) {
+    Icon(painterResource(icon), null, Modifier.size(18.dp))
+    Spacer(Modifier.width(8.dp))
+    Text(text)
+}
+
+private fun duration(ms: Long): String {
+    val s = (ms / 1000).coerceAtLeast(0)
+    return when {
+        s < 60 -> "${s}s"
+        s < 3600 -> "${s / 60}m ${s % 60}s"
+        s < 86400 -> "${s / 3600}h ${s % 3600 / 60}m"
+        else -> "${s / 86400}d ${s % 86400 / 3600}h"
+    }
+}

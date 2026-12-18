@@ -33,6 +33,7 @@ export function ColorSwatchInput({ value, onChange, title, size = 'md', classNam
         <button
           type="button"
           title={title}
+          data-state-label
           aria-label={title ?? 'Choose color'}
           className={cn(
             'inline-block shrink-0 cursor-pointer rounded-full ring-1 ring-border shadow-sm transition-transform hover:scale-110 hover:shadow-md',

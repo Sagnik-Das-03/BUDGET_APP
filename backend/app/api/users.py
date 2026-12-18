@@ -137,7 +137,11 @@ def user_stats():
     return UserStatsOut(
         total_users=len(out), total_size_bytes=sum(u.db_size_bytes for u in out),
         total_transactions=sum(u.transaction_count for u in out),
-        users_with_password=sum(1 for u in out if u.has_password),
+        # A profile under an account is protected by the account's password.
+        users_with_password=sum(
+            1 for u in out
+            if u.has_password or (u.account and (registry.get_account(u.account) or {}).get("password_hash"))
+        ),
         users=out,
     )
 

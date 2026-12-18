@@ -1,0 +1,19 @@
+# What each version of the app shows. One codebase, one frontend build: the
+# desktop and the phone both read this file, and only this file differs them.
+#
+# Flip a value, then restart the desktop app, or rebuild the phone app
+# (sync_android.bat). The server refuses a switched-off feature too; it isn't
+# just hidden.
+#
+# Editing isn't in here: the phone's Google key is view-only, so whatever needs
+# to write ("import", "conflicts") stays off there even if set to true.
+
+import:     { desktop: true, android: false }   # Import page (CSV, bank PDFs)
+conflicts:  { desktop: true, android: false }   # Conflicts page
+compare:    { desktop: true, android: true }    # Compare page
+trash:      { desktop: true, android: true }    # Trash page
+settings:   { desktop: true, android: true }    # Settings page (view-only on the phone)
+sync_logs:  { desktop: true, android: true }    # Sync Logs drawer
+ai:         { desktop: true, android: false }   # Ask, Explain, Quick add, AI search, Compare recap (local models)
+admin:      { desktop: true, android: true }    # Logging in as admin
+docs:       { desktop: true, android: true }    # Docs (admin only, wherever it's on)

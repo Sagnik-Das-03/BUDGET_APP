@@ -106,7 +106,7 @@ const CURRENT_YEAR = String(_now.getFullYear());
 const CURRENT_MONTH = String(_now.getMonth() + 1);
 
 export function Transactions() {
-  const { readOnly } = useCapabilities();
+  const { readOnly, has } = useCapabilities();
   const queryClient = useQueryClient();
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
   // Defaults to the current month (not all-time) - with potentially years of
@@ -513,7 +513,7 @@ const saveView = useMutation({
       </div>
       <p className="mb-5 mt-1 text-sm text-muted-foreground">
         {readOnly
-          ? 'Every transaction across every month and year, in one place - viewing and editing happens in the main app.'
+          ? 'Every transaction across every month and year, in one place - editing happens in the main app.'
           : 'Every transaction across every month and year, in one place.'}
       </p>
 
@@ -557,7 +557,7 @@ const saveView = useMutation({
       )}
 
       <div className="mb-3 flex flex-wrap items-start gap-x-6 gap-y-3">
-        {!readOnly && (
+        {!readOnly && has('ai') && (
           <div className="flex flex-wrap items-center gap-2">
             <Sparkles className="size-4 shrink-0 text-primary" />
             <Input
@@ -579,7 +579,7 @@ const saveView = useMutation({
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-2">
+        {has('ai') && <div className="flex flex-wrap items-center gap-2">
           <Search className="size-4 shrink-0 text-primary" />
           <Input
             placeholder='AI search: "zomato last month"'
@@ -596,7 +596,7 @@ const saveView = useMutation({
           {!aiSearch.isPending && aiSearchDuration !== null && (
             <span className="text-xs text-muted-foreground">Parsed in {aiSearchDuration.toFixed(1)}s</span>
           )}
-        </div>
+        </div>}
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-2">

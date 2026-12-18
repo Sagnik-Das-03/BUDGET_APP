@@ -15,31 +15,28 @@ so there's nothing to push, and the Viewer-only credentials couldn't push
 even if something tried to. Sheets API calls are already rate-limited
 process-wide by app/sheets/adapter.py's with_retry().
 
-MainActivity.kt's "Viewers" card calls list_viewers()/activate_viewer() only
-- no add/remove. The background refresh loop (server.py) calls refresh_all()
-on a timer.
-
-Two different ways to pick a viewer, deliberately kept separate: Kotlin's
-activate_viewer() sets a server-WIDE default (fine for the phone's own
-single local screen); the web app instead uses check_viewer_password() +
-get_request_session(), which server.py wires to a per-browser cookie via a
-FastAPI dependency override - so switching who you're looking at from one
-browser tab never affects any other device simultaneously connected to the
-same phone (see activate_viewer()'s docstring for the bug that would
-otherwise cause).
+The manifest is mirrored into the REAL registry (app.user_registry - the
+same users_registry.yaml the desktop has, just with viewer_<name>.db files),
+so the desktop's own login, profile switcher, Admin and Docs endpoints work
+here unchanged. WHO is looking is decided per browser (server.py), never
+stored in that file: its `active` is always empty.
 """
 import env_setup  # noqa: F401 - side effect: sets env vars app.* reads, see its docstring
 
-import hashlib
-import hmac
 import json
 import logging
+import os
 import re
-from pathlib import Path
+import threading
+import time
 from typing import Optional
 
+import yaml
+from sqlalchemy import func, select
+
 from app.config import BASE_DIR, settings
-from app.db import create_empty_db, session_for, switch_active_db
+from app.db import create_empty_db, db_file_size, delete_db_file, session_for
+from app.models import Transaction
 from app.repositories.app_settings import SPREADSHEET_ID_KEY, AppSettingRepository
 from app.repositories.budgets import BudgetRepository
 from app.repositories.categories import CategoryRepository
@@ -48,41 +45,23 @@ from app.repositories.kpis import KpiRepository
 from app.repositories.saved_views import SavedViewRepository
 from app.repositories.savings_goal import SavingsGoalRepository
 from app.sheets.adapter import GoogleSheetsService
+from app.repositories.sync import SyncRepository
 from app.sync.engine import pull
+from app.user_registry import ADMIN_USERNAME, registry
 
 logger = logging.getLogger("budget_dashboard.viewers")
 
 
-class WrongPassword(Exception):
-    """Raised by activate_viewer() specifically for a wrong/missing password
-    on a password-protected viewer - kept distinct from ValueError (unknown
-    viewer name) so server.py's route can answer 401 vs 404 correctly."""
+# The read-only Google key, in memory only. On disk it exists solely as
+# KeyVault.kt's copy, encrypted by the phone's own keystore; Kotlin hands it
+# over each time the process starts.
+_google_key: Optional[str] = None
 
-VIEWERS_JSON_PATH = BASE_DIR / "viewers.json"
-CREDENTIALS_PATH = BASE_DIR / "dashboard_credentials.json"
-
-# Which viewer's database app.db's engine is currently pointed at - tracked
-# here (not read back from app.db, which has no concept of "viewer", only
-# "whatever file the engine happens to be bound to") so both MainActivity.kt
-# and the web app's own switcher (server.py's /api/active_user route) can
-# ask "who am I looking at right now".
-_active_viewer_name: Optional[str] = None
+# One pull or rebuild at a time, whoever asked: the timer, or a button.
+_refresh_lock = threading.Lock()
+_status = {"last_refresh": 0.0, "error": "", "busy": ""}
 
 _CURRENCY_PREFIX = re.compile(r"(?:₹|rs\.?|inr)\s*", re.IGNORECASE)
-
-
-def _verify_password(password: str, stored_hash: str) -> bool:
-    """Same PBKDF2-HMAC-SHA256 scheme as backend/app/user_registry.py's
-    _verify_password - the manifest publishes that same hash string
-    (`<salt hex>:<digest hex>`) as-is, so this just re-checks it here
-    without ever seeing or needing the plaintext password to have been
-    stored anywhere."""
-    salt_hex, _, digest_hex = stored_hash.partition(":")
-    if not salt_hex or not digest_hex:
-        return False
-    salt = bytes.fromhex(salt_hex)
-    expected = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 200_000)
-    return hmac.compare_digest(expected.hex(), digest_hex)
 
 
 def _parse_amount(value: str) -> Optional[float]:
@@ -184,76 +163,139 @@ def _db_file_for(name: str) -> str:
     return f"viewer_{name}.db"
 
 
-def _sheets_client() -> Optional[GoogleSheetsService]:
-    if not CREDENTIALS_PATH.exists():
-        return None
-    return GoogleSheetsService(str(CREDENTIALS_PATH))
-
-
-def _load_viewers() -> dict[str, dict]:
-    """name -> {"spreadsheet_id": ..., "password_hash": ... or ""}."""
-    if not VIEWERS_JSON_PATH.exists():
-        return {}
+def set_google_key(text: str) -> str:
+    """Returns the key's account email; raises ValueError if it isn't a
+    service account key, so a wrong file is refused before it's stored."""
+    global _google_key
     try:
-        return json.loads(VIEWERS_JSON_PATH.read_text())
-    except (json.JSONDecodeError, OSError):
-        return {}
+        info = json.loads(text)
+        email = info["client_email"]
+        if info["type"] != "service_account" or not info["private_key"]:
+            raise KeyError
+    except (ValueError, KeyError, TypeError):
+        raise ValueError("That file isn't a Google service account key.") from None
+    _google_key = text
+    return email
 
 
-def _save_viewers(viewers: dict[str, dict]) -> None:
-    VIEWERS_JSON_PATH.write_text(json.dumps(viewers, indent=2))
+def _sheets_client() -> Optional[GoogleSheetsService]:
+    return GoogleSheetsService(key_text=_google_key) if _google_key else None
 
 
 def list_viewers() -> list[str]:
-    return sorted(_load_viewers().keys())
+    return sorted(u["username"] for u in registry.list_users() if u["username"] != ADMIN_USERNAME)
 
 
-def has_password(name: str) -> bool:
-    return bool(_load_viewers().get(name, {}).get("password_hash"))
+def status_json() -> str:
+    """Everything the phone's own screen shows about the data -
+    pre-serialized, so Kotlin parses plain JSON rather than walking a
+    Chaquopy PyObject."""
+    users = {u["username"]: u for u in registry.list_users()}
+    profiles = []
+    for name in list_viewers():
+        count = 0
+        try:
+            with session_for(users[name]["db_file"]) as session:
+                count = session.scalar(
+                    select(func.count()).select_from(Transaction).where(Transaction.deleted_at.is_(None))
+                ) or 0
+        except Exception:
+            pass  # mid-rebuild: the file is being replaced
+        profiles.append({"name": name, "account": users[name].get("account") or "", "transactions": count,
+                         "bytes": db_file_size(users[name]["db_file"])})
+    return json.dumps({**_status, "has_key": _google_key is not None, "profiles": profiles})
 
 
-def list_viewers_json() -> str:
-    """Same names as list_viewers(), plus whether each needs a password to
-    switch to - pre-serialized, MainActivity.kt/the web app both parse this
-    with a plain JSON parser rather than walking a Chaquopy PyObject list."""
-    viewers = _load_viewers()
-    return json.dumps([
-        {"name": name, "has_password": bool(v.get("password_hash"))}
-        for name, v in sorted(viewers.items())
-    ])
+def _registry_from_manifest(rows: list[list[str]], admin_hash: str) -> dict:
+    """The desktop's "Viewers" tab as a users_registry.yaml. A manifest with
+    no Account column (published by an older desktop), or a profile that
+    belongs to no account, gets an account of its own name with the same
+    password, so the login screen can always reach it - unless a real account
+    already has that name, where sharing it would open the profile to
+    someone else's password. Then it stays a standalone profile."""
+    entries = []
+    for row in rows[1:]:
+        row = list(row) + [""] * (4 - len(row))
+        # The same names the desktop allows; they also end up in a filename.
+        if registry_name_ok(row[0]) and row[1] and row[0] != ADMIN_USERNAME:
+            entries.append(row)
+    accounts = {row[3]: row[2] for row in entries if registry_name_ok(row[3])}
+
+    admin = {"username": ADMIN_USERNAME, "db_file": f"{ADMIN_USERNAME}.db"}
+    if admin_hash:
+        admin["password_hash"] = admin_hash
+    users = [admin]
+    for name, spreadsheet_id, password_hash, account in entries:
+        user = {"username": name, "db_file": _db_file_for(name), "spreadsheet_id": spreadsheet_id}
+        if account not in accounts:
+            account = "" if name in accounts else name
+            if account:
+                accounts[account] = password_hash
+        if account:
+            user["account"] = account
+        elif password_hash:
+            user["password_hash"] = password_hash
+        users.append(user)
+    return {
+        "active": None,
+        "users": users,
+        "accounts": [
+            {"username": name, **({"password_hash": h} if h else {})} for name, h in sorted(accounts.items())
+        ],
+    }
 
 
-def refresh_manifest() -> None:
-    """Pulls {name, spreadsheet_id, password_hash} rows from the desktop-
-    published manifest sheet and replaces the local viewer list wholesale -
-    a viewer removed on desktop disappears here on the next refresh too,
-    not just additions. The password hash travels as-is (PBKDF2, salted) -
-    see _verify_password's docstring."""
+def registry_name_ok(name: str) -> bool:
+    try:
+        registry.validate_username(name)
+    except ValueError:
+        return False
+    return True
+
+
+def refresh_manifest() -> bool:
+    """False if there was nothing to read or it couldn't be read. Replaces the local registry with what the desktop published - a
+    profile removed there disappears here on the next refresh too. Password
+    hashes travel as-is (PBKDF2, salted), never the plaintext."""
     if not settings.viewer_manifest_spreadsheet_id:
-        return
+        return False
     sheets = _sheets_client()
     if sheets is None:
-        return
+        return False
     try:
         rows = sheets.get_rows(settings.viewer_manifest_spreadsheet_id, "Viewers")
     except Exception:
         logger.exception("Failed to read the viewer manifest")
-        return
-    viewers: dict[str, dict] = {}
-    for row in rows[1:]:  # row 0 is the "Name"/"Spreadsheet ID"/"Password Hash" header
-        if len(row) >= 2 and row[0] and row[1]:
-            viewers[row[0]] = {
-                "spreadsheet_id": row[1],
-                "password_hash": row[2] if len(row) >= 3 else "",
-            }
-    _save_viewers(viewers)
+        return False
+    if not rows:
+        return False  # caught between the desktop's clear and its write
+    try:
+        # admin isn't a viewer, so its hash only lives in the backup tab.
+        backup = sheets.get_rows(settings.viewer_manifest_spreadsheet_id, "Registry Backup")
+        admin_hash = next((r[2] for r in backup[1:] if len(r) >= 3 and r[0] == ADMIN_USERNAME), "")
+    except Exception:
+        logger.exception("Failed to read the admin password hash - keeping the last one")
+        admin_hash = (registry.get_user(ADMIN_USERNAME) or {}).get("password_hash", "")
+
+    data = _registry_from_manifest(rows, admin_hash)
+    for user in data["users"]:
+        create_empty_db(user["db_file"])
+    text = yaml.safe_dump(data, sort_keys=False, allow_unicode=True)
+    if registry.path.exists() and registry.path.read_text() == text:
+        return True
+    # Swapped in whole: requests read this file while we write it.
+    registry.path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = registry.path.with_suffix(".tmp")
+    tmp.write_text(text)
+    os.replace(tmp, registry.path)
+    return True
 
 
 def refresh_viewer_data(name: str) -> None:
     """Pulls one viewer's Transactions sheet into their own local SQLite
     file - via session_for(), NOT switch_active_db(), so refreshing in the
     background never disturbs whichever viewer is currently being served."""
-    spreadsheet_id = _load_viewers().get(name, {}).get("spreadsheet_id")
+    spreadsheet_id = (registry.get_user(name) or {}).get("spreadsheet_id")
     if not spreadsheet_id:
         raise ValueError(f"Unknown viewer {name!r} - call refresh_manifest() first")
     sheets = _sheets_client()
@@ -272,45 +314,13 @@ def refresh_viewer_data(name: str) -> None:
         # frontend's subtitle only checks the read_only flag, never this),
         # but keeps this viewer's own database internally consistent.
         AppSettingRepository(session).set(SPREADSHEET_ID_KEY, spreadsheet_id)
-        pull(session, sheets, spreadsheet_id, raw_rows)  # pull() itself commits
+        counts = pull(session, sheets, spreadsheet_id, raw_rows)["counts"]  # pull() itself commits
+        if counts["created"] or counts["updated"]:  # every minute otherwise
+            SyncRepository(session).log(f"Pulled from the Sheet: {counts['created']} new, {counts['updated']} updated")
+            session.commit()
         if config_rows:
             _apply_config(session, config_rows)
             session.commit()
-
-
-def check_viewer_password(name: str, password: str) -> None:
-    """Raises ValueError (unknown viewer) or WrongPassword - the same checks
-    activate_viewer() does, WITHOUT touching the shared global active-viewer
-    state. This is what the web app's own switch uses (server.py's
-    /api/active_user route stores the result in a per-browser cookie
-    instead) - see activate_viewer()'s docstring for why the two need to be
-    different at all: two people looking at the dashboard from two
-    different devices at the same time must never be able to yank each
-    other between viewers."""
-    entry = _load_viewers().get(name)
-    if entry is None:
-        raise ValueError(f"Unknown viewer {name!r}")
-    stored_hash = entry.get("password_hash") or ""
-    if stored_hash and not _verify_password(password, stored_hash):
-        raise WrongPassword("Incorrect password")
-
-
-def activate_viewer(name: str, password: str = "") -> None:
-    """Sets the server-WIDE default viewer (via app.db.switch_active_db()) -
-    used by MainActivity.kt's Viewers card, a single local screen on the
-    phone itself, not simultaneously driven by multiple devices, so a
-    shared global default makes sense there. The web app does NOT call
-    this to switch (see check_viewer_password() + get_request_session()
-    below) - if it did, one browser switching who it's viewing would yank
-    every OTHER browser currently looking at the dashboard along with it,
-    since app.db's engine/session is one process-wide pointer, not
-    per-connection."""
-    global _active_viewer_name
-    check_viewer_password(name, password)
-    db_file = _db_file_for(name)
-    create_empty_db(db_file)
-    switch_active_db(db_file)
-    _active_viewer_name = name
 
 
 _session_factories: dict[str, object] = {}
@@ -327,23 +337,22 @@ def _session_factory_for(name: str):
     if name not in _session_factories:
         from sqlalchemy import create_engine
         from sqlalchemy.orm import sessionmaker
+        from sqlalchemy.pool import NullPool
 
-        db_file = _db_file_for(name)
+        db_file = registry.get_db_file(name)
         create_empty_db(db_file)  # ensures the file + schema exist first
         path = BASE_DIR / "data" / db_file
-        engine = create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False})
+        # NullPool: no connection outlives its request, so rebuild_all() can
+        # replace the file without anyone still reading the old one.
+        engine = create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False}, poolclass=NullPool)
         _session_factories[name] = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     return _session_factories[name]
 
 
 def get_request_session(name: str):
-    """A FastAPI-dependency-shaped generator bound to ONE specific viewer -
+    """A FastAPI-dependency-shaped generator bound to ONE profile -
     server.py overrides app.db.get_session with a wrapper around this, so
-    every /api/* read (dashboard, transactions, categories, ...) resolves
-    per-browser (via that browser's own `viewer` cookie) instead of through
-    app.db's single shared "currently active" pointer. This is the actual
-    fix for two devices open at once: switching on one no longer moves the
-    other."""
+    two devices open at once each read their own profile."""
     factory = _session_factory_for(name)
     session = factory()
     try:
@@ -352,31 +361,62 @@ def get_request_session(name: str):
         session.close()
 
 
-def get_active_viewer() -> Optional[str]:
-    """None means "pick someone" - either no viewers are known yet, or the
-    only ones that are all require a password, so there's nothing safe to
-    auto-activate. Otherwise this lazily activates the first PASSWORDLESS
-    viewer (alphabetically) so the dashboard has something to show without
-    an explicit switch first - never a password-protected one, since that
-    would mean showing their data before anyone proved they're allowed to
-    see it."""
-    global _active_viewer_name
-    if _active_viewer_name is not None:
-        return _active_viewer_name
-    for name in list_viewers():
-        if not has_password(name):
-            activate_viewer(name)
-            return _active_viewer_name
-    return None
-
-
-def refresh_all() -> None:
-    """Called by server.py's background loop: manifest first (so a viewer
-    added/removed on desktop is reflected before their data is touched),
-    then each known viewer's data - one failure doesn't stop the others."""
-    refresh_manifest()
+def _pull_everyone() -> None:
+    failed = []
     for name in list_viewers():
         try:
             refresh_viewer_data(name)
         except Exception:
             logger.exception("Failed to refresh viewer %r", name)
+            failed.append(name)
+    _status["error"] = f"Couldn't read: {', '.join(failed)}" if failed else ""
+    if len(failed) < len(list_viewers()):
+        _status["last_refresh"] = time.time()
+
+
+_NO_KEY = "No Google key yet - add one under Security."
+_NO_SHEET = "Couldn't reach Google Sheets - check the connection and the Google key."
+
+
+def refresh_all() -> None:
+    """Called by server.py's background loop and the app's Refresh button:
+    manifest first (so a profile added/removed on desktop is reflected before
+    their data is touched), then each profile's data - one failure doesn't
+    stop the others."""
+    with _refresh_lock:
+        _status["busy"] = "refresh"
+        try:
+            if _google_key is None:
+                _status["error"] = _NO_KEY
+            elif not refresh_manifest():
+                _status["error"] = _NO_SHEET
+            else:
+                _pull_everyone()
+        finally:
+            _status["busy"] = ""
+
+
+def rebuild_all() -> None:
+    """Throws away every pulled profile and reads it all from the Sheets
+    again. Only copies are lost: nothing is ever edited here. The Google key,
+    the LAN password and browser logins stay. The Sheet is read FIRST, so
+    with no connection this changes nothing and says why."""
+    with _refresh_lock:
+        _status["busy"] = "rebuild"
+        try:
+            if _google_key is None:
+                raise RuntimeError(_NO_KEY)
+            if not refresh_manifest():
+                raise RuntimeError(_NO_SHEET + " Nothing was deleted.")
+            _session_factories.clear()
+            published = {_db_file_for(name) for name in list_viewers()}
+            for path in (BASE_DIR / "data").glob("viewer_*.db"):  # also people no longer published
+                delete_db_file(path.name)
+            for db_file in sorted(published):
+                create_empty_db(db_file)
+            _pull_everyone()
+        except Exception as e:
+            _status["error"] = str(e)
+            raise
+        finally:
+            _status["busy"] = ""
