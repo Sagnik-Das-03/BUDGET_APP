@@ -4,7 +4,9 @@ from fastapi import HTTPException
 
 from app import currency, db
 from app.api import appearance, llm
+from app.repositories.accounts import AccountRepository
 from app.repositories.app_settings import SPREADSHEET_ID_KEY, AppSettingRepository
+from app.repositories.categories import CategoryRepository
 from app.repositories.savings_goal import SavingsGoalRepository
 from app.sync import engine, reports
 from app.user_registry import UserRegistry
@@ -34,7 +36,6 @@ def test_quick_add_understands_them(text, amount, description):
 def reg(tmp_path, monkeypatch):
     reg = UserRegistry(tmp_path / "registry.yaml")
     monkeypatch.setattr(db, "_db_path_for", lambda name: tmp_path / name)
-    monkeypatch.setattr(engine, "_reports_due", set())
     monkeypatch.setattr(currency, "registry", reg)
     for account in ("Asha", "Ravi"):
         reg.add_account(account, "pw")
@@ -68,8 +69,6 @@ def test_a_choice_is_for_one_profile(reg):
     shown = choose(reg, "Asha-HDFC", "USD")
     assert (shown["code"], shown["symbol"], shown["grouping"]) == ("USD", "$", "en-US")
     assert codes(reg) == {"Asha-HDFC": "USD", "Asha-SBI": "INR", "Ravi": "INR", "Solo": "INR"}
-    # Its Sheet gets rewritten though no transaction changed.
-    assert engine._reports_due == {"sheet-Asha-HDFC"}
 
 
 def test_a_new_profile_starts_with_what_the_others_use(reg):
@@ -84,7 +83,7 @@ def test_an_unknown_currency_changes_nothing(reg):
     with pytest.raises(HTTPException) as refused:
         choose(reg, "Asha-HDFC", "XYZ")
     assert refused.value.status_code == 400
-    assert codes(reg)["Asha-HDFC"] == "INR" and not engine._reports_due
+    assert codes(reg)["Asha-HDFC"] == "INR"
 
 
 def test_the_sheet_shows_it_and_keeps_the_numbers(session, sheets, monkeypatch):
@@ -115,3 +114,54 @@ def test_a_tab_is_rewritten_when_only_the_currency_changed(session, sheets, monk
     currency.set_in(session, "USD")
     reports.regenerate_yearly_summary(session, tabs, "currency-test")
     assert writes == ["Yearly Summary"] * 2
+
+
+@pytest.fixture()
+def rewrites(reg, sheets, monkeypatch):
+    """Syncs Asha-HDFC, each time from its database alone as after a restart;
+    returns how many times the report tabs were written so far."""
+    rounds = []
+    during = []
+
+    def regenerate(*args, **kwargs):
+        rounds.append(1)
+        return during.pop()() if during else {}
+
+    monkeypatch.setattr(engine.reports_mod, "regenerate_all", regenerate)
+
+    def sync(meanwhile=None):
+        if meanwhile:
+            during.append(meanwhile)
+        with db.session_for("Asha-HDFC.db") as s:
+            CategoryRepository(s).ensure_defaults()
+            AccountRepository(s).ensure_default()
+            engine.run_sync_cycle(s, sheets, "sheet-Asha-HDFC")
+        return len(rounds)
+
+    return sync
+
+
+def test_a_change_rewrites_the_tabs_once(reg, rewrites):
+    assert [rewrites(), rewrites()] == [1, 1]
+    choose(reg, "Asha-HDFC", "USD")
+    assert [rewrites(), rewrites()] == [2, 2]
+
+
+def test_a_change_during_a_sync_is_not_lost(reg, rewrites):
+    def chosen_meanwhile():
+        choose(reg, "Asha-HDFC", "USD")
+        return {}
+
+    assert [rewrites(chosen_meanwhile), rewrites(), rewrites()] == [1, 2, 2]
+
+
+def test_tabs_cut_off_by_closing_the_app_are_finished_next_time(reg, rewrites):
+    def closed():
+        raise KeyboardInterrupt
+
+    rewrites()
+    choose(reg, "Asha-HDFC", "USD")
+    with pytest.raises(KeyboardInterrupt):
+        rewrites(closed)
+    choose(reg, "Asha-HDFC", "INR")  # back to what the tabs said before the cut
+    assert [rewrites(), rewrites()] == [3, 3]

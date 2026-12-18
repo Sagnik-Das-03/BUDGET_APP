@@ -189,6 +189,12 @@ def test_currency_comes_from_the_sheet(base):
     assert asha.call("PUT", "/api/appearance/currency", {"code": "EUR"})[0] == 403
 
 
+def test_browsers_ask_again_for_files_that_keep_their_name(base):
+    for path in ("/", "/favicon.svg"):
+        with urllib.request.urlopen(base + path, timeout=10) as res:
+            assert res.headers["Cache-Control"] == "no-cache"
+
+
 def test_trash_comes_from_the_sheet(base):
     b = Browser(base)
     b.log_in("Asha", "asha-pw", "Asha-SBI")

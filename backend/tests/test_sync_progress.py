@@ -34,7 +34,6 @@ def Session(tmp_path):
 @pytest.fixture(autouse=True)
 def nothing_remembered(monkeypatch):
     monkeypatch.setattr(reports_mod, "_written", {})
-    monkeypatch.setattr(engine_mod, "_reports_due", set())
 
 
 def add(session, description="Coffee", month=12):

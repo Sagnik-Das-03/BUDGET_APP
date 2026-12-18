@@ -238,7 +238,7 @@ export function Login() {
     <div className="flex min-h-screen items-center justify-center bg-background p-6">
       <Card className="w-full max-w-sm p-6">
         <div className="mb-5 flex items-center gap-2 text-lg font-semibold">
-          <img src="/favicon.svg" alt="" className="size-6 rounded-md" />
+          <img src="/favicon.svg?v=2" alt="" className="size-6 rounded-md" />
           Budget Tracker
         </div>
 

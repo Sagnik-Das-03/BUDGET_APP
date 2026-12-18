@@ -6,8 +6,7 @@ from typing import Optional
 from app import currency
 from app._pydantic_compat import model_to_dict
 from app.db import get_session
-from app.repositories.app_settings import SPREADSHEET_ID_KEY, AppSettingRepository
-from app.sync.engine import reports_due
+from app.repositories.app_settings import AppSettingRepository
 
 router = APIRouter(prefix="/api/appearance", tags=["appearance"])
 
@@ -81,12 +80,10 @@ def get_currency(session: Session = Depends(get_session)):
 
 @router.put("/currency")
 def set_currency(payload: CurrencyIn, session: Session = Depends(get_session)):
-    """For the open profile only."""
+    """For the open profile only. The next sync notices and rewrites the Sheet's
+    report tabs, which is also where the phone reads it."""
     if payload.code not in currency.CURRENCIES:
         raise HTTPException(400, f"Unknown currency: {payload.code}")
     currency.set_in(session, payload.code)
     session.commit()
-    spreadsheet_id = AppSettingRepository(session).get(SPREADSHEET_ID_KEY)
-    if spreadsheet_id:
-        reports_due(spreadsheet_id)  # the report tabs show it, and the phone reads it there
     return _currency_out(session)

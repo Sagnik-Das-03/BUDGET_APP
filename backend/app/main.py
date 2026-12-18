@@ -176,7 +176,7 @@ def health():
 
 
 # ---------- serve the built React/Vite frontend ----------
-_DOCS_FORBIDDEN = """<!doctype html><meta charset="utf-8"><title>Docs</title><link rel="icon" type="image/svg+xml" href="/favicon.svg">
+_DOCS_FORBIDDEN = """<!doctype html><meta charset="utf-8"><title>Docs</title><link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2">
 <body style="font:16px system-ui;max-width:34rem;margin:15vh auto;padding:0 1rem;line-height:1.5">
 <h1 style="font-size:22px">The docs are for the admin profile</h1>
 <p>Switch to the <b>admin</b> profile in the app, then open Docs from the sidebar.</p>
@@ -192,6 +192,9 @@ if FRONTEND_DIST.is_dir():
     # its own optional AUTH_ENABLED is on) - read_only_mode is always False
     # there. The actual DATA (every /api/* router above) stays behind
     # require_auth regardless; only the JS/CSS/HTML shell is exempt.
+    # These keep their names between versions (/assets has a hash in each), so
+    # a browser must ask whether its copy is still the current one.
+    _RECHECK = {"Cache-Control": "no-cache"}
     _static_deps = [] if settings.read_only_mode else _auth
     app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIST / "assets")), name="frontend-assets")
 
@@ -205,5 +208,5 @@ if FRONTEND_DIST.is_dir():
                 return HTMLResponse(_DOCS_FORBIDDEN, status_code=403)
         candidate = FRONTEND_DIST / full_path
         if full_path and candidate.is_file():
-            return FileResponse(candidate)
-        return FileResponse(FRONTEND_DIST / "index.html")
+            return FileResponse(candidate, headers=_RECHECK)
+        return FileResponse(FRONTEND_DIST / "index.html", headers=_RECHECK)

@@ -8,8 +8,10 @@ from typing import Callable
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import currency
 from app.models import LogLevel, SavedView
 from app.repositories.accounts import AccountRepository
+from app.repositories.app_settings import AppSettingRepository
 from app.repositories.categories import CategoryRepository
 from app.repositories.sync import SyncRepository
 from app.repositories.transactions import TransactionRepository
@@ -29,14 +31,11 @@ REPORTS_PAUSED = "paused (new changes to send first)"
 # first two; the rest only tidies the Sheet and redraws its report tabs.
 STEPS = ("pull", "push", "tidy", "months", "reports", "tab_order")
 
-# Spreadsheets whose report tabs were interrupted or failed: finished next cycle
-# even if nothing else changes.
-_reports_due: set[str] = set()
-
-
-def reports_due(spreadsheet_id: str) -> None:
-    """For a change the Transactions tab can't show, like the currency."""
-    _reports_due.add(spreadsheet_id)
+# What the report tabs were last completely written for: the Sheet and the
+# currency. Missing while they are being written, so that tabs which were
+# interrupted, failed, or cut off by closing the app are finished next time,
+# even if nothing else changes. Kept in the profile's database for that reason.
+REPORTS_WRITTEN_KEY = "reports_written"
 
 
 # (step, state, details) with state: running | done | skipped | failed
@@ -297,6 +296,10 @@ def run_sync_cycle(session: Session, sheets: GoogleSheetsService, spreadsheet_id
     # yet - cheap to check, and self-correcting: once regenerate_all() sets
     # its sheet_gid, this stops being true for it.
     unsynced_view_exists = session.scalar(select(SavedView.id).where(SavedView.sheet_gid.is_(None)).limit(1)) is not None
+    app_settings = AppSettingRepository(session)
+    # Read before the tabs are written: a currency chosen meanwhile then differs
+    # from this, and the next cycle writes them again.
+    written_for = f"{spreadsheet_id} {currency.get(session).code}"
     data_changed = (
         pull_counts.get("created", 0) > 0
         or pull_counts.get("updated", 0) > 0
@@ -304,11 +307,12 @@ def run_sync_cycle(session: Session, sheets: GoogleSheetsService, spreadsheet_id
         or push_counts.get("pushed", 0) > 0
         or bool(summary["periods_discovered"])
         or unsynced_view_exists
-        or spreadsheet_id in _reports_due
+        or app_settings.get(REPORTS_WRITTEN_KEY) != written_for
     )
     if data_changed:
         progress("reports", "running", {})
-        _reports_due.add(spreadsheet_id)
+        app_settings.clear(REPORTS_WRITTEN_KEY)
+        session.commit()
         tx_repo = TransactionRepository(session)
         # Not sent this cycle (the Sheet couldn't be read, say): no reason to stop.
         left_over = 0 if summary["push"] else tx_repo.count_waiting()[0]
@@ -324,7 +328,8 @@ def run_sync_cycle(session: Session, sheets: GoogleSheetsService, spreadsheet_id
                 progress("reports", "skipped", {"paused": True})
             else:
                 summary["reports"] = result
-                _reports_due.discard(spreadsheet_id)
+                app_settings.set(REPORTS_WRITTEN_KEY, written_for)
+                session.commit()
                 progress("reports", "done", {})
         except Exception as e:
             logger.exception("report regeneration failed")

@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Budget Tracker docs</title>
-<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2">
 <script>try{const t=localStorage.getItem('budget-tracker-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch{}</script>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -387,7 +387,7 @@ select.sbtn{padding-right:28px}
 
 <header class="docbar"><div class="barin">
   <a class="back" href="/">← App</a>
-  <span class="brand"><img src="/favicon.svg" alt="" width="22" height="22">Budget Tracker docs</span>
+  <span class="brand"><img src="/favicon.svg?v=2" alt="" width="22" height="22">Budget Tracker docs</span>
   <button type="button" class="themebtn" id="themebtn" aria-label="Colour theme"></button>
   <nav class="secs" aria-label="Docs sections"><button type="button" data-sec="code">Codebase</button><button type="button" data-sec="flow">Data flow</button><button type="button" data-sec="db">Database</button></nav>
 </div>
@@ -647,7 +647,7 @@ const N={
  data:{t:'Local data',p:'backend/data',a:'st',col:3,d:'Runtime files, never committed: the registry, one SQLite file per profile, encrypted Google keys, and two generated secrets.',tip:'Back this folder up; losing .credentials_key means re-uploading every key.'},
  google:{t:'Google Sheets',p:'outside the repo',a:'st',col:3,ext:1,d:'Each profile has its own spreadsheet: a hand-editable Transactions tab, month tabs, report tabs and a Config tab. A separate manifest spreadsheet holds the Viewers and Registry Backup tabs for the phone.',tip:'Hand edits in the Transactions tab are merged on the next pull.',files:['Transactions tab','YYYY-MM month tabs','Report tabs','Config tab','Manifest: Viewers, Registry Backup']},
  models:{t:'Model files',p:'backend/models',a:'st',col:3,d:'LiteRT-LM model files the AI router loads. Large binaries, placed by hand, never committed.',tip:'LITE_LLM_MODELS_DIR in .env can point somewhere else.'},
- tests:{t:'Tests',p:'backend/tests',a:'tool',col:4,d:'241 pytest tests against an in-memory fake of the Google client: sync idempotency, conflicts, compaction, imports, every dashboard calculation, and the phone\'s real server run on this machine.',tip:'python -m pytest -q from backend, using .venv.'},
+ tests:{t:'Tests',p:'backend/tests',a:'tool',col:4,d:'245 pytest tests against an in-memory fake of the Google client: sync idempotency, conflicts, compaction, imports, every dashboard calculation, and the phone\'s real server run on this machine.',tip:'python -m pytest -q from backend, using .venv.'},
  tools:{t:'Scripts & CLI',p:'run.bat · cli.py',a:'tool',col:4,d:'run.bat installs, builds and starts everything and opens the browser once the server answers. sync_android.bat ships to the phone. cli.py runs a sync, sets the LAN password or restores the registry.',tip:'Double-click run.bat for a normal start.'},
  android:{t:'Android host',p:'android/',a:'tool',col:4,d:'A Kotlin app that runs the same backend with Chaquopy in read-only mode. viewers.py pulls each profile\'s Sheet into its own local file; any write to a profile returns 403. Only its own queue can be added to. The app screen starts and stops the server, lists connected devices, and can rebuild everything from the Sheets. Its app/ and static/ folders are copies made by every Gradle build.',tip:'Never edit android/…/python/app by hand; edit backend/app and rebuild. backend/app/features.yaml switches features on or off per platform.'}
 };

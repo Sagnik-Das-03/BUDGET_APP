@@ -78,11 +78,12 @@ def test_run_sync_cycle_skips_report_regeneration_when_nothing_changed(session, 
     of whether anything changed, which is what was blowing through the Sheets API's
     60-writes-per-minute-per-user quota on quiet cycles with nothing to report."""
     calls = []
-    monkeypatch.setattr(engine_mod.reports_mod, "regenerate_all", lambda *a, **k: calls.append(1))
+    monkeypatch.setattr(engine_mod.reports_mod, "regenerate_all", lambda *a, **k: calls.append(1) or {})
 
-    run_sync_cycle(session, sheets, SPREADSHEET_ID)  # empty sheet, empty DB - nothing to sync
+    run_sync_cycle(session, sheets, SPREADSHEET_ID)  # the first one writes the tabs
+    run_sync_cycle(session, sheets, SPREADSHEET_ID)  # nothing to sync
 
-    assert calls == []
+    assert calls == [1]
 
 
 def test_run_sync_cycle_skips_log_entry_when_nothing_changed(session, sheets, monkeypatch):
@@ -92,8 +93,9 @@ def test_run_sync_cycle_skips_log_entry_when_nothing_changed(session, sheets, mo
     since that reflects "we checked", not "something happened"."""
     monkeypatch.setattr(engine_mod.reports_mod, "regenerate_all", lambda *a, **k: {"stub": True})
 
+    run_sync_cycle(session, sheets, SPREADSHEET_ID)  # the first one writes the tabs
     before = len(SyncRepository(session).recent_logs())
-    run_sync_cycle(session, sheets, SPREADSHEET_ID)  # empty sheet, empty DB - nothing to sync
+    run_sync_cycle(session, sheets, SPREADSHEET_ID)  # nothing to sync
     after = SyncRepository(session).recent_logs()
 
     assert len(after) == before  # no new log entry

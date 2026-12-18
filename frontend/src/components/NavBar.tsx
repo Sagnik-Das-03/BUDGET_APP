@@ -95,7 +95,7 @@ function NavContent({ onNavigate }: { onNavigate?: () => void }) {
 
 const BRAND = (
   <>
-    <img src="/favicon.svg" alt="" className="size-6 shrink-0 rounded-md" />
+    <img src="/favicon.svg?v=2" alt="" className="size-6 shrink-0 rounded-md" />
     Budget Tracker
   </>
 );
