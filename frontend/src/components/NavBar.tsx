@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { NavLink } from 'react-router-dom';
 import {
-  AlertTriangle, ArrowLeftRight, BookOpen, GitCompare, Layers, LayoutDashboard, ListPlus, Menu,
+  AlertTriangle, ArrowLeftRight, BookOpen, GitCompare, Layers, LayoutDashboard, ListPlus, Menu, Repeat,
   ShieldCheck, Settings, Smartphone, Trash2, Upload, type LucideIcon,
 } from 'lucide-react';
 import type { Feature } from '@/lib/types';
@@ -19,6 +19,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from 
 const LINKS: { to: string; label: string; icon: LucideIcon; end?: boolean; feature?: Feature }[] = [
   { to: '/', label: 'Dashboard', end: true, icon: LayoutDashboard },
   { to: '/transactions', label: 'Transactions', icon: ArrowLeftRight },
+  { to: '/recurring', label: 'Recurring', icon: Repeat, feature: 'recurring' },
   { to: '/queue', label: 'Queue', icon: ListPlus, feature: 'phone_queue' },
   { to: '/account', label: 'All profiles', icon: Layers, feature: 'account_view' },
   { to: '/phone', label: 'Phone', icon: Smartphone, feature: 'phone_inbox' },

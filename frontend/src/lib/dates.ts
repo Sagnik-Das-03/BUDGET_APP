@@ -91,6 +91,8 @@ export function shiftMonthValue(monthValue: string, delta: number): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
+/** Where you are: in UTC it would still be yesterday in an Indian early morning. */
 export function todayValue(): string {
-  return iso(new Date());
+  const now = new Date();
+  return `${thisMonthValue()}-${String(now.getDate()).padStart(2, '0')}`;
 }

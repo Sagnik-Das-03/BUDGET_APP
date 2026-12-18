@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.dashboard import calculations as calc
+from app.dashboard import forecast as forecasting
 from app.db import get_session
 from app.utils import period_key_for
 from typing import Optional
@@ -79,7 +80,7 @@ def highlights(range: str = "this_month", date_from: Optional[date_type] = None,
                date_to: Optional[date_type] = None, session: Session = Depends(get_session)):
     d_from, d_to = _resolve_range(range, date_from, date_to)
     result = calc.highlights(session, d_from, d_to)
-    result["comparison"] = calc.period_comparison(session, range, d_from, d_to)
+    result["comparison"] = calc.period_comparison(session, range, d_from, d_to, today=date_type.today())
     return result
 
 
@@ -88,7 +89,7 @@ def category_trends(range: str = "this_month", type: str = "Expense",
                      date_from: Optional[date_type] = None, date_to: Optional[date_type] = None,
                      session: Session = Depends(get_session)):
     d_from, d_to = _resolve_range(range, date_from, date_to)
-    return calc.category_trends(session, range, d_from, d_to, transaction_type=type)
+    return calc.category_trends(session, range, d_from, d_to, transaction_type=type, today=date_type.today())
 
 
 @router.get("/category_volatility")
@@ -134,3 +135,7 @@ def budget_alerts(period_key: Optional[str] = None, threshold: float = 0.9, sess
     return calc.budget_alerts(session, pk, warning_threshold=threshold)
 
 
+@router.get("/forecast")
+def forecast(session: Session = Depends(get_session)):
+    """Where the current month is heading; `ready` is false without two full months to learn from."""
+    return forecasting.month_end(session)

@@ -246,12 +246,31 @@ def _pct_delta(current: float, previous: float) -> Optional[float]:
     return round((current - previous) / abs(previous), 4)
 
 
-def _previous_range_bounds(range_: str, date_from: Optional[date_type]) -> Optional[tuple[date_type, date_type]]:
+def same_days_before(range_: str, start: date_type, today: date_type) -> Optional[tuple[date_type, date_type]]:
+    """The previous week, month or year up to the same day, so one that has only
+    begun isn't compared with a complete one."""
+    if range_ == "this_week":
+        return start - timedelta(days=7), today - timedelta(days=7)
+    if range_ == "this_month":
+        last = start - timedelta(days=1)
+        whole = today == period_end(period_key_for(today))
+        return last.replace(day=1), last if whole else last.replace(day=min(today.day, last.day))
+    if range_ == "this_year":
+        day = 28 if (today.month, today.day) == (2, 29) else today.day
+        return start.replace(year=start.year - 1), today.replace(year=today.year - 1, day=day)
+    return None
+
+
+def _previous_range_bounds(range_: str, date_from: Optional[date_type],
+                           today: Optional[date_type] = None) -> Optional[tuple[date_type, date_type]]:
     """The immediately preceding range of the same kind (previous week/month/year) -
     shared by period_comparison() and category_trends(). None for all_time/custom,
-    which have no natural 'previous period' to compare against."""
+    which have no natural 'previous period' to compare against. With `today`,
+    only up to the same day: the current one isn't over yet."""
     if not date_from:
         return None
+    if today:
+        return same_days_before(range_, date_from, today)
     fn = {
         "this_week": lambda: range_this_week(date_from - timedelta(days=7)),
         "this_month": lambda: _range_previous_month(date_from),
@@ -261,11 +280,11 @@ def _previous_range_bounds(range_: str, date_from: Optional[date_type]) -> Optio
 
 
 def period_comparison(session: Session, range_: str, date_from: Optional[date_type],
-                       date_to: Optional[date_type]) -> Optional[dict]:
+                       date_to: Optional[date_type], today: Optional[date_type] = None) -> Optional[dict]:
     """Compares the current range's totals to the immediately preceding range of
     the same kind (previous week/month/year). None for all_time/custom, which have
     no natural 'previous period'."""
-    prev = _previous_range_bounds(range_, date_from)
+    prev = _previous_range_bounds(range_, date_from, today)
     if not prev:
         return None
     cur = totals(session, date_from, date_to)
@@ -288,7 +307,8 @@ def period_comparison(session: Session, range_: str, date_from: Optional[date_ty
 
 
 def category_trends(session: Session, range_: str, date_from: Optional[date_type],
-                     date_to: Optional[date_type], transaction_type: str = "Expense") -> list[dict]:
+                     date_to: Optional[date_type], transaction_type: str = "Expense",
+                     today: Optional[date_type] = None) -> list[dict]:
     """Per-category version of period_comparison() - how much more/less each
     category moved vs. the immediately preceding range of the same kind.
     Empty for all_time/custom, which have no natural 'previous period'.
@@ -302,7 +322,7 @@ def category_trends(session: Session, range_: str, date_from: Optional[date_type
     discretionary split, and anomaly detection already draw. A bigger SIP
     contribution isn't "spending moving in the wrong direction" - it doesn't
     belong in a spending-trends comparison at all."""
-    prev = _previous_range_bounds(range_, date_from)
+    prev = _previous_range_bounds(range_, date_from, today)
     if not prev:
         return []
     cur_rows = by_category(session, date_from, date_to, transaction_type=transaction_type)

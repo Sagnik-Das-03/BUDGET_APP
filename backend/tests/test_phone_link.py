@@ -566,7 +566,7 @@ def test_an_investment_is_not_what_most_was_spent_on(desk, monkeypatch):
 def test_what_a_period_is_compared_with(range_, today, expected):
     today = date(*today)
     start = getattr(account_view.calc, f"range_{range_}")(today)[0]
-    assert tuple(map(str, account_view._same_days_before(range_, start, today))) == expected
+    assert tuple(map(str, account_view.calc.same_days_before(range_, start, today))) == expected
 
 
 def test_how_far_back_the_trend_goes():

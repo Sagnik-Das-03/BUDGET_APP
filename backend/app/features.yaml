@@ -20,10 +20,11 @@ conflicts:  { desktop: true, android: false, routes: [/api/conflicts], needs_wri
 account_view: { desktop: true, android: true, routes: [/api/account_view] }                    # All profiles page (an account's profiles side by side)
 phone_inbox: { desktop: true, android: false, routes: [/api/phone_inbox], needs_writing: true } # Phone page: link a phone, accept what it sends
 phone_queue: { desktop: false, android: true, routes: [/api/phone_queue, /api/link] }          # Queue page: add on the phone, send to the desktop
+recurring:  { desktop: true, android: true,  routes: [/api/recurring] }                         # Recurring page (bills, set-aside money and income found by themselves)
 compare:    { desktop: true, android: true }                                                  # Compare page
 trash:      { desktop: true, android: true,  routes: [/api/transactions/trash] }              # Trash page
 settings:   { desktop: true, android: true }                                                  # Settings page (view-only on the phone)
 sync_logs:  { desktop: true, android: true,  routes: [/api/sync/logs] }                       # Sync Logs drawer
-ai:         { desktop: true, android: false, routes: [/api/llm] }                             # Ask, Explain, Quick add, AI search, Compare recap (local models)
+ai:         { desktop: true, android: false, routes: [/api/llm] }                             # Ask, Explain, Quick add, AI search (local models)
 admin:      { desktop: true, android: true,  routes: [/api/users/admin/activate] }            # Logging in as admin
 docs:       { desktop: true, android: true,  routes: [/docs, /api/docs, /api/schema] }        # Docs (admin only, wherever it's on)

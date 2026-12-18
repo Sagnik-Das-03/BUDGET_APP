@@ -51,6 +51,13 @@ rationale - the short version:
   the symbol and digit grouping. Amounts are never converted, and All profiles
   shows each profile in its own. The Sheets report tabs and the phone
   follow with their next sync.
+- **Month-end forecast**: the Dashboard says where this month is heading - spent
+  so far, bills still to come, everyday spending for the days left - and which
+  budgets won't hold. It makes the same forecast for past months to say how
+  close it usually is. No AI, only arithmetic (`app/dashboard/forecast.py`).
+- **Recurring payments found by themselves**: bills, subscriptions, SIPs and
+  salary, with their monthly and yearly cost, price changes and what hasn't
+  come yet this month (`app/dashboard/recurring.py`).
 - **Your whole account at once**: the All profiles page puts every profile
   an account owns side by side, with its figures and trend, and syncs them all
   with one button. Nothing is added together.
@@ -550,7 +557,7 @@ budget_tracker/
       credentials/<profile>.enc                    each profile's Google key, encrypted
   frontend/
     src/
-      pages/            Dashboard, Transactions, Import, Compare, Conflicts, Trash, Settings, Admin, Login,
+      pages/            Dashboard, Transactions, Recurring, Import, Compare, Conflicts, Trash, Settings, Admin, Login,
                         AccountView (All profiles), Phone (desktop), Queue (phone)
       components/       NavBar, TopRightDrawers (Ask/Logs), UserSwitcher, SyncStatus, chart cards, etc.
       lib/api.ts         typed fetch wrappers - one function per backend endpoint
@@ -574,7 +581,7 @@ unless you first clear that profile's data (Settings → Data management).
 
 ## Everyday use
 
-- **Web UI**: Dashboard / Transactions / Import / Compare / Conflicts / Trash /
+- **Web UI**: Dashboard / Transactions / Recurring / Import / Compare / Conflicts / Trash /
   Settings in the left nav (Admin and Docs instead, while signed in as `admin`); Ask
   and Sync Logs are drawers reachable from the top-right corner on every page
   instead, not routed tabs - Ask in particular keeps running (and keeps its
@@ -622,7 +629,7 @@ branch inside the application code itself:
 - **One frontend, capability-gated at runtime.** `frontend/src/lib/
   useCapabilities.ts` reads a `read_only` flag off `/api/sync/config` (now
   literally `settings.read_only_mode`). The phone has the desktop's login
-  screen, profile switcher, Dashboard, Transactions, Compare, Trash,
+  screen, profile switcher, Dashboard, Transactions, Recurring, Compare, Trash,
   Settings, Admin, Docs and Sync Logs; what it leaves out is only what can't
   work there: anything that writes (Import, Conflicts, every edit control)
   and the local-AI features. No second build, no duplicated components.

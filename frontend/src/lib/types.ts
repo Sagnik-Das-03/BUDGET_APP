@@ -330,6 +330,46 @@ export interface CategoryTrend {
   delta_pct: number | null;
 }
 
+export interface RecurringPayment {
+  key: string;
+  kind: 'bill' | 'set_aside' | 'income';
+  name: string;
+  category: string;
+  amount: number;
+  /** What it was before the latest payment, if a fixed price changed. */
+  was: number | null;
+  day: number;
+  status: 'paid' | 'due' | 'missing';
+  last_date: string;
+  months: number;
+}
+
+export interface RecurringList {
+  items: RecurringPayment[];
+  ignored: RecurringPayment[];
+}
+
+export type Forecast = { ready: false } | {
+  ready: true;
+  month: string;
+  days_left: number;
+  spent: number;
+  bills: number;
+  everyday_total: number;
+  expenses: number;
+  income: number;
+  income_due: number;
+  set_aside: number;
+  set_aside_due: number;
+  savings_rate: number | null;
+  bills_due: { key: string; name: string; category: string; amount: number; day: number }[];
+  /** In `times` of the last `checked` months it was this close. */
+  accuracy: { within: number; times: number; checked: number } | null;
+  /** Running totals per day: up to today, then from today to the last day. */
+  line: { spent: number[]; expected: number[] };
+  over_budget: { category: string; goal: number; actual: number; heading: number }[];
+};
+
 export interface CategoryVolatility {
   category: string;
   months_observed: number;
@@ -592,4 +632,4 @@ export interface PhoneQueue {
 
 export type Feature =
   'import' | 'conflicts' | 'compare' | 'trash' | 'settings' | 'sync_logs' | 'ai' | 'admin' | 'docs' |
-  'account_view' | 'phone_inbox' | 'phone_queue';
+  'account_view' | 'phone_inbox' | 'phone_queue' | 'recurring';

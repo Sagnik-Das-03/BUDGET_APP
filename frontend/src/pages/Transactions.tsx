@@ -641,7 +641,7 @@ const saveView = useMutation({
             <X className="size-4" /> Clear
           </Button>
         )}
-        {!readOnly && hasActiveFilters && <SaveViewPopover filters={currentFiltersSnapshot()} onSave={saveCurrentView} />}
+        {!readOnly && hasActiveFilters && <SaveViewPopover onSave={saveCurrentView} />}
         {!readOnly && (
           <Button size="sm" disabled={editsLocked} onClick={() => setShowAddForm(!showAddForm)}>
             <Plus className="size-4" /> Add Transactions

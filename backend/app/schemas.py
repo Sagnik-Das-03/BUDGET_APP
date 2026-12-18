@@ -175,37 +175,9 @@ class DismissRecurringIncomeIn(BaseModel):
     amount: float
 
 
-class SuggestViewNameIn(BaseModel):
-    category: list[str] = []
-    category_exclude: bool = False
-    account: list[str] = []
-    account_exclude: bool = False
-    type: Optional[str] = None
-    search: Optional[str] = None
-    year: Optional[str] = None
-    month: Optional[str] = None
-
-
-class SuggestViewNameOut(BaseModel):
-    name: str
-
-
 class InsightOut(BaseModel):
     insight: str
     range: str
-
-
-class CompareRecapIn(BaseModel):
-    label_a: str = Field(min_length=1, max_length=60)
-    label_b: str = Field(min_length=1, max_length=60)
-    date_from_a: date_type
-    date_to_a: date_type
-    date_from_b: date_type
-    date_to_b: date_type
-
-
-class CompareRecapOut(BaseModel):
-    recap: str
 
 
 class QuickAddIn(BaseModel):

@@ -19,8 +19,8 @@ from app.repositories.chat import ChatRepository
 from app.repositories.transactions import TransactionRepository
 from app.schemas import (
     AskIn, AskOut, AskRowOut, AutocompleteIn, AutocompleteOut, CategorizeIn, CategorizeOut,
-    ChatFeedbackIn, ChatMessageOut, ChatThreadOut, CompareRecapIn, CompareRecapOut, InsightOut,
-    QuickAddIn, QuickAddOut, SearchParseIn, SearchParseOut, SuggestViewNameIn, SuggestViewNameOut,
+    ChatFeedbackIn, ChatMessageOut, ChatThreadOut, InsightOut,
+    QuickAddIn, QuickAddOut, SearchParseIn, SearchParseOut,
 )
 from app.user_registry import registry
 
@@ -180,79 +180,6 @@ def categorize(payload: CategorizeIn, session: Session = Depends(get_session)):
         category = ""
     # The enum constraint should guarantee this, but never trust it blindly.
     return CategorizeOut(category=category if category in categories else "")
-
-
-_MONTH_NAMES = [
-    "January", "February", "March", "April", "May", "June",
-    "July", "August", "September", "October", "November", "December",
-]
-
-_SUGGEST_VIEW_NAME_SYSTEM = (
-    "You write a short, natural title (2-4 words, Title Case, no punctuation) for a saved "
-    "transaction filter in a personal budget tracker app. Describe what the filter shows in "
-    "plain language - do not just restate the field labels verbatim.\n\n"
-    "Examples:\n"
-    "Filter: Categories: Food-Order\n"
-    "Title: Food Orders\n\n"
-    "Filter: Excludes categories: Food-Order, Quick-Commerce; Type: Expense\n"
-    "Title: Other Expenses\n\n"
-    "Filter: Description contains: Zomato\n"
-    "Title: Zomato Purchases\n\n"
-    "Filter: Year: 2026; Month: September\n"
-    "Title: September 2026\n\n"
-    "Filter: Type: Income\n"
-    "Title: All Income"
-)
-
-
-def _describe_view_filters(payload: SuggestViewNameIn) -> list[str]:
-    parts = []
-    if payload.category:
-        label = "Excludes categories" if payload.category_exclude else "Categories"
-        parts.append(f"{label}: {', '.join(payload.category)}")
-    if payload.account:
-        label = "Excludes accounts" if payload.account_exclude else "Accounts"
-        parts.append(f"{label}: {', '.join(payload.account)}")
-    if payload.type:
-        parts.append(f"Type: {payload.type}")
-    if payload.search:
-        parts.append(f"Description contains: {payload.search}")
-    if payload.year:
-        parts.append(f"Year: {payload.year}")
-    if payload.month:
-        try:
-            parts.append(f"Month: {_MONTH_NAMES[int(payload.month) - 1]}")
-        except (ValueError, IndexError):
-            parts.append(f"Month: {payload.month}")
-    return parts
-
-
-@router.post("/suggest_view_name", response_model=SuggestViewNameOut)
-def suggest_view_name(payload: SuggestViewNameIn):
-    if not llm_router.available:
-        return SuggestViewNameOut(name="")
-
-    parts = _describe_view_filters(payload)
-    if not parts:
-        return SuggestViewNameOut(name="")
-
-    prompt = f"Filter: {'; '.join(parts)}\nTitle:"
-    try:
-        name = llm_router.complete(
-            "suggest_view_name", prompt, system_message=_SUGGEST_VIEW_NAME_SYSTEM, max_output_tokens=16,
-        )
-    except Exception:
-        return SuggestViewNameOut(name="")
-
-    # The model sometimes rambles past the title (an explanation, a second
-    # example) instead of stopping - keep only the first line, and drop a
-    # "Title:" prefix it occasionally echoes back from the prompt.
-    name = name.strip().split("\n")[0]
-    name = re.sub(r"^title:\s*", "", name, flags=re.IGNORECASE).strip().strip("\"'.,").strip()
-    words = name.split()
-    if len(words) > 6:
-        name = " ".join(words[:6])
-    return SuggestViewNameOut(name=name[:60])
 
 
 _QUICK_ADD_AMOUNT = re.compile(r"(?:(?<![a-z])" + currency.PREFIX + r")?\s?\d[\d,]*(?:\.\d+)?", re.IGNORECASE)
@@ -529,47 +456,6 @@ def insight(range: str = "this_month", date_from: Optional[date_type] = None, da
     return InsightOut(
         insight=insight_text or "Not enough data yet to generate an explanation for this period.", range=range,
     )
-
-
-@router.post("/compare_recap", response_model=CompareRecapOut)
-def compare_recap(payload: CompareRecapIn, session: Session = Depends(get_session)):
-    if not llm_router.available:
-        raise HTTPException(503, "AI features are not available")
-
-    cur = currency.get(session).in_text
-    totals_a = calc.totals(session, payload.date_from_a, payload.date_to_a)
-    totals_b = calc.totals(session, payload.date_from_b, payload.date_to_b)
-    cats_a = {c["category"]: c["total"] for c in calc.by_category(
-        session, payload.date_from_a, payload.date_to_a, transaction_type="Expense")}
-    cats_b = {c["category"]: c["total"] for c in calc.by_category(
-        session, payload.date_from_b, payload.date_to_b, transaction_type="Expense")}
-    names = sorted(set(cats_a) | set(cats_b), key=lambda n: -(cats_a.get(n, 0) + cats_b.get(n, 0)))[:8]
-    category_lines = "\n".join(
-        f"- {n}: {payload.label_a}={cur}{cats_a.get(n, 0):,.0f}, {payload.label_b}={cur}{cats_b.get(n, 0):,.0f}"
-        for n in names
-    ) or "- (no expense categories in either period)"
-
-    prompt = (
-        f"{payload.label_a}: Income {cur}{totals_a['income']:,.0f}, Expenses {cur}{totals_a['expenses']:,.0f}, "
-        f"Net {cur}{totals_a['net']:,.0f}, Savings rate {totals_a['savings_rate'] * 100:.1f}%\n"
-        f"{payload.label_b}: Income {cur}{totals_b['income']:,.0f}, Expenses {cur}{totals_b['expenses']:,.0f}, "
-        f"Net {cur}{totals_b['net']:,.0f}, Savings rate {totals_b['savings_rate'] * 100:.1f}%\n"
-        f"Category breakdown:\n{category_lines}\n\n"
-        f"Write a short, friendly 3-4 sentence comparison of {payload.label_a} vs {payload.label_b}. "
-        "Call out the most notable changes (biggest category swing, income or savings-rate change). "
-        "Be specific with the numbers given above - do not invent new ones."
-    )
-    try:
-        recap_text = llm_router.complete(
-            "summarize", prompt,
-            system_message=f"The user's name is {_active_username()}. You are a friendly personal-finance "
-            "assistant comparing two time periods.",
-            max_output_tokens=220,
-        )
-    except Exception as e:
-        raise HTTPException(503, f"Failed to generate comparison: {e}") from e
-
-    return CompareRecapOut(recap=recap_text or "Not enough data to compare these periods.")
 
 
 @router.get("/model_status/{task}")

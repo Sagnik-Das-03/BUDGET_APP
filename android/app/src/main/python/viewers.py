@@ -36,6 +36,7 @@ from sqlalchemy import func, select
 from app import currency
 from app.config import BASE_DIR, settings
 from app.currency import parse_amount
+from app.dashboard import recurring
 from app.db import create_empty_db, db_file_size, delete_db_file, session_for
 from app.models import Transaction
 from app.repositories.app_settings import SPREADSHEET_ID_KEY, AppSettingRepository
@@ -90,6 +91,10 @@ def _apply_config(session, rows: list[list[str]]) -> None:
         if section is None and first == "Currency":
             if len(row) >= 2 and row[1] in currency.CURRENCIES:
                 currency.set_in(session, row[1])
+            continue
+        if section is None and first == "Not Recurring":
+            if len(row) >= 2 and row[1]:
+                AppSettingRepository(session).set(recurring.IGNORED_KEY, row[1])
             continue
         if first == "Category Groups":
             section = "groups"

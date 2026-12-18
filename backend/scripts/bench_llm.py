@@ -1,6 +1,6 @@
 """Ranks the local LLM models configured in app/llm/config.py against a
 small hand-labeled test set, per task - every AI task the app has (see TASKS
-below: categorize, autocomplete, suggest_view_name, quick_add, query_parse,
+below: categorize, autocomplete, quick_add, query_parse,
 summarize) - so swapping which model handles a task (see MODEL_FILES/
 TASK_MODEL) can be backed by a real accuracy/latency comparison instead of a
 handful of manual spot-checks.
@@ -77,17 +77,6 @@ CATEGORIZE_CASES: list[tuple[str, str]] = [
 AUTOCOMPLETE_CASES: list[str] = [
     "Zomato ord", "Uber ride t", "Netflix sub", "Rent paym",
     "Salary cre", "Electricity bi", "Amazon ord", "Groww SIP inv",
-]
-
-# Pre-joined filter descriptions, matching what app/api/llm.py's
-# _describe_view_filters() would produce - suggest_view_name has no single
-# "correct" title either, scored structurally like autocomplete.
-SUGGEST_VIEW_NAME_CASES: list[str] = [
-    "Categories: Food-Order",
-    "Excludes categories: Food-Order, Quick-Commerce; Type: Expense",
-    "Description contains: Zomato",
-    "Year: 2026; Month: September",
-    "Type: Income",
 ]
 
 # (user text, expected {transaction_type, category, days_ago}) - matches the
@@ -184,14 +173,6 @@ def _categorize_schema() -> dict:
 def _is_valid_autocomplete(prefix: str, suggestion: str) -> bool:
     s = suggestion.strip().strip('"')
     return bool(s) and s.lower() != prefix.lower() and s.lower().startswith(prefix.lower()) and len(s) <= 80
-
-
-def _is_valid_view_name(filter_desc: str, name: str) -> bool:
-    n = name.strip().strip('"').strip()
-    if not n or ":" in n or n.lower() == filter_desc.lower():
-        return False
-    word_count = len(n.split())
-    return 1 <= word_count <= 6
 
 
 def _quick_add_schema() -> dict:
@@ -349,40 +330,6 @@ def bench_autocomplete(model_key: str) -> dict:
     return _summary(model_key, valid, len(AUTOCOMPLETE_CASES), errors, latencies)
 
 
-def bench_suggest_view_name(model_key: str) -> dict:
-    task = f"__bench_suggest_view_name_{model_key}"
-    TASK_MODEL[task] = model_key
-    valid = 0
-    errors = 0
-    latencies: list[float] = []
-    for filter_desc in SUGGEST_VIEW_NAME_CASES:
-        start = time.monotonic()
-        name = ""
-        try:
-            name = llm_router.complete(
-                task, f"Filter: {filter_desc}\nTitle:",
-                system_message=(
-                    "You write a short, natural title (2-4 words, Title Case, no punctuation) for a saved "
-                    "transaction filter in a personal budget tracker app. Describe what the filter shows in "
-                    "plain language - do not just restate the field labels verbatim.\n\n"
-                    "Examples:\n"
-                    "Filter: Categories: Food-Order\nTitle: Food Orders\n\n"
-                    "Filter: Excludes categories: Food-Order, Quick-Commerce; Type: Expense\n"
-                    "Title: Other Expenses\n\n"
-                    "Filter: Description contains: Zomato\nTitle: Zomato Purchases\n\n"
-                    "Filter: Year: 2026; Month: September\nTitle: September 2026\n\n"
-                    "Filter: Type: Income\nTitle: All Income"
-                ),
-                max_output_tokens=16,
-            )
-        except Exception:
-            errors += 1
-        latencies.append(time.monotonic() - start)
-        if _is_valid_view_name(filter_desc, name):
-            valid += 1
-    return _summary(model_key, valid, len(SUGGEST_VIEW_NAME_CASES), errors, latencies)
-
-
 def bench_quick_add(model_key: str) -> dict:
     task = f"__bench_quick_add_{model_key}"
     TASK_MODEL[task] = model_key
@@ -494,7 +441,6 @@ def _print_ranking(title: str, results: list[dict]) -> None:
 TASKS = {
     "categorize": bench_categorize,
     "autocomplete": bench_autocomplete,
-    "suggest_view_name": bench_suggest_view_name,
     "quick_add": bench_quick_add,
     "query_parse": bench_query_parse,
     "summarize": bench_summarize,

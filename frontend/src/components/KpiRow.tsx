@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import {
   DndContext, type DragEndEvent, closestCenter,
 } from '@dnd-kit/core';
@@ -18,7 +17,7 @@ import { cn } from '@/lib/utils';
 // Masked in place of the real value/sub-text while numbers are hidden - a
 // fixed string rather than something derived from the real value's length,
 // so the mask itself can't leak a hint (e.g. "big number vs small number").
-const MASK = '••••••';
+export const MASK = '••••••';
 
 export interface KpiTileData {
   id: string;
@@ -141,13 +140,9 @@ function SortableTile({
   );
 }
 
-export function KpiRow({ tiles }: { tiles: KpiTileData[] }) {
+export function KpiRow({ tiles, revealed, onReveal }: { tiles: KpiTileData[]; revealed: boolean; onReveal: (shown: boolean) => void }) {
   const [order, setOrder] = useLocalStorage<string[]>('dashboard.kpiOrder', tiles.map((t) => t.id));
   const [hidden, setHidden] = useLocalStorage<string[]>('dashboard.kpiHidden', []);
-  // Deliberately NOT persisted - the whole point is that numbers start
-  // masked every time the dashboard is opened (e.g. screen-sharing, or
-  // someone glancing at your phone), not just once per device.
-  const [revealed, setRevealed] = useState(false);
   const sensors = useTileSensors();
 
   const orderedIds = order.filter((id) => tiles.some((t) => t.id === id));
@@ -175,7 +170,7 @@ export function KpiRow({ tiles }: { tiles: KpiTileData[] }) {
     <>
       <div className="-mt-3.5 mb-4 flex flex-wrap items-center justify-between gap-2">
         <p className="text-[11px] text-muted-foreground">↕ Drag tiles to reorder — your layout is remembered on this device.</p>
-        <Button variant="ghost" size="sm" className="h-7 gap-1.5 text-xs" onClick={() => setRevealed((r) => !r)}>
+        <Button variant="ghost" size="sm" className="h-7 gap-1.5 text-xs" onClick={() => onReveal(!revealed)}>
           {revealed ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
           {revealed ? 'Hide numbers' : 'Show numbers'}
         </Button>

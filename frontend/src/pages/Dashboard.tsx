@@ -12,7 +12,8 @@ import { TrendChart } from '../components/TrendChart';
 import { CategoryChart } from '../components/CategoryChart';
 import { BudgetChart } from '../components/BudgetChart';
 import { InsightChip, InsightPanel } from '../components/InsightCard';
-import { CategoryTrends } from '../components/CategoryTrends';
+import { ForecastCard } from '../components/ForecastCard';
+import { SpendingChange } from '../components/SpendingChange';
 import { CategoryConsistency } from '../components/CategoryConsistency';
 import { SpendingPatternCard } from '../components/SpendingPatternCard';
 import { SavingsRateTrendChart } from '../components/SavingsRateTrendChart';
@@ -30,7 +31,7 @@ const RANGE_LABEL: Record<RangeKey, string> = {
 };
 
 // Cards whose own chart has a fixed pixel height baked in via a `height`
-// prop (the rest - CategoryTrends, CategoryConsistency, EssentialSplitCard -
+// prop (the rest - SpendingChange, CategoryConsistency, EssentialSplitCard -
 // have no chart to stretch, so the extra room from a full-screen dialog is
 // enough on its own). Maximizing clones the element with a much taller
 // height so "full screen" means the chart itself fills the screen, not just
@@ -46,6 +47,10 @@ function cloneForMaximize(id: string, node: ReactNode): ReactNode {
 
 export function Dashboard() {
   const { readOnly, has } = useCapabilities();
+  // Deliberately NOT persisted - the whole point is that numbers start
+  // masked every time the dashboard is opened (e.g. screen-sharing, or
+  // someone glancing at your phone), not just once per device.
+  const [revealed, setRevealed] = useState(false);
   const [range, setRangeRaw] = useState<RangeKey>('this_month');
   const [selectedMonth, setSelectedMonthRaw] = useState<string | null>(null);
   const [selectedYear, setSelectedYearRaw] = useState<string | null>(null);
@@ -333,7 +338,8 @@ export function Dashboard() {
         }]}
       />
       {has('ai') && <InsightPanel range={effectiveRange} dateBounds={effectiveBounds} label={categoryLabel} />}
-      <KpiRow tiles={tiles} />
+      <KpiRow tiles={tiles} revealed={revealed} onReveal={setRevealed} />
+      {range === 'this_month' && <ForecastCard revealed={revealed} />}
 
       <SortableGrid
         storageKey="dashboard.cardOrder"
@@ -343,7 +349,7 @@ export function Dashboard() {
           { id: 'trend', node: resizableChart('trend', <TrendChart data={trend.data} />), style: chartItemStyle('trend', '100%') },
           { id: 'category', node: resizableChart('category', <CategoryChart tree={categoryTree.data} rangeLabel={categoryLabel} />), style: chartItemStyle('category') },
           { id: 'budget', node: resizableChart('budget', <BudgetChart rows={budget.data} />), style: chartItemStyle('budget') },
-          { id: 'category-trends', node: resizableChart('category-trends', <CategoryTrends range={effectiveRange} dateBounds={effectiveBounds} />), style: chartItemStyle('category-trends') },
+          { id: 'category-trends', node: resizableChart('category-trends', <SpendingChange range={effectiveRange} dateBounds={effectiveBounds} />), style: chartItemStyle('category-trends') },
           { id: 'category-consistency', node: resizableChart('category-consistency', <CategoryConsistency />), style: chartItemStyle('category-consistency') },
           { id: 'spending-pattern', node: resizableChart('spending-pattern', <SpendingPatternCard range={effectiveRange} dateBounds={effectiveBounds} />), style: chartItemStyle('spending-pattern') },
           { id: 'savings-rate-trend', node: resizableChart('savings-rate-trend', <SavingsRateTrendChart rows={monthlyBreakdown.data} />), style: chartItemStyle('savings-rate-trend') },

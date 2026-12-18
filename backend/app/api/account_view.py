@@ -36,21 +36,6 @@ def _own(account: str) -> list[dict]:
     return sorted(registry.tenants_for_account(account), key=lambda u: u["username"].casefold())
 
 
-def _same_days_before(range_: str, start: date_type, today: date_type) -> Optional[tuple[date_type, date_type]]:
-    """The previous week, month or year up to the same day, so one that has only
-    begun isn't compared with a complete one."""
-    if range_ == "this_week":
-        return start - timedelta(days=7), today - timedelta(days=7)
-    if range_ == "this_month":
-        last = start - timedelta(days=1)
-        whole = today == calc.period_end(period_key_for(today))
-        return last.replace(day=1), last if whole else last.replace(day=min(today.day, last.day))
-    if range_ == "this_year":
-        day = 28 if (today.month, today.day) == (2, 29) else today.day
-        return start.replace(year=start.year - 1), today.replace(year=today.year - 1, day=day)
-    return None
-
-
 def _figures(session: Session, start: Optional[date_type], end: Optional[date_type]) -> dict:
     t = calc.totals(session, start, end)
     return {
@@ -106,7 +91,7 @@ _EMPTY = {"income": 0.0, "expenses": 0.0, "net": 0.0}
 def account_view(range: str = "this_month", account: str = fastapi.Depends(logged_in_account)):
     today = date_type.today()
     start, end = _resolve_range(range, None, None)
-    before = _same_days_before(range, start, today) if start else None
+    before = calc.same_days_before(range, start, today) if start else None
     rows, by_month = [], {}
     for user in _own(account):
         create_empty_db(user["db_file"])  # one saved by an older version may lack newer columns

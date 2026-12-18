@@ -173,7 +173,7 @@ def test_writes_are_still_refused(base):
 def test_features_file_reaches_the_phone(base):
     b = Browser(base)
     features = b.get("/api/sync/config")[1]["features"]
-    assert features["compare"] is True and features["ai"] is False
+    assert features["recurring"] is True and features["ai"] is False
     status, body = b.get("/api/llm/status")
     assert status == 404 and "features.yaml" in body["detail"]
 

@@ -80,7 +80,7 @@ export function MetricsRow({ highlights, extra = [] }: { highlights: Highlights 
       node: (
         <MetricChip
           icon={delta !== null && delta !== undefined && delta < 0 ? <TrendingDown className="size-4" /> : <TrendingUp className="size-4" />}
-          label="vs Previous Period"
+          label="vs Same Days Before"
           value={
             !comparison || delta === undefined ? '—' : (
               <span className={cn(delta >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive')}>

@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app import currency
 from app.dashboard import calculations as calc
+from app.dashboard import recurring
 from app.models import MonthlyPeriod, SavedView, SavingsGoal, Transaction, TransactionType
 from app.repositories.accounts import AccountRepository
 from app.repositories.budgets import BudgetRepository
@@ -395,8 +396,9 @@ def regenerate_config_tab(session: Session, sheets: GoogleSheetsService, spreads
     budgets = BudgetRepository(session).list()
     savings_goals = list(session.scalars(select(SavingsGoal)))
 
-    # Currency comes before any section: an older phone skips what it finds there.
-    grid: list[list] = [["App Configuration"], [NOTE], ["Currency", currency.get(session).code], []]
+    # These come before any section: an older phone skips what it finds there.
+    grid: list[list] = [["App Configuration"], [NOTE], ["Currency", currency.get(session).code],
+                        ["Not Recurring", json.dumps(recurring.ignored(session), ensure_ascii=False)], []]
     header_rows0: list[tuple[int, int]] = []
 
     # Groups come before Categories so a reader (the phone) has every group

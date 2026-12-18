@@ -1,6 +1,6 @@
 import type {
   Account, AccountInfo, AccountViewData, AppUser, AskResponse, Budget, BudgetAlert, BudgetVsActual, Category, CategoryDrilldownNode,
-  CategoryGroup, KpiDefinition, KpiFormat, KpiPreview, KpiValue, KpiVariable,
+  CategoryGroup, Forecast, KpiDefinition, KpiFormat, KpiPreview, KpiValue, RecurringList, KpiVariable,
   CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow, CurrencySetting,
   EssentialSplit, Highlights, ImportCommitResult, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
   MonthlyBreakdownRow, NearbyPhone, PhoneInbox, PhoneQueue, ProfileSync, QuickAddResult, RecurringIncomeSuggestion, SavedView, SavingsGoalProgress, SavingsStreak,
@@ -87,6 +87,7 @@ export const api = {
     request<SpendingPattern>(`/api/dashboard/spending_pattern${qs({ range, ...dateBounds })}`),
   essentialSplit: (range: string, dateBounds?: DateBounds) =>
     request<EssentialSplit>(`/api/dashboard/essential_split${qs({ range, ...dateBounds })}`),
+  forecast: () => request<Forecast>('/api/dashboard/forecast'),
   savingsStreak: () => request<SavingsStreak>('/api/dashboard/savings_streak'),
   spendConcentration: (range: string, topN = 3, dateBounds?: DateBounds) =>
     request<SpendConcentration>(`/api/dashboard/spend_concentration${qs({ range, top_n: topN, ...dateBounds })}`),
@@ -127,6 +128,9 @@ export const api = {
   listKpis: () => request<KpiDefinition[]>('/api/kpis'),
   kpiVariables: () => request<KpiVariable[]>('/api/kpis/variables'),
   kpiValues: (params: Record<string, QueryValue>) => request<KpiValue[]>(`/api/kpis/values${qs(params)}`),
+  recurring: () => request<RecurringList>('/api/recurring'),
+  ignoreRecurring: (key: string, ignored: boolean) =>
+    request<RecurringList>('/api/recurring/ignore', { method: 'POST', body: JSON.stringify({ key, ignored }) }),
   kpiPreview: (formula: string, format: KpiFormat) => request<KpiPreview>(`/api/kpis/preview${qs({ formula, format })}`),
   createKpi: (k: Omit<KpiDefinition, 'id'>) =>
     request<KpiDefinition>('/api/kpis', { method: 'POST', body: JSON.stringify(k) }),
@@ -176,22 +180,8 @@ export const api = {
     request<{ category: string; amount: number | null }>(
       '/api/llm/categorize', { method: 'POST', body: JSON.stringify({ description }) },
     ),
-  suggestViewName: (filters: ViewFilters) =>
-    request<{ name: string }>('/api/llm/suggest_view_name', {
-      method: 'POST',
-      body: JSON.stringify({
-        category: filters.category, category_exclude: filters.categoryExclude,
-        account: filters.account, account_exclude: filters.accountExclude,
-        type: filters.type || undefined, search: filters.search || undefined,
-        year: filters.year || undefined, month: filters.month || undefined,
-      }),
-    }),
   insight: (range: string, dateBounds?: DateBounds, label?: string) =>
     request<Insight>(`/api/llm/insight${qs({ range, label, ...dateBounds })}`),
-  compareRecap: (payload: {
-    label_a: string; label_b: string; date_from_a: string; date_to_a: string;
-    date_from_b: string; date_to_b: string;
-  }) => request<{ recap: string }>('/api/llm/compare_recap', { method: 'POST', body: JSON.stringify(payload) }),
   llmModelStatus: (task: string) =>
     request<{ task: string; available: boolean; loaded: boolean }>(`/api/llm/model_status/${task}`),
   warmupModel: (task: string) =>
