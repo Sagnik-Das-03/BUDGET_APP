@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard heatmap mock-up</title>
+<style>
+:root{--bg:#f9f9f7;--fg:#0b0b0b;--card:#fcfcfb;--soft:#f0efea;--mute:#6b6a64;--line:#e1e0d9;--pri:#2a78d6;--acc:#eaf1fb;--accfg:#17427a;
+--low:#86cf9a;--mid:#f5e6a6;--high:#f08377;color-scheme:light}
+.dark{--bg:#131211;--fg:#f2f1ee;--card:#1c1b19;--soft:#262523;--mute:#a3a199;--line:#ffffff1c;--pri:#5b9de0;--acc:#1e2c3d;--accfg:#bcd8f7;
+--low:#1d6640;--mid:#66561c;--high:#a5322e;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+main{padding:24px;max-width:1080px;margin:0 auto}
+.top{display:flex;justify-content:flex-end;gap:10px;margin-bottom:14px}
+.btn{border:1px solid var(--line);border-radius:9px;background:var(--card);padding:6px 12px;font-size:13px;min-width:34px}.btn:hover{background:var(--soft)}.btn:disabled{opacity:.35;cursor:default}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;box-shadow:0 1px 2px #0000000d}
+.hd{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:14px}
+h2{font-size:14px;margin:0 8px 0 0;font-weight:600}
+.path{display:flex;gap:6px;align-items:center;margin-right:auto;font-size:13px;color:var(--mute)}.path button{text-decoration:underline;text-underline-offset:3px}.path b{color:var(--fg);font-weight:600}
+.zoom{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}.zoom .btn{border:0;border-radius:0}.zoom .btn+.btn{border-left:1px solid var(--line)}
+.mute{color:var(--mute)}.sm{font-size:12px}
+#map{height:334px;touch-action:pan-y;overflow:hidden;padding:3px}
+#map>div{height:100%}
+.in>div{animation:in .22s ease-out}.out>div{animation:out .22s ease-out}
+@keyframes in{from{transform:scale(.82);opacity:0}}@keyframes out{from{transform:scale(1.15);opacity:0}}
+.year{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px 18px;align-content:space-between;align-items:start}
+.mon{text-align:left;padding:5px;margin:-5px;border-radius:8px}.mon:not(:disabled):hover{background:var(--soft)}
+.mon b{display:block;font-size:12px;font-weight:600;margin-bottom:4px}
+.mini{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}.mini i{height:18px;border-radius:3px}.later{background:var(--soft)}
+.month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:18px;grid-auto-rows:minmax(0,1fr);gap:5px}
+.h{font-size:12px;color:var(--mute);text-align:center}
+.d{border-radius:8px;padding:4px 9px;display:flex;justify-content:space-between;align-items:center;font-size:12px;text-align:left}.d b{font-size:14px;font-weight:600}
+div.d{border:1px dashed var(--line);color:var(--mute)}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.w{border-radius:10px;padding:11px;display:flex;flex-direction:column;gap:3px;min-width:0;font-size:12px}.w.no{border:1px dashed var(--line);color:var(--mute)}
+.w b{font-size:17px;margin-bottom:8px}.w span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.w .t{display:flex;flex-direction:column;margin-bottom:4px}.w a{margin-top:auto;color:inherit;text-underline-offset:3px}
+.key{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-top:14px;font-size:12px;color:var(--mute)}
+.grad{width:120px;height:9px;border-radius:5px;background:linear-gradient(90deg in oklab,var(--low),var(--mid),var(--high))}
+.note{text-align:center;margin-top:16px}.s{display:none}
+@media(max-width:700px){main{padding:16px}.card{padding:14px}#map{height:434px}.year{grid-template-columns:repeat(3,minmax(0,1fr))}.mini i{height:11px}.f{display:none}.s{display:inline}
+.d{flex-direction:column;align-items:flex-start;padding:5px}.d b{font-size:12px}.path{order:3;width:100%}h2{margin-right:auto}
+.week{grid-template-columns:1fr}.w{flex-direction:row;align-items:center;gap:10px;padding:0 10px}.w b{margin:0 0 0 auto;order:3;font-size:14px}.w .t{margin:0;display:block}.w .t i{display:none}.w a{display:none}.w>span:first-child{flex:none}}
+@media(prefers-reduced-motion:reduce){#map>div{animation:none}}
+</style>
+</head>
+<body>
+<main>
+<div class="top"><button class="btn" id="hide">Hide numbers</button><button class="btn" id="theme">Dark</button></div>
+<section class="card" aria-label="Spending heatmap">
+  <div class="hd"><h2>Spending by day</h2><div class="path" id="path"></div>
+    <button class="btn" id="prev" aria-label="Back">‹</button><button class="btn" id="next" aria-label="Forward">›</button>
+    <div class="zoom"><button class="btn" id="minus" aria-label="Zoom out">−</button><button class="btn" id="plus" aria-label="Zoom in">+</button></div></div>
+  <div id="map"></div>
+  <div class="key"><span>Nothing</span><span class="grad"></span><span>3× a usual day or more</span></div>
+</section>
+<p class="note sm mute">Mock-up with made-up data. Press a month or a day to go in, use + and −, pinch, or hold Ctrl and scroll.</p>
+</main>
+<script>
+const $=s=>document.querySelector(s),NAMES='January February March April May June July August September October November December'.split(' '),DAYS='Mon Tue Wed Thu Fri Sat Sun'.split(' '),TODAY=19,USUAL=1000;
+let zoom=0,at=new Date(2026,11,TODAY),hidden=false;
+const inr=n=>hidden?'••••':'₹'+Math.round(n).toLocaleString('en-IN'),short=n=>hidden?'••':n>=1000?(n/1000).toFixed(n<10000?1:0).replace('.0','')+'k':String(n);
+// December by hand, so it adds up to the Dashboard mock-up; the rest from a fixed random series.
+const DEC={2:[['Metro',300]],3:[['Rent',22000,1]],6:[['Swiggy',800]],7:[['Blinkit',1699],['Cloud Storage',199,1],['Spotify',2,1]],8:[['Zepto',579],['Uber',421]],9:[['Zomato',500]],11:[['Electronics accessory',3565],['Zomato',335]],13:[['Electronics accessory',2880],['Blinkit',1220]],14:[['Metro',100]],15:[['Uber',300]],18:[['Zepto',840],['Uber',200],['Tea',60]],19:[['Amazon order',1793],['Swiggy',397]]};
+let seed=7; const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+const days=m=>new Date(2026,m+1,0).getDate(), SHOPS=['Zomato','Swiggy','Blinkit','Zepto','Uber','Metro','Amazon order'];
+const YEAR=Array.from({length:12},(_,m)=>m===11?DEC:Object.fromEntries(Array.from({length:days(m)},(_,i)=>{const d=i+1,we=[0,5,6].includes(new Date(2026,m,d).getDay()),t=[];
+ for(let n=Math.floor(rnd()*(we?4:2.4));n--;)t.push([SHOPS[Math.floor(rnd()*7)],Math.round(80+rnd()*rnd()*(we?2300:1300))]);
+ if(d===3)t.unshift(['Rent',22000,1]);if(d===7)t.push(['Netflix',649,1]);if(d===18)t.push(['Electricity + Internet',2400+Math.round(rnd()*600),1]);if(m===10&&d===12)t.push(['New Laptop',62000]);return [d,t]})));
+const sum=(t,f)=>(t||[]).filter(f).reduce((a,x)=>a+x[1],0), spent=(m,d)=>sum(YEAR[m][d],x=>!x[2]), later=(m,d)=>m===11&&d>TODAY;
+const colour=v=>{const r=v/USUAL;return r<=1?`color-mix(in oklab,var(--mid) ${r*100}%,var(--low))`:`color-mix(in oklab,var(--high) ${Math.min((r-1)/2,1)*100}%,var(--mid))`};
+
+const dow=d=>(d.getDay()+6)%7,plus=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n),END=new Date(2026,11,TODAY),START=new Date(2026,0,1),known=d=>d>=START&&d<=END;
+const monday=()=>plus(at,-dow(at)),bg=d=>known(d)?`style="background:${colour(spent(d.getMonth(),d.getDate()))}"`:'';
+function year(){return `<div class="year">${NAMES.map((n,m)=>`<button class="mon" data-go="${m},1" aria-label="${n}"><b>${n.slice(0,3)}</b><div class="mini">${'<span></span>'.repeat(dow(new Date(2026,m,1)))}${Array.from({length:days(m)},(_,i)=>{const d=new Date(2026,m,i+1);return `<i class="${known(d)?'':'later'}" ${bg(d)} title="${i+1} ${n}"></i>`}).join('')}</div></button>`).join('')}</div>`}
+function monthly(){const m=at.getMonth();return `<div class="month">${DAYS.map(x=>`<div class="h">${x}</div>`).join('')}${'<span></span>'.repeat(dow(new Date(2026,m,1)))}${Array.from({length:days(m)},(_,i)=>{const d=new Date(2026,m,i+1);if(!known(d))return `<div class="d">${i+1}</div>`;const v=spent(m,i+1);return `<button class="d" data-go="${m},${i+1}" ${bg(d)} aria-label="${i+1} ${NAMES[m]}, ${inr(v)}"><span>${i+1}</span><b><span class="f">${v?inr(v):'–'}</span><span class="s">${v?short(v):'–'}</span></b></button>`}).join('')}</div>`}
+function weekly(){return `<div class="week">${DAYS.map((x,i)=>{const d=plus(monday(),i),name=`<span>${x} ${d.getDate()}</span>`;if(!known(d))return `<div class="w no">${name}</div>`;const t=(YEAR[d.getMonth()][d.getDate()]||[]),v=spent(d.getMonth(),d.getDate());
+ return `<div class="w" ${bg(d)}>${name}<b>${v?inr(v):'–'}</b>${t.slice(0,3).map(q=>`<span class="t"><span>${q[0]}${q[2]?' (bill)':''}</span><i style="font-style:normal;opacity:.75">${inr(q[1])}</i></span>`).join('')}${t.length?'<a href="#">Transactions</a>':''}</div>`}).join('')}</div>`}
+function draw(how=''){const m=at.getMonth(),a=monday(),b=plus(a,6),map=$('#map');map.className='';map.innerHTML=[year,monthly,weekly][zoom]();void map.offsetWidth;map.className=how;
+ const week=a.getMonth()===b.getMonth()?`${a.getDate()} – ${b.getDate()} ${NAMES[b.getMonth()].slice(0,3)}`:`${a.getDate()} ${NAMES[a.getMonth()].slice(0,3)} – ${b.getDate()} ${NAMES[b.getMonth()].slice(0,3)}`,p=['2026',NAMES[m],week].slice(0,zoom+1);
+ $('#path').innerHTML=p.map((x,i)=>i===zoom?`<b>${x}</b>`:`<button data-z="${i}">${x}</button> ›`).join(' ');
+ $('#minus').disabled=!zoom;$('#plus').disabled=zoom===2;$('#prev').disabled=!zoom||!known(step(-1));$('#next').disabled=!zoom||!known(step(1));
+ document.querySelectorAll('[data-go]').forEach(e=>e.onclick=()=>{const [mm,d]=e.dataset.go.split(',').map(Number);at=new Date(2026,mm,d);to(zoom+1)});
+ document.querySelectorAll('[data-z]').forEach(e=>e.onclick=()=>to(+e.dataset.z));document.querySelectorAll('a').forEach(e=>e.onclick=x=>x.preventDefault())}
+// The next month starts at its first day, the one before ends at its last.
+const step=n=>zoom===1?(n>0?new Date(2026,at.getMonth()+1,1):new Date(2026,at.getMonth(),0)):n>0?plus(monday(),7):plus(monday(),-1);
+function to(z){z=Math.max(0,Math.min(2,z));if(z===zoom)return;const how=z>zoom?'in':'out';zoom=z;draw(how)}
+$('#plus').onclick=()=>to(zoom+1);$('#minus').onclick=()=>to(zoom-1);$('#prev').onclick=()=>{at=step(-1);draw()};$('#next').onclick=()=>{at=step(1);draw()};
+let rest=0;$('#map').addEventListener('wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();if(Date.now()-rest<350)return;rest=Date.now();to(zoom+(e.deltaY<0?1:-1))},{passive:false});
+let gap=0;const far=e=>Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+$('#map').addEventListener('touchstart',e=>{gap=e.touches.length===2?far(e):0});$('#map').addEventListener('touchmove',e=>{if(!gap||e.touches.length!==2)return;e.preventDefault();const r=far(e)/gap;if(r>1.3||r<.75){gap=0;to(zoom+(r>1?1:-1))}},{passive:false});
+$('#hide').onclick=()=>{hidden=!hidden;$('#hide').textContent=hidden?'Show numbers':'Hide numbers';draw()};$('#theme').onclick=()=>{$('#theme').textContent=document.documentElement.classList.toggle('dark')?'Light':'Dark'};
+draw();
+</script>
+</body>
+</html>
