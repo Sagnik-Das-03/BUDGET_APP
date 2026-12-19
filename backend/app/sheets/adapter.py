@@ -13,6 +13,7 @@ from google_auth_httplib2 import AuthorizedHttp
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
+from app.config import settings
 from app.credentials_crypto import read_service_account_text
 
 SCOPES = [
@@ -41,7 +42,14 @@ _REQUEST_TIMEOUT_SECONDS = 60
 # one sliding-window limiter here caps total API traffic regardless of how
 # many independent loops are calling in. Well under Google's default quota
 # (300 read requests/min/project) even with multiple viewers refreshing.
-_MAX_CALLS_PER_MINUTE = 60
+def calls_per_minute() -> int:
+    """SHEETS_CALLS_PER_MINUTE. With fewer than 10 a sync would hardly end; with
+    more than 100 Google refuses (60 reads and 60 writes a minute)."""
+    return min(100, max(10, settings.sheets_calls_per_minute))
+
+
+# Rows in one request. A very large one can take Google longer than the timeout.
+BATCH_ROWS = 5000
 _call_times: list[float] = []
 _rate_lock = threading.Lock()
 _waiting_until: Optional[float] = None
@@ -60,8 +68,9 @@ def _rate_limit() -> None:
         now = time.monotonic()
         while _call_times and now - _call_times[0] > 60:
             _call_times.pop(0)
-        if len(_call_times) >= _MAX_CALLS_PER_MINUTE:
-            wait = 60 - (now - _call_times[0])
+        limit = calls_per_minute()
+        if len(_call_times) >= limit:
+            wait = 60 - (now - _call_times[-limit])
             if wait > 0:
                 _waiting_until = now + wait
                 time.sleep(wait)
@@ -74,9 +83,9 @@ def with_retry(fn: Callable[[], T], *, retries: int = 4, base_delay: float = 1.5
     """Exponential backoff for transient API/network failures (spec section 21).
     Every GoogleSheetsService method routes its actual API call through here,
     so the rate limit above applies uniformly without wrapping each method."""
-    _rate_limit()
     last_exc: Optional[Exception] = None
     for attempt in range(retries + 1):
+        _rate_limit()  # Google counts a retry too
         try:
             return fn()
         except HttpError as e:
@@ -200,13 +209,24 @@ class GoogleSheetsService:
         return {n: r.get("values", []) for n, r in zip(sheet_names, result["valueRanges"])}
 
     def append_rows(self, spreadsheet_id: str, sheet_name: str, rows: list[list[Any]]) -> None:
-        if not rows:
-            return
-        rng = f"'{sheet_name}'!A1"
-        body = {"values": rows}
-        with_retry(lambda: self._sheets.spreadsheets().values().append(
-            spreadsheetId=spreadsheet_id, range=rng, valueInputOption="USER_ENTERED",
-            insertDataOption="INSERT_ROWS", body=body).execute())
+        """The first cell of each row is its ID. A request that failed or took
+        too long may have been carried out all the same, so before trying again
+        this looks which rows are there: otherwise they'd be added twice."""
+        values, left, tried = self._sheets.spreadsheets().values(), rows, False
+
+        def send() -> None:
+            nonlocal left, tried
+            if tried:
+                _rate_limit()
+                there = values.get(spreadsheetId=spreadsheet_id, range=f"'{sheet_name}'!A:A").execute().get("values", [])
+                ids = {r[0] for r in there if r}
+                left = [r for r in rows if r[0] not in ids]
+            if left:
+                tried = True
+                values.append(spreadsheetId=spreadsheet_id, range=f"'{sheet_name}'!A1", valueInputOption="USER_ENTERED",
+                              insertDataOption="INSERT_ROWS", body={"values": left}).execute()
+        if rows:
+            with_retry(send)
 
     def update_rows(self, spreadsheet_id: str, sheet_name: str, row_updates: dict[int, list[Any]]) -> None:
         """row_updates: {row_number (1-indexed, sheet row) -> full row values starting at column A}."""
@@ -226,10 +246,10 @@ class GoogleSheetsService:
         rng = f"'{sheet_name}'!A:Z"
         with_retry(lambda: self._sheets.spreadsheets().values().clear(
             spreadsheetId=spreadsheet_id, range=rng, body={}).execute())
-        if rows:
+        for start in range(0, len(rows), BATCH_ROWS):
             with_retry(lambda: self._sheets.spreadsheets().values().update(
-                spreadsheetId=spreadsheet_id, range=f"'{sheet_name}'!A1",
-                valueInputOption="USER_ENTERED", body={"values": rows}).execute())
+                spreadsheetId=spreadsheet_id, range=f"'{sheet_name}'!A{start + 1}",
+                valueInputOption="USER_ENTERED", body={"values": rows[start:start + BATCH_ROWS]}).execute())
 
     # ---------- formatting / charts (human-readable reports) ----------
 

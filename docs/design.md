@@ -298,7 +298,8 @@ Uvicorn worker process makes that a non-issue today.
 **Sync is polling-based and best-effort, not real-time or transactional.**
 The scheduler wakes up every `SYNC_INTERVAL_SECONDS` rather than reacting to
 a push/webhook from Sheets, so a manual edit there can take up to that long
-to show up (or "Sync Now" to force it). Conflicts are surfaced for a human
+to show up (or "Sync Now" to force it). Requests to Google are held to
+`SHEETS_CALLS_PER_MINUTE` (60 by default, for all profiles together). Conflicts are surfaced for a human
 to resolve (Keep App / Keep Sheets), not auto-merged - correct for a
 personal ledger where a wrong automatic merge is worse than a manual click,
 but real latency and manual effort compared to a proper OT/CRDT sync engine.

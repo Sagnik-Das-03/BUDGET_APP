@@ -24,6 +24,7 @@ function stepDetail(step: SyncStep): string {
   if (step.state === 'failed') return 'Failed';
   if (step.paused) return 'Sending new changes first';
   if (step.state === 'skipped') return step.key === 'push' ? 'Not sent' : 'Nothing changed';
+  if (step.key === 'push' && step.state === 'running' && step.total) return `${step.done?.toLocaleString()} of ${step.total.toLocaleString()}`;
   if (step.key === 'reports' && step.state === 'running' && step.total) return `${step.done} of ${step.total}`;
   if (step.state !== 'done') return '';
   if (step.key === 'push') return step.pushed ? `${step.pushed} sent` : 'Nothing to send';

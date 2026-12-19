@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     # configure/change it from Settings, not here.
     google_spreadsheet_id: str = ""
     sync_interval_seconds: int = 45
+    # For the whole app, whatever the number of profiles: see app/sheets/adapter.py,
+    # which keeps it between 10 and 100.
+    sheets_calls_per_minute: int = 60
     # HTTP Basic Auth - off by default. Set both to turn it on (see docs).
     auth_username: str = ""
     auth_password: str = ""
