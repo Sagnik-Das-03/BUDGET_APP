@@ -77,6 +77,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         QueueReminder.ensureScheduled(this)
         ThemeChoice.load(this)
+        ServerService.loadOnWifi(this)
 
         lifecycleScope.launch {
             try {

@@ -711,6 +711,10 @@ branch inside the application code itself:
   uptime (also in the notification, which has its own Stop button), and:
   - *Open dashboard* - shows it inside the app, so it doesn't lock and *App home* goes
     back. Works without Wi-Fi too, for the queue.
+  - *Share on Wi-Fi* - on by default. Off, the server listens on `127.0.0.1`
+    only, so no other device can connect; the dashboard still opens on the
+    phone, but a desktop can't collect the queue. It can be switched while
+    the server runs.
   - *Connections* - each device and browser that has used the server, the
     profile it has open, when it was last active and how many wrong passwords
     it tried (`traffic.py`). Kept in memory only, without page addresses;
@@ -728,7 +732,7 @@ branch inside the application code itself:
   real CPython 3.13 inside the Android app - the server runs inside a
   foreground `Service` (survives backgrounding) bound to `0.0.0.0:8000`, so
   it's reachable from any device on the same LAN, not just the phone
-  itself. A biometric (or device PIN/pattern) lock guards the app itself on
+  itself (unless *Share on Wi-Fi* is off). A biometric (or device PIN/pattern) lock guards the app itself on
   launch/resume; the LAN address card has a Copy button for pasting into
   another device's browser.
 

@@ -262,9 +262,16 @@ viewers.rebuild_all()
 assert not stray.exists() and [p["transactions"] for p in status()["profiles"]] == [59, 59, 3]
 assert auth_glue.check_password("keep-me")
 
+# "Share on Wi-Fi" decides who can connect at all.
+real_start, listened = server.start_server, []
+server.start_server = lambda host, port: listened.append(host)
+server.serve(True); server.serve(False)
+server.start_server = real_start
+assert listened == ["0.0.0.0", "127.0.0.1"]
+
 # Stop really stops, and Start works again after it.
 for _ in range(2):
-    t = threading.Thread(target=server.start_server, args=("127.0.0.1", {port})); t.start()
+    t = threading.Thread(target=server.serve, args=(False, {port})); t.start()
     for _ in range(200):
         try: urllib.request.urlopen("http://127.0.0.1:{port}/health", timeout=1); break
         except OSError: time.sleep(0.05)

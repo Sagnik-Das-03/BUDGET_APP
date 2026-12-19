@@ -99,8 +99,8 @@ object PyHost {
     }
 
     /** Blocks until stopServer(). */
-    fun runServer() {
-        module("server").callAttr("start_server")
+    fun runServer(onWifi: Boolean) {
+        module("server").callAttr("serve", onWifi)
     }
 
     fun stopServer() {

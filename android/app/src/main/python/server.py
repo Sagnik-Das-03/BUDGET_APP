@@ -219,6 +219,13 @@ def start_server(host: str = "0.0.0.0", port: int = 8000) -> None:
         _server = None
 
 
+def serve(on_wifi: bool, port: int = 8000) -> None:
+    """The app's "Share on Wi-Fi" switch. Off listens on the phone's own
+    address only: another device can't even connect, let alone try a password."""
+    phone_host.set_on_wifi(on_wifi)
+    start_server("0.0.0.0" if on_wifi else "127.0.0.1", port)
+
+
 def stop_server() -> None:
     if _server is not None:
         _server.should_exit = True

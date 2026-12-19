@@ -358,9 +358,12 @@ private fun ServerCard(ip: String?, now: Long, onStart: () -> Unit, onStop: () -
             Button(onClick = onOpenDashboard, modifier = Modifier.fillMaxWidth().height(50.dp)) {
                 IconText(R.drawable.ic_open, "Open dashboard")
             }
-            if (ip == null) Muted("This phone isn't on a Wi-Fi network, so other devices can't reach it.")
-            else AddressPanel("http://$ip:$PORT")
+            if (ServerService.onWifi) {
+                if (ip == null) Muted("This phone isn't on a Wi-Fi network, so other devices can't reach it.")
+                else AddressPanel("http://$ip:$PORT")
+            }
         }
+        WifiSwitch(enabled = phase == Phase.RUNNING || phase == Phase.STOPPED)
         ServerService.failure?.let { if (phase == Phase.STOPPED) Notice("The server stopped: $it") }
 
         if (phase == Phase.STOPPED) {
@@ -373,6 +376,26 @@ private fun ServerCard(ip: String?, now: Long, onStart: () -> Unit, onStop: () -
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
             ) { IconText(R.drawable.ic_stop, "Stop server") }
         }
+    }
+}
+
+@Composable
+private fun WifiSwitch(enabled: Boolean) {
+    val context = LocalContext.current
+    val on = ServerService.onWifi
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Share on Wi-Fi", fontWeight = FontWeight.Medium)
+            Muted(
+                if (on) "Devices on this Wi-Fi can open it with the LAN password"
+                else "Only this phone can open it. Other devices can't connect",
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(
+            checked = on, enabled = enabled, modifier = Modifier.semantics { contentDescription = "Share on Wi-Fi" },
+            onCheckedChange = { ServerService.setOnWifi(context, it) },
+        )
     }
 }
 
@@ -504,10 +527,11 @@ private fun DesktopCard(link: DesktopLink?, onFind: (Boolean) -> Unit, onUnlink:
                 Text("Stop (${link!!.secondsLeft / 60}:${"%02d".format(link.secondsLeft % 60)})")
             }
         } else {
-            FilledTonalButton(onClick = { onFind(true) }, enabled = running && link != null, modifier = Modifier.fillMaxWidth()) {
+            FilledTonalButton(onClick = { onFind(true) }, enabled = running && ServerService.onWifi && link != null, modifier = Modifier.fillMaxWidth()) {
                 IconText(R.drawable.ic_link, if (desktop.isEmpty()) "Link a desktop" else "Look for desktop")
             }
             if (!running) Muted("Start the server first.")
+            else if (!ServerService.onWifi) Muted("Switch on Share on Wi-Fi first.")
         }
         if (desktop.isNotEmpty() && !looking) {
             TextButton(onClick = onUnlink, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {

@@ -77,7 +77,10 @@ def search(payload: SearchIn, account: str = Depends(logged_in_account)):
     the phone app itself: there it can't be anyone else on the Wi-Fi."""
     if not host.status()["desktop"]:
         raise HTTPException(409, "Link a desktop in the phone app first.")
-    host.switch_on() if payload.on else host.switch_off()
+    try:
+        host.switch_on() if payload.on else host.switch_off()
+    except ValueError as e:
+        raise HTTPException(409, str(e)) from e
     return _view(account)
 
 

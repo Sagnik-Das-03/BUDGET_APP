@@ -40,6 +40,7 @@ _active_until = 0.0
 _switched_on = threading.Event()
 _pairing: Optional[dict] = None
 _last_contact = 0.0
+_on_wifi = True
 
 
 def setup(store=None, name: Optional[Callable[[], str]] = None) -> None:
@@ -71,10 +72,20 @@ def _open_pairing() -> Optional[dict]:
 
 # ---------- for the phone's own screen ----------
 
+def set_on_wifi(on: bool) -> None:
+    """Without it no desktop can reach this phone, so it doesn't look either."""
+    global _on_wifi
+    _on_wifi = on
+    if not on:
+        switch_off()
+
+
 def switch_on() -> None:
     """The button. Finds the linked desktop, or lets a new one link if there
     is none."""
     global _active_until
+    if not _on_wifi:
+        raise ValueError("Switch on \"Share on Wi-Fi\" in the phone app first.")
     with _lock:
         _active_until = time.time() + ACTIVE_SECONDS
         _switched_on.set()

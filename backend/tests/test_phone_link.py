@@ -583,3 +583,15 @@ def test_account_view_needs_the_account_login(desk):
         with pytest.raises(Exception) as refused:
             account_view.logged_in_account(cookie)
         assert refused.value.status_code == 403
+
+
+def test_a_phone_not_shared_on_wifi_does_not_look_for_a_desktop(pair, monkeypatch):
+    monkeypatch.setattr(host, "_on_wifi", True)
+    assert host.status()["seconds_left"] > 0
+    host.set_on_wifi(False)
+    assert host.status()["seconds_left"] == 0
+    with pytest.raises(ValueError, match="Share on Wi-Fi"):
+        host.switch_on()
+    host.set_on_wifi(True)
+    host.switch_on()
+    assert host.status()["seconds_left"] > 0

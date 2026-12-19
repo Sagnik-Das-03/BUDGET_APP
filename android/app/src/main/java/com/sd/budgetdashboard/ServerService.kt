@@ -43,6 +43,37 @@ class ServerService : Service() {
         var failure by mutableStateOf<String?>(null)
             private set
 
+        /** Off: only this phone can open the dashboard. */
+        var onWifi by mutableStateOf(true)
+            private set
+
+        // Ended only to listen somewhere else, so it starts again.
+        @Volatile
+        private var relisten = false
+
+        private fun prefs(context: Context) = context.getSharedPreferences("server", Context.MODE_PRIVATE)
+
+        fun loadOnWifi(context: Context) {
+            onWifi = prefs(context).getBoolean("on_wifi", true)
+        }
+
+        /** Takes effect straight away, also while the server runs. */
+        fun setOnWifi(context: Context, on: Boolean) {
+            onWifi = on
+            prefs(context).edit().putBoolean("on_wifi", on).apply()
+            if (phase != Phase.RUNNING) return
+            phase = Phase.STARTING
+            relisten = true
+            start(context) // the notification shows the address
+            thread(name = "server-relisten") {
+                try {
+                    PyHost.stopServer()
+                } catch (e: Exception) {
+                    Log.w("ServerService", "Couldn't listen again", e)
+                }
+            }
+        }
+
         // Start right after Stop waits for the old server to free the port.
         @Volatile
         private var worker: Thread? = null
@@ -60,6 +91,8 @@ class ServerService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        loadOnWifi(this)
+        relisten = false
         phase = Phase.STARTING
         failure = null
         startedAt = System.currentTimeMillis()
@@ -73,8 +106,11 @@ class ServerService : Service() {
                 previous?.join()
                 PyHost.start(this)
                 if (phase == Phase.STARTING) {
-                    watchForStartup(me)
-                    PyHost.runServer()
+                    do {
+                        relisten = false
+                        watchForStartup(me)
+                        PyHost.runServer(onWifi)
+                    } while (relisten)
                 }
             } catch (e: Throwable) {
                 Log.e("ServerService", "Server failed", e)
@@ -104,6 +140,7 @@ class ServerService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        startForeground(NOTIFICATION_ID, createNotification())
         return START_STICKY
     }
 
@@ -114,6 +151,7 @@ class ServerService : Service() {
         val stopping = worker?.takeIf { it.isAlive } ?: return
         if (phase == Phase.STOPPED) return // it ended by itself
         phase = Phase.STOPPING
+        relisten = false
         thread(name = "server-stop") {
             // Repeated: a server that is still starting up can't hear it yet.
             // Until it's gone even if Start is tapped meanwhile - the new one
@@ -151,7 +189,7 @@ class ServerService : Service() {
         }
         return builder
             .setContentTitle("Budget Tracker is running")
-            .setContentText(localIpAddress()?.let { "http://$it:$PORT" } ?: "Not on Wi-Fi")
+            .setContentText(if (!onWifi) "Only on this phone" else localIpAddress()?.let { "http://$it:$PORT" } ?: "Not on Wi-Fi")
             .setSmallIcon(R.drawable.ic_wallet)
             .setColor(0xFF155DFC.toInt())
             .setWhen(startedAt)
