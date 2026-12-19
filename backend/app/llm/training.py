@@ -130,16 +130,29 @@ class Trainer:
             known = [r.phrase for r, c in rules.all() if c.id == category.id]
             seen = {w["key"] for w in asked}
             self._log(f"Writing words for {category.name}, like {', '.join(examples[:3])}")
-            for text in write(category.name, examples, known):
+            try:
+                written = write(category.name, examples, known)
+            except Exception:  # one bad answer isn't worth the round
+                logger.exception("no words for %s", category.name)
+                self._log(f"The model's words for {category.name} couldn't be read, so it is skipped", False)
+                continue
+            mine = 0
+            given = set(key(" ".join(examples)).split())
+            for text in written:
+                if mine == WORDS_EACH:
+                    break
                 text = " ".join(text.split())[:40]
                 k = key(text)
-                if not k or k in seen or len(words(text)) > 3 or not any(len(w) > 2 for w in k.split()):
+                if not k or k in seen or set(k.split()) <= given or len(words(text)) > 3 or not any(len(w) > 2 for w in k.split()):
                     continue
                 seen.add(k)
+                mine += 1
                 word = {"text": text, "key": k, "group": category.name, "meant": category.name, "state": "written", "answer": None}
                 asked.append(word)
                 self.state["words"] = list(asked)
 
+        if not asked:
+            raise RuntimeError("the model wrote no usable words. Try again.")
         by_name = {c.name: c for c in CategoryRepository(session).list()}
         before = 0
         self.state["step"] = "check"
