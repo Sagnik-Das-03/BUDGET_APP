@@ -142,14 +142,23 @@ export function SpendingMap({ filters = {}, revealed = true, shown = null, onSho
   const fill = (d: string) => ({ background: colour(amount(byDay.get(d)), usual) });
   const label = (d: string) => `${write(d, { weekday: 'long', day: 'numeric', month: 'long' })}, ${money(amount(byDay.get(d)))}`;
 
-  // Of the days so far. Most months have a day without spending, so the lowest
-  // is the lowest with any.
+  // Of the days so far, with everything spent on them: rent day is the highest
+  // day, whatever the colours leave out. Most months have a day without
+  // spending, so the lowest is the lowest with any.
   const soFar = daysOf(period).filter(known);
-  const spentOn = soFar.filter((d) => amount(byDay.get(d)) > 0).sort((a, b) => amount(byDay.get(b)) - amount(byDay.get(a)));
-  const ends = [
-    { name: 'Highest', day: spentOn[0] },
-    ...(spentOn.length > 1 ? [{ name: 'Lowest', day: spentOn[spentOn.length - 1] }] : []),
-  ];
+  const all = (d: string) => (byDay.get(d)?.spent ?? 0) + (byDay.get(d)?.bills ?? 0);
+  const everyday = (d: string) => byDay.get(d)?.spent ?? 0;
+  const spentOn = soFar.filter((d) => all(d) > 0).sort((a, b) => all(b) - all(a));
+  const ends: { name: string; day: string; value: number; bill?: string }[] = [];
+  if (spentOn.length) {
+    const [top, low] = [spentOn[0], spentOn[spentOn.length - 1]];
+    ends.push({ name: 'Highest', day: top, value: all(top), bill: byDay.get(top)?.items.find((i) => i.bill)?.name });
+    const topEveryday = spentOn.reduce((a, b) => (everyday(b) > everyday(a) ? b : a));
+    if (byDay.get(top)?.bills && everyday(topEveryday) > 0) {
+      ends.push({ name: 'Highest without monthly bills', day: topEveryday, value: everyday(topEveryday) });
+    }
+    if (low !== top) ends.push({ name: 'Lowest', day: low, value: all(low) });
+  }
   const without = soFar.length - spentOn.length;
 
   const before = addDays(period.date_from, -1);
@@ -317,11 +326,12 @@ export function SpendingMap({ filters = {}, revealed = true, shown = null, onSho
         </div>
       </div>
       <div className="mt-3 flex min-h-5 flex-wrap items-baseline gap-x-5 gap-y-1 text-sm" role="group" aria-label="Highest and lowest day">
-        {data && spentOn.length > 0 && ends.map(({ name, day }) => (
+        {data && ends.map(({ name, day, value, bill }) => (
           <button key={name} type="button" onClick={() => onDay(day)} className="group/end text-left">
             <span className="text-muted-foreground">{name}</span>{' '}
-            <span className="font-semibold tabular-nums">{money(amount(byDay.get(day)))}</span>{' '}
+            <span className="font-semibold tabular-nums">{money(value)}</span>{' '}
             <span className="underline underline-offset-2 group-hover/end:text-foreground">{write(day, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+            {bill && <span className="text-muted-foreground">, with {bill}</span>}
           </button>
         ))}
         {data && soFar.length > 0 && (
