@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Check, Loader2, Pencil, Plus, Tag, Trash2, X } from 'lucide-react';
 import { api } from '../lib/api';
-import { fmtMoney } from '../lib/format';
+import { fmtMoney, sheetUrl } from '../lib/format';
 import { useCapabilities } from '../lib/useCapabilities';
 import { useConfirmDialog } from '../lib/useConfirmDialog';
 import type { ChartPalette } from '../lib/types';
@@ -558,7 +558,7 @@ export function Settings() {
           {saveSpreadsheetId.isSuccess && <span className="text-sm text-green-600">Saved.</span>}
           {config.data?.google_spreadsheet_id && (
             <a
-              href={`https://docs.google.com/spreadsheets/d/${config.data.google_spreadsheet_id}/edit`}
+              href={sheetUrl(config.data.google_spreadsheet_id)}
               target="_blank" rel="noreferrer" className="text-sm text-primary underline underline-offset-2"
             >
               Open in Sheets

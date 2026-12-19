@@ -606,6 +606,8 @@ export interface ProfileSync {
   state: 'not_configured' | 'idle' | 'queued' | 'syncing' | 'error';
   /** Changes not in the Sheet yet. */
   waiting: number;
+  /** Null when it isn't configured. */
+  spreadsheet_id: string | null;
   synced_at: string | null;
   error: string;
 }

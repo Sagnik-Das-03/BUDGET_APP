@@ -4,6 +4,7 @@ import { CheckCircle2, Clock, Loader2, MinusCircle, RefreshCw, TriangleAlert } f
 import { api } from '../lib/api';
 import { fmtWhen } from '../lib/format';
 import type { ProfileSync } from '../lib/types';
+import { SheetLink } from './SheetLink';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
@@ -71,6 +72,7 @@ export function AccountSync() {
                 <span className={cn('flex items-center gap-1.5 text-xs', tone)}>
                   <Icon className={cn('size-3.5', spin && 'animate-spin')} /> {text}
                 </span>
+                {p.spreadsheet_id ? <SheetLink id={p.spreadsheet_id} profile={p.name} /> : <span className="size-6 shrink-0" />}
               </div>
               {p.state === 'error' && p.error && <p className="mt-1 text-xs break-words text-muted-foreground">{p.error}</p>}
             </li>

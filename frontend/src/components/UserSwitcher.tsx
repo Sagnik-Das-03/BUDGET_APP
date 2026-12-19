@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Check, ChevronsUpDown, LogOut, User as UserIcon } from 'lucide-react';
 import { api } from '../lib/api';
 import { useCapabilities } from '../lib/useCapabilities';
+import { SheetLink } from './SheetLink';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -42,6 +43,8 @@ export function UserSwitcher() {
   // session always just shows ITS OWN password field, never blocked by the
   // other login.
   const [expandedAccount, setExpandedAccount] = useState<string | null>(null);
+  // Which profiles have a Sheet to open; the phone doesn't sync them.
+  const sheets = useQuery({ queryKey: ['accountSync'], queryFn: api.accountSync, enabled: open && !readOnly && !!accountMe.data });
   const [pendingTenantPw, setPendingTenantPw] = useState<string | null>(null);
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -156,18 +159,23 @@ export function UserSwitcher() {
                         {(accountMe.data?.tenants ?? []).length === 0 ? (
                           <p className="text-xs italic text-muted-foreground">No profiles yet - add one from Settings.</p>
                         ) : (
-                          accountMe.data!.tenants.map((t) => (
-                            <button
-                              key={t.username}
-                              type="button"
-                              disabled={busy}
-                              className="flex items-center justify-between rounded px-1.5 py-1 text-left text-xs hover:bg-accent/50 disabled:opacity-50"
-                              onClick={() => doActivate(t.username)}
-                            >
-                              <span>{t.username}</span>
-                              {t.is_active && <Check className="size-3 text-muted-foreground" />}
-                            </button>
-                          ))
+                          accountMe.data!.tenants.map((t) => {
+                            const sheet = sheets.data?.find((s) => s.name === t.username)?.spreadsheet_id;
+                            return (
+                              <div key={t.username} className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  className="flex min-w-0 flex-1 items-center justify-between gap-1 rounded px-1.5 py-1 text-left text-xs hover:bg-accent/50 disabled:opacity-50"
+                                  onClick={() => doActivate(t.username)}
+                                >
+                                  <span className="truncate">{t.username}</span>
+                                  {t.is_active && <Check className="size-3 shrink-0 text-muted-foreground" />}
+                                </button>
+                                {sheet && <SheetLink id={sheet} profile={t.username} />}
+                              </div>
+                            );
+                          })
                         )}
                         <button
                           type="button"
