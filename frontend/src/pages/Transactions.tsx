@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDown, ArrowUp, ArrowUpDown, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Lock, Pencil, Plus, Search, Sparkles,
+  ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, Lock, Pencil, Plus, Search, Sparkles,
   Trash2, Unlock, X,
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
@@ -23,7 +23,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { MultiSelectFilter } from '@/components/MultiSelectFilter';
 import { WhenFilter, describeWhen } from '@/components/WhenFilter';
-import { SpendingMap, type Period } from '@/components/SpendingMap';
+import type { Period } from '@/components/SpendingMap';
 import { SaveViewPopover } from '@/components/SaveViewPopover';
 import { ModelBadge } from '@/components/ModelBadge';
 import { useCapabilities } from '@/lib/useCapabilities';
@@ -155,7 +155,6 @@ export function Transactions() {
   const [dateSortDir, setDateSortDir] = useLocalStorage<'asc' | 'desc'>('budget_tracker.transactionsDateSort', 'desc');
   // Not remembered: the page opens by date.
   const [amountSortDir, setAmountSortDir] = useState<'asc' | 'desc' | null>(null);
-  const [mapOpen, setMapOpen] = useLocalStorage('transactions.mapOpen', false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
   const [quickAddText, setQuickAddText] = useState('');
@@ -394,20 +393,6 @@ export function Transactions() {
     setDates(isYear || isMonth ? { from: '', to: '' } : { from: date_from, to: date_to });
   }
 
-  // Where the map goes when the fields change. Null: they don't say one time.
-  let shownPeriod: Period | null = null;
-  if (dates.from && dates.to) shownPeriod = { date_from: dates.from, date_to: dates.to };
-  else if (/^\d{4}$/.test(year)) shownPeriod = month ? monthSpan(`${year}-${month.padStart(2, '0')}`) : yearBounds(year);
-  const mapFilters = useMemo(() => ({
-    category: appliedFilters.category, category_exclude: appliedFilters.category_exclude,
-    account: appliedFilters.account, account_exclude: appliedFilters.account_exclude, search: appliedFilters.search,
-  }), [appliedFilters]);
-
-  /** Pressing the same day again goes back to its month. */
-  function pickDay(day: string) {
-    showPeriod(dates.from === day && dates.to === day ? monthSpan(day.slice(0, 7)) : { date_from: day, date_to: day });
-  }
-
   // The Dashboard opens a day, week, month or year here, or one category of it.
   const [params, setParams] = useSearchParams();
   useEffect(() => {
@@ -416,7 +401,6 @@ export function Transactions() {
     if (!only && !(from && to)) return;
     if (only) { setCategory([only]); setCategoryExclude(false); setAccount([]); setAccountExclude(false); setType(''); setSearch(''); }
     if (from && to) showPeriod({ date_from: from, date_to: to }); else showAllTime();
-    if (params.has('map')) setMapOpen(true);
     setParams({}, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params]);
@@ -558,14 +542,6 @@ const saveView = useMutation({
               <Label className="text-sm text-muted-foreground">{editsLocked ? 'Edits locked' : 'Edits enabled'}</Label>
               <Switch checked={!editsLocked} onCheckedChange={(v) => setEditsLocked(!v)} aria-label="Enable editing transactions" />
             </label>
-          )}
-          {has('calendar') && (
-            <Button
-              variant="outline" size="sm" aria-pressed={mapOpen} className="aria-pressed:bg-accent aria-pressed:text-accent-foreground"
-              onClick={() => setMapOpen(!mapOpen)}
-            >
-              <CalendarDays className="size-4" /> Calendar
-            </Button>
           )}
           {!readOnly && (
             <Button size="sm" disabled={editsLocked} aria-expanded={showAddForm} onClick={() => setShowAddForm(!showAddForm)}>
@@ -741,14 +717,6 @@ const saveView = useMutation({
               ))}
             </TableBody>
           </Table>
-        </Card>
-      )}
-
-      {has('calendar') && mapOpen && (
-        <Card className="mb-4 px-5 py-4">
-          {type === 'Income'
-            ? <p className="text-sm text-muted-foreground">The calendar shows spending. Choose another type to see it.</p>
-            : <SpendingMap filters={mapFilters} shown={shownPeriod} onShow={showPeriod} onDay={pickDay} />}
         </Card>
       )}
 

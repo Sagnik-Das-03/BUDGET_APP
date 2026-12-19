@@ -3,7 +3,6 @@ from datetime import date
 
 import pytest
 
-from app.api.transactions import spending_days
 from app.dashboard import days, recurring
 from app.models import TransactionType
 from app.repositories.accounts import AccountRepository
@@ -90,21 +89,3 @@ def test_what_is_still_due(session, add):
     assert due == {"Electricity": date(2026, 12, 11), "Insurance": date(2026, 12, 25)}
     assert days.by_day(session, 2025, today=TODAY)["due"] == []
     assert days.by_day(session, 2026, today=date(2026, 12, 31))["due"] == []
-
-
-def test_the_page_filters_apply_but_bills_are_still_known(session, add):
-    for m in range(6, 13):
-        add((2026, m, 3), "Rent", 22000, "RENT")
-    add((2026, 12, 4), "Zomato", 400)
-    add((2026, 12, 4), "Blinkit", 300, "Quick-Commerce")
-
-    def ask(**filters):
-        return spending_days(**{"year": 2026, "category": None, "category_exclude": False, "account": None, "account_exclude": False,
-                                "search": None, "session": session, **filters})
-    food = ask(category=["Food-Order"])
-    assert [(d["spent"], d["bills"]) for d in food["days"]] == [(400, 0)] and food["due"] == []
-    assert [d["spent"] for d in ask(search="blink")["days"]] == [300]
-    rent = ask(category=["RENT"])
-    assert rent["usual"] is None and rent["usual_with_bills"] == 22000 and len(rent["days"]) == 7
-    assert [d["spent"] for d in ask(category=["RENT"], category_exclude=True)["days"]] == [700]
-    assert len(ask()["days"]) == 8

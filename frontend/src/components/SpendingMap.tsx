@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react';
-import { api, type QueryValue } from '../lib/api';
+import { api } from '../lib/api';
 import { addDays, monthSpan, todayValue, weekday, yearBounds } from '../lib/dates';
 import { fmtMoney } from '../lib/format';
 import { MASK } from '../lib/mask';
@@ -45,13 +45,8 @@ function colour(amount: number, usual: number | null): string {
 
 /** Spending by day, green to red against a usual day (dashboard/days.py).
  * Zooms between a year, a month and a week. */
-export function SpendingMap({ filters = {}, revealed = true, shown = null, onShow, onDay, title }: {
-  filters?: Record<string, QueryValue>;
-  revealed?: boolean;
-  /** What the page shows; the map goes there. */
-  shown?: Period | null;
-  /** The map went somewhere else. */
-  onShow?: (p: Period) => void;
+export function SpendingMap({ revealed, onDay, title }: {
+  revealed: boolean;
   onDay: (day: string) => void;
   title?: (p: Period) => ReactNode;
 }) {
@@ -62,37 +57,21 @@ export function SpendingMap({ filters = {}, revealed = true, shown = null, onSho
   const box = useRef<HTMLDivElement>(null);
   const year = at.slice(0, 4);
   const { data, error } = useQuery({
-    queryKey: ['transactions', 'days', year, filters],
-    queryFn: () => api.spendingDays(Number(year), filters),
+    queryKey: ['transactions', 'days', year],
+    queryFn: () => api.spendingDays(Number(year)),
     placeholderData: keepPreviousData,
   });
 
   const period = periodOf(zoom, at);
-  const picked = shown && shown.date_from === shown.date_to ? shown.date_from : null;
-
-  useEffect(() => {
-    if (!shown || !/^[12]\d{3}-/.test(shown.date_from)) return;
-    const { date_from: from, date_to: to } = shown;
-    const exact = [YEAR, MONTH, WEEK].find((z) => periodOf(z, from).date_from === from && periodOf(z, from).date_to === to);
-    const visible = from >= period.date_from && from <= period.date_to;
-    if (visible && (exact === undefined || exact === zoom)) return;
-    const today = todayValue();
-    setZoom(exact ?? MONTH);
-    setAt(today >= from && today <= to ? today : from);
-    // Only when the page goes somewhere, not when the map does.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shown?.date_from, shown?.date_to]);
-
   function go(nextZoom: number, nextAt: string) {
     setWentIn(nextZoom >= zoom);
     setZoom(nextZoom);
     setAt(nextAt);
-    onShow?.(periodOf(nextZoom, nextAt));
   }
   function zoomBy(by: number) {
     const next = zoom + by;
     if (next < YEAR || next > WEEK) return;
-    go(next, picked && picked >= period.date_from && picked <= period.date_to ? picked : at);
+    go(next, at);
   }
 
   useZoomGesture(box, zoomBy);
@@ -101,7 +80,7 @@ export function SpendingMap({ filters = {}, revealed = true, shown = null, onSho
   const first = data?.first ?? today;
   const byDay = new Map((data?.days ?? []).map((d) => [d.date, d]));
   const due = new Map((data?.due ?? []).map((d) => [d.date, d]));
-  // Filtered to bills only, there is nothing else to colour.
+  // With nothing but bills, there is nothing else to colour.
   const onlyBills = !!data && data.usual === null && data.usual_with_bills !== null;
   const counted = withBills || onlyBills;
   const usual = (counted ? data?.usual_with_bills : data?.usual) ?? null;
@@ -134,7 +113,6 @@ export function SpendingMap({ filters = {}, revealed = true, shown = null, onSho
   const before = addDays(period.date_from, -1);
   const after = addDays(period.date_to, 1);
   const enter = (z: number, d: string) => { go(z, d); box.current?.focus(); };
-  const outline = 'ring-2 ring-foreground ring-offset-1 ring-offset-card';
 
   const months = () => Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`).map((m) => (
     <button
@@ -214,8 +192,8 @@ export function SpendingMap({ filters = {}, revealed = true, shown = null, onSho
     }
     return (
       <button
-        key={d} type="button" aria-label={label(d)} aria-pressed={picked === d} onClick={() => onDay(d)}
-        className={cn(shape, 'hover:brightness-95', !known(d) && 'border border-dashed', picked === d && outline)}
+        key={d} type="button" aria-label={label(d)} onClick={() => onDay(d)}
+        className={cn(shape, 'hover:brightness-95', !known(d) && 'border border-dashed')}
         style={{ ...place, ...(known(d) && fill(d)) }}
       >
         {inside}
@@ -229,12 +207,12 @@ export function SpendingMap({ filters = {}, revealed = true, shown = null, onSho
     const more = (it?.items.length ?? 0) - ITEMS;
     return (
       <button
-        key={d} type="button" disabled={!there} aria-label={label(d)} aria-pressed={picked === d} onClick={() => onDay(d)}
+        key={d} type="button" disabled={!there} aria-label={label(d)} onClick={() => onDay(d)}
         style={known(d) ? fill(d) : undefined}
         className={cn(
           'flex min-w-0 items-center gap-2.5 overflow-hidden rounded-lg px-2.5 text-left text-xs enabled:hover:brightness-95',
           '@2xl:flex-col @2xl:items-stretch @2xl:gap-1.5 @2xl:p-2.5',
-          !known(d) && 'border border-dashed text-muted-foreground', picked === d && outline,
+          !known(d) && 'border border-dashed text-muted-foreground',
         )}
       >
         <span className="shrink-0">{WEEKDAYS[weekday(d)]} {number(d)}</span>

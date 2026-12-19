@@ -145,8 +145,8 @@ export const api = {
   // ---------- transactions ----------
   listTransactions: (filters: Record<string, QueryValue>) =>
     request<Transaction[]>(`/api/transactions${qs(filters)}`),
-  spendingDays: (year: number, filters: Record<string, QueryValue>) =>
-    request<SpendingDays>(`/api/transactions/days${qs({ ...filters, year })}`),
+  spendingDays: (year: number) =>
+    request<SpendingDays>(`/api/transactions/days${qs({ year })}`),
   createTransaction: (payload: Record<string, unknown>) =>
     request<Transaction>('/api/transactions', { method: 'POST', body: JSON.stringify(payload) }),
   updateTransaction: (id: string, payload: Record<string, unknown>) =>
