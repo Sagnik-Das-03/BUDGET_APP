@@ -137,3 +137,30 @@ def test_only_the_admin_trains_another_profile(profile, monkeypatch, active, ask
     else:
         with pytest.raises(HTTPException):
             next(api.open_profile(asked))
+
+
+def test_the_models_list_is_read_however_it_is_written():
+    assert api.read_words("**Category: Transport (Auto)**\n**Words:** car, Bus, ride share") == ["car", "bus", "ride share"]
+    assert api.read_words("Words:  \n- gift wrap  \n- cards\n- cards") == ["gift wrap", "cards"]
+    assert api.read_words("") == []
+
+
+def test_one_bad_answer_skips_its_category_only(profile, trainer):
+    def write(name, *_):
+        if name == "Shopping":
+            raise ValueError("Unterminated string")
+        return MEANS[name] + ["bus", "train", "taxi", "ferry", "tram"] if name == "Transport" else MEANS[name]
+    trainer._run(1, write, lambda _, text: "Food-Order" if text in MEANS["Food-Order"] else "Transport")
+    assert trainer.state["error"] is None and any("Shopping couldn't be read" in line["text"] for line in trainer.state["log"])
+    assert [w["text"] for w in trainer.state["words"] if w["group"] == "Transport"] == ["commute", "petrol", "bus", "train"]
+
+
+def test_words_it_was_shown_are_not_new(profile, trainer, monkeypatch):
+    monkeypatch.setattr(trainer, "_pick", lambda s: [(CategoryRepository(s).get_by_name("Transport"), ["Cab ride", "Bus"])])
+    trainer._run(1, lambda *_: ["cabs", "ride", "bus", "petrol"], check)
+    assert [w["text"] for w in trainer.state["words"]] == ["petrol"]
+
+
+def test_no_words_at_all_says_so(profile, trainer):
+    trainer._run(1, lambda *_: [], check)
+    assert "no usable words" in trainer.state["error"] and profile.scalar(select(AiRound)) is None

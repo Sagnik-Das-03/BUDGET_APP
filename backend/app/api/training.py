@@ -1,4 +1,5 @@
 """The AI training page: start rounds, watch them, answer, see the rules."""
+import re
 from typing import NamedTuple, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -10,7 +11,7 @@ from app.auth import is_admin_profile_active
 from app.db import create_empty_db, session_for
 from app.llm.router import llm_router
 from app.llm.rules import Rules
-from app.llm.training import MAX_ROUNDS, WORDS_EACH, overview, trainer
+from app.llm.training import MAX_ROUNDS, overview, trainer
 from app.models import AiRule
 from app.repositories.categories import CategoryRepository
 from app.user_registry import ADMIN_USERNAME, registry
@@ -37,23 +38,28 @@ def open_profile(profile: Optional[str] = None):
         yield Profile(db_file, session)
 
 
+def read_words(answer: str) -> list[str]:
+    """The model's list, whether it used commas, lines or bullets."""
+    listed = re.split(r"words\W*:", answer, flags=re.IGNORECASE)[-1]
+    found = (re.sub(r"[^\w\s&'-]|_", " ", part).strip(" -'").lower() for part in re.split(r"[,;\n]", listed))
+    return list(dict.fromkeys(w for w in found if w))
+
+
 def write_words(category: str, examples: list[str], known: list[str]) -> list[str]:
-    avoid = f" Not these, they are known already: {', '.join(known[-12:])}." if known else ""
-    answer = llm_router.complete_json(
-        "query_parse",
-        f'Category: "{category}"\nTransactions in it: {", ".join(examples)}\n'
-        f"Write {WORDS_EACH} other everyday words for it.{avoid}",
+    # Plain text on purpose: forced into JSON, this model wrote "bytes" for rent.
+    avoid = f"\nNot these: {', '.join(known[-12:])}" if known else ""
+    answer = llm_router.complete(
+        "query_parse", f"Category: {category} ({', '.join(examples)}){avoid}\nWords:",
         system_message=(
-            "People search their own spending with everyday words. For a category, write short words (one or two each, "
-            "in English or Hinglish) that someone might type and that clearly mean this category. No shop names, no "
-            "amounts, no dates, and none of the words given."
+            "You list search words. Someone searches their own spending and types an everyday word. For a category, list "
+            "words that mean it or are things bought in it. One or two plain English words each. No shop names, no "
+            "general words like money, bill or payment.\n"
+            "Example\nCategory: Medical (Pharmacy, Doctor visit)\n"
+            "Words: medicine, hospital, dentist, health checkup, blood test, eye test"
         ),
-        schema={"type": "object", "properties": {"words": {"type": "array", "items": {"type": "string", "maxLength": 24},
-                                                           "minItems": WORDS_EACH, "maxItems": WORDS_EACH}},
-                "required": ["words"], "additionalProperties": False},
-        max_output_tokens=80,
+        max_output_tokens=48,
     )
-    return [w for w in answer.get("words", []) if isinstance(w, str)]
+    return read_words(answer)
 
 
 class StartIn(BaseModel):
