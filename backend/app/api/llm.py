@@ -12,6 +12,7 @@ from app import currency
 from app.api.dashboard import _resolve_range as _dashboard_resolve_range
 from app.dashboard import calculations as calc
 from app.db import get_session
+from app.llm import quick_add as quick_add_rules
 from app.llm import search
 from app.llm.config import MODEL_DISPLAY_NAMES, TASK_MODEL
 from app.llm.router import llm_router
@@ -26,6 +27,7 @@ from app.schemas import (
     QuickAddIn, QuickAddOut, SearchParseIn, SearchParseOut,
 )
 from app.user_registry import registry
+from app.utils import normalize_description
 
 router = APIRouter(prefix="/api/llm", tags=["llm"])
 logger = logging.getLogger("budget_tracker.llm")
@@ -190,122 +192,38 @@ def categorize(payload: CategorizeIn, session: Session = Depends(get_session)):
     return CategorizeOut(category=category if category in categories else "")
 
 
-_QUICK_ADD_AMOUNT = re.compile(r"(?:(?<![a-z])" + currency.PREFIX + r")?\s?\d[\d,]*(?:\.\d+)?", re.IGNORECASE)
-_QUICK_ADD_DATE_WORDS = re.compile(
-    r"\b(today|yesterday|tomorrow|day before yesterday|on\s+the\s+\d{1,2}(?:st|nd|rd|th)?|"
-    r"the\s+\d{1,2}(?:st|nd|rd|th)?|(?<![.,\d])\d{1,2}(?:st|nd|rd|th)?(?![.,]\d))\b", re.IGNORECASE,
-)
-_QUICK_ADD_FILLER_WORDS = re.compile(r"\b(spent|paid|got|received|for|on|of|a|an)\b", re.IGNORECASE)
-
-
-def _extract_quick_add_description(raw_text: str) -> str:
-    """Derives the description from the user's own words via plain string
-    manipulation rather than asking the model to echo it back - constrained
-    JSON decoding proved reliable for the enum fields below, but testing
-    showed it hallucinating this one free-text field outright (e.g.
-    "Zomato 250 today" came back with description "Anda") even with the
-    schema and prompt both saying to copy it verbatim."""
-    # Date words first: an ordinal like "2nd" would otherwise have its leading
-    # digit eaten by the amount pattern, leaving a stray "nd" behind.
-    cleaned = _QUICK_ADD_DATE_WORDS.sub(" ", raw_text)
-    cleaned = _QUICK_ADD_AMOUNT.sub(" ", cleaned)
-    cleaned = _QUICK_ADD_FILLER_WORDS.sub(" ", cleaned)
-    cleaned = re.sub(r"\s+", " ", cleaned).strip(" .,-")
-    return cleaned or raw_text.strip()
-
-
-def _extract_quick_add_amount(raw_text: str) -> Optional[float]:
-    """Derives the amount from the user's own text via the same regex used to
-    STRIP it when building the description, rather than trusting the model's
-    numeric field - testing showed the model occasionally emitting a
-    nonsensical near-zero figure (e.g. 0.000000000000000001) instead of the
-    actual amount, even under schema-constrained decoding ("180" in "coffee
-    at starbucks 180 today" became that, not 180). Date words are stripped
-    first so a phrase like "2 days ago" doesn't have its "2" mistaken for
-    the amount."""
-    cleaned = _QUICK_ADD_DATE_WORDS.sub(" ", raw_text)
-    match = _QUICK_ADD_AMOUNT.search(cleaned)
-    if not match:
-        return None
-    value = currency.parse_amount(match.group())
-    return value if value and value > 0 else None
-
-
 @router.post("/quick_add", response_model=QuickAddOut)
 def quick_add(payload: QuickAddIn, session: Session = Depends(get_session)):
-    """Parses a one-line description like 'Zomato 250 today' or 'got salary
-    87000 yesterday' into a draft transaction for the user to review before
-    saving - never creates anything itself. days_ago (a small integer) is
-    used instead of asking the model for an absolute date, since that's a
-    much safer thing for it to get right than date arithmetic; description
-    and amount are both derived in Python from the user's own text (see
-    _extract_quick_add_description/_extract_quick_add_amount), the model's
-    own values there are only a fallback - only category/transaction_type/
-    days_ago are trusted from the model's structured output."""
+    """Parses a one-line description like 'Zomato 250 today' into a draft for
+    the user to review - never creates anything itself, and never waits for
+    the model. See app/llm/quick_add.py. An empty category means nothing here
+    knows the words: the page then asks /quick_add/category."""
     text = payload.text.strip()
     if not text:
         raise HTTPException(400, "Empty input")
-    if not llm_router.available:
-        raise HTTPException(503, "AI features are not available")
-
-    categories = [c.name for c in CategoryRepository(session).list()]
-    if not categories:
-        raise HTTPException(503, "No categories configured")
-
-    schema = {
-        "type": "object",
-        "properties": {
-            "amount": {"type": "number", "exclusiveMinimum": 0},
-            "transaction_type": {"type": "string", "enum": ["Income", "Expense"]},
-            "category": {"type": "string", "enum": categories},
-            "days_ago": {"type": "integer", "minimum": 0, "maximum": 365},
-        },
-        "required": ["amount", "transaction_type", "category", "days_ago"],
-        "additionalProperties": False,
-    }
-    system_message = (
-        "You extract the structured details of a single financial transaction from a short user message.\n"
-        f"Available categories: {', '.join(categories)} - pick the closest match.\n"
-        '"days_ago": how many days before today this happened - 0 for today/unspecified, 1 for yesterday, etc.\n'
-        '"transaction_type": "Income" if money was received, otherwise "Expense".'
-    )
-    prompt = f'Today: {date_type.today().isoformat()}\nUser input: "{text}"\nExtract this as a transaction.'
-    try:
-        parsed = llm_router.complete_json(
-            # 64, not 40 - 40 was occasionally too tight to finish the closing
-            # brace for a longer category name (e.g. "Quick-Commerce"),
-            # producing a truncated, unparseable JSON string.
-            "quick_add", prompt, system_message=system_message, schema=schema, max_output_tokens=64,
-        )
-    except Exception as e:
-        raise HTTPException(503, f"Couldn't understand that ({e})") from e
-
-    # Prefer the amount found directly in the user's own text over the
-    # model's numeric field - see _extract_quick_add_amount's docstring.
-    amount = _extract_quick_add_amount(text)
-    if amount is None:
-        amount = float(parsed.get("amount") or 0)
-    if amount <= 0:
+    draft = quick_add_rules.read(session, text, date_type.today())
+    if draft.amount is None:
         raise HTTPException(422, "Couldn't figure out an amount from that - try including a number")
-
-    # A learned rule for one of the words beats the model's guess.
-    category = next(iter(Rules(session).mentioned(text).values()), None) or parsed.get("category")
-    if category not in categories:
-        category = "Other" if "Other" in categories else categories[0]
-    ttype = parsed.get("transaction_type")
-    if ttype not in ("Income", "Expense"):
-        ttype = "Expense"
-    days_ago = max(0, min(365, int(parsed.get("days_ago") or 0)))
-
-    txn_date = date_type.today() - timedelta(days=days_ago)
-    # Matches this user's own existing naming convention (e.g. "Zomato (28/08/26)").
-    description = f"{_extract_quick_add_description(text)} ({txn_date.strftime('%d/%m/%y')})"
-
     return QuickAddOut(
-        date=txn_date, description=description,
-        amount=round(amount, 2), transaction_type=ttype, category=category,
-        account=AccountRepository(session).default().name,
+        date=draft.date, description=draft.description, amount=draft.amount, transaction_type=draft.transaction_type,
+        category=draft.category or "", account=AccountRepository(session).default().name,
     )
+
+
+@router.post("/quick_add/category", response_model=CategorizeOut)
+def quick_add_category(payload: CategorizeIn, session: Session = Depends(get_session)):
+    """The model's category for words quick add doesn't know. Remembered, so
+    the next time is instant."""
+    words = normalize_description(payload.description)
+    return CategorizeOut(category=(words and _ask_and_remember(session, words)) or "")
+
+
+def _ask_and_remember(session: Session, words: str) -> Optional[str]:
+    name = category_for(session, words)
+    if name:
+        Rules(session).learn(words, CategoryRepository(session).get_by_name(name), right=1)
+        session.commit()
+    return name
 
 
 @router.post("/search_parse", response_model=SearchParseOut)
@@ -317,13 +235,7 @@ def search_parse(payload: SearchParseIn, session: Session = Depends(get_session)
         raise HTTPException(400, "Empty input")
     rules = Rules(session)
 
-    def ask_model(words: str) -> Optional[str]:
-        name = category_for(session, words)
-        if name:  # at once the next time
-            rules.learn(words, CategoryRepository(session).get_by_name(name), right=1)
-        return name
-
-    found = search.parse(session, text, date_type.today(), ask_model)
+    found = search.parse(session, text, date_type.today(), lambda words: _ask_and_remember(session, words))
     rules.count_use(found.used_rules)
     session.commit()
     return SearchParseOut(**{k: v for k, v in vars(found).items() if k != "used_rules"})

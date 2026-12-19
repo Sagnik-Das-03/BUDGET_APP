@@ -204,6 +204,8 @@ export const api = {
     }),
   quickAdd: (text: string) =>
     request<QuickAddResult>('/api/llm/quick_add', { method: 'POST', body: JSON.stringify({ text }) }),
+  quickAddCategory: (description: string) =>
+    request<{ category: string }>('/api/llm/quick_add/category', { method: 'POST', body: JSON.stringify({ description }) }),
   searchParse: (text: string) =>
     request<SearchParseResult>('/api/llm/search_parse', { method: 'POST', body: JSON.stringify({ text }) }),
 

@@ -279,6 +279,8 @@ export interface SearchParseResult {
   amount_min: number | null;
   amount_max: number | null;
   used_model: boolean;
+  /** Spelling slips: "zomto" was read as "zomato". */
+  read_as: Record<string, string>;
   category: string[];
   category_exclude: boolean;
   account: string[];

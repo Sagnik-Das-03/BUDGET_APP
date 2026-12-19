@@ -6,6 +6,7 @@ from datetime import date as date_type, datetime, timedelta
 from sqlalchemy import and_, func, not_, or_, select, update
 from sqlalchemy.orm import Session, joinedload
 
+from app.amounts import as_typed_search
 from app.models import Account, Category, DismissedRecurringIncome, SyncStatus, Transaction, TransactionSource, TransactionType
 from app.utils import content_hash, next_transaction_id, normalize_description, period_key_for, shift_period_key, utcnow
 from typing import Optional
@@ -144,7 +145,7 @@ class TransactionRepository:
         if amount_max is not None:
             stmt = stmt.where(Transaction.amount <= amount_max)
         if search:
-            stmt = stmt.where(*_search_conditions(search))
+            stmt = stmt.where(*_search_conditions(as_typed_search(search)))
         stmt = stmt.order_by(Transaction.date.desc(), Transaction.id.desc())
         return list(self.session.scalars(stmt))
 
