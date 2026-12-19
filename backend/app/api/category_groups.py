@@ -10,7 +10,9 @@ router = APIRouter(prefix="/api/category_groups", tags=["category_groups"])
 
 def _out(repo: CategoryGroupRepository, group, counts=None) -> dict:
     counts = counts if counts is not None else repo.category_counts()
-    return {**CategoryGroupOut.model_validate(group).model_dump(), "category_count": counts.get(group.id, 0)}
+    # Not model_validate(): the phone's Pydantic is version 1 and doesn't have it.
+    return {**{f: getattr(group, f) for f in ("id", "key", "name", "color_hex", "counts_as_expense", "built_in")},
+            "category_count": counts.get(group.id, 0)}
 
 
 @router.get("", response_model=list[CategoryGroupOut])

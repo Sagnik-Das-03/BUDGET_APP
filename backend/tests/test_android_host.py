@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from app import main
 from tests.android_host import LAN_PASSWORD, ROOT
 
 pytestmark = pytest.mark.skipif(not (ROOT / "android").is_dir(), reason="no Android project in this checkout")
@@ -168,6 +169,20 @@ def test_writes_are_still_refused(base):
                          ("POST", "/api/users/Ravi/activate/x"), ("POST", "/api/users/a%2Fb/activate")]:
         status, body = b.call(method, path, {})
         assert status == 403 and "read-only" in body["detail"], (method, path, status, body)
+
+
+def test_every_page_request_works_on_the_phone(base):
+    """Its libraries are older than the desktop's, so what works there can fail here."""
+    asha, admin = Browser(base), Browser(base)
+    asha.log_in("Asha", "asha-pw", "Asha-HDFC")
+    assert admin.post("/api/users/admin/activate", {"password": "admin-pw"})[0] == 200
+    needs = {"/api/transactions/days": "?year=2026", "/api/kpis/preview": "?formula=income",
+             "/api/phone_queue/category": "?profile=Asha-HDFC&description=Coffee"}
+    paths = [p for p, methods in main.app.openapi()["paths"].items() if "get" in methods and p.startswith("/api/") and "{" not in p]
+    assert len(paths) > 40
+    answers = {p: [b.get(p + needs.get(p, ""))[0] for b in (asha, admin)] for p in paths}
+    assert not {p: a for p, a in answers.items() if max(a) >= 500 or 422 in a}
+    assert answers["/api/category_groups"][0] == answers["/api/categories"][0] == 200
 
 
 def test_features_file_reaches_the_phone(base):
