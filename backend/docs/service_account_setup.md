@@ -105,5 +105,4 @@ change your Sheets. Repeat steps 3 and 4 with another name (e.g.
 `budget-tracker-phone`), then share the manifest spreadsheet and each profile's
 spreadsheet with its email as **Viewer**, not Editor. Copy the JSON file to the
 phone, choose it in the app under **Security > Google key**, and delete the
-file. The app keeps it encrypted. See "Viewing your dashboard from your phone"
-in the main README.
+file. The app keeps it encrypted. See [the phone app](../../docs/phone.md).

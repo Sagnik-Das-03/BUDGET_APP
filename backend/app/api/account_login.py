@@ -227,7 +227,7 @@ def login(payload: AccountLoginIn, response: Response):
         raise HTTPException(403, "Incorrect password")
     token = create_token(payload.username)
     # Not Secure=True - this app is served over plain http:// on localhost/
-    # LAN by default (see README), and Secure would silently stop the
+    # LAN by default (see docs/phone.md), and Secure would silently stop the
     # browser from ever sending the cookie back there at all.
     response.set_cookie(ACCOUNT_COOKIE, token, httponly=True, samesite="lax", max_age=TOKEN_TTL_SECONDS)
     return _account_out(payload.username)

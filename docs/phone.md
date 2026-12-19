@@ -1,0 +1,204 @@
+# The phone app
+
+The Android app hosts the same dashboard on your phone, view-only, for any
+device on your Wi-Fi. It reads your Google Sheets with a key that can only view
+them. The one thing you can add there is its queue.
+
+## Setup
+
+1. Create a second Google Cloud service account (steps 3-4 of
+   [Connecting Google Sheets](../backend/docs/service_account_setup.md), same as
+   the desktop one), and a small,
+   separate spreadsheet to act as the viewer manifest.
+2. Share the manifest spreadsheet as **Editor** with your desktop sync's
+   service account and as **Viewer** with this new one; share each person's
+   own spreadsheet as **Viewer** with the new account too.
+3. Set `VIEWER_MANIFEST_SPREADSHEET_ID` in `backend/.env` to that manifest
+   spreadsheet's id, and set each onboarded user's spreadsheet id from
+   Settings on desktop as usual - both automatically publish to the
+   manifest from then on.
+4. Download the new service account's key (a `.json` file) and copy it to the
+   phone. You add it in the app in step 6; it's never built into the APK.
+5. Build the APK: `sync_android.bat` from the repo root (also copies it to
+   Google Drive), or open `android/` in Android Studio, or run
+   `.\gradlew.bat assembleDebug` from there. All three rebuild the frontend
+   and copy it and `backend/app/` in first, so the phone is always built from
+   the current code.
+6. Install it, unlock it (biometric/
+   PIN), set a LAN password, add the key under Security > Google key (then
+   delete the file from the phone), start the server, then visit `http://<phone's
+   LAN IP>:8000` (shown with a Copy button) from any device on the same
+   network, entering the LAN password you set and then logging in to the
+   same account as on the desktop. Onboarded profiles show up automatically
+   within a minute.
+
+To try the phone's version without a phone (made-up data, no Google account):
+`python tests/android_host.py 8123 <an empty folder>` from `backend`, then open
+`http://127.0.0.1:8123` (LAN password `lan`, account `Asha` / `asha-pw`,
+admin `admin-pw`). Type `on`, `yes` or `off` and Enter in its window to press
+the phone app's Desktop buttons.
+
+## The app's own screen
+
+Start and stop the server, see its address and uptime (also in the notification,
+which has its own Stop button), and:
+
+- *Open dashboard* - shows it inside the app, so it doesn't lock and *App home* goes
+  back. Works without Wi-Fi too, for the queue.
+- *Share on Wi-Fi* - on by default. Off, the server listens on `127.0.0.1`
+  only, so no other device can connect; the dashboard still opens on the
+  phone, but a desktop can't collect the queue. It can be switched while
+  the server runs.
+- *Connections* - each device and browser that has used the server, the
+  profile it has open, when it was last active and how many wrong passwords
+  it tried (`traffic.py`). Kept in memory only, without page addresses;
+  *Clear history* empties it. *Block* refuses a device by its network
+  address until you unblock it, even after a restart.
+- *Refresh* reads the Sheets now; *Rebuild* deletes every profile stored on
+  the phone and reads it all again. The Google key and LAN password stay,
+  and nothing is deleted if Google can't be reached.
+- *Theme* (the icon at the top) - System, Light or Dark for this screen. It
+  follows the phone until you pick one. The dashboard has the same three
+  choices, top right, kept per browser.
+- *Security* - change the LAN password, add or replace the Google key. The
+  key is encrypted by the phone's keystore (`KeyVault.kt`).
+
+## Queue on the phone, accept on the desktop
+
+Note down a transaction on the phone's *Queue* page, for any profile of your
+account. When both are on the same Wi-Fi, send it to the desktop, which asks
+before adding anything.
+
+1. **Link them, once.** In the phone app start the server and tap *Link a
+   desktop*. On the desktop open *Phone* and press *Look for phone*, pick it,
+   and check that both show the same 6-digit number.
+2. **Later on**, press *Look for desktop* on the phone (app or Queue page) and
+   *Look for phone* on the desktop. Once they're connected, tap *Send*.
+3. The desktop shows what arrived, from all profiles of the logged-in account:
+   *Accept*, *Decline* or *Review* (where you can change the category). Accepted
+   ones are saved in their own profile and synced to its Sheet, also when that
+   profile isn't the open one.
+
+Helpers along the way:
+
+- **The category fills itself in** from what that profile filed the same
+  description under before. Choosing one yourself always wins.
+- **Quick add** skips the dashboard: an *Add expense* tile in the phone's quick
+  settings opens a small form over whatever you're doing, with the server off
+  too. Switch on the accounts it may add to in the app's *Quick add* card
+  first; the form changes between them with a tap. It opens without your
+  fingerprint, so it shows only those accounts' profile and category names,
+  never amounts, and can only add to the queue. A locked phone has to be
+  unlocked first.
+- **Possible duplicates are marked** on the desktop: same type and amount, two
+  days apart at most, in the same profile. It's a warning; you can still accept.
+- **An evening reminder** on the phone, between 8 and 9 pm, if something hasn't been
+  sent yet. It works with the server off. To switch it off: Android's settings
+  for this app, *Notifications*, *Queue reminder*.
+
+How it's kept safe (`backend/app/phone_link/`):
+
+- **Off unless you switch it on.** Nothing looks, listens or answers otherwise.
+  It switches itself off after about 5 minutes without activity.
+- **The desktop always calls the phone**, so it never has to be open to your
+  network.
+- **Encrypted with keys only those two have**, agreed while linking. The same
+  number on both screens means nobody sat in between. The key is stored
+  encrypted on both; either side can *Unlink*.
+- **The phone's Google key stays view-only.** The queue never touches a Sheet:
+  the desktop adds the transaction, and the phone sees it on its next refresh.
+- **Nothing is added twice or lost** if the connection drops halfway: each entry
+  has its own id, and stays open on the phone until the desktop's answer arrives.
+
+Not found? Guest networks and some routers keep devices apart. Use *Enter its
+address* on the desktop with the address the phone app shows. One phone can be
+linked at a time.
+
+## How it works
+
+The Android app hosts the SAME backend (`backend/app/`, copied in as-is by
+every Gradle build - see `syncBackend` in `android/app/build.gradle.kts`) and the SAME frontend (`frontend/dist`) as the desktop
+app - Android is a second *host* for identical application code, not a
+second implementation. What differs is entirely how that one codebase is
+configured at startup (`android/app/src/main/python/server.py`), never a
+branch inside the application code itself:
+
+- **One frontend, capability-gated at runtime.** `frontend/src/lib/
+  useCapabilities.ts` reads a `read_only` flag off `/api/sync/config` (now
+  literally `settings.read_only_mode`). The phone has the desktop's login
+  screen, profile switcher, Dashboard, Transactions, Recurring, Compare, Trash,
+  Settings, Admin, Docs and Sync Logs; what it leaves out is only what can't
+  work there: anything that writes (Import, Conflicts, every edit control)
+  and the local-AI features. No second build, no duplicated components.
+- **One file says what each version shows.** `backend/app/features.yaml` has a
+  desktop and an android switch per feature (Compare, Trash, AI, Admin...),
+  plus the server routes that belong to it. The app won't start if a listed
+  route doesn't exist, so a typo can't leave a feature open.
+  Restart the desktop app, or rebuild the phone app, after changing it. The
+  server refuses a switched-off feature too, it isn't just hidden.
+- **One thing can be added on the phone: its queue.** See "Queue on the phone,
+  accept on the desktop" above.
+- **The same login, per browser.** `viewers.py` mirrors the published
+  manifest into a real `users_registry.yaml`, so the desktop's own account,
+  user, admin and docs endpoints answer from it unchanged. The one
+  difference is *who is active*: on the desktop that's one setting for the
+  whole install, on the phone `server.py` reads it from a signed cookie on
+  each request (`UserRegistry.set_active_resolver`), so two devices can look
+  at two profiles at once. Admin and Docs need the admin password, which
+  must be set on the desktop first.
+- **One backend, made Pydantic-version-agnostic.** The real blocker to
+  reusing `backend/app/` on Android was Pydantic v2's dependency on
+  `pydantic-core` (a Rust extension - no Android wheel, no Rust toolchain in
+  Chaquopy to build one). `app/_pydantic_compat.py` routes every v2-only
+  call site (`field_validator`, `model_config`, `.model_dump()`) through a
+  tiny shim, so the identical source installs `pydantic==2.10.6` on
+  desktop/Docker (`backend/requirements.txt`, unchanged) and real
+  `pydantic<2` on Android (`android/app/build.gradle.kts`'s `chaquopy {
+  pip {} }` block) - verified by running the full test suite, and a live
+  server, under both.
+- **Read-only by construction, not just convention.** `app/main.py`'s
+  `enforce_read_only` middleware rejects every non-GET/HEAD/OPTIONS request
+  with a 403 when `settings.read_only_mode` is true (set only by
+  `server.py`) - one blanket rule, not per-route annotations. The only
+  exceptions are logging in, logging out and switching profile, which set a
+  cookie and nothing else. The real
+  backstop is Google's own: the service account behind this app must be
+  shared as **Viewer** (never Editor) on every spreadsheet it reads,
+  completely separate from the desktop sync's read-write one (see
+  `docs/service_account_setup.md`, same steps, Viewer instead of Editor).
+- **Renders from a local database, refreshed on a timer - never a live
+  Sheets call per request.** Each viewer gets their own local SQLite file
+  (`android/app/src/main/python/viewers.py`, reusing `app/db.py`'s normal
+  per-user-file convention for "viewer" instead of "user"), populated by
+  calling the REAL `app/sync/engine.py`'s `pull()` - the exact Sheets-
+  parsing and upsert logic the desktop uses, just never `push()` (nothing
+  local ever changes, so there's nothing to push). A background thread
+  refreshes every viewer every 60s; Sheets API calls are rate-limited
+  process-wide in `app/sheets/adapter.py` regardless of how many viewers are
+  refreshing.
+- **A LAN password, set from the app itself, fails closed.** `app/auth.py`'s
+  existing Basic Auth gate (`require_auth`, already applied to every route)
+  gained `set_password_provider()` - a verify-function hook Android registers
+  at startup (`android/app/src/main/python/auth_glue.py`, a salted PBKDF2
+  hash set from the app's Security card, never over HTTP) so a
+  password change takes effect immediately, no restart. Unlike the desktop's
+  own optional, off-by-default static auth (untouched, still works exactly
+  as before when no provider is registered), this one refuses every request
+  with a 503 until a password has been set - it's reachable by anything on
+  the LAN, not just localhost.
+- **Onboarding stays a desktop-only action.** The phone has no "add viewer"
+  capability at all. `app/sync/reports.py`'s `regenerate_viewer_manifest()`
+  publishes every registered profile's name, spreadsheet id, account and
+  password hash (never the password) to a small,
+  dedicated manifest spreadsheet (shared as Viewer with the phone's service
+  account, same as any other) on every start and whenever a profile or
+  password changes; `viewers.py`'s background loop reads that same
+  sheet to keep the phone's viewer list in sync automatically. The app's
+  Data card only lists them.
+- **Built with [Chaquopy](https://chaquo.com/chaquopy/)**, which embeds a
+  real CPython 3.13 inside the Android app - the server runs inside a
+  foreground `Service` (survives backgrounding) bound to `0.0.0.0:8000`, so
+  it's reachable from any device on the same LAN, not just the phone
+  itself (unless *Share on Wi-Fi* is off). A biometric (or device PIN/pattern) lock guards the app itself on
+  launch/resume; the LAN address card has a Copy button for pasting into
+  another device's browser.
