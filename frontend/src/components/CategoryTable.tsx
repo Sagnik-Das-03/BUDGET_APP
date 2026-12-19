@@ -5,8 +5,8 @@ import { Link } from 'react-router-dom';
 import type { EChartsOption } from 'echarts';
 import { ChevronRight, Tags } from 'lucide-react';
 import { api, type DateBounds } from '../lib/api';
-import { fmtMoney, fmtMoneyExact, fmtMoneyShort, fmtMoneySigned, fmtPct } from '../lib/format';
-import { MASK } from '../lib/mask';
+import { fmtMoney, fmtMoneyExact, fmtMoneySigned, fmtPct } from '../lib/format';
+import { MASK, amountsFor } from '../lib/mask';
 import type { BudgetVsActual, CategoryDrilldownNode, CategoryTrend, CategoryVolatility, EssentialSplit } from '../lib/types';
 import { useLocalStorage } from '../lib/useLocalStorage';
 import { useIsDark } from '@/lib/useIsDark';
@@ -82,11 +82,12 @@ export function CategoryTable({ tree, budgets, split, range, dateBounds, shownDa
   const changed = spending.reduce((sum, r) => sum + (r.change?.delta_abs ?? 0), 0);
 
   const option = useMemo<EChartsOption>(() => {
+    const written = amountsFor(revealed);
     const nodes = tree ?? [];
     const base: EChartsOption = {
       backgroundColor: 'transparent', textStyle: { color: t.text }, animationDuration: 250,
       tooltip: {
-        trigger: 'item', confine: true, valueFormatter: (v) => fmtMoney(v as number),
+        trigger: 'item', confine: true, valueFormatter: (v) => written.money(v as number),
         backgroundColor: t.tooltipBg, borderColor: t.tooltipBorder, textStyle: { color: t.text },
       },
     };
@@ -96,7 +97,7 @@ export function CategoryTable({ tree, budgets, split, range, dateBounds, shownDa
         type: 'category' as const, data: nodes.map((n) => n.name), inverse: flip, axisTick: { show: false },
         axisLabel: { color: t.muted, interval: 0, rotate: flip ? 0 : 30 }, axisLine: { lineStyle: { color: t.grid } },
       };
-      const amounts = { type: 'value' as const, splitNumber: 4, splitLine: { lineStyle: { color: t.grid } }, axisLabel: { color: t.muted, formatter: fmtMoneyShort } };
+      const amounts = { type: 'value' as const, splitNumber: 4, splitLine: { lineStyle: { color: t.grid } }, axisLabel: { color: t.muted, formatter: written.axis } };
       return {
         ...base, grid: { left: flip ? 4 : 24, right: 16, top: 12, bottom: 4, containLabel: true },
         xAxis: flip ? amounts : names, yAxis: flip ? names : amounts,
@@ -129,7 +130,7 @@ export function CategoryTable({ tree, budgets, split, range, dateBounds, shownDa
         levels: [{}, { r0: '12%', r: '58%' }, { r0: '58%', r: '92%', label: { width: 66 } }],
       }],
     };
-  }, [tree, view, t]);
+  }, [tree, view, t, revealed]);
 
   const toggle = (name: string) => setOpen(name === open ? null : name);
   function pressed(p: { name?: string; treePathInfo?: { name: string }[] }) {

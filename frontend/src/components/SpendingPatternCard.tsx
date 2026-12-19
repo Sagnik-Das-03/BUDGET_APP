@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { EChartsOption } from 'echarts';
 import { CalendarClock } from 'lucide-react';
 import { api, type DateBounds } from '../lib/api';
-import { fmtMoney, fmtMoneyShort } from '../lib/format';
+import { amountsFor } from '../lib/mask';
 import { usePalette } from '../lib/usePalette';
 import { useIsDark } from '@/lib/useIsDark';
 import { chartTheme } from '@/lib/chartTheme';
@@ -17,15 +17,17 @@ const DAY_ABBR: Record<string, string> = {
 interface SpendingPatternCardProps {
   range: string;
   dateBounds?: DateBounds;
+  revealed: boolean;
 }
 
 // Pure descriptive breakdown of WHEN expense spending happens within a week
 // and within a month - no AI, no threshold. Surfaces things like a
 // "weekend spender" pattern or spending front-loaded early in the month.
-export function SpendingPatternCard({ range, dateBounds, height = 270 }: SpendingPatternCardProps & { height?: number | string }) {
+export function SpendingPatternCard({ range, dateBounds, revealed, height = 270 }: SpendingPatternCardProps & { height?: number | string }) {
   const isDark = useIsDark();
   const t = chartTheme(isDark);
   const palette = usePalette();
+  const written = amountsFor(revealed);
   const pattern = useQuery({
     queryKey: ['spendingPattern', range, dateBounds?.date_from, dateBounds?.date_to],
     queryFn: () => api.spendingPattern(range, dateBounds),
@@ -36,14 +38,14 @@ export function SpendingPatternCard({ range, dateBounds, height = 270 }: Spendin
     textStyle: { color: t.text },
     tooltip: {
       trigger: 'axis',
-      valueFormatter: (v) => fmtMoney(v as number),
+      valueFormatter: (v) => written.money(v as number),
       backgroundColor: t.tooltipBg,
       borderColor: t.tooltipBorder,
       textStyle: { color: t.text },
     },
     grid: { left: 4, right: 8, top: 12, bottom: 4, containLabel: true },
     xAxis: { type: 'category', data: labels, axisTick: { show: false }, axisLabel: { color: t.muted, interval: 0, fontSize: 11 }, axisLine: { lineStyle: { color: t.grid } } },
-    yAxis: { type: 'value', splitNumber: 4, splitLine: { lineStyle: { color: t.grid } }, axisLabel: { color: t.muted, formatter: fmtMoneyShort } },
+    yAxis: { type: 'value', splitNumber: 4, splitLine: { lineStyle: { color: t.grid } }, axisLabel: { color: t.muted, formatter: written.axis } },
     series: [{ type: 'bar', data: values, color: palette.expenses, barMaxWidth: 28, itemStyle: { borderRadius: [4, 4, 0, 0] } }],
   });
 
@@ -51,13 +53,13 @@ export function SpendingPatternCard({ range, dateBounds, height = 270 }: Spendin
     const rows = pattern.data?.by_day_of_week ?? [];
     return barOption(rows.map((r) => DAY_ABBR[r.day!] ?? r.day!), rows.map((r) => r.total));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pattern.data, t, palette]);
+  }, [pattern.data, t, palette, written]);
 
   const thirdOption = useMemo(() => {
     const rows = pattern.data?.by_month_third ?? [];
     return barOption(['Days 1–10', '11–20', '21 on'], rows.map((r) => r.total));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pattern.data, t, palette]);
+  }, [pattern.data, t, palette, written]);
 
   const total = (pattern.data?.by_day_of_week ?? []).reduce((sum, r) => sum + r.total, 0);
   if (!total) return null;

@@ -1,7 +1,7 @@
 import { Wallet } from 'lucide-react';
 import type { MonthlyBreakdownRow } from '../lib/types';
-import { fmtMoney, fmtMoneyShort, fmtPct } from '../lib/format';
-import { MASK } from '../lib/mask';
+import { fmtMoney, fmtPct } from '../lib/format';
+import { MASK, amountsFor } from '../lib/mask';
 import { usePalette } from '../lib/usePalette';
 import { MonthsChart } from './MonthsChart';
 
@@ -14,7 +14,7 @@ export function IncomeChart({ rows, revealed, height }: { rows: MonthlyBreakdown
   return (
     <MonthsChart
       title={<><Wallet className="size-4 text-primary" /> Income</>}
-      rows={rows} value={total} format={fmtMoney} axis={fmtMoneyShort} colors={{ up: palette.income, down: palette.income }} height={height}
+      rows={rows} value={total} format={amountsFor(revealed).money} axis={amountsFor(revealed).axis} colors={{ up: palette.income, down: palette.income }} height={height}
       summary={(months, before, when) => {
         const now = total(months) / months.length, then = before ? total(before) / before.length : 0;
         const by = then ? now / then - 1 : null;
