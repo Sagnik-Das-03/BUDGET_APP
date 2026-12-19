@@ -7,6 +7,8 @@ from dataclasses import dataclass, field
 class FakeSheetInfo:
     title: str
     sheet_id: int
+    rows: int = 40
+    cols: int = 16
 
 
 class FakeGoogleSheetsService:

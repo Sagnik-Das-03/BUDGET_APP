@@ -381,6 +381,13 @@ select.sbtn{padding-right:28px}
 .slinks button:hover{border-color:var(--c)}
 .slinks code{font-size:12.5px}
 .slinks small{display:block;color:var(--muted);font-size:12px}
+.gtabs{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;align-items:start}
+.gtabs .gwhat{display:block;padding:7px 10px;font-size:13px;color:var(--muted)}
+.gtabs .gwhat.bad{color:var(--amber)}
+.gdetail{grid-template-columns:minmax(0,1fr)}
+.gdetail:not(:empty){margin-bottom:8px}
+.gcols{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.gcols code{font-size:12.5px;border:1px solid var(--rule);border-radius:6px;padding:3px 8px;background:var(--bg)}
 @media(max-width:860px){.sdetail{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:760px){.scols{grid-auto-flow:row;grid-auto-columns:auto;gap:18px}#sedges,#slabels{display:none}}
 </style>
@@ -574,6 +581,16 @@ select.sbtn{padding-right:28px}
   </div>
   <div class="sgraph" id="sgraph"><svg id="sedges" aria-hidden="true"></svg><div class="scols" id="scols"></div><svg id="slabels" aria-hidden="true"></svg></div>
   <div class="sdetail" id="sdetail" aria-live="polite"></div>
+  <div class="shead" style="margin-top:40px">
+    <div>
+      <h3>Its Google Sheet</h3>
+      <p class="lede">The same profile’s tabs, read from Google when you open this page, pick another profile or press Refresh. Only tab and column names are shown, never your rows. Click a tab to see its tables.</p>
+    </div>
+    <button type="button" class="sbtn" id="greload">Refresh</button>
+  </div>
+  <p class="smeta" id="gmeta" aria-live="polite"></p>
+  <div class="gtabs" id="gtabs"></div>
+  <div class="sdetail gdetail" id="gdetail" aria-live="polite"></div>
 </div></section>
 
 <script>
@@ -647,7 +664,7 @@ const N={
  data:{t:'Local data',p:'backend/data',a:'st',col:3,d:'Runtime files, never committed: the registry, one SQLite file per profile, encrypted Google keys, and two generated secrets.',tip:'Back this folder up; losing .credentials_key means re-uploading every key.'},
  google:{t:'Google Sheets',p:'outside the repo',a:'st',col:3,ext:1,d:'Each profile has its own spreadsheet: a hand-editable Transactions tab, a tab for the current month and one per year for the months before it, report tabs and a Config tab. A separate manifest spreadsheet holds the Viewers and Registry Backup tabs for the phone.',tip:'Hand edits in the Transactions tab are merged on the next pull.',files:['Transactions tab','YYYY-MM and YYYY tabs','Report tabs','Config tab','Manifest: Viewers, Registry Backup']},
  models:{t:'Model files',p:'backend/models',a:'st',col:3,d:'LiteRT-LM model files the AI router loads. Large binaries, placed by hand, never committed.',tip:'LITE_LLM_MODELS_DIR in .env can point somewhere else.'},
- tests:{t:'Tests',p:'backend/tests',a:'tool',col:4,d:'319 pytest tests against an in-memory fake of the Google client: sync idempotency, conflicts, compaction, imports, every dashboard calculation, and the phone\'s real server run on this machine.',tip:'python -m pytest -q from backend, using .venv.'},
+ tests:{t:'Tests',p:'backend/tests',a:'tool',col:4,d:'323 pytest tests against an in-memory fake of the Google client: sync idempotency, conflicts, compaction, imports, every dashboard calculation, and the phone\'s real server run on this machine.',tip:'python -m pytest -q from backend, using .venv.'},
  tools:{t:'Scripts & CLI',p:'run.bat · cli.py',a:'tool',col:4,d:'run.bat installs, builds and starts everything and opens the browser once the server answers. sync_android.bat ships to the phone. cli.py runs a sync, sets the LAN password or restores the registry.',tip:'Double-click run.bat for a normal start.'},
  android:{t:'Android host',p:'android/',a:'tool',col:4,d:'A Kotlin app that runs the same backend with Chaquopy in read-only mode. viewers.py pulls each profile\'s Sheet into its own local file; any write to a profile returns 403. Only its own queue can be added to. The app screen starts and stops the server, lists connected devices, and can rebuild everything from the Sheets. Its app/ and static/ folders are copies made by every Gradle build.',tip:'Never edit android/…/python/app by hand; edit backend/app and rebuild. backend/app/features.yaml switches features on or off per platform.'}
 };
@@ -1105,9 +1122,9 @@ async function load(quiet){
       :'Couldn’t read the schema: '+(e.message||e)+(/admin/.test(e.message||'')?'':' Is the app running?');
   }
 }
-pickSel.addEventListener('change',()=>{view=pickSel.value;sel=null;selE=null;load()});
+pickSel.addEventListener('change',()=>{view=pickSel.value;sel=null;selE=null;load();loadSheet()});
 // Open another profile's schema from elsewhere on the page (the Accounts & profiles graph).
-window.openSchema=name=>{view=name;sel=null;selE=null;lastKey='';loaded=true;window.showTab('schema');load()};
+window.openSchema=name=>{view=name;sel=null;selE=null;lastKey='';loaded=true;window.showTab('schema');load();loadSheet()};
 // Re-read every 10 s while this tab is open and the page is visible.
 setInterval(()=>{if(!panel.hidden&&!document.hidden&&loaded)load(true)},10000);
 // Columns: tables others point at on the left, the tables pointing at them
@@ -1247,10 +1264,36 @@ lsvgEl.addEventListener('pointerout',e=>{const g=e.target.closest('[data-e]');if
 // Esc or a click on empty space clears the selection.
 graph.addEventListener('click',e=>{if(e.target===graph||e.target===colsEl||e.target.classList?.contains('stk')||e.target.classList?.contains('scolm')){sel=null;selE=null;render()}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden&&(sel||selE!=null)){sel=null;selE=null;render()}});
-document.getElementById('sreload').addEventListener('click',load);
+document.getElementById('sreload').addEventListener('click',()=>load());
+// ---- the profile's Google Sheet ----
+const gmeta=document.getElementById('gmeta'),gtabs=document.getElementById('gtabs'),gdetail=document.getElementById('gdetail');
+let sheet=null,tab=null,asked=0;
+async function loadSheet(){
+  const mine=++asked;sheet=null;gtabs.innerHTML=gdetail.innerHTML='';gmeta.textContent='Reading the Sheet…';
+  try{
+    const r=await fetch('/api/schema/sheet'+(view?'?profile='+encodeURIComponent(view):''),{headers:authH()}),j=await r.json().catch(()=>({}));
+    if(mine!==asked)return;   // another profile was picked meanwhile
+    if(!r.ok)throw new Error(j.detail||'The server answered '+r.status);
+    if(!j.available){gmeta.textContent=j.why;return}
+    sheet=j;if(!j.tabs.some(t=>t.title===tab))tab=j.tabs[0]?.title;
+    renderSheet();
+  }catch(e){if(mine===asked)gmeta.textContent='Couldn’t read the Sheet: '+(e.message||e)+'.'}
+}
+const wrong=t=>t.kind==='transactions'?t.tables[0].columns.filter(c=>!c.ok).length:0;
+function renderSheet(){
+  const cells=sheet.tabs.reduce((n,t)=>n+t.rows*t.cols,0);
+  gmeta.innerHTML=`Profile <b>${esc(sheet.profile)}</b> · ${sheet.tabs.length} tab${sheet.tabs.length===1?'':'s'} · ${cells.toLocaleString()} cells · read at ${clock()}`;
+  gtabs.innerHTML=sheet.tabs.map(t=>{const w=wrong(t);return `<button type="button" class="scard${t.title===tab?' sel':''}" aria-pressed="${t.title===tab}" data-g="${esc(t.title)}"><span class="sch"><b>${esc(t.title)}</b><span class="n">${t.rows.toLocaleString()} × ${t.cols}</span></span><span class="gwhat${w?' bad':''}">${w?`${w} column${w===1?' is':'s are'} not as expected`:t.kind==='transactions'?'Your data, can be edited':t.kind==='other'?'Not one of the app’s':t.tables.length+' table'+(t.tables.length===1?'':'s')+', written by the app'}</span></button>`}).join('');
+  const t=sheet.tabs.find(x=>x.title===tab);if(!t){gdetail.innerHTML='';return}
+  gdetail.innerHTML=`<div><h3>${esc(t.title)}</h3><p class="note">${esc(t.about)} ${t.rows.toLocaleString()} rows × ${t.cols} columns, empty ones included.</p>`
+    +(t.kind==='transactions'?`<div class="scroll"><table><thead><tr><th>Column</th><th>Stored in</th><th>In the Sheet</th></tr></thead><tbody>${t.tables[0].columns.map(c=>`<tr class="${c.ok?'':'left'}"><td class="c">${esc(c.name)}</td><td class="c">${esc(c.stored_in||'')}</td><td>${c.ok?'as expected':c.extra?'extra column, not read by the app':'missing, renamed or moved'}</td></tr>`).join('')}</tbody></table></div>`
+      :t.tables.map(x=>`<h5>${esc(x.title)}</h5><div class="gcols">${x.columns.map(c=>`<code>${esc(c.name)}</code>`).join('')}</div>`).join(''))+'</div>';
+}
+gtabs.addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(!b)return;tab=b.dataset.g;renderSheet();gtabs.querySelector('.sel')?.focus()});
+document.getElementById('greload').addEventListener('click',loadSheet);
 const ro=new ResizeObserver(drawEdges);ro.observe(graph);
 // Only read the database when the tab is actually opened.
-const firstOpen=()=>{if(!panel.hidden&&!loaded){loaded=true;load()}};
+const firstOpen=()=>{if(!panel.hidden&&!loaded){loaded=true;load();loadSheet()}};
 new MutationObserver(firstOpen).observe(panel,{attributes:true,attributeFilter:['hidden']});
 firstOpen();
 }
