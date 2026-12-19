@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Check, Loader2, Pencil, Plus, Tag, Trash2, X } from 'lucide-react';
 import { api } from '../lib/api';
-import { fmtMoney, sheetUrl } from '../lib/format';
+import { fmtMoney, numberStyle, setNumberStyle, sheetUrl, type NumberStyle } from '../lib/format';
 import { useCapabilities } from '../lib/useCapabilities';
 import { useConfirmDialog } from '../lib/useConfirmDialog';
 import type { ChartPalette } from '../lib/types';
@@ -25,6 +25,12 @@ function extractSpreadsheetId(input: string): string {
   const match = input.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
   return match ? match[1] : input;
 }
+
+const NUMBER_STYLES: { value: NumberStyle; label: string; example?: string }[] = [
+  { value: 'currency', label: 'As the currency does' },
+  { value: 'en-IN', label: 'Indian', example: '12,34,567' },
+  { value: 'en-US', label: 'International', example: '1,234,567' },
+];
 
 export function Settings() {
   const { readOnly } = useCapabilities();
@@ -767,12 +773,29 @@ export function Settings() {
 
       <CustomKpisCard />
 
+      <Card>
+        <CardHeader>
+          <CardTitle>Number style</CardTitle>
+          <CardDescription>How large amounts are written in this browser. Charts use the same: L and Cr, or M and B.</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap gap-2">
+          {NUMBER_STYLES.map(({ value, label, example }) => (
+            <Button
+              key={value} variant="outline" size="sm" aria-pressed={numberStyle() === value} onClick={() => setNumberStyle(value)}
+              className="aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-accent-foreground dark:aria-pressed:bg-accent"
+            >
+              {label}{example && <span className="font-normal text-muted-foreground">{example}</span>}
+            </Button>
+          ))}
+        </CardContent>
+      </Card>
+
       {!readOnly && currency.data &&
       <Card>
         <CardHeader>
           <CardTitle>Currency</CardTitle>
           <CardDescription>
-            The symbol and digit grouping for every amount{activeUser ? ` in ${activeUser.username}` : ''}. Amounts aren't
+            The symbol for every amount{activeUser ? ` in ${activeUser.username}` : ''}. Amounts aren't
             converted: 500 stays 500. The report tabs in Google Sheets and the phone follow with their next sync.
           </CardDescription>
         </CardHeader>
