@@ -1,16 +1,26 @@
 import re
+from datetime import date as date_type
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import MonthlyPeriod, SavedView, Transaction
 from app.sheets.adapter import GoogleSheetsService
-from app.utils import month_label_for
+from app.utils import month_label_for, period_key_for, shift_period_key
 from typing import Optional
 
 PERIOD_RE = re.compile(r"^\d{4}-\d{2}$")
+YEAR_RE = re.compile(r"^\d{4}$")
+SEPARATE_MONTHS = 3
 
 RESERVED_SHEET_NAMES = {"Transactions", "Dashboard", "Config", "Monthly Breakdown", "Weekly Summary", "Yearly Summary"}
+
+
+def first_separate_month() -> str:
+    """This month and the two before it have a tab each. Anything older is
+    merged into one tab per year: a tab per month would reach Google's limits,
+    and take minutes to write."""
+    return shift_period_key(period_key_for(date_type.today()), 1 - SEPARATE_MONTHS)
 
 
 def ensure_period(session: Session, period_key: str, *, discovered_from_sheet: bool = False,
@@ -40,7 +50,7 @@ def ensure_periods_for_transactions(session: Session) -> list[str]:
 
 def reorder_period_tabs(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str,
                          descending: bool = True) -> dict:
-    """Re-sorts the dated (YYYY-MM) tabs left to right by period_key -
+    """Re-sorts the dated (YYYY-MM and YYYY) tabs left to right by period -
     newest first by default (descending=True), oldest first if False (see
     Settings' tab order control). A new period tab is always just appended
     wherever the tab bar happens to end at creation time, so left alone
@@ -56,7 +66,8 @@ def reorder_period_tabs(session: Session, sheets: GoogleSheetsService, spreadshe
     all_sheets = sheets.get_sheets(spreadsheet_id)
     by_title = {s.title: s.sheet_id for s in all_sheets}
 
-    dated_titles = sorted((t for t in by_title if PERIOD_RE.match(t)), reverse=descending)
+    # A year's tab holds the months before the separate ones, so it sorts below them.
+    dated_titles = sorted((t for t in by_title if PERIOD_RE.match(t) or YEAR_RE.match(t)), reverse=descending)
     front = [t for t in ("Transactions", "Dashboard", "Config", "Yearly Summary", "Monthly Breakdown", "Weekly Summary")
              if t in by_title]
     saved_view_titles = [v.name for v in session.scalars(select(SavedView)) if v.name in by_title]

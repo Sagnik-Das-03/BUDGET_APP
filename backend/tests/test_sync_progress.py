@@ -13,6 +13,7 @@ from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
 from app.repositories.transactions import TransactionRepository
 from app.sync import engine as engine_mod
+from app.sync import periods as periods_mod
 from app.sync import reports as reports_mod
 from app.sync import scheduler
 from app.sync.engine import STEPS, run_sync_cycle
@@ -33,8 +34,12 @@ def Session(tmp_path):
 
 
 @pytest.fixture(autouse=True)
-def nothing_remembered(monkeypatch):
-    monkeypatch.setattr(reports_mod, "_written", {})
+def separate_from(monkeypatch):
+    """The months that keep their own tab would change with the calendar."""
+    def set_to(month):
+        monkeypatch.setattr(periods_mod, "first_separate_month", lambda: month)
+    set_to("2026-09")
+    return set_to
 
 
 def add(session, description="Coffee", month=12):

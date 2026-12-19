@@ -41,8 +41,8 @@ edit too. An Android app shows the same dashboard on your phone.
 **Profiles and sync**
 - Every profile is its own database, with its own Google Sheet, key and currency.
   One account can own several, and see them side by side without adding them up.
-- Two-way Google Sheets sync per profile, with monthly, weekly and yearly report
-  tabs.
+- Two-way Google Sheets sync per profile, with report tabs: one for
+  each of the last three months, one for every year before them, and summaries.
 - `admin` only manages accounts and has no money data of its own.
 
 **On your phone**

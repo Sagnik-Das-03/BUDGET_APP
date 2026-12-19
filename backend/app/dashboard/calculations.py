@@ -114,6 +114,17 @@ def by_category(session: Session, date_from: Optional[date_type] = None, date_to
     return rows
 
 
+def by_category_and_month(session: Session, date_from: date_type, date_to: date_type) -> list[dict]:
+    """Money going out, per category and month: {"category", "months": {"2026-04": 120.0}, "total"}, largest first."""
+    out: dict[str, dict] = {}
+    for s in _sums(session, date_from, date_to, per=MONTH):
+        if not s.income:
+            row = out.setdefault(s.category.name, {"category": s.category.name, "months": {}, "total": 0.0})
+            row["months"][s.key] = round(s.total, 2)
+            row["total"] = round(row["total"] + s.total, 2)
+    return sorted(out.values(), key=lambda r: (-r["total"], r["category"]))
+
+
 def _period_buckets(session: Session, key_fn, date_from: Optional[date_type], date_to: Optional[date_type]) -> dict:
     """Totals per day, week, month or year. `key_fn` gets a day, or the first one
     of a month when a month is all it needs."""
