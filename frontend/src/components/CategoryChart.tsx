@@ -115,7 +115,8 @@ export function CategoryChart({
           <div className="mt-3.5 border-t pt-3.5">
             <div className="mb-2.5 flex items-center justify-between">
               <strong className="text-sm">
-                {selectedNode.name} — {selectedNode.children.length} transaction(s), {fmtMoney(selectedNode.value)}
+                {selectedNode.name} — {selectedNode.count} transaction(s), {fmtMoney(selectedNode.value)}
+                {selectedNode.count > selectedNode.children.length && ` (the largest ${selectedNode.children.length})`}
               </strong>
               <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setSelected(null)}>
                 <X className="size-3.5" /> Close

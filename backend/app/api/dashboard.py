@@ -68,11 +68,11 @@ def monthly_breakdown(session: Session = Depends(get_session)):
 
 
 @router.get("/category_drilldown")
-def category_drilldown(range: str = "this_month", type: str = "Expense",
+def category_drilldown(range: str = "this_month", type: str = Query("Expense", pattern="^(Expense|Income)$"),
                         date_from: Optional[date_type] = None, date_to: Optional[date_type] = None,
-                        session: Session = Depends(get_session)):
+                        top: Optional[int] = Query(None, ge=1), session: Session = Depends(get_session)):
     d_from, d_to = _resolve_range(range, date_from, date_to)
-    return calc.category_drilldown(session, d_from, d_to, transaction_type=type)
+    return calc.category_drilldown(session, d_from, d_to, transaction_type=type, top=top)
 
 
 @router.get("/highlights")

@@ -29,6 +29,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cloneElement, isValidElement, type ReactNode } from 'react';
 
+const LISTED = 50; // transactions per category
+
 const WHEN: Record<RangeKey, string> = { this_week: 'this week', this_month: 'this month', this_year: 'this year', all_time: '' };
 
 const RANGE_LABEL: Record<RangeKey, string> = {
@@ -138,7 +140,7 @@ export function Dashboard() {
   const trend = useQuery({ queryKey: ['trendForRange', range], queryFn: () => api.trendForRange(range) });
   const categoryTree = useQuery({
     queryKey: ['categoryDrilldown', effectiveRange, selectedYear, selectedMonth],
-    queryFn: () => api.categoryDrilldown(effectiveRange, 'Expense', effectiveBounds),
+    queryFn: () => api.categoryDrilldown(effectiveRange, 'Expense', effectiveBounds, LISTED),
   });
   const budget = useQuery({ queryKey: ['budgetVsActual'], queryFn: api.budgetVsActual });
   // Not gated to range === 'all_time' - the month/year dropdowns below only

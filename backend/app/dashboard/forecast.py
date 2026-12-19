@@ -18,6 +18,8 @@ HISTORY_MONTHS = 3
 MIN_HISTORY = 2
 CHECKED_MONTHS = 6
 MIN_CHECKED = 3
+# What the oldest of those forecasts looks back on, for its bills or its usual months.
+MONTHS_BACK = CHECKED_MONTHS + max(recurring.WINDOW_MONTHS, HISTORY_MONTHS)
 OVER_BY = 1.05  # a budget has to be missed by this much to be worth a warning
 
 
@@ -46,13 +48,14 @@ def project(entries: list[Entry], today: date_type, skip: Iterable[str] = ()) ->
     monthly = {e.id for s in series for e in s.entries}
     due = [s for s in series if s.status == "due"]
     current = [e for e in entries if e.month == month]
+    recent = [e for e in entries if e.kind == "bill" and (e.month in history or e.month == month)]
     spent = [e for e in current if e.kind == "bill"]
 
     days, left = _days_in(month), _days_in(month) - today.day
     part = today.day / days
     everyday: dict[str, float] = {}
-    for category in {e.category for e in entries if e.kind == "bill" and (e.month in history or e.month == month)}:
-        past = [e for e in entries if e.kind == "bill" and e.category == category and e.month in history and e.id not in monthly]
+    for category in {e.category for e in recent}:
+        past = [e for e in recent if e.category == category and e.month != month and e.id not in monthly]
         # What usually still comes after this day. The middle month, not the
         # average: one flight doesn't make a habit.
         usual_rest = median(sum(e.amount for e in past if e.month == m and e.date.day > today.day)
@@ -136,7 +139,7 @@ def due_out(s: Series) -> dict:
 
 def month_end(session: Session, today: Optional[date_type] = None) -> dict:
     today = today or date_type.today()
-    entries, skip = recurring.load(session), recurring.ignored(session)
+    entries, skip = recurring.load(session, MONTHS_BACK, today), recurring.ignored(session)
     p = project(entries, today, skip)
     if p is None:
         return {"ready": False}

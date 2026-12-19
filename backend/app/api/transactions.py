@@ -92,7 +92,8 @@ def spending_days(
     shown = None
     if category or account or search:
         shown = {t.id for t in _matching(session, category, account, category_exclude=category_exclude,
-                                         account_exclude=account_exclude, search=search)}
+                                         account_exclude=account_exclude, search=search,
+                                         date_from=date_type(max(min(year, date_type.today().year) - 1, 1), 1, 1))}
     return days.by_day(session, year, shown)
 
 

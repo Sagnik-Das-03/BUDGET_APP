@@ -7,10 +7,12 @@ from datetime import date as date_type, timedelta
 from statistics import median
 from typing import Iterable, Optional
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.dashboard import recurring
 from app.dashboard.recurring import Entry
+from app.models import Category, Transaction, TransactionType
 from app.utils import period_key_for, shift_period_key
 
 USUAL_DAYS = 365
@@ -54,13 +56,17 @@ def by_day(session: Session, year: int, shown: Optional[set[int]] = None, today:
     """`shown`: the ids of the transactions that pass the page's filters. What is
     a bill is still found among all of them."""
     today = today or date_type.today()
-    entries, skip = recurring.load(session), recurring.ignored(session)
-    spending = [e for e in entries if e.kind == "bill"]
     start, end = date_type(year, 1, 1) - EDGE, date_type(year, 12, 31) + EDGE
     # A whole year back from the last day shown, so January has a usual day too.
     until = min(date_type(year, 12, 31), today)
     since = until - timedelta(days=USUAL_DAYS - 1)
+    # Bills are told from the months before and after the days shown.
+    entries = recurring.load(session, today=min(start, since), until=_month_end(shift_period_key(period_key_for(end), recurring.WINDOW_MONTHS)))
+    skip = recurring.ignored(session)
+    spending = [e for e in entries if e.kind == "bill"]
     bills = bill_ids(entries, min(start, since), end, today, skip)
+    first = session.scalar(select(func.min(Transaction.date)).join(Category).where(
+        Transaction.deleted_at.is_(None), Transaction.transaction_type == TransactionType.expense, Category.counts_as_expense.is_(True)))
 
     days = defaultdict(lambda: {"spent": 0.0, "bills": 0.0, "items": []})
     everyday, everything = defaultdict(float), defaultdict(float)
@@ -81,7 +87,7 @@ def by_day(session: Session, year: int, shown: Optional[set[int]] = None, today:
         day["items"].sort(key=lambda i: -i["amount"])
     return {
         "today": today,
-        "first": spending[0].date if spending else today,
+        "first": first or today,
         "usual": _usual(everyday.values()),
         "usual_with_bills": _usual(everything.values()),
         "days": [{"date": d, **days[d]} for d in sorted(days)],
