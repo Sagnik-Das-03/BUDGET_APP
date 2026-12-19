@@ -7,11 +7,12 @@ import re
 from calendar import monthrange
 from dataclasses import dataclass, field
 from datetime import date as date_type, timedelta
+from functools import lru_cache
 from statistics import median
 from typing import Iterable, Optional
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session
 
 from app.models import Category, Transaction, TransactionType
 from app.repositories.app_settings import AppSettingRepository
@@ -59,15 +60,25 @@ class Series:
         return re.sub(r"\s*\([^)]*\d[^)]*\)\s*$", "", self.last.description) or self.last.description
 
 
-def load(session: Session) -> list[Entry]:
-    stmt = (select(Transaction).options(joinedload(Transaction.category).joinedload(Category.group))
-            .where(Transaction.deleted_at.is_(None)).order_by(Transaction.date, Transaction.id))
-    out = []
-    for t in session.scalars(stmt):
-        kind = "income" if t.transaction_type == TransactionType.income else "bill" if t.category.counts_as_expense else "set_aside"
-        base = " ".join(_VARYING.sub(" ", t.description or "").lower().split())
-        out.append(Entry(t.id, t.date, period_key_for(t.date), t.amount, kind, t.category.name, t.description, base))
-    return out
+@lru_cache(maxsize=4096)
+def _base(description: str) -> str:
+    return " ".join(_VARYING.sub(" ", description).lower().split())
+
+
+def load(session: Session, months_back: int = WINDOW_MONTHS, today: Optional[date_type] = None,
+         until: Optional[date_type] = None) -> list[Entry]:
+    """What find() needs on that day: the month it is in and as many before it.
+    Someone looking at earlier days too asks for more months."""
+    first = shift_period_key(period_key_for(today or date_type.today()), -months_back)
+    stmt = (select(Transaction.id, Transaction.date, Transaction.amount, Transaction.transaction_type, Transaction.description,
+                   Category.name, Category.counts_as_expense).join(Category)
+            .where(Transaction.deleted_at.is_(None), Transaction.date >= date_type(int(first[:4]), int(first[5:]), 1))
+            .order_by(Transaction.date, Transaction.id))
+    if until:
+        stmt = stmt.where(Transaction.date <= until)
+    return [Entry(t.id, t.date, period_key_for(t.date), t.amount,
+                  "income" if t.transaction_type == TransactionType.income else "bill" if t.counts_as_expense else "set_aside",
+                  t.name, t.description, _base(t.description or "")) for t in session.execute(stmt)]
 
 
 def ignored(session: Session) -> list[str]:

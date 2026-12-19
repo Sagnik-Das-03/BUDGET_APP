@@ -1,10 +1,11 @@
 """All dashboard numbers come from here - pure DB queries, never a spreadsheet cell
 (spec section 13). Used by both the in-app Dashboard API and sync/reports.py, so the
 web UI and the generated sheet tabs can never disagree (spec feedback: 'keep everything in sync')."""
+from dataclasses import dataclass
 from datetime import date as date_type, timedelta
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.models import Category, CategoryGroup, Transaction, TransactionType
 from app.repositories.budgets import BudgetRepository
@@ -13,8 +14,8 @@ from app.utils import day_key_for, period_key_for, week_key_for, year_key_for
 from typing import Optional
 
 
-def _base_query(date_from: Optional[date_type] = None, date_to: Optional[date_type] = None):
-    stmt = select(Transaction).where(Transaction.deleted_at.is_(None))
+def _where(stmt, date_from: Optional[date_type] = None, date_to: Optional[date_type] = None):
+    stmt = stmt.where(Transaction.deleted_at.is_(None))
     if date_from:
         stmt = stmt.where(Transaction.date >= date_from)
     if date_to:
@@ -22,16 +23,43 @@ def _base_query(date_from: Optional[date_type] = None, date_to: Optional[date_ty
     return stmt
 
 
-def _categorize_expense(t: Transaction) -> str:
-    """Buckets one expense-type transaction into 'expenses' (any category whose
+MONTH = func.strftime("%Y-%m", Transaction.date)
+
+
+@dataclass
+class Sum:
+    """What one category comes to, as income or as money going out."""
+    category: Category
+    income: bool
+    total: float
+    count: int
+    key: object = None  # the day or month, when asked for `per` one
+
+    @property
+    def spending(self) -> bool:
+        return not self.income and self.category.counts_as_expense
+
+
+def _sums(session: Session, date_from: Optional[date_type] = None, date_to: Optional[date_type] = None, per=None) -> list[Sum]:
+    """Added up by the database. Every figure starts from this: loading the
+    transactions themselves took a second per figure with ten years of them."""
+    categories = {c.id: c for c in session.scalars(select(Category).options(joinedload(Category.group)))}
+    by = [Transaction.category_id, Transaction.transaction_type] + ([per] if per is not None else [])
+    stmt = _where(select(*by, func.sum(Transaction.amount), func.count()), date_from, date_to).group_by(*by)
+    return [Sum(categories[row[0]], row[1] == TransactionType.income, row[-2], row[-1], row[2] if per is not None else None)
+            for row in session.execute(stmt)]
+
+
+def _bucket(category: Category) -> str:
+    """Buckets one category of expense-type transactions into 'expenses' (any category whose
     group counts as spending), 'sip' (the Investments group: SIP, FD, RD, ...),
     'cash_savings' (the Savings group) or 'other' (a custom set-aside group the
     user added, e.g. Insurance or Gold - reported only by group, see totals()).
     The first three keys keep their old names because saved chart palettes and
     the Sheets report columns are keyed on them; the UI labels them by group."""
-    if t.category.counts_as_expense:
+    if category.counts_as_expense:
         return "expenses"
-    key = t.category.group.key if t.category.group else "savings"
+    key = category.group.key if category.group else "savings"
     return {"investment": "sip", "savings": "cash_savings"}.get(key, "other")
 
 
@@ -44,27 +72,19 @@ def totals(session: Session, date_from: Optional[date_type] = None, date_to: Opt
     period, largest first - e.g. Investments: SIP, FD. 'sip' and
     'cash_savings' repeat the Investments and Savings groups under their older
     names."""
-    txns = list(session.scalars(_base_query(date_from, date_to)))
-    income = sum(t.amount for t in txns if t.transaction_type == TransactionType.income)
-    group_totals: dict[int, float] = {}
-    category_totals: dict[int, dict[int, list]] = {}  # group id -> category id -> [name, color, total]
-    expenses = 0.0
-    for t in txns:
-        if t.transaction_type != TransactionType.expense:
-            continue
-        if t.category.counts_as_expense:
-            expenses += t.amount
-        if t.category.group_id is not None:
-            gid = t.category.group_id
-            group_totals[gid] = group_totals.get(gid, 0.0) + t.amount
-            row = category_totals.setdefault(gid, {}).setdefault(t.category.id, [t.category.name, t.category.color_hex, 0.0])
-            row[2] += t.amount
+    sums = _sums(session, date_from, date_to)
+    income = sum(s.total for s in sums if s.income)
+    expenses = sum(s.total for s in sums if s.spending)
+    in_group: dict[int, list[Sum]] = {}
+    for s in sums:
+        if not s.income and s.category.group_id is not None:
+            in_group.setdefault(s.category.group_id, []).append(s)
     groups = [
         {"key": g.key, "name": g.name, "color_hex": g.color_hex, "counts_as_expense": g.counts_as_expense,
-         "built_in": g.built_in, "total": round(group_totals.get(g.id, 0.0), 2),
+         "built_in": g.built_in, "total": round(sum(s.total for s in in_group.get(g.id, [])), 2),
          "categories": [
-             {"name": name, "color_hex": color, "total": round(total, 2)}
-             for name, color, total in sorted(category_totals.get(g.id, {}).values(), key=lambda r: -r[2])
+             {"name": s.category.name, "color_hex": s.category.color_hex, "total": round(s.total, 2)}
+             for s in sorted(in_group.get(g.id, []), key=lambda s: -s.total)
          ]}
         for g in session.scalars(select(CategoryGroup).order_by(CategoryGroup.built_in.desc(), CategoryGroup.id))
     ]
@@ -88,31 +108,21 @@ def kpi_variables(t: dict) -> dict[str, float]:
 
 def by_category(session: Session, date_from: Optional[date_type] = None, date_to: Optional[date_type] = None,
                  transaction_type: str = "Expense") -> list[dict]:
-    txns = list(session.scalars(_base_query(date_from, date_to)))
-    totals_map: dict[str, float] = {}
-    color_map: dict[str, str] = {}
-    for t in txns:
-        if (t.transaction_type.value if hasattr(t.transaction_type, "value") else t.transaction_type) != transaction_type:
-            continue
-        name = t.category.name
-        totals_map[name] = totals_map.get(name, 0.0) + t.amount
-        color_map[name] = t.category.color_hex
-    rows = [{"category": name, "total": round(total, 2), "color": color_map[name]}
-            for name, total in totals_map.items()]
+    rows = [{"category": s.category.name, "total": round(s.total, 2), "color": s.category.color_hex}
+            for s in _sums(session, date_from, date_to) if s.income == (transaction_type == "Income")]
     rows.sort(key=lambda r: -r["total"])
     return rows
 
 
 def _period_buckets(session: Session, key_fn, date_from: Optional[date_type], date_to: Optional[date_type]) -> dict:
-    txns = list(session.scalars(_base_query(date_from, date_to)))
+    """Totals per day, week, month or year. `key_fn` gets a day, or the first one
+    of a month when a month is all it needs."""
+    monthly = key_fn in (period_key_for, year_key_for)
     buckets: dict[str, dict] = {}
-    for t in txns:
-        key = key_fn(t.date)
+    for s in _sums(session, date_from, date_to, per=MONTH if monthly else Transaction.date):
+        key = key_fn(period_start(s.key) if monthly else s.key)
         b = buckets.setdefault(key, {"income": 0.0, "expenses": 0.0, "sip": 0.0, "cash_savings": 0.0, "other": 0.0})
-        if t.transaction_type == TransactionType.income:
-            b["income"] += t.amount
-        else:
-            b[_categorize_expense(t)] += t.amount
+        b["income" if s.income else _bucket(s.category)] += s.total
     return buckets
 
 
@@ -195,28 +205,26 @@ def yearly_trend(session: Session) -> list[dict]:
 
 
 def category_drilldown(session: Session, date_from: Optional[date_type] = None, date_to: Optional[date_type] = None,
-                        transaction_type: str = "Expense") -> list[dict]:
-    """Two-level tree (category -> its individual transactions) for the drill-down
-    panel and for chart forms that want hierarchy (sunburst). Reuses by_category()'s
-    totals so the two can never disagree."""
-    txns = list(session.scalars(_base_query(date_from, date_to)))
-    by_cat: dict[str, dict] = {}
-    for t in txns:
-        ttype = t.transaction_type.value if hasattr(t.transaction_type, "value") else t.transaction_type
-        if ttype != transaction_type:
-            continue
-        node = by_cat.setdefault(t.category.name, {
-            "name": t.category.name, "color": t.category.color_hex, "value": 0.0, "children": [],
-        })
-        node["value"] += t.amount
-        node["children"].append({
-            "name": t.description, "value": round(t.amount, 2), "date": t.date.isoformat(),
-            "transaction_id": t.transaction_id,
-        })
-    result = list(by_cat.values())
-    for node in result:
-        node["value"] = round(node["value"], 2)
-        node["children"].sort(key=lambda c: -c["value"])
+                        transaction_type: str = "Expense", top: Optional[int] = None) -> list[dict]:
+    """Two-level tree (category -> its transactions, largest first) for the
+    drill-down panel and for chart forms that want hierarchy (sunburst). With
+    `top`, only that many of each: All Time would otherwise send every
+    transaction there is. `count` says how many there are."""
+    kind = TransactionType(transaction_type)
+    place = func.row_number().over(
+        partition_by=Transaction.category_id, order_by=(Transaction.amount.desc(), Transaction.date, Transaction.id)).label("place")
+    ranked = _where(select(Transaction.category_id, Transaction.description, Transaction.amount, Transaction.date,
+                           Transaction.transaction_id, place), date_from, date_to).where(Transaction.transaction_type == kind).subquery()
+    stmt = select(ranked).order_by(ranked.c.category_id, ranked.c.place)
+    if top:
+        stmt = stmt.where(ranked.c.place <= top)
+    children: dict[int, list[dict]] = {}
+    for category_id, description, amount, day, transaction_id, _ in session.execute(stmt):
+        children.setdefault(category_id, []).append({
+            "name": description, "value": round(amount, 2), "date": day.isoformat(), "transaction_id": transaction_id})
+    result = [{"name": s.category.name, "color": s.category.color_hex, "value": round(s.total, 2), "count": s.count,
+               "children": children.get(s.category.id, [])}
+              for s in _sums(session, date_from, date_to) if s.income == (kind == TransactionType.income)]
     result.sort(key=lambda n: -n["value"])
     return result
 
@@ -227,18 +235,18 @@ def highlights(session: Session, date_from: Optional[date_type] = None, date_to:
     transaction count, and average daily spend over the days of the range that
     have been (a month half over isn't divided by all of its days)."""
     cats = by_category(session, date_from, date_to, transaction_type="Expense")
-    txns = list(session.scalars(_base_query(date_from, date_to)))
+    count, first, final = session.execute(
+        _where(select(func.count(), func.min(Transaction.date), func.max(Transaction.date)), date_from, date_to)).one()
     t = totals(session, date_from, date_to)
     if date_from and date_to:
         today = today or date_type.today()
         last = min(date_to, today) if date_from <= today else date_to
         days = (last - date_from).days + 1
     else:
-        dates = [tx.date for tx in txns]
-        days = (max(dates) - min(dates)).days + 1 if dates else 1
+        days = (final - first).days + 1 if count else 1
     return {
         "top_category": cats[0] if cats else None,
-        "transaction_count": len(txns),
+        "transaction_count": count,
         "avg_daily_spend": round(t["expenses"] / days, 2) if days else 0.0,
         "days": days,
     }
@@ -346,7 +354,7 @@ def category_trends(session: Session, range_: str, date_from: Optional[date_type
             "category": name, "current": round(c, 2), "previous": round(p, 2),
             "delta_abs": round(c - p, 2), "delta_pct": _pct_delta(c, p),
         })
-    rows.sort(key=lambda r: -abs(r["delta_abs"]))
+    rows.sort(key=lambda r: (-abs(r["delta_abs"]), r["category"]))
     return rows
 
 
@@ -435,33 +443,22 @@ def detect_anomalies(session: Session, date_from: Optional[date_type], date_to: 
     same distinction _categorize_expense() draws for the KPIs, so a bigger
     SIP contribution is good news, not something to red-flag as unusual
     overspending."""
-    history_stmt = select(Transaction).where(
-        Transaction.deleted_at.is_(None), Transaction.transaction_type == TransactionType.expense,
-    )
-    if date_from:
-        history_stmt = history_stmt.where(Transaction.date < date_from)
-    amounts_by_category: dict[str, list[float]] = {}
-    for t in session.scalars(history_stmt):
-        if not t.category.counts_as_expense:
-            continue
-        amounts_by_category.setdefault(t.category.name, []).append(t.amount)
-    baselines = {
-        name: sum(amounts) / len(amounts)
-        for name, amounts in amounts_by_category.items() if len(amounts) >= min_history
-    }
+    before = date_from - timedelta(days=1) if date_from else None
+    baselines = {s.category.name: s.total / s.count for s in _sums(session, None, before) if s.spending and s.count >= min_history}
 
     anomalies = []
-    for t in session.scalars(_base_query(date_from, date_to)):
-        if t.transaction_type != TransactionType.expense or not t.category.counts_as_expense:
-            continue
-        baseline = baselines.get(t.category.name)
+    stmt = _where(select(Transaction.transaction_id, Transaction.date, Transaction.description, Transaction.amount, Category.name)
+                  .join(Category), date_from, date_to)
+    stmt = stmt.where(Transaction.transaction_type == TransactionType.expense, Category.counts_as_expense.is_(True))
+    for t in session.execute(stmt):
+        baseline = baselines.get(t.name)
         if not baseline or baseline <= 0:
             continue
         multiple = t.amount / baseline
         if multiple >= min_multiple and (t.amount - baseline) >= min_absolute_gap:
             anomalies.append({
                 "transaction_id": t.transaction_id, "date": t.date.isoformat(), "description": t.description,
-                "category": t.category.name, "amount": round(t.amount, 2),
+                "category": t.name, "amount": round(t.amount, 2),
                 "category_avg": round(baseline, 2), "multiple": round(multiple, 2),
             })
     anomalies.sort(key=lambda a: -a["multiple"])
@@ -486,12 +483,9 @@ def category_volatility(session: Session, months: int = 6, min_months: int = 3) 
     window_end = this_month_start - timedelta(days=1)
 
     per_cat_month: dict[str, dict[str, float]] = {}
-    for t in session.scalars(_base_query(window_start, window_end)):
-        if t.transaction_type != TransactionType.expense or not t.category.counts_as_expense:
-            continue
-        bucket = per_cat_month.setdefault(t.category.name, {})
-        pk = period_key_for(t.date)
-        bucket[pk] = bucket.get(pk, 0.0) + t.amount
+    for s in _sums(session, window_start, window_end, per=MONTH):
+        if s.spending:
+            per_cat_month.setdefault(s.category.name, {})[s.key] = s.total
 
     results = []
     for cat, month_totals in per_cat_month.items():
@@ -529,15 +523,13 @@ def spending_pattern(session: Session, date_from: Optional[date_type] = None,
     by_dow = {name: 0.0 for name in _DAY_NAMES}
     by_third = {"1st (days 1-10)": 0.0, "2nd (days 11-20)": 0.0, "3rd (days 21+)": 0.0}
     total = 0.0
-    for t in session.scalars(_base_query(date_from, date_to)):
-        if t.transaction_type != TransactionType.expense:
+    for s in _sums(session, date_from, date_to, per=Transaction.date):
+        if not s.spending or s.category.is_essential:
             continue
-        if not t.category.counts_as_expense or t.category.is_essential:
-            continue
-        total += t.amount
-        by_dow[_DAY_NAMES[t.date.weekday()]] += t.amount
-        third_key = "1st (days 1-10)" if t.date.day <= 10 else "2nd (days 11-20)" if t.date.day <= 20 else "3rd (days 21+)"
-        by_third[third_key] += t.amount
+        total += s.total
+        by_dow[_DAY_NAMES[s.key.weekday()]] += s.total
+        third_key = "1st (days 1-10)" if s.key.day <= 10 else "2nd (days 11-20)" if s.key.day <= 20 else "3rd (days 21+)"
+        by_third[third_key] += s.total
 
     return {
         "by_day_of_week": [
@@ -563,11 +555,9 @@ def essential_vs_discretionary(session: Session, date_from: Optional[date_type] 
     actually make up "essential" vs "discretionary", not just the two totals."""
     essential_by_cat: dict[str, float] = {}
     discretionary_by_cat: dict[str, float] = {}
-    for t in session.scalars(_base_query(date_from, date_to)):
-        if t.transaction_type != TransactionType.expense or not t.category.counts_as_expense:
-            continue
-        bucket = essential_by_cat if t.category.is_essential else discretionary_by_cat
-        bucket[t.category.name] = bucket.get(t.category.name, 0.0) + t.amount
+    for s in _sums(session, date_from, date_to):
+        if s.spending:
+            (essential_by_cat if s.category.is_essential else discretionary_by_cat)[s.category.name] = s.total
 
     essential = sum(essential_by_cat.values())
     discretionary = sum(discretionary_by_cat.values())
@@ -627,17 +617,15 @@ def spend_concentration(session: Session, date_from: Optional[date_type] = None,
     or spread across many small ones (an everyday-habits problem), which
     changes what you'd actually do about it. Complements the Largest Expense
     KPI, which only ever shows the single biggest transaction."""
-    amounts = sorted(
-        (t.amount for t in session.scalars(_base_query(date_from, date_to))
-         if t.transaction_type == TransactionType.expense and t.category.counts_as_expense),
-        reverse=True,
-    )
-    total = sum(amounts)
-    top_sum = sum(amounts[:top_n])
+    spending = [s for s in _sums(session, date_from, date_to) if s.spending]
+    total = sum(s.total for s in spending)
+    largest = _where(select(Transaction.amount).join(Category), date_from, date_to).where(
+        Transaction.transaction_type == TransactionType.expense, Category.counts_as_expense.is_(True))
+    top_sum = sum(session.scalars(largest.order_by(Transaction.amount.desc()).limit(top_n)))
     return {
         "top_n": top_n, "top_sum": round(top_sum, 2), "total": round(total, 2),
         "pct": round(top_sum / total, 4) if total else 0.0,
-        "transaction_count": len(amounts),
+        "transaction_count": sum(s.count for s in spending),
     }
 
 

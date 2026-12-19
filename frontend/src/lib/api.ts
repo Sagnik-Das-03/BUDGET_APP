@@ -71,8 +71,9 @@ export const api = {
     request<Totals>(`/api/dashboard/summary${qs({ range, ...dateBounds })}`),
   byCategory: (range: string, type = 'Expense', dateBounds?: DateBounds) =>
     request<CategoryTotal[]>(`/api/dashboard/by_category${qs({ range, type, ...dateBounds })}`),
-  categoryDrilldown: (range: string, type = 'Expense', dateBounds?: DateBounds) =>
-    request<CategoryDrilldownNode[]>(`/api/dashboard/category_drilldown${qs({ range, type, ...dateBounds })}`),
+  /** With `top`, only that many transactions of each category, the largest ones. */
+  categoryDrilldown: (range: string, type = 'Expense', dateBounds?: DateBounds, top?: number) =>
+    request<CategoryDrilldownNode[]>(`/api/dashboard/category_drilldown${qs({ range, type, ...dateBounds, top })}`),
   highlights: (range: string, dateBounds?: DateBounds) =>
     request<Highlights>(`/api/dashboard/highlights${qs({ range, ...dateBounds })}`),
   trendForRange: (range: string) => request<TrendForRange>(`/api/dashboard/trend_for_range${qs({ range })}`),

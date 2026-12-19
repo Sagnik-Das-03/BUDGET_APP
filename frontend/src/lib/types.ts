@@ -263,6 +263,8 @@ export interface CategoryDrilldownNode {
   name: string;
   color: string;
   value: number;
+  /** How many transactions there are; `children` can be only the largest. */
+  count: number;
   children: CategoryDrilldownChild[];
 }
 
