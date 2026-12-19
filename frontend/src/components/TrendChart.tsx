@@ -2,7 +2,7 @@ import ReactECharts from 'echarts-for-react';
 import { useMemo } from 'react';
 import type { EChartsOption } from 'echarts';
 import { monthLabel, weekBounds } from '../lib/dates';
-import { fmtMoney, fmtMoneyShort } from '../lib/format';
+import { amountsFor } from '../lib/mask';
 import type { TrendForRange, TrendRow } from '../lib/types';
 import { usePalette } from '../lib/usePalette';
 import { ChartTypeToggle } from './ChartTypeToggle';
@@ -30,11 +30,12 @@ function rowLabel(row: TrendRow): string {
   return row.period_key ? monthLabel(row.period_key).slice(0, 3) : String(row.year ?? '');
 }
 
-export function TrendChart({ data, height = 320 }: { data: TrendForRange | undefined; height?: number | string }) {
+export function TrendChart({ data, revealed, height = 320 }: { data: TrendForRange | undefined; revealed: boolean; height?: number | string }) {
   const [type, setType] = useLocalStorage('dashboard.chartType.trend', 'line');
   const isDark = useIsDark();
   const t = chartTheme(isDark);
   const palette = usePalette();
+  const written = amountsFor(revealed);
 
   const option = useMemo<EChartsOption>(() => {
     const rows = data?.rows ?? [];
@@ -49,7 +50,7 @@ export function TrendChart({ data, height = 320 }: { data: TrendForRange | undef
       backgroundColor: 'transparent',
       textStyle: { color: t.text },
       tooltip: {
-        trigger: 'axis', confine: true, valueFormatter: (v) => fmtMoney(v as number),
+        trigger: 'axis', confine: true, valueFormatter: (v) => written.money(v as number),
         backgroundColor: t.tooltipBg,
         borderColor: t.tooltipBorder,
         textStyle: { color: t.text },
@@ -57,14 +58,14 @@ export function TrendChart({ data, height = 320 }: { data: TrendForRange | undef
       legend: { bottom: 0, textStyle: { color: t.muted } },
       grid: { left: 4, right: 12, top: 12, bottom: 32, containLabel: true },
       xAxis: { type: 'category', data: labels, axisLine: { lineStyle: { color: t.grid } }, axisLabel: { color: t.muted } },
-      yAxis: { type: 'value', splitNumber: 4, splitLine: { lineStyle: { color: t.grid } }, axisLabel: { color: t.muted, formatter: fmtMoneyShort } },
+      yAxis: { type: 'value', splitNumber: 4, splitLine: { lineStyle: { color: t.grid } }, axisLabel: { color: t.muted, formatter: written.axis } },
       series: [
         mk('Income', rows.map((r) => r.income), palette.income),
         mk('Expenses', rows.map((r) => r.expenses), palette.expenses),
         mk('Net Savings', rows.map((r) => r.net), palette.net),
       ],
     };
-  }, [data, type, t, palette]);
+  }, [data, type, t, palette, written]);
 
   return (
     <Card>

@@ -372,10 +372,10 @@ export function Dashboard() {
               />
             )),
           },
-          { id: 'trend', node: resizableChart('trend', <TrendChart data={trend.data} />), style: chartItemStyle('trend') },
+          { id: 'trend', node: resizableChart('trend', <TrendChart data={trend.data} revealed={revealed} />), style: chartItemStyle('trend') },
           { id: 'income', node: resizableChart('income', <IncomeChart rows={monthlyBreakdown.data} revealed={revealed} />), style: chartItemStyle('income') },
           { id: 'savings-rate-trend', node: resizableChart('savings-rate-trend', <SavingsRateTrendChart rows={monthlyBreakdown.data} revealed={revealed} />), style: chartItemStyle('savings-rate-trend') },
-          { id: 'spending-pattern', node: resizableChart('spending-pattern', <SpendingPatternCard range={effectiveRange} dateBounds={effectiveBounds} />), style: chartItemStyle('spending-pattern') },
+          { id: 'spending-pattern', node: resizableChart('spending-pattern', <SpendingPatternCard range={effectiveRange} dateBounds={effectiveBounds} revealed={revealed} />), style: chartItemStyle('spending-pattern') },
         ]}
       />
 

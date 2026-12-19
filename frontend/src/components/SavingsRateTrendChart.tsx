@@ -1,7 +1,7 @@
 import { PiggyBank } from 'lucide-react';
 import type { MonthlyBreakdownRow } from '../lib/types';
-import { fmtMoney, fmtMoneyShort, fmtPct } from '../lib/format';
-import { MASK } from '../lib/mask';
+import { fmtMoney, fmtPct } from '../lib/format';
+import { MASK, amountsFor } from '../lib/mask';
 import { usePalette } from '../lib/usePalette';
 import { useLocalStorage } from '../lib/useLocalStorage';
 import { ChartTypeToggle } from './ChartTypeToggle';
@@ -29,7 +29,7 @@ export function SavingsRateTrendChart({ rows, revealed, height }: { rows: Monthl
           options={[{ type: 'rate', label: 'Rate' }, { type: 'amount', label: 'Amount' }]}
         />
       )}
-      rows={rows} value={raw ? amount : rate} format={raw ? fmtMoney : fmtPct} axis={raw ? fmtMoneyShort : axisPct}
+      rows={rows} value={raw ? amount : rate} format={raw ? amountsFor(revealed).money : fmtPct} axis={raw ? amountsFor(revealed).axis : axisPct}
       colors={{ up: palette.net, down: palette.expenses }} floor={raw ? undefined : -1} height={height}
       summary={(months, before, when) => {
         if (raw) {
