@@ -226,6 +226,53 @@ export interface QuickAddResult {
   account: string;
 }
 
+export interface TrainingWord {
+  text: string;
+  key: string;
+  /** The category it was written for. */
+  group: string;
+  meant: string;
+  /** What the model said when asked again, if something else. */
+  other?: string | null;
+  state: 'written' | 'checking' | 'known' | 'learned' | 'unsure' | 'answered';
+  answer: string | null;
+}
+
+export interface TrainingState {
+  running: boolean;
+  /** The server's clock, in seconds, like answer_by. */
+  now: number;
+  elsewhere?: boolean;
+  round?: number;
+  rounds?: number;
+  step?: 'write' | 'check' | 'weigh' | 'ask' | null;
+  words?: TrainingWord[];
+  log?: { at: number; text: string; good: boolean | null }[];
+  answer_by?: number | null;
+  error?: string | null;
+}
+
+export interface AiRule {
+  id: number;
+  phrase: string;
+  category: string;
+  color: string;
+  weight: number;
+  used: boolean;
+  said: boolean | null;
+  uses: number;
+  /** For and against. */
+  model: [number, number];
+  transactions: [number, number];
+}
+
+export interface Training {
+  state: TrainingState;
+  categories: string[];
+  rules: AiRule[];
+  rounds: { id: number; at: string; words: number; before: number; after: number; seconds: number }[];
+}
+
 export interface SearchParseResult {
   date_from: string | null;
   date_to: string | null;

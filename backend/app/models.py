@@ -309,6 +309,39 @@ class AskCorrection(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
+class AiRule(Base):
+    """What a word means in this profile (app/llm/rules.py), with the evidence
+    its weight is worked out from."""
+    __tablename__ = "ai_rules"
+    __table_args__ = (UniqueConstraint("phrase", "category_id", name="uq_ai_rule"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    phrase: Mapped[str] = mapped_column(String(80), nullable=False, index=True)  # rules.key() of the words
+    text: Mapped[str] = mapped_column(String(80), nullable=False)  # as first written
+    category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"), nullable=False)
+    model_right: Mapped[int] = mapped_column(Integer, default=0)
+    model_wrong: Mapped[int] = mapped_column(Integer, default=0)
+    data_right: Mapped[int] = mapped_column(Integer, default=0)  # transactions with these words in this category
+    data_wrong: Mapped[int] = mapped_column(Integer, default=0)  # and in others
+    said: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)  # the user's answer, which is final
+    uses: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class AiRound(Base):
+    """One training round: how many of its words were understood without the
+    model before it, and after."""
+    __tablename__ = "ai_rounds"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    words: Mapped[int] = mapped_column(Integer, nullable=False)
+    before: Mapped[int] = mapped_column(Integer, nullable=False)
+    after: Mapped[int] = mapped_column(Integer, nullable=False)
+    seconds: Mapped[float] = mapped_column(Float, nullable=False)
+    detail: Mapped[Optional[str]] = mapped_column(Text, nullable=True)  # JSON, the words
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
 class SyncLog(Base):
     __tablename__ = "sync_logs"
 

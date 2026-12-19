@@ -111,3 +111,9 @@
     font-feature-settings: "tnum" 1;
   }
 }
+
+/* The AI training pipeline: something moving to the next step. */
+@keyframes slide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}

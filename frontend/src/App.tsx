@@ -7,6 +7,7 @@ import { Transactions } from './pages/Transactions';
 import { Import } from './pages/Import';
 import { Compare } from './pages/Compare';
 import { Recurring } from './pages/Recurring';
+import { Training } from './pages/Training';
 import { Conflicts } from './pages/Conflicts';
 import { Trash } from './pages/Trash';
 import { Settings } from './pages/Settings';
@@ -112,6 +113,7 @@ function AppShell() {
             {has('phone_inbox') && <Route path="/phone" element={<RequireLoginGate><RequireNonAdmin><Phone /></RequireNonAdmin></RequireLoginGate>} />}
             {has('phone_queue') && <Route path="/queue" element={<RequireLoginGate><RequireNonAdmin><Queue /></RequireNonAdmin></RequireLoginGate>} />}
             {has('recurring') && <Route path="/recurring" element={<RequireLoginGate><RequireNonAdmin><Recurring /></RequireNonAdmin></RequireLoginGate>} />}
+            {has('ai') && <Route path="/training" element={<RequireLoginGate><Training /></RequireLoginGate>} />}
             {has('compare') && <Route path="/compare" element={<RequireLoginGate><RequireNonAdmin><Compare /></RequireNonAdmin></RequireLoginGate>} />}
             {has('trash') && <Route path="/trash" element={<RequireLoginGate><RequireNonAdmin><Trash /></RequireNonAdmin></RequireLoginGate>} />}
             {has('settings') && <Route path="/settings" element={<RequireLoginGate><RequireNonAdmin><Settings /></RequireNonAdmin></RequireLoginGate>} />}

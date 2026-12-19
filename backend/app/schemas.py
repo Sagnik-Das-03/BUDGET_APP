@@ -204,7 +204,7 @@ class SearchParseOut(BaseModel):
     date_to: Optional[date_type] = None
     amount_min: Optional[float] = None
     amount_max: Optional[float] = None
-    used_model: bool = False  # false: the rules understood all of it
+    used_model: bool = False  # false: no waiting for it was needed
     category: list[str]
     category_exclude: bool
     account: list[str]

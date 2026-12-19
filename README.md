@@ -107,6 +107,9 @@ its configuration.
   python -m app.cli category add "Pets" --color "#e87ba4"
   python -m app.cli category list
   ```
+- **AI training**: open **AI training** and press **Start training**. Each round teaches the
+  profile which words mean which category, so that searches, Ask and quick add know
+  them at once. The admin can train any profile from the same page.
 - **Demo data**: double-click `load_demo.bat` to fill the `demo` account's profiles
   with made-up transactions up to today. It skips days that have some, and never
   touches other accounts.
