@@ -52,9 +52,7 @@ def _due(entries: list[Entry], today: date_type, skip: Iterable[str]) -> list[di
             for s in recurring.find(entries, today, skip) if s.last.kind == "bill" and s.status == "due"]
 
 
-def by_day(session: Session, year: int, shown: Optional[set[int]] = None, today: Optional[date_type] = None) -> dict:
-    """`shown`: the ids of the transactions that pass the page's filters. What is
-    a bill is still found among all of them."""
+def by_day(session: Session, year: int, today: Optional[date_type] = None) -> dict:
     today = today or date_type.today()
     start, end = date_type(year, 1, 1) - EDGE, date_type(year, 12, 31) + EDGE
     # A whole year back from the last day shown, so January has a usual day too.
@@ -71,8 +69,6 @@ def by_day(session: Session, year: int, shown: Optional[set[int]] = None, today:
     days = defaultdict(lambda: {"spent": 0.0, "bills": 0.0, "items": []})
     everyday, everything = defaultdict(float), defaultdict(float)
     for e in spending:
-        if shown is not None and e.id not in shown:
-            continue
         bill = e.id in bills
         if since <= e.date <= until:
             everything[e.date] += e.amount
@@ -91,5 +87,5 @@ def by_day(session: Session, year: int, shown: Optional[set[int]] = None, today:
         "usual": _usual(everyday.values()),
         "usual_with_bills": _usual(everything.values()),
         "days": [{"date": d, **days[d]} for d in sorted(days)],
-        "due": _due(entries, today, skip) if shown is None and year == today.year else [],
+        "due": _due(entries, today, skip) if year == today.year else [],
     }

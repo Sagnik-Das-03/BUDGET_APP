@@ -82,19 +82,9 @@ def list_transactions(
 
 
 @router.get("/days")
-def spending_days(
-    year: int = Query(ge=1900, le=9998),
-    category: Optional[List[str]] = Query(None), category_exclude: bool = False,
-    account: Optional[List[str]] = Query(None), account_exclude: bool = False,
-    search: Optional[str] = None, session: Session = Depends(get_session),
-):
-    """Spending per day for the calendar, with the list's filters."""
-    shown = None
-    if category or account or search:
-        shown = {t.id for t in _matching(session, category, account, category_exclude=category_exclude,
-                                         account_exclude=account_exclude, search=search,
-                                         date_from=date_type(max(min(year, date_type.today().year) - 1, 1), 1, 1))}
-    return days.by_day(session, year, shown)
+def spending_days(year: int = Query(ge=1900, le=9998), session: Session = Depends(get_session)):
+    """Spending per day for the Dashboard's calendar."""
+    return days.by_day(session, year)
 
 
 @router.post("", response_model=TransactionOut)
