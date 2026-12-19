@@ -470,12 +470,22 @@ def test_another_profile_is_synced_with_its_own_sheet(desk, monkeypatch, tmp_pat
     desktop._add({"id": "a" * 32, "transaction": coffee()}, desk.get_user("Asha-HDFC"), None)
     sheet, keys = FakeGoogleSheetsService(), []
     monkeypatch.setattr(scheduler, "GoogleSheetsService", lambda path: keys.append(path) or sheet)
-    assert profiles.status([desk.get_user("Asha-HDFC")])[0]["waiting"] == 1
+    (before,) = profiles.status([desk.get_user("Asha-HDFC")])
+    assert (before["waiting"], before["spreadsheet_id"]) == (1, "s1")
     assert scheduler.sync_profile("Asha-HDFC") is None
     assert keys == [str(tmp_path / "own.json")]
     assert any("Coffee" in row for row in sheet.values["Transactions"])
     assert transactions("Asha-HDFC")[0].sync_status == SyncStatus.synced
     assert scheduler.sync_profile("Gone") is None
+
+
+def test_a_profile_that_does_not_sync_has_no_sheet_to_open(desk, monkeypatch):
+    monkeypatch.setattr(scheduler, "usable_key", lambda own: None)
+    with db.session_for("Asha-HDFC.db") as s:
+        AppSettingRepository(s).set(SPREADSHEET_ID_KEY, "s1")
+        s.commit()
+    (row,) = profiles.status([desk.get_user("Asha-HDFC")])
+    assert (row["state"], row["spreadsheet_id"]) == ("not_configured", None)
 
 
 def test_a_failed_sync_stays_due(desk, monkeypatch):

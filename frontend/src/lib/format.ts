@@ -65,3 +65,5 @@ export function fmtMoneySigned(v: number | null | undefined): string {
   const n = Number(v || 0);
   return (n < 0 ? '-' : '+') + fmtMoney(Math.abs(n));
 }
+
+export const sheetUrl = (id: string) => `https://docs.google.com/spreadsheets/d/${encodeURIComponent(id)}/edit`;

@@ -107,7 +107,7 @@ def status(profiles: list[dict]) -> list[dict]:
         row["synced_at"] = before or row["synced_at"]  # also known after a restart
         if not configured:
             row["state"] = "not_configured"
-        out.append({"name": name, "waiting": waiting, **row})
+        out.append({"name": name, "waiting": waiting, "spreadsheet_id": spreadsheet_id if configured else None, **row})
     return out
 
 
