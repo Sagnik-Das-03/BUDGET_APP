@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDown, ArrowUp, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Lock, Pencil, Plus, Search, Sparkles,
+  ArrowDown, ArrowUp, ArrowUpDown, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Lock, Pencil, Plus, Search, Sparkles,
   Trash2, Unlock, X,
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
@@ -107,6 +107,15 @@ const _now = new Date();
 const CURRENT_YEAR = String(_now.getFullYear());
 const CURRENT_MONTH = String(_now.getMonth() + 1);
 
+function SortButton({ label, dir, onClick }: { label: string; dir: 'asc' | 'desc' | null; onClick: () => void }) {
+  const Arrow = dir === 'asc' ? ArrowUp : dir === 'desc' ? ArrowDown : ArrowUpDown;
+  return (
+    <button type="button" title={`Sort by ${label.toLowerCase()}`} className="inline-flex items-center gap-1 hover:text-foreground" onClick={onClick}>
+      {label} <Arrow className={dir ? 'size-3' : 'size-3 opacity-40'} aria-hidden />
+    </button>
+  );
+}
+
 export function Transactions() {
   const { readOnly, has } = useCapabilities();
   const queryClient = useQueryClient();
@@ -144,6 +153,8 @@ export function Transactions() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useLocalStorage('budget_tracker.transactionsPageSize', 50);
   const [dateSortDir, setDateSortDir] = useLocalStorage<'asc' | 'desc'>('budget_tracker.transactionsDateSort', 'desc');
+  // Not remembered: the page opens by date.
+  const [amountSortDir, setAmountSortDir] = useState<'asc' | 'desc' | null>(null);
   const [mapOpen, setMapOpen] = useLocalStorage('transactions.mapOpen', false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
@@ -276,11 +287,12 @@ export function Transactions() {
   const sortedTransactions = useMemo(() => {
     const rows = [...(transactions.data ?? [])];
     rows.sort((a, b) => {
+      if (amountSortDir && a.amount !== b.amount) return amountSortDir === 'asc' ? a.amount - b.amount : b.amount - a.amount;
       const cmp = a.date.localeCompare(b.date) || a.transaction_id.localeCompare(b.transaction_id);
       return dateSortDir === 'asc' ? cmp : -cmp;
     });
     return rows;
-  }, [transactions.data, dateSortDir]);
+  }, [transactions.data, dateSortDir, amountSortDir]);
 
   const totalPages = Math.max(1, Math.ceil((sortedTransactions.length) / pageSize));
   const currentPage = Math.min(page, totalPages);
@@ -899,18 +911,23 @@ const saveView = useMutation({
                   />
                 </TableHead>
               )}
-              <TableHead className={readOnly ? 'pl-6' : undefined}>
-                <button
-                  type="button"
-                  className="inline-flex items-center gap-1 hover:text-foreground"
-                  onClick={() => setDateSortDir(dateSortDir === 'asc' ? 'desc' : 'asc')}
-                >
-                  Date
-                  {dateSortDir === 'asc' ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />}
-                </button>
+              <TableHead className={readOnly ? 'pl-6' : undefined} aria-sort={amountSortDir ? 'none' : dateSortDir === 'asc' ? 'ascending' : 'descending'}>
+                <SortButton
+                  label="Date" dir={amountSortDir ? null : dateSortDir}
+                  onClick={() => {
+                    setPage(1);
+                    if (amountSortDir) setAmountSortDir(null);
+                    else setDateSortDir(dateSortDir === 'asc' ? 'desc' : 'asc');
+                  }}
+                />
               </TableHead><TableHead>Description</TableHead><TableHead>Category</TableHead>
               <TableHead>Account</TableHead><TableHead>Type</TableHead>
-              <TableHead className="text-right">Amount</TableHead>
+              <TableHead className="text-right" aria-sort={!amountSortDir ? 'none' : amountSortDir === 'asc' ? 'ascending' : 'descending'}>
+                <SortButton
+                  label="Amount" dir={amountSortDir}
+                  onClick={() => { setPage(1); setAmountSortDir(amountSortDir === 'desc' ? 'asc' : 'desc'); }}
+                />
+              </TableHead>
               {!readOnly && <><TableHead>Sync</TableHead><TableHead></TableHead></>}
             </TableRow>
           </TableHeader>
