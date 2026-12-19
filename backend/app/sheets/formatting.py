@@ -1,6 +1,8 @@
 """Generic Sheets API request builders for human-readable generated tabs:
 bold headers, currency number formats, frozen header row, and native charts."""
 
+from typing import Optional
+
 INK = {"red": 0.043, "green": 0.043, "blue": 0.043}
 WHITE = {"red": 1, "green": 1, "blue": 1}
 HEADER_BG = {"red": 0.32, "green": 0.32, "blue": 0.30}
@@ -46,6 +48,26 @@ def freeze_row_request(sheet_id: int, count: int = 1) -> dict:
     }
 
 
+def resize_request(sheet_id: int, rows: int, cols: int) -> dict:
+    """Empty cells count toward Google's limit of cells in a file too."""
+    return {
+        "updateSheetProperties": {
+            "properties": {"sheetId": sheet_id, "gridProperties": {"rowCount": rows, "columnCount": cols}},
+            "fields": "gridProperties(rowCount,columnCount)",
+        }
+    }
+
+
+def clear_format_request(sheet_id: int) -> dict:
+    """Rows move when there are more of them, and their old shading would stay."""
+    return {"repeatCell": {"range": {"sheetId": sheet_id}, "cell": {}, "fields": "userEnteredFormat"}}
+
+
+def _rows(start0: int, end0: Optional[int]) -> dict:
+    """Without an end: to the bottom of the tab."""
+    return {"startRowIndex": start0} if end0 is None else {"startRowIndex": start0, "endRowIndex": end0}
+
+
 def currency_format_request(sheet_id: int, row_start0: int, row_end0: int, col_start0: int, col_end0: int,
                             pattern: str) -> dict:
     return {
@@ -58,7 +80,7 @@ def currency_format_request(sheet_id: int, row_start0: int, row_end0: int, col_s
     }
 
 
-def plain_number_format_request(sheet_id: int, row_start0: int, row_end0: int, col_start0: int, col_end0: int) -> dict:
+def plain_number_format_request(sheet_id: int, row_start0: int, row_end0: Optional[int], col_start0: int, col_end0: int) -> dict:
     """A currency symbol on the Amount column looks nice on the read-only
     generated report tabs, but on the editable Transactions tab it meant a
     value typed directly into the sheet came back from the API pre-formatted
@@ -66,7 +88,7 @@ def plain_number_format_request(sheet_id: int, row_start0: int, row_end0: int, c
     keeps that column's cells as a plain number instead."""
     return {
         "repeatCell": {
-            "range": {"sheetId": sheet_id, "startRowIndex": row_start0, "endRowIndex": row_end0,
+            "range": {"sheetId": sheet_id, **_rows(row_start0, row_end0),
                       "startColumnIndex": col_start0, "endColumnIndex": col_end0},
             "cell": {"userEnteredFormat": {"numberFormat": {"type": "NUMBER", "pattern": "0.00"}}},
             "fields": "userEnteredFormat.numberFormat",
@@ -74,14 +96,14 @@ def plain_number_format_request(sheet_id: int, row_start0: int, row_end0: int, c
     }
 
 
-def data_row_text_color_request(sheet_id: int, num_cols: int, row_start0: int = 1, row_end0: int = 5000) -> dict:
+def data_row_text_color_request(sheet_id: int, num_cols: int, row_start0: int = 1, row_end0: Optional[int] = None) -> dict:
     """Forces data-row text to plain black (INK), so it stays readable
     regardless of whatever the text color happened to default to - a
     manually-typed row can inherit odd formatting from wherever it was
     typed or pasted from."""
     return {
         "repeatCell": {
-            "range": {"sheetId": sheet_id, "startRowIndex": row_start0, "endRowIndex": row_end0,
+            "range": {"sheetId": sheet_id, **_rows(row_start0, row_end0),
                       "startColumnIndex": 0, "endColumnIndex": num_cols},
             "cell": {"userEnteredFormat": {"textFormat": {"foregroundColor": INK}}},
             "fields": "userEnteredFormat.textFormat.foregroundColor",
@@ -89,11 +111,11 @@ def data_row_text_color_request(sheet_id: int, num_cols: int, row_start0: int = 
     }
 
 
-def column_alignment_request(sheet_id: int, row_start0: int, row_end0: int, col0: int, alignment: str) -> dict:
+def column_alignment_request(sheet_id: int, row_start0: int, row_end0: Optional[int], col0: int, alignment: str) -> dict:
     """alignment: "LEFT" | "CENTER" | "RIGHT"."""
     return {
         "repeatCell": {
-            "range": {"sheetId": sheet_id, "startRowIndex": row_start0, "endRowIndex": row_end0,
+            "range": {"sheetId": sheet_id, **_rows(row_start0, row_end0),
                       "startColumnIndex": col0, "endColumnIndex": col0 + 1},
             "cell": {"userEnteredFormat": {"horizontalAlignment": alignment}},
             "fields": "userEnteredFormat.horizontalAlignment",

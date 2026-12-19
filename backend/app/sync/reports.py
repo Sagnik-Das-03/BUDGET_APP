@@ -1,8 +1,9 @@
-"""Regenerates every generated, read-only tab (per-month, Weekly Summary, Yearly
+"""Regenerates every generated, read-only tab (recent months, years, Weekly Summary, Yearly
 Summary, Dashboard) from the current DB state - human-readable formatting + native
 charts, reusing the validated color palette from the earlier xlsx dashboard work.
 Called at the end of every sync cycle that actually changed something, so these
 views can never drift from the canonical Transactions tab."""
+import hashlib
 import json
 from datetime import date as date_type
 from functools import partial
@@ -14,8 +15,9 @@ from sqlalchemy.orm import Session
 from app import currency
 from app.dashboard import calculations as calc
 from app.dashboard import recurring
-from app.models import MonthlyPeriod, SavedView, SavingsGoal, Transaction, TransactionType
+from app.models import Category, MonthlyPeriod, SavedView, SavingsGoal, Transaction, TransactionType
 from app.repositories.accounts import AccountRepository
+from app.repositories.app_settings import AppSettingRepository
 from app.repositories.budgets import BudgetRepository
 from app.repositories.categories import CategoryRepository
 from app.repositories.category_groups import CategoryGroupRepository
@@ -24,8 +26,9 @@ from app.repositories.savings_goal import SavingsGoalRepository
 from app.repositories.transactions import TransactionRepository
 from app.sheets import formatting, mapping
 from app.sheets.adapter import GoogleSheetsService
+from app.sync import periods as periods_mod
 from app.user_registry import ADMIN_USERNAME, registry
-from app.utils import period_key_for, week_key_for, year_key_for
+from app.utils import month_label_for, period_key_for, week_key_for, year_key_for
 
 # Kept in sync by hand with app/api/appearance.py's DEFAULT_PALETTE - this is
 # the fixed fallback baked into the Sheets-side generated native charts, which
@@ -41,21 +44,24 @@ CASH_SAVINGS_COLOR = "#0D9488"
 
 NOTE = "Auto-generated from the app database - do not edit directly. Edit via the app or the Transactions tab."
 
-# (spreadsheet id, tab) -> (sheet id, fingerprint) of what this process last wrote
-# there. Rewriting a tab costs ~5 calls out of Google's 60 a minute, and one edit
-# touches its month and a few totals, not the other twenty-odd months. Forgotten
-# on restart, so the first change after one rewrites everything.
-_written: dict[tuple[str, str], tuple[int, int]] = {}
+# What was last written to each report tab, kept with the profile.
+WRITTEN_KEY = "report_tabs"
+LAYOUT = 1  # raise it when tabs should be rewritten because their formatting changed
 
 
 class _ReportTabs:
     """The Sheets client for one round of report tabs: the list of tabs is read
     once instead of once per tab, and a tab that would come out the same is
-    left alone. A deleted tab is noticed and made again."""
+    left alone, also after a restart: rewriting one costs 5 calls out of
+    Google's 60 a minute, and one edit touches its month and a few totals.
+    A deleted tab is noticed and made again."""
 
-    def __init__(self, sheets: GoogleSheetsService, spreadsheet_id: str):
-        self._sheets = sheets
+    def __init__(self, sheets: GoogleSheetsService, spreadsheet_id: str, session: Session):
+        self._sheets, self._spreadsheet_id, self._session = sheets, spreadsheet_id, session
         self._ids = {s.title: s.sheet_id for s in sheets.get_sheets(spreadsheet_id)}
+        kept = json.loads(AppSettingRepository(session).get(WRITTEN_KEY) or "{}")
+        # title -> [sheet id, fingerprint]
+        self._written: dict[str, list] = kept.get("tabs", {}) if kept.get("spreadsheet") == spreadsheet_id else {}
 
     def __getattr__(self, name):
         return getattr(self._sheets, name)
@@ -64,6 +70,43 @@ class _ReportTabs:
         if title not in self._ids:
             self._ids[title] = self._sheets.create_sheet(spreadsheet_id, title)
         return self._ids[title]
+
+    def is_written(self, title: str, now: list) -> bool:
+        return self._written.get(title) == now
+
+    def remember(self, title: str, now: Optional[list]) -> None:
+        """Saved at once: a round can be cut short at any tab."""
+        self._written.pop(title, None)
+        if now:
+            self._written[title] = now
+        AppSettingRepository(self._session).set(
+            WRITTEN_KEY, json.dumps({"spreadsheet": self._spreadsheet_id, "tabs": self._written}))
+        self._session.commit()
+
+    def not_ours(self, titles: list[str], look_again: bool = False) -> set[str]:
+        """Which of these tabs exist and hold something else than a report.
+        `look_again`: also at those the app wrote, someone may have used one since."""
+        unsure = [t for t in titles if t in self._ids and (look_again or t not in self._written)]
+        if not unsure:
+            return set()
+        tops = self._sheets.get_tops(self._spreadsheet_id, unsure)
+        return {t for t, rows in tops.items() if any(any(r) for r in rows) and not (len(rows) > 1 and rows[1][:1] == [NOTE])}
+
+    def merge_months(self, year: str, months: list[str], rows: int) -> None:
+        """Deletes these months' tabs, once their year's tab is seen to hold
+        all of its rows."""
+        here = [m for m in months if m in self._ids]
+        kept = self.not_ours(here, look_again=True)
+        done = [m for m in here if m not in kept]
+        if not done:
+            return
+        if len(self._sheets.get_rows(self._spreadsheet_id, year)) < rows:
+            self.remember(year, None)  # so that it's written again
+            raise RuntimeError(f"The tab {year} is missing rows. Its month tabs were kept.")
+        self._sheets.delete_sheets(self._spreadsheet_id, [self._ids[m] for m in done])
+        for month in done:
+            del self._ids[month]
+            self.remember(month, None)
 
 
 def format_transactions_header(sheets: GoogleSheetsService, spreadsheet_id: str) -> None:
@@ -75,11 +118,11 @@ def format_transactions_header(sheets: GoogleSheetsService, spreadsheet_id: str)
         # Plain number, not currency - this tab is hand-edited, and a ₹-formatted
         # cell comes back from the Sheets API pre-formatted (e.g. "₹2,000.00"),
         # which used to fail to parse. See plain_number_format_request's docstring.
-        formatting.plain_number_format_request(sheet_id, 1, 5000, 5, 6),
-        formatting.column_alignment_request(sheet_id, 1, 5000, mapping.COL["Date"], "CENTER"),
-        formatting.column_alignment_request(sheet_id, 1, 5000, mapping.COL["Amount"], "RIGHT"),
-        formatting.column_alignment_request(sheet_id, 1, 5000, mapping.COL["Type"], "CENTER"),
-        formatting.column_alignment_request(sheet_id, 1, 5000, mapping.COL["Month"], "CENTER"),
+        formatting.plain_number_format_request(sheet_id, 1, None, 5, 6),
+        formatting.column_alignment_request(sheet_id, 1, None, mapping.COL["Date"], "CENTER"),
+        formatting.column_alignment_request(sheet_id, 1, None, mapping.COL["Amount"], "RIGHT"),
+        formatting.column_alignment_request(sheet_id, 1, None, mapping.COL["Type"], "CENTER"),
+        formatting.column_alignment_request(sheet_id, 1, None, mapping.COL["Month"], "CENTER"),
         formatting.data_row_text_color_request(sheet_id, num_cols),
     ])
 
@@ -95,12 +138,18 @@ def _rewrite_tab(sheets: GoogleSheetsService, spreadsheet_id: str, tab_name: str
                   chart_specs: list[dict], money: str = "") -> int:
     """`money` is the number format of `currency_ranges` (Currency.sheet_pattern)."""
     sheet_id = sheets.ensure_sheet(spreadsheet_id, tab_name)
-    key, now = (spreadsheet_id, tab_name), (sheet_id, hash(repr((grid, header_rows0, currency_ranges, chart_specs, money))))
-    if isinstance(sheets, _ReportTabs) and _written.get(key) == now:
+    tabs = sheets if isinstance(sheets, _ReportTabs) else None
+    now = [sheet_id, hashlib.sha256(repr((LAYOUT, grid, header_rows0, currency_ranges, chart_specs, money)).encode()).hexdigest()[:24]]
+    if tabs and tabs.is_written(tab_name, now):
         return sheet_id
-    _written.pop(key, None)  # until all of it is written
-    old_charts = sheets.get_chart_ids(spreadsheet_id, sheet_id)
-    sheets.delete_charts(spreadsheet_id, old_charts)
+    if tabs:
+        tabs.remember(tab_name, None)  # until all of it is written
+    sheets.batch_format(spreadsheet_id, [
+        *({"deleteEmbeddedObject": {"objectId": i}} for i in sheets.get_chart_ids(spreadsheet_id, sheet_id)),
+        formatting.clear_format_request(sheet_id),
+        # Room for a chart next to the rows as well.
+        formatting.resize_request(sheet_id, max(len(grid) + 5, 40), max(16, *(len(row) for row in grid))),
+    ])
     sheets.clear_and_write(spreadsheet_id, tab_name, grid)
 
     reqs = [formatting.title_request(sheet_id, 0), formatting.freeze_row_request(sheet_id, 1)]
@@ -109,13 +158,10 @@ def _rewrite_tab(sheets: GoogleSheetsService, spreadsheet_id: str, tab_name: str
     for (r0, r1, c0, c1) in currency_ranges:
         reqs.append(formatting.currency_format_request(sheet_id, r0, r1, c0, c1, money))
     reqs.append(formatting.column_width_request(sheet_id, 0, 180))
+    reqs.extend(formatting.basic_chart_request(sheet_id=sheet_id, **spec) for spec in chart_specs)
     sheets.batch_format(spreadsheet_id, reqs)
-
-    if chart_specs:
-        sheets.batch_format(spreadsheet_id, [
-            formatting.basic_chart_request(sheet_id=sheet_id, **spec) for spec in chart_specs
-        ])
-    _written[key] = now
+    if tabs:
+        tabs.remember(tab_name, now)
     return sheet_id
 
 
@@ -254,6 +300,54 @@ def regenerate_month_tab(session: Session, sheets: GoogleSheetsService, spreadsh
 
     _rewrite_tab(sheets, spreadsheet_id, period.period_key, grid, header_rows0, currency_ranges, chart_specs,
                  currency.get(session).sheet_pattern)
+
+
+def regenerate_year_tab(session: Session, sheets: _ReportTabs, spreadsheet_id: str, year: str, months: list[str]) -> None:
+    """The months of a year that no longer have their own tab, in one: month by
+    month, categories by month, and all their transactions. Then their tabs go."""
+    start, end = calc.period_start(months[0]), calc.period_end(months[-1])
+    name = [month_label_for(m).split()[0] for m in months]
+    grid: list[list] = [[year if len(months) == 12 else f"{year}, {name[0]}" + (f" to {name[-1]}" if len(months) > 1 else "")], [NOTE], []]
+
+    header_rows0 = [(3, 7)]
+    grid.append(["Month", "Income", "Expenses", "Investments", "Savings", "Net Savings", "Savings Rate"])
+    rows = [r for r in calc.monthly_breakdown(session) if months[0] <= r["period_key"] <= months[-1]]
+    for r in rows:
+        grid.append([month_label_for(r["period_key"]).split()[0], r["income"], r["expenses"], r["sip"], r["cash_savings"], r["net"], r["savings_rate"]])
+    chart_end0 = len(grid)
+    total = {k: round(sum(r[k] for r in rows), 2) for k in ("income", "expenses", "sip", "cash_savings", "net")}
+    grid.append(["Total", *total.values(), round(total["net"] / total["income"], 4) if total["income"] else 0.0])
+    currency_ranges = [(4, len(grid), 1, 6)]
+    chart_specs = [dict(
+        chart_type="COLUMN", title=f"{year}: Income, Expenses, Net Savings", domain_col0=0, series_cols0=[1, 2, 5],
+        row_start0=3, row_end0=chart_end0, series_names=["Income", "Expenses", "Net Savings"],
+        series_colors=[INCOME_COLOR, EXPENSE_COLOR, NET_COLOR], anchor_row0=3, anchor_col0=8,
+    )] if rows else []
+    grid.extend([] for _ in range(max(2, 23 - len(grid))))  # below the chart
+
+    grid.append(["Categories by Month"])
+    header_rows0.append((len(grid), len(months) + 2))
+    grid.append(["Category", *(n[:3] for n in name), "Total"])
+    first0 = len(grid)
+    for c in calc.by_category_and_month(session, start, end):
+        grid.append([c["category"], *(c["months"].get(m, 0.0) for m in months), c["total"]])
+    currency_ranges.append((first0, len(grid), 1, len(months) + 2))
+    grid.append([])
+
+    grid.append(["Transactions"])
+    header_rows0.append((len(grid), 5))
+    grid.append(["Date", "Description", "Category", "Type", "Amount"])
+    first0 = len(grid)
+    stmt = (select(Transaction.date, Transaction.description, Category.name, Transaction.transaction_type, Transaction.amount)
+            .join(Category).where(Transaction.deleted_at.is_(None), Transaction.date >= start, Transaction.date <= end)
+            .order_by(Transaction.date, Transaction.id))
+    for day, description, category, kind, amount in session.execute(stmt):
+        grid.append([day.isoformat(), description, category, kind.value, amount])
+    currency_ranges.append((first0, len(grid), 4, 5))
+
+    _rewrite_tab(sheets, spreadsheet_id, year, grid, header_rows0, [r for r in currency_ranges if r[0] < r[1]], chart_specs,
+                 currency.get(session).sheet_pattern)
+    sheets.merge_months(year, months, len(grid))
 
 
 def regenerate_monthly_breakdown(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str) -> None:
@@ -653,9 +747,18 @@ def regenerate_all(session: Session, sheets: GoogleSheetsService, spreadsheet_id
     """`on_tab(done, total)` is called before the first tab and after each one:
     with Google's calls-per-minute limit a full round takes minutes. Returns
     None if `should_stop` ended it early; the next round skips what's done."""
-    sheets = _ReportTabs(sheets, spreadsheet_id)
+    sheets = _ReportTabs(sheets, spreadsheet_id, session)
     periods = list(session.scalars(select(MonthlyPeriod).order_by(MonthlyPeriod.period_key)))
     views = list(session.scalars(select(SavedView)))
+    separate_from, years = periods_mod.first_separate_month(), {}
+    for p in periods:
+        if p.period_key < separate_from:
+            years.setdefault(p.period_key[:4], []).append(p.period_key)
+    # Someone's own tab with a year for a name is not ours to write in.
+    taken = sheets.not_ours(list(years)) | {v.name for v in views if v.name in years}
+    for year in taken:
+        del years[year]
+    months = [p for p in periods if p.period_key >= separate_from or p.period_key[:4] in taken]
 
     def saved_view(view: SavedView) -> None:
         gid = regenerate_saved_view_tab(session, sheets, spreadsheet_id, view)
@@ -665,7 +768,8 @@ def regenerate_all(session: Session, sheets: GoogleSheetsService, spreadsheet_id
     tabs = [
         lambda: regenerate_dashboard(session, sheets, spreadsheet_id),
         lambda: regenerate_config_tab(session, sheets, spreadsheet_id),
-        *(partial(regenerate_month_tab, session, sheets, spreadsheet_id, p) for p in periods),
+        *(partial(regenerate_month_tab, session, sheets, spreadsheet_id, p) for p in months),
+        *(partial(regenerate_year_tab, session, sheets, spreadsheet_id, year, years[year]) for year in years),
         lambda: regenerate_monthly_breakdown(session, sheets, spreadsheet_id),
         lambda: regenerate_weekly_summary(session, sheets, spreadsheet_id),
         lambda: regenerate_yearly_summary(session, sheets, spreadsheet_id),
@@ -679,6 +783,6 @@ def regenerate_all(session: Session, sheets: GoogleSheetsService, spreadsheet_id
         on_tab(done, len(tabs))
 
     return {
-        "dashboard": True, "months": len(periods), "monthly_breakdown": True, "weekly": True, "yearly": True,
+        "dashboard": True, "months": len(months), "years": len(years), "years_not_merged": sorted(taken), "monthly_breakdown": True, "weekly": True, "yearly": True,
         "saved_views": len(views),
     }

@@ -624,7 +624,7 @@ export function Settings() {
           </Button>
           <span className="w-full text-xs text-muted-foreground">
             Keeps the tab bar as Transactions, Dashboard, Yearly Summary, Monthly Breakdown, Weekly Summary, then
-            every monthly tab (2026-04, 2026-05, ...) in the order above - a new month is otherwise just appended
+            the tabs of the last three months and of each year before them in the order above - a new month is otherwise just appended
             wherever the tab bar happens to end. Runs on every sync too.
           </span>
           {reorderTabsMessage && <span className="w-full text-xs text-muted-foreground">{reorderTabsMessage}</span>}

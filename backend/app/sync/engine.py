@@ -301,7 +301,8 @@ def run_sync_cycle(session: Session, sheets: GoogleSheetsService, spreadsheet_id
     app_settings = AppSettingRepository(session)
     # Read before the tabs are written: a currency chosen meanwhile then differs
     # from this, and the next cycle writes them again.
-    written_for = f"{spreadsheet_id} {currency.get(session).code}"
+    # The same when a new month begins and another one is merged into its year.
+    written_for = f"{spreadsheet_id} {currency.get(session).code} {periods_mod.first_separate_month()}"
     data_changed = (
         pull_counts.get("created", 0) > 0
         or pull_counts.get("updated", 0) > 0
@@ -330,6 +331,9 @@ def run_sync_cycle(session: Session, sheets: GoogleSheetsService, spreadsheet_id
                 progress("reports", "skipped", {"paused": True})
             else:
                 summary["reports"] = result
+                for year in result.get("years_not_merged", []):
+                    sync_repo.log(f"The Sheet has a tab called {year} that isn't one of this app's reports, so it was left alone "
+                                  f"and the months of {year} keep their own tabs. Rename it to have them merged.", LogLevel.warn)
                 app_settings.set(REPORTS_WRITTEN_KEY, written_for)
                 session.commit()
                 progress("reports", "done", {})

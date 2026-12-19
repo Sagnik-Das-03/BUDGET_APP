@@ -32,6 +32,22 @@ matching `Transaction` rows it computed from ("N matching transactions found"
 in the UI) and a heuristic confidence label, so you can check the real
 evidence instead of only trusting the sentence.
 
+## Report tabs in the Sheet
+
+The last three months have a tab each. Anything older is merged into one tab per
+year, with the months side by side, the categories by month and every
+transaction. A tab per month would reach Google's limits after some years, and
+rewriting them all took minutes.
+
+- A month's tab is deleted only after its year's tab has been written and read
+  back, and only if it still is one of the app's own. The Transactions tab, where
+  your data is, is never part of this.
+- If you have a tab of your own called, say, `2025`, it is left alone and the
+  months of 2025 keep their tabs. The Sync Logs say so.
+- What was last written to each tab is remembered in the profile, so a restart
+  doesn't rewrite them. To get a fresh copy of a report tab, delete it: the next
+  change brings it back.
+
 ## How the self-learning feedback loop works
 
 This is real feedback-driven behavior change, but it is **not** model

@@ -52,6 +52,13 @@ class FakeGoogleSheetsService:
             return self.sheets[title]
         return self.create_sheet(spreadsheet_id, title)
 
+    def delete_sheets(self, spreadsheet_id: str, sheet_ids: list[int]) -> None:
+        for title in [t for t, i in self.sheets.items() if i in sheet_ids]:
+            del self.sheets[title], self.values[title]
+
+    def get_tops(self, spreadsheet_id: str, sheet_names: list[str]) -> dict[str, list[list]]:
+        return {n: self.get_rows(spreadsheet_id, n)[:20] for n in sheet_names}
+
     def reorder_sheets(self, spreadsheet_id: str, sheet_ids_in_order: list[int]) -> None:
         by_id = {sid: title for title, sid in self.sheets.items()}
         # dict insertion order doubles as "tab order" for get_sheets() below,

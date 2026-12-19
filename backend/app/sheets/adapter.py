@@ -163,7 +163,10 @@ class GoogleSheetsService:
         keep at least one sheet - deleting the last one is a real API error,
         left to the caller to avoid (shouldn't happen here: Transactions
         always exists alongside any saved-view tab)."""
-        body = {"requests": [{"deleteSheet": {"sheetId": sheet_id}}]}
+        self.delete_sheets(spreadsheet_id, [sheet_id])
+
+    def delete_sheets(self, spreadsheet_id: str, sheet_ids: list[int]) -> None:
+        body = {"requests": [{"deleteSheet": {"sheetId": i}} for i in sheet_ids]}
         with_retry(lambda: self._sheets.spreadsheets().batchUpdate(
             spreadsheetId=spreadsheet_id, body=body).execute())
 
@@ -185,10 +188,16 @@ class GoogleSheetsService:
     # ---------- values ----------
 
     def get_rows(self, spreadsheet_id: str, sheet_name: str) -> list[list[str]]:
-        rng = f"'{sheet_name}'!A1:Z100000"
+        rng = f"'{sheet_name}'!A:Z"
         result = with_retry(lambda: self._sheets.spreadsheets().values().get(
             spreadsheetId=spreadsheet_id, range=rng).execute())
         return result.get("values", [])
+
+    def get_tops(self, spreadsheet_id: str, sheet_names: list[str]) -> dict[str, list[list[str]]]:
+        """The first rows of several tabs, in one call."""
+        result = with_retry(lambda: self._sheets.spreadsheets().values().batchGet(
+            spreadsheetId=spreadsheet_id, ranges=[f"'{n}'!A1:Z20" for n in sheet_names]).execute())
+        return {n: r.get("values", []) for n, r in zip(sheet_names, result["valueRanges"])}
 
     def append_rows(self, spreadsheet_id: str, sheet_name: str, rows: list[list[Any]]) -> None:
         if not rows:
@@ -214,7 +223,7 @@ class GoogleSheetsService:
     def clear_and_write(self, spreadsheet_id: str, sheet_name: str, rows: list[list[Any]]) -> None:
         """Full-tab regeneration used by report tabs (monthly/weekly/yearly/Dashboard) -
         always rewritten wholesale from the DB, never incrementally patched."""
-        rng = f"'{sheet_name}'!A1:Z100000"
+        rng = f"'{sheet_name}'!A:Z"
         with_retry(lambda: self._sheets.spreadsheets().values().clear(
             spreadsheetId=spreadsheet_id, range=rng, body={}).execute())
         if rows:
