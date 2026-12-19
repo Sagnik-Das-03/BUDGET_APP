@@ -142,6 +142,16 @@ export function SpendingMap({ filters = {}, revealed = true, shown = null, onSho
   const fill = (d: string) => ({ background: colour(amount(byDay.get(d)), usual) });
   const label = (d: string) => `${write(d, { weekday: 'long', day: 'numeric', month: 'long' })}, ${money(amount(byDay.get(d)))}`;
 
+  // Of the days so far. Most months have a day without spending, so the lowest
+  // is the lowest with any.
+  const soFar = daysOf(period).filter(known);
+  const spentOn = soFar.filter((d) => amount(byDay.get(d)) > 0).sort((a, b) => amount(byDay.get(b)) - amount(byDay.get(a)));
+  const ends = [
+    { name: 'Highest', day: spentOn[0] },
+    ...(spentOn.length > 1 ? [{ name: 'Lowest', day: spentOn[spentOn.length - 1] }] : []),
+  ];
+  const without = soFar.length - spentOn.length;
+
   const before = addDays(period.date_from, -1);
   const after = addDays(period.date_to, 1);
   const enter = (z: number, d: string) => { go(z, d); box.current?.focus(); };
@@ -305,6 +315,20 @@ export function SpendingMap({ filters = {}, revealed = true, shown = null, onSho
         >
           {[months, month, week][zoom]()}
         </div>
+      </div>
+      <div className="mt-3 flex min-h-5 flex-wrap items-baseline gap-x-5 gap-y-1 text-sm" role="group" aria-label="Highest and lowest day">
+        {data && spentOn.length > 0 && ends.map(({ name, day }) => (
+          <button key={name} type="button" onClick={() => onDay(day)} className="group/end text-left">
+            <span className="text-muted-foreground">{name}</span>{' '}
+            <span className="font-semibold tabular-nums">{money(amount(byDay.get(day)))}</span>{' '}
+            <span className="underline underline-offset-2 group-hover/end:text-foreground">{write(day, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+          </button>
+        ))}
+        {data && soFar.length > 0 && (
+          <span className="text-muted-foreground">
+            {!spentOn.length ? 'No spending' : without ? `${without} day${without === 1 ? '' : 's'} without spending` : 'Spending every day'}
+          </span>
+        )}
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-2 text-xs text-muted-foreground">
         <span>Nothing</span>
