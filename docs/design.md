@@ -34,7 +34,7 @@ evidence instead of only trusting the sentence.
 
 ## Report tabs in the Sheet
 
-The last three months have a tab each. Anything older is merged into one tab per
+The current month has its own tab. Anything older is merged into one tab per
 year, with the months side by side, the categories by month and every
 transaction. A tab per month would reach Google's limits after some years, and
 rewriting them all took minutes.
