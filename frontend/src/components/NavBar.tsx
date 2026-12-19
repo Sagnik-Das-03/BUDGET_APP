@@ -12,6 +12,7 @@ import { useCapabilities } from '@/lib/useCapabilities';
 import { usePhoneInbox } from '@/lib/usePhoneInbox';
 import { SyncStatusWidget } from './SyncStatus';
 import { UserSwitcher } from './UserSwitcher';
+import { Version } from '@/components/Version'
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 
@@ -98,6 +99,7 @@ const BRAND = (
   <>
     <img src="/favicon.svg?v=2" alt="" className="size-6 shrink-0 rounded-md" />
     Budget Tracker
+    <Version />
   </>
 );
 
