@@ -198,12 +198,13 @@ class SearchParseIn(BaseModel):
 
 
 class SearchParseOut(BaseModel):
-    """Matches frontend/src/lib/types.ts's ViewFilters shape directly (year/
-    month as separate strings, not a date range) - a thin layer over the
-    Transactions page's own filter state, not a new query shape of its own,
-    so applying it is just calling each existing setter with these values."""
-    year: str
-    month: str
+    """The Transactions page's own filters (app/llm/search.py), so applying
+    it is just setting each of them."""
+    date_from: Optional[date_type] = None
+    date_to: Optional[date_type] = None
+    amount_min: Optional[float] = None
+    amount_max: Optional[float] = None
+    used_model: bool = False  # false: the rules understood all of it
     category: list[str]
     category_exclude: bool
     account: list[str]

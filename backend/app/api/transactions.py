@@ -72,11 +72,13 @@ def list_transactions(
     account: Optional[List[str]] = Query(None), account_exclude: bool = False,
     type: Optional[str] = None,
     date_from: Optional[date_type] = None, date_to: Optional[date_type] = None,
+    amount_min: Optional[float] = None, amount_max: Optional[float] = None,
     search: Optional[str] = None, session: Session = Depends(get_session),
 ):
     rows = _matching(
         session, category, account, year=year, month=month, category_exclude=category_exclude, account_exclude=account_exclude,
-        transaction_type=type, date_from=date_from, date_to=date_to, search=search,
+        transaction_type=type, date_from=date_from, date_to=date_to,
+        amount_min=amount_min, amount_max=amount_max, search=search,
     )
     return [_to_out(t) for t in rows]
 

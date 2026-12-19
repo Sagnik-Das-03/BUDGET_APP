@@ -22,6 +22,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { MultiSelectFilter } from '@/components/MultiSelectFilter';
+import { AmountFilter, type AmountRange } from '@/components/AmountFilter';
 import { WhenFilter, describeWhen } from '@/components/WhenFilter';
 import type { Period } from '@/components/SpendingMap';
 import { SaveViewPopover } from '@/components/SaveViewPopover';
@@ -78,6 +79,7 @@ function buildQueryParams(f: ViewFilters) {
     category: f.category.length ? f.category : undefined, category_exclude: f.categoryExclude,
     account: f.account.length ? f.account : undefined, account_exclude: f.accountExclude,
     type: f.type || undefined, search: f.search || undefined,
+    amount_min: f.amountMin || undefined, amount_max: f.amountMax || undefined,
   };
 }
 
@@ -131,12 +133,13 @@ export function Transactions() {
   const [accountExclude, setAccountExclude] = useState(false);
   const [type, setType] = useState('');
   const [search, setSearch] = useState('');
+  const [amount, setAmount] = useState<AmountRange>({ min: '', max: '' });
   // One day, or from one to another, instead of a year and month.
   const [dates, setDates] = useState({ from: '', to: '' });
   const filters = useMemo(() => ({
-    ...buildQueryParams({ year, month, category, categoryExclude, account, accountExclude, type, search }),
+    ...buildQueryParams({ year, month, category, categoryExclude, account, accountExclude, type, search, amountMin: amount.min, amountMax: amount.max }),
     date_from: dates.from || undefined, date_to: dates.to || undefined,
-  }), [year, month, category, categoryExclude, account, accountExclude, type, search, dates]);
+  }), [year, month, category, categoryExclude, account, accountExclude, type, search, amount, dates]);
   // A moment later, not on every key.
   const [appliedFilters, setAppliedFilters] = useState(filters);
   useEffect(() => {
@@ -379,7 +382,7 @@ export function Transactions() {
   });
 
   function currentFiltersSnapshot(): ViewFilters {
-    return { year, month, category, categoryExclude, account, accountExclude, type, search };
+    return { year, month, category, categoryExclude, account, accountExclude, type, search, amountMin: amount.min, amountMax: amount.max };
   }
 
   /** Shows this time: as a year or a month where it is one, so that the fields say so. */
@@ -399,7 +402,7 @@ export function Transactions() {
     const [from, to] = [params.get('from'), params.get('to')];
     const only = params.get('category');
     if (!only && !(from && to)) return;
-    if (only) { setCategory([only]); setCategoryExclude(false); setAccount([]); setAccountExclude(false); setType(''); setSearch(''); }
+    if (only) { setCategory([only]); setCategoryExclude(false); setAccount([]); setAccountExclude(false); setType(''); setSearch(''); setAmount({ min: '', max: '' }); }
     if (from && to) showPeriod({ date_from: from, date_to: to }); else showAllTime();
     setParams({}, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -415,10 +418,10 @@ export function Transactions() {
     setAiSearchDuration(null);
     setCategory([]); setCategoryExclude(false);
     setAccount([]); setAccountExclude(false);
-    setType(''); setSearch('');
+    setType(''); setSearch(''); setAmount({ min: '', max: '' });
   }
 
-  const narrowed = !!(category.length || account.length || type || search);
+  const narrowed = !!(category.length || account.length || type || search || amount.min || amount.max);
   const changed = narrowed || year !== CURRENT_YEAR || month !== CURRENT_MONTH || !!dates.from || !!dates.to;
   const when = { year, month, ...dates };
 
@@ -443,6 +446,7 @@ const saveView = useMutation({
     setCategory(view.filters.category); setCategoryExclude(view.filters.categoryExclude);
     setAccount(view.filters.account); setAccountExclude(view.filters.accountExclude);
     setType(view.filters.type); setSearch(view.filters.search);
+    setAmount({ min: view.filters.amountMin ?? '', max: view.filters.amountMax ?? '' });
   }
 
   const deleteViewMutation = useMutation({
@@ -516,7 +520,9 @@ const saveView = useMutation({
     mutationFn: (text: string) => api.searchParse(text),
     onSuccess: (parsed) => {
       setAiSearchDuration((Date.now() - aiSearchStartRef.current) / 1000);
-      setYear(parsed.year); setMonth(parsed.month); setDates({ from: '', to: '' });
+      if (parsed.date_from && parsed.date_to) showPeriod({ date_from: parsed.date_from, date_to: parsed.date_to });
+      else { showAllTime(); setDates({ from: parsed.date_from ?? '', to: parsed.date_to ?? '' }); }
+      setAmount({ min: String(parsed.amount_min ?? ''), max: String(parsed.amount_max ?? '') });
       setCategory(parsed.category); setCategoryExclude(parsed.category_exclude);
       setAccount(parsed.account); setAccountExclude(parsed.account_exclude);
       setType(parsed.type); setSearch(parsed.search);
@@ -601,7 +607,7 @@ const saveView = useMutation({
           <Input
             type="search" aria-label="Search transactions" value={search}
             placeholder="Search: zomato, >500, 450…"
-            title="Looks in the description, notes, category and account. Amounts work too: 450, >500, <200 or 500-1000."
+            title="Looks in the description, notes, category and account. Amounts work too: 450, >500, <200 or 500-1000. -salary leaves those out, zomato|swiggy finds either."
             onChange={(e) => { setSearch(e.target.value); aiSearch.reset(); setAiSearchDuration(null); }}
             onKeyDown={(e) => { if (e.key === 'Enter' && has('ai')) runAiSearch(); }}
             className={has('ai') ? 'h-10 pr-28 pl-9' : 'h-10 pl-9'}
@@ -610,7 +616,7 @@ const saveView = useMutation({
             <Button
               variant="ghost" size="sm" className="absolute top-1 right-1 text-primary hover:text-primary"
               disabled={aiSearch.isPending || !search.trim()} onClick={runAiSearch}
-              title={'Turns a sentence like "zomato last month" into filters, on this computer. Enter does the same.'}
+              title={'Turns a sentence like "food over 500 since June" into filters, on this computer. Enter does the same.'}
             >
               <Sparkles className="size-3.5" /> {aiSearch.isPending ? 'Thinking…' : 'Ask AI'}
             </Button>
@@ -619,7 +625,9 @@ const saveView = useMutation({
         {aiSearch.isError && <p className="text-sm text-destructive">{(aiSearch.error as Error).message}</p>}
         {!aiSearch.isPending && aiSearchDuration !== null && (
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            Filters set by AI in {aiSearchDuration.toFixed(1)}s <ModelBadge task="query_parse" />
+            {aiSearch.data?.used_model
+              ? <>Filters set by AI in {aiSearchDuration.toFixed(1)}s <ModelBadge task="query_parse" /></>
+              : 'Filters set from your words'}
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2">
@@ -661,6 +669,7 @@ const saveView = useMutation({
               <SelectItem value="Expense">Expense</SelectItem>
             </SelectContent>
           </Select>
+          <AmountFilter amount={amount} onChange={setAmount} />
           {changed && (
             <Button variant="ghost" size="sm" onClick={resetFilters}>
               <X className="size-4" /> Reset

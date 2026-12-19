@@ -205,6 +205,9 @@ export interface ViewFilters {
   accountExclude: boolean;
   type: string;
   search: string;
+  /** Missing in a view saved before there was an amount filter. */
+  amountMin?: string;
+  amountMax?: string;
 }
 
 export interface SavedView {
@@ -223,11 +226,12 @@ export interface QuickAddResult {
   account: string;
 }
 
-// Matches the backend's SearchParseOut (snake_case) - converted to
-// ViewFilters' camelCase shape where it's applied, in Transactions.tsx.
 export interface SearchParseResult {
-  year: string;
-  month: string;
+  date_from: string | null;
+  date_to: string | null;
+  amount_min: number | null;
+  amount_max: number | null;
+  used_model: boolean;
   category: string[];
   category_exclude: boolean;
   account: string[];

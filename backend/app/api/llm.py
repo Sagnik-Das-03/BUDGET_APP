@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 import time
 from datetime import date as date_type, timedelta
@@ -11,6 +12,7 @@ from app import currency
 from app.api.dashboard import _resolve_range as _dashboard_resolve_range
 from app.dashboard import calculations as calc
 from app.db import get_session
+from app.llm import search
 from app.llm.config import MODEL_DISPLAY_NAMES, TASK_MODEL
 from app.llm.router import llm_router
 from app.repositories.accounts import AccountRepository
@@ -25,6 +27,7 @@ from app.schemas import (
 from app.user_registry import registry
 
 router = APIRouter(prefix="/api/llm", tags=["llm"])
+logger = logging.getLogger("budget_tracker.llm")
 
 
 def _active_username() -> str:
@@ -301,94 +304,42 @@ def quick_add(payload: QuickAddIn, session: Session = Depends(get_session)):
 
 @router.post("/search_parse", response_model=SearchParseOut)
 def search_parse(payload: SearchParseIn, session: Session = Depends(get_session)):
-    """Turns a free-text search like "zomato last month" or "income excluding
-    salary this year" into the Transactions page's own ViewFilters shape, so
-    applying it is just calling each existing setter - see SearchParseOut's
-    docstring. Reuses the same "query_parse" task/model as Ask's extraction
-    step."""
+    """Turns a search like "zomato last month" or "food over 500 since june"
+    into the Transactions page's filters. See app/llm/search.py."""
     text = payload.text.strip()
     if not text:
         raise HTTPException(400, "Empty input")
+    return SearchParseOut(**vars(search.parse(session, text, date_type.today(), lambda words: _category_for(session, words))))
+
+
+def _category_for(session: Session, words: str) -> Optional[str]:
+    """Which category the model would look in for words that no transaction
+    has. None searches for the words themselves."""
     if not llm_router.available:
-        raise HTTPException(503, "AI features are not available")
-
-    categories = [c.name for c in CategoryRepository(session).list()]
-    accounts = [a.name for a in AccountRepository(session).list()]
-
-    schema = {
-        "type": "object",
-        "properties": {
-            "categories": {"type": "array", "items": {"type": "string", "enum": categories}},
-            "category_exclude": {"type": "boolean"},
-            "accounts": {"type": "array", "items": {"type": "string", "enum": accounts}},
-            "account_exclude": {"type": "boolean"},
-            "transaction_type": {"type": "string", "enum": ["Income", "Expense", "ANY"]},
-            "period": {"type": "string", "enum": ["this_month", "last_month", "this_year", "all_time", "specific_month"]},
-            "specific_year": {"type": "integer", "minimum": 2000, "maximum": 2100},
-            "specific_month": {"type": "integer", "minimum": 1, "maximum": 12},
-            "keyword": {"type": "string"},
-        },
-        "required": [
-            "categories", "category_exclude", "accounts", "account_exclude", "transaction_type",
-            "period", "specific_year", "specific_month", "keyword",
-        ],
-        "additionalProperties": False,
-    }
-    today = date_type.today()
-    prompt = (
-        f"Today's date: {today.isoformat()}\n"
-        f'Search query: "{text}"\n'
-        "Extract this as a structured filter for a transactions list."
-    )
-    system_message = (
-        "You convert a short free-text search into structured filters for a personal-finance transactions list.\n"
-        f"Available categories: {', '.join(categories)}.\n"
-        f"Available accounts: {', '.join(accounts)}.\n"
-        "categories: specific categories mentioned - leave empty for all.\n"
-        'category_exclude: true if the query means "excluding"/"not"/"aside from" these categories.\n'
-        "accounts: specific accounts mentioned - leave empty for all.\n"
-        "account_exclude: true if excluding these accounts.\n"
-        'transaction_type: "Income", "Expense", or "ANY" if unspecified.\n'
-        'period: "this_month", "last_month", "this_year", "all_time" (no time mentioned), or "specific_month" '
-        'if a specific month/year is named (e.g. "June 2026", "last September").\n'
-        "specific_year/specific_month: only meaningful when period is specific_month - the actual year and "
-        "month number named or implied (assume the most recent matching month if year is omitted).\n"
-        'keyword: a specific merchant/item/note mentioned that ISN\'T a category or account name above - e.g. '
-        '"Zomato", "Uber", "electricity" - leave "" if the query is just a category/account/time filter with '
-        "nothing else to search for."
-    )
+        return None
+    examples: dict[str, list[str]] = {}
+    for t in TransactionRepository(session).filter(date_from=date_type.today() - timedelta(days=180)):
+        of = examples.setdefault(t.category.name, [])
+        if len(of) < 4 and t.description not in of:
+            of.append(t.description[:40])
+    names = [c.name for c in CategoryRepository(session).list()]
+    listed = "\n".join(f"- {n}" + (f" (has: {', '.join(examples[n])})" if n in examples else "") for n in names)
     try:
         parsed = llm_router.complete_json(
-            "query_parse", prompt, system_message=system_message, schema=schema, max_output_tokens=100,
+            "query_parse", f'Words: "{words}"',
+            system_message=(
+                f"Someone searches their own transactions. Their categories:\n{listed}\n"
+                "Say which one category the words are another name for or belong to. Answer none if no category "
+                "clearly fits, or if the words are the name of a shop, a person or a place."
+            ),
+            schema={"type": "object", "properties": {"category": {"type": "string", "enum": [*names, "none"]}},
+                    "required": ["category"], "additionalProperties": False},
+            max_output_tokens=24,
         )
-    except Exception as e:
-        raise HTTPException(503, f"Couldn't parse that search ({e}).") from e
-
-    categories_in = [c for c in (parsed.get("categories") or []) if c in categories]
-    accounts_in = [a for a in (parsed.get("accounts") or []) if a in accounts]
-    ttype = parsed.get("transaction_type")
-    ttype = ttype if ttype in ("Income", "Expense") else ""
-    keyword = (parsed.get("keyword") or "").strip()[:80]
-
-    period = parsed.get("period")
-    if period == "this_month":
-        year, month = str(today.year), str(today.month)
-    elif period == "last_month":
-        last_month_date = today.replace(day=1) - timedelta(days=1)
-        year, month = str(last_month_date.year), str(last_month_date.month)
-    elif period == "this_year":
-        year, month = str(today.year), ""
-    elif period == "specific_month":
-        y, m = parsed.get("specific_year"), parsed.get("specific_month")
-        year = str(y) if isinstance(y, int) else ""
-        month = str(m) if isinstance(m, int) and year else ""
-    else:  # all_time or unrecognized
-        year, month = "", ""
-
-    return SearchParseOut(
-        year=year, month=month, category=categories_in, category_exclude=bool(parsed.get("category_exclude")),
-        account=accounts_in, account_exclude=bool(parsed.get("account_exclude")), type=ttype, search=keyword,
-    )
+    except Exception:
+        logger.exception("The model couldn't place a search's words")
+        return None
+    return parsed["category"] if parsed.get("category") in names else None
 
 
 @router.get("/insight", response_model=InsightOut)

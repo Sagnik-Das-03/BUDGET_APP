@@ -209,6 +209,9 @@ cd backend
 python -m scripts.bench_llm        # or: --tasks categorize, --models qwen3_0_6b
 ```
 
+`python -m scripts.grade_search` grades Ask AI on the Transactions page the same way:
+sentences with the filters they should become, on made-up transactions.
+
 ### Python version
 
 `run.bat` uses Python 3.13 (`py -3.13`) in its own environment, whatever else is
