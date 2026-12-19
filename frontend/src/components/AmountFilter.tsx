@@ -10,7 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 export interface AmountRange { min: string; max: string }
 
 export function describeAmount({ min, max }: AmountRange): string {
-  if (min && max) return min === max ? fmtMoneyExact(Number(min)) : `${fmtMoneyExact(Number(min))} – ${fmtMoneyExact(Number(max))}`;
+  if (min && max) return min === max ? fmtMoneyExact(Number(min)) : `${fmtMoneyExact(Number(min))} â€“ ${fmtMoneyExact(Number(max))}`;
   if (min) return `${fmtMoneyExact(Number(min))} or more`;
   return max ? `Up to ${fmtMoneyExact(Number(max))}` : 'Amount';
 }
