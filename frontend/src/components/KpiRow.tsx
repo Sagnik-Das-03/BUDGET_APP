@@ -7,17 +7,13 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, GripVertical, Info, Settings, X } from 'lucide-react';
+import { MASK } from '../lib/mask';
 import { useLocalStorage } from '../lib/useLocalStorage';
 import { useTileSensors } from '../lib/useTileSensors';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
-
-// Masked in place of the real value/sub-text while numbers are hidden - a
-// fixed string rather than something derived from the real value's length,
-// so the mask itself can't leak a hint (e.g. "big number vs small number").
-export const MASK = '••••••';
 
 export interface KpiTileData {
   id: string;

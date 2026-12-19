@@ -349,6 +349,25 @@ export interface RecurringList {
   ignored: RecurringPayment[];
 }
 
+export interface SpendingDay {
+  date: string;
+  spent: number;
+  /** Monthly bills, not in `spent`. */
+  bills: number;
+  items: { name: string; category: string; amount: number; bill: boolean }[];
+}
+
+export interface SpendingDays {
+  today: string;
+  /** The first day anything was spent. */
+  first: string;
+  /** A usual day on which something is spent; null without any. */
+  usual: number | null;
+  usual_with_bills: number | null;
+  days: SpendingDay[];
+  due: { date: string; name: string; amount: number }[];
+}
+
 export type Forecast = { ready: false } | {
   ready: true;
   month: string;
@@ -632,4 +651,4 @@ export interface PhoneQueue {
 
 export type Feature =
   'import' | 'conflicts' | 'compare' | 'trash' | 'settings' | 'sync_logs' | 'ai' | 'admin' | 'docs' |
-  'account_view' | 'phone_inbox' | 'phone_queue' | 'recurring';
+  'account_view' | 'phone_inbox' | 'phone_queue' | 'recurring' | 'calendar';

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react';
 import { api, type DateBounds } from '../lib/api';
-import { monthToDateBounds, shiftMonthValue, thisMonthValue, thisWeekValue, todayValue, weekBounds } from '../lib/dates';
+import { addDays, monthToDateBounds, shiftMonthValue, thisMonthValue, thisWeekValue, todayValue, weekBounds } from '../lib/dates';
 import { fmtMoney, fmtMoneyExact, fmtMoneySigned, fmtPct } from '../lib/format';
 import type { CategoryDrilldownNode } from '../lib/types';
 import { ChangeBar } from '../components/ChangeBar';
@@ -15,11 +15,6 @@ type Span = { date_from: string; date_to: string };
 const SHOWN = 8; // transactions per category and period
 
 const day = (iso: string) => new Date(`${iso}T00:00:00`);
-const moveDays = (iso: string, by: number) => {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + by);
-  return d.toISOString().slice(0, 10);
-};
 
 /** Both always cover the same days, so a period that has only begun isn't
  * held against a complete one. */
@@ -34,7 +29,7 @@ function presets(): { key: string; label: string; now: Span; before: Span }[] {
   return [
     { key: 'month', label: 'Last month', now, before: monthToDateBounds(shiftMonthValue(month, -1), date) },
     { key: 'year-ago', label: 'Same month last year', now, before: monthToDateBounds(shiftMonthValue(month, -12), date) },
-    { key: 'week', label: 'Last week', now: { date_from: monday, date_to: today }, before: { date_from: moveDays(monday, -7), date_to: moveDays(today, -7) } },
+    { key: 'week', label: 'Last week', now: { date_from: monday, date_to: today }, before: { date_from: addDays(monday, -7), date_to: addDays(today, -7) } },
     { key: 'year', label: 'Last year', now: { date_from: `${year}-01-01`, date_to: today }, before: { date_from: `${year - 1}-01-01`, date_to: lastYear } },
   ];
 }

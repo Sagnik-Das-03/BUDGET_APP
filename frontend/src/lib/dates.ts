@@ -38,6 +38,20 @@ export function monthToDateBounds(periodKey: string, dayCount: number): { date_f
   return { date_from: iso(from), date_to: iso(to) };
 }
 
+export function addDays(day: string, by: number): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + by);
+  return iso(d);
+}
+
+/** Monday is 0. */
+export const weekday = (day: string) => (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
+
+/** All of a "YYYY-MM" month, also when it isn't over yet. */
+export function monthSpan(month: string): { date_from: string; date_to: string } {
+  return monthToDateBounds(month, 31);
+}
+
 /** Inclusive [date_from, date_to] Jan 1 - Dec 31 bounds for a "YYYY" year value. */
 export function yearBounds(year: string): { date_from: string; date_to: string } {
   return { date_from: `${year}-01-01`, date_to: `${year}-12-31` };

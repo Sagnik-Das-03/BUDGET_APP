@@ -7,7 +7,7 @@ import { Telescope, TriangleAlert } from 'lucide-react';
 import { api } from '../lib/api';
 import { fmtMoney, fmtPct } from '../lib/format';
 import type { Forecast } from '../lib/types';
-import { MASK } from './KpiRow';
+import { MASK } from '../lib/mask';
 import { useCapabilities } from '../lib/useCapabilities';
 import { usePalette } from '../lib/usePalette';
 import { useIsDark } from '@/lib/useIsDark';

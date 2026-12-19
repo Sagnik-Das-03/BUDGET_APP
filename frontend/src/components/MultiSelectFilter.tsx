@@ -18,25 +18,16 @@ interface MultiSelectFilterProps {
   onSelectedChange: (values: string[]) => void;
   exclude: boolean;
   onExcludeChange: (exclude: boolean) => void;
-  /** Called (in addition to closing the popover) when "Apply" is clicked - lets the
-   * caller re-run its filter query immediately instead of waiting for a separate,
-   * page-level "Filter" button. */
-  onApply?: () => void;
   className?: string;
 }
 
 export function MultiSelectFilter({
-  label, options, selected, onSelectedChange, exclude, onExcludeChange, onApply, className,
+  label, options, selected, onSelectedChange, exclude, onExcludeChange, className,
 }: MultiSelectFilterProps) {
   const [open, setOpen] = useState(false);
 
   function toggle(value: string, checked: boolean) {
     onSelectedChange(checked ? [...selected, value] : selected.filter((v) => v !== value));
-  }
-
-  function applyAndClose() {
-    onApply?.();
-    setOpen(false);
   }
 
   const triggerLabel = selected.length === 0
@@ -77,8 +68,8 @@ export function MultiSelectFilter({
               Clear
             </Button>
           )}
-          <Button size="sm" className="h-7 flex-1 text-xs" onClick={applyAndClose}>
-            Apply
+          <Button size="sm" className="h-7 flex-1 text-xs" onClick={() => setOpen(false)}>
+            Done
           </Button>
         </div>
       </PopoverContent>

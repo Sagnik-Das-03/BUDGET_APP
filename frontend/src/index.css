@@ -31,6 +31,10 @@
   --chart-3: #4a3aa7;
   --chart-4: #008300;
   --chart-5: #1baf7a;
+
+  --heat-low: #86cf9a;
+  --heat-usual: #f5e6a6;
+  --heat-high: #f08377;
 }
 
 .dark {
@@ -59,6 +63,10 @@
   --chart-3: #8b7ae8;
   --chart-4: #34c759;
   --chart-5: #3ddba0;
+
+  --heat-low: #1d6640;
+  --heat-usual: #66561c;
+  --heat-high: #a5322e;
 }
 
 @theme inline {

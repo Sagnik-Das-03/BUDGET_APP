@@ -21,6 +21,7 @@ account_view: { desktop: true, android: true, routes: [/api/account_view] }     
 phone_inbox: { desktop: true, android: false, routes: [/api/phone_inbox], needs_writing: true } # Phone page: link a phone, accept what it sends
 phone_queue: { desktop: false, android: true, routes: [/api/phone_queue, /api/link] }          # Queue page: add on the phone, send to the desktop
 recurring:  { desktop: true, android: true,  routes: [/api/recurring] }                         # Recurring page (bills, set-aside money and income found by themselves)
+calendar:   { desktop: true, android: true,  routes: [/api/transactions/days] }               # Spending by day, green to red: Dashboard card, and Calendar on the Transactions page
 compare:    { desktop: true, android: true }                                                  # Compare page
 trash:      { desktop: true, android: true,  routes: [/api/transactions/trash] }              # Trash page
 settings:   { desktop: true, android: true }                                                  # Settings page (view-only on the phone)

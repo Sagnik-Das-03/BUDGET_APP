@@ -1,4 +1,6 @@
 import json
+import operator
+import re
 from datetime import date as date_type, datetime, timedelta
 
 from sqlalchemy import and_, func, or_, select, update
@@ -12,6 +14,40 @@ from typing import Optional
 # trusting it as a "rule" worth auto-filling from, rather than a coincidence -
 # see suggest_from_rules() below.
 RECURRING_RULE_MIN_COUNT = 3
+
+
+# "a phrase", > 500 with or without the space, or a word.
+_SEARCH_TERM = re.compile(r'"[^"]+"|[<>]=?\s*[₹$€£]?[\d,.]+|\S+')
+_AMOUNT = re.compile(r"(?P<op>[<>]=?)?\s*[₹$€£]?(?P<low>\d[\d,]*(?:\.\d+)?)(?:-(?P<high>\d[\d,]*(?:\.\d+)?))?")
+
+
+def _search_conditions(search: str) -> list:
+    """Every word has to be there, in any order: in the description, the notes,
+    the category or the account. A number also finds that amount (450 finds
+    450.50 too); >500, <=200 and 500-1000 look at amounts."""
+    conditions = []
+    for term in _SEARCH_TERM.findall(search):
+        word = term.strip('"').strip().lower()
+        if not word:
+            continue
+        number = _AMOUNT.fullmatch(term)
+        amount = None
+        if number:
+            low = float(number["low"].replace(",", ""))
+            if number["op"]:
+                compare = {">": operator.gt, ">=": operator.ge, "<": operator.lt, "<=": operator.le}[number["op"]]
+                conditions.append(compare(Transaction.amount, low))
+                continue
+            high = number["high"]
+            amount = (Transaction.amount.between(low, float(high.replace(",", ""))) if high
+                      else and_(Transaction.amount >= low, Transaction.amount < low + (1 if low == int(low) else 0.01)))
+
+        def has(column):
+            return func.lower(column).contains(word, autoescape=True)
+        found = [has(Transaction.description), has(Transaction.notes),
+                 Transaction.category.has(has(Category.name)), Transaction.account.has(has(Account.name))]
+        conditions.append(or_(*found) if amount is None else or_(amount, *found))
+    return conditions
 
 
 class TransactionRepository:
@@ -92,8 +128,7 @@ class TransactionRepository:
         if date_to:
             stmt = stmt.where(Transaction.date <= date_to)
         if search:
-            like = f"%{search.strip()}%"
-            stmt = stmt.where(Transaction.description.ilike(like))
+            stmt = stmt.where(*_search_conditions(search))
         stmt = stmt.order_by(Transaction.date.desc(), Transaction.id.desc())
         return list(self.session.scalars(stmt))
 

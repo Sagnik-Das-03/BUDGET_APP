@@ -1,6 +1,6 @@
 import type {
   Account, AccountInfo, AccountViewData, AppUser, AskResponse, Budget, BudgetAlert, BudgetVsActual, Category, CategoryDrilldownNode,
-  CategoryGroup, Forecast, KpiDefinition, KpiFormat, KpiPreview, KpiValue, RecurringList, KpiVariable,
+  CategoryGroup, Forecast, KpiDefinition, SpendingDays, KpiFormat, KpiPreview, KpiValue, RecurringList, KpiVariable,
   CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow, CurrencySetting,
   EssentialSplit, Highlights, ImportCommitResult, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
   MonthlyBreakdownRow, NearbyPhone, PhoneInbox, PhoneQueue, ProfileSync, QuickAddResult, RecurringIncomeSuggestion, SavedView, SavingsGoalProgress, SavingsStreak,
@@ -42,7 +42,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return ct.includes('application/json') ? res.json() : (undefined as T);
 }
 
-type QueryValue = string | number | boolean | string[] | undefined;
+export type QueryValue = string | number | boolean | string[] | undefined;
 
 function qs(params: Record<string, QueryValue>): string {
   const parts: string[] = [];
@@ -144,6 +144,8 @@ export const api = {
   // ---------- transactions ----------
   listTransactions: (filters: Record<string, QueryValue>) =>
     request<Transaction[]>(`/api/transactions${qs(filters)}`),
+  spendingDays: (year: number, filters: Record<string, QueryValue>) =>
+    request<SpendingDays>(`/api/transactions/days${qs({ ...filters, year })}`),
   createTransaction: (payload: Record<string, unknown>) =>
     request<Transaction>('/api/transactions', { method: 'POST', body: JSON.stringify(payload) }),
   updateTransaction: (id: string, payload: Record<string, unknown>) =>

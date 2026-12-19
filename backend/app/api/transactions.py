@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app._pydantic_compat import model_to_dict
+from app.dashboard import days
 from app.db import get_session
 from app.models import Account, Category, SyncStatus, Transaction, TransactionType
 from app.repositories.accounts import AccountRepository
@@ -57,6 +58,13 @@ def _to_trash_out(txn: Transaction) -> TransactionTrashOut:
     )
 
 
+def _matching(session: Session, category: Optional[List[str]], account: Optional[List[str]], **filters) -> list[Transaction]:
+    cat_repo, acct_repo = CategoryRepository(session), AccountRepository(session)
+    category_ids = [c.id for c in (cat_repo.get_by_name(n) for n in category) if c] if category else None
+    account_ids = [a.id for a in (acct_repo.get_by_name(n) for n in account) if a] if account else None
+    return TransactionRepository(session).filter(category_ids=category_ids, account_ids=account_ids, **filters)
+
+
 @router.get("", response_model=list[TransactionOut])
 def list_transactions(
     year: Optional[int] = None, month: Optional[int] = None,
@@ -66,17 +74,26 @@ def list_transactions(
     date_from: Optional[date_type] = None, date_to: Optional[date_type] = None,
     search: Optional[str] = None, session: Session = Depends(get_session),
 ):
-    repo = TransactionRepository(session)
-    cat_repo = CategoryRepository(session)
-    acct_repo = AccountRepository(session)
-    category_ids = [c.id for c in (cat_repo.get_by_name(n) for n in category) if c] if category else None
-    account_ids = [a.id for a in (acct_repo.get_by_name(n) for n in account) if a] if account else None
-    rows = repo.filter(
-        year=year, month=month, category_ids=category_ids, category_exclude=category_exclude,
-        account_ids=account_ids, account_exclude=account_exclude,
+    rows = _matching(
+        session, category, account, year=year, month=month, category_exclude=category_exclude, account_exclude=account_exclude,
         transaction_type=type, date_from=date_from, date_to=date_to, search=search,
     )
     return [_to_out(t) for t in rows]
+
+
+@router.get("/days")
+def spending_days(
+    year: int = Query(ge=1900, le=9998),
+    category: Optional[List[str]] = Query(None), category_exclude: bool = False,
+    account: Optional[List[str]] = Query(None), account_exclude: bool = False,
+    search: Optional[str] = None, session: Session = Depends(get_session),
+):
+    """Spending per day for the calendar, with the list's filters."""
+    shown = None
+    if category or account or search:
+        shown = {t.id for t in _matching(session, category, account, category_exclude=category_exclude,
+                                         account_exclude=account_exclude, search=search)}
+    return days.by_day(session, year, shown)
 
 
 @router.post("", response_model=TransactionOut)

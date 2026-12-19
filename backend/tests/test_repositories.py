@@ -174,3 +174,26 @@ def test_transaction_ids_increment_per_year(session):
     assert t1.transaction_id == "TXN-2026-000001"
     assert t2.transaction_id == "TXN-2026-000002"
     assert t3.transaction_id == "TXN-2027-000001"  # new year restarts the sequence
+
+
+def test_search_looks_everywhere_and_at_amounts(session):
+    account = AccountRepository(session).get_or_create("HDFC Card")
+    repo, categories = TransactionRepository(session), CategoryRepository(session)
+    for description, amount, category, notes in [
+        ("Zomato dinner", 450.50, "Food-Order", None), ("Zomato lunch", 900, "Food-Order", "with the team"),
+        ("Order 450-B", 2000, "Shopping", None), ("100% juice", 80, "Quick-Commerce", None),
+    ]:
+        repo.create(date=date(2026, 12, 1), description=description, amount=amount, transaction_type=TransactionType.expense,
+                    category=categories.get_by_name(category), account=account, notes=notes)
+
+    def find(search):
+        return sorted(t.description for t in repo.filter(search=search))
+    assert find("dinner ZOMATO") == ["Zomato dinner"]
+    assert find('"dinner zomato"') == [] and find('"zomato d"') == ["Zomato dinner"]
+    assert find("team") == ["Zomato lunch"] and find("shopping") == ["Order 450-B"] and len(find("hdfc")) == 4
+    assert find("450") == ["Order 450-B", "Zomato dinner"]
+    assert find(">500") == find("> ₹500") == ["Order 450-B", "Zomato lunch"]
+    assert find("zomato <=450.50") == ["Zomato dinner"] and find(">=2,000") == ["Order 450-B"]
+    assert find("400-900") == ["Zomato dinner", "Zomato lunch"]
+    assert find("100%") == ["100% juice"] and find("%") == ["100% juice"] and find("_") == []
+    assert len(find("  ")) == 4 and find("450-b") == ["Order 450-B"]

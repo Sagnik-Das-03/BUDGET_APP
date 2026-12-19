@@ -13,6 +13,7 @@ import { CategoryChart } from '../components/CategoryChart';
 import { BudgetChart } from '../components/BudgetChart';
 import { InsightChip, InsightPanel } from '../components/InsightCard';
 import { ForecastCard } from '../components/ForecastCard';
+import { SpendingMapCard } from '../components/SpendingMapCard';
 import { SpendingChange } from '../components/SpendingChange';
 import { CategoryConsistency } from '../components/CategoryConsistency';
 import { SpendingPatternCard } from '../components/SpendingPatternCard';
@@ -346,6 +347,7 @@ export function Dashboard() {
         handle
         className="flex flex-wrap gap-5"
         items={[
+          ...(has('calendar') ? [{ id: 'spending-map', node: resizableChart('spending-map', <SpendingMapCard revealed={revealed} />), style: chartItemStyle('spending-map', '100%') }] : []),
           { id: 'trend', node: resizableChart('trend', <TrendChart data={trend.data} />), style: chartItemStyle('trend', '100%') },
           { id: 'category', node: resizableChart('category', <CategoryChart tree={categoryTree.data} rangeLabel={categoryLabel} />), style: chartItemStyle('category') },
           { id: 'budget', node: resizableChart('budget', <BudgetChart rows={budget.data} />), style: chartItemStyle('budget') },

@@ -1,10 +1,12 @@
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Lock, Pencil, Plus, Search, Sparkles,
+  ArrowDown, ArrowUp, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Lock, Pencil, Plus, Search, Sparkles,
   Trash2, Unlock, X,
 } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
+import { monthSpan, yearBounds } from '../lib/dates';
 import { fmtMoney, fmtMoneyExact } from '../lib/format';
 import { useLocalStorage } from '../lib/useLocalStorage';
 import { useConfirmDialog } from '../lib/useConfirmDialog';
@@ -20,6 +22,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { MultiSelectFilter } from '@/components/MultiSelectFilter';
+import { DateFilter } from '@/components/DateFilter';
+import { SpendingMap, type Period } from '@/components/SpendingMap';
 import { SaveViewPopover } from '@/components/SaveViewPopover';
 import { ModelBadge } from '@/components/ModelBadge';
 import { useCapabilities } from '@/lib/useCapabilities';
@@ -120,18 +124,29 @@ export function Transactions() {
   const [accountExclude, setAccountExclude] = useState(false);
   const [type, setType] = useState('');
   const [search, setSearch] = useState('');
-  const [appliedFilters, setAppliedFilters] = useState(
-    buildQueryParams({
-      year: CURRENT_YEAR, month: CURRENT_MONTH, category: [], categoryExclude: false,
-      account: [], accountExclude: false, type: '', search: '',
-    }),
-  );
+  // One day, or from one to another, instead of a year and month.
+  const [dates, setDates] = useState({ from: '', to: '' });
+  const filters = useMemo(() => ({
+    ...buildQueryParams({ year, month, category, categoryExclude, account, accountExclude, type, search }),
+    date_from: dates.from || undefined, date_to: dates.to || undefined,
+  }), [year, month, category, categoryExclude, account, accountExclude, type, search, dates]);
+  // A moment later, not on every key.
+  const [appliedFilters, setAppliedFilters] = useState(filters);
+  useEffect(() => {
+    const timer = setTimeout(() => setAppliedFilters(filters), 250);
+    return () => clearTimeout(timer);
+  }, [filters]);
+  useEffect(() => {
+    setSelected(new Set());
+    setPage(1);
+  }, [appliedFilters]);
   const [showAddForm, setShowAddForm] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [newRows, setNewRows] = useState<NewRow[]>([emptyRow()]);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useLocalStorage('budget_tracker.transactionsPageSize', 50);
   const [dateSortDir, setDateSortDir] = useLocalStorage<'asc' | 'desc'>('budget_tracker.transactionsDateSort', 'desc');
+  const [mapOpen, setMapOpen] = useLocalStorage('transactions.mapOpen', false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
   const [quickAddText, setQuickAddText] = useState('');
@@ -176,6 +191,7 @@ export function Transactions() {
   const transactions = useQuery({
     queryKey: ['transactions', appliedFilters],
     queryFn: () => api.listTransactions(appliedFilters),
+    placeholderData: keepPreviousData,
   });
 
   // A fixed-amount income (salary, say) recurring 3+ months that hasn't
@@ -357,26 +373,50 @@ export function Transactions() {
     return { year, month, category, categoryExclude, account, accountExclude, type, search };
   }
 
-  function applyFilters() {
-    setAppliedFilters(buildQueryParams(currentFiltersSnapshot()));
-    setSelected(new Set());
-    setPage(1);
+  /** Shows this time: as a year or a month where it is one, so that the fields say so. */
+  function showPeriod({ date_from, date_to }: Period) {
+    const whole = yearBounds(date_from.slice(0, 4));
+    const inMonth = monthSpan(date_from.slice(0, 7));
+    const isYear = date_from === whole.date_from && date_to === whole.date_to;
+    const isMonth = date_from === inMonth.date_from && date_to === inMonth.date_to;
+    setYear(isYear || isMonth ? date_from.slice(0, 4) : '');
+    setMonth(isMonth ? String(Number(date_from.slice(5, 7))) : '');
+    setDates(isYear || isMonth ? { from: '', to: '' } : { from: date_from, to: date_to });
   }
 
+  // Where the map goes when the fields change. Null: they don't say one time.
+  let shownPeriod: Period | null = null;
+  if (dates.from && dates.to) shownPeriod = { date_from: dates.from, date_to: dates.to };
+  else if (/^\d{4}$/.test(year)) shownPeriod = month ? monthSpan(`${year}-${month.padStart(2, '0')}`) : yearBounds(year);
+  const mapFilters = useMemo(() => ({
+    category: appliedFilters.category, category_exclude: appliedFilters.category_exclude,
+    account: appliedFilters.account, account_exclude: appliedFilters.account_exclude, search: appliedFilters.search,
+  }), [appliedFilters]);
+
+  /** Pressing the same day again goes back to its month. */
+  function pickDay(day: string) {
+    showPeriod(dates.from === day && dates.to === day ? monthSpan(day.slice(0, 7)) : { date_from: day, date_to: day });
+  }
+
+  // The Dashboard's map opens a day, week, month or year here.
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    const [from, to] = [params.get('from'), params.get('to')];
+    if (!from || !to) return;
+    showPeriod({ date_from: from, date_to: to });
+    if (params.has('map')) setMapOpen(true);
+    setParams({}, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params]);
+
   function clearFilters() {
-    setYear(''); setMonth('');
+    setYear(''); setMonth(''); setDates({ from: '', to: '' });
     setCategory([]); setCategoryExclude(false);
     setAccount([]); setAccountExclude(false);
     setType(''); setSearch('');
-    setAppliedFilters(buildQueryParams({
-      year: '', month: '', category: [], categoryExclude: false,
-      account: [], accountExclude: false, type: '', search: '',
-    }));
-    setSelected(new Set());
-    setPage(1);
   }
 
-  const hasActiveFilters = !!(year || month || category.length || account.length || type || search);
+  const hasActiveFilters = !!(year || month || dates.from || dates.to || category.length || account.length || type || search);
 
 const saveView = useMutation({
     // Saved views are category/type/search presets, not a snapshot frozen to
@@ -395,15 +435,10 @@ const saveView = useMutation({
     // on the view (older views saved before this change may still have one
     // baked in) - a saved view is a reusable category/type filter, not a
     // pin to a specific month.
-    const year = CURRENT_YEAR;
-    const month = CURRENT_MONTH;
-    setYear(year); setMonth(month);
+    setYear(CURRENT_YEAR); setMonth(CURRENT_MONTH); setDates({ from: '', to: '' });
     setCategory(view.filters.category); setCategoryExclude(view.filters.categoryExclude);
     setAccount(view.filters.account); setAccountExclude(view.filters.accountExclude);
     setType(view.filters.type); setSearch(view.filters.search);
-    setAppliedFilters(buildQueryParams({ ...view.filters, year, month }));
-    setSelected(new Set());
-    setPage(1);
   }
 
   const deleteViewMutation = useMutation({
@@ -478,16 +513,10 @@ const saveView = useMutation({
     mutationFn: (text: string) => api.searchParse(text),
     onSuccess: (parsed) => {
       setAiSearchDuration((Date.now() - aiSearchStartRef.current) / 1000);
-      setYear(parsed.year); setMonth(parsed.month);
+      setYear(parsed.year); setMonth(parsed.month); setDates({ from: '', to: '' });
       setCategory(parsed.category); setCategoryExclude(parsed.category_exclude);
       setAccount(parsed.account); setAccountExclude(parsed.account_exclude);
       setType(parsed.type); setSearch(parsed.search);
-      setAppliedFilters(buildQueryParams({
-        year: parsed.year, month: parsed.month, category: parsed.category, categoryExclude: parsed.category_exclude,
-        account: parsed.account, accountExclude: parsed.account_exclude, type: parsed.type, search: parsed.search,
-      }));
-      setSelected(new Set());
-      setPage(1);
     },
   });
 
@@ -600,14 +629,22 @@ const saveView = useMutation({
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Input type="number" placeholder="Year" value={year} onChange={(e) => setYear(e.target.value)} className="w-24" />
-        <Select value={month || ANY} onValueChange={(v) => setMonth(v === ANY ? '' : v)}>
+        <Input type="number" placeholder="Year" value={year} onChange={(e) => { setYear(e.target.value); setDates({ from: '', to: '' }); }} className="w-24" />
+        <Select value={month || ANY} onValueChange={(v) => { setMonth(v === ANY ? '' : v); setDates({ from: '', to: '' }); }}>
           <SelectTrigger size="sm" className="w-[130px]"><SelectValue placeholder="Any month" /></SelectTrigger>
           <SelectContent>
             <SelectItem value={ANY}>Any month</SelectItem>
             {MONTHS.map((m, i) => <SelectItem key={m} value={String(i + 1)}>{m}</SelectItem>)}
           </SelectContent>
         </Select>
+        <DateFilter
+          from={dates.from} to={dates.to}
+          onChange={(from, to) => {
+            setDates({ from, to });
+            // Without days it's this month again, rather than everything.
+            setYear(from || to ? '' : CURRENT_YEAR); setMonth(from || to ? '' : CURRENT_MONTH);
+          }}
+        />
         <MultiSelectFilter
           label="Category"
           options={categories.data?.map((c) => ({ value: c.name, label: c.name })) ?? []}
@@ -615,7 +652,6 @@ const saveView = useMutation({
           onSelectedChange={setCategory}
           exclude={categoryExclude}
           onExcludeChange={setCategoryExclude}
-          onApply={applyFilters}
         />
         <MultiSelectFilter
           label="Account"
@@ -624,7 +660,6 @@ const saveView = useMutation({
           onSelectedChange={setAccount}
           exclude={accountExclude}
           onExcludeChange={setAccountExclude}
-          onApply={applyFilters}
         />
         <Select value={type || ANY} onValueChange={(v) => setType(v === ANY ? '' : v)}>
           <SelectTrigger size="sm" className="w-[130px]"><SelectValue placeholder="Any type" /></SelectTrigger>
@@ -634,8 +669,19 @@ const saveView = useMutation({
             <SelectItem value="Expense">Expense</SelectItem>
           </SelectContent>
         </Select>
-        <Input type="text" placeholder="Search description…" value={search} onChange={(e) => setSearch(e.target.value)} className="w-56" />
-        <Button variant="outline" size="sm" onClick={applyFilters}>Filter</Button>
+        <Input
+          type="search" placeholder="Search: zomato, >500, 450…" aria-label="Search transactions" value={search}
+          title="Looks in the description, notes, category and account. Amounts work too: 450, >500, <200 or 500-1000."
+          onChange={(e) => setSearch(e.target.value)} className="w-64"
+        />
+        {has('calendar') && (
+          <Button
+            variant="outline" size="sm" aria-pressed={mapOpen} className="aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+            onClick={() => setMapOpen(!mapOpen)}
+          >
+            <CalendarDays className="size-4" /> Calendar
+          </Button>
+        )}
         {hasActiveFilters && (
           <Button variant="ghost" size="sm" onClick={clearFilters}>
             <X className="size-4" /> Clear
@@ -696,6 +742,14 @@ const saveView = useMutation({
               ))}
             </TableBody>
           </Table>
+        </Card>
+      )}
+
+      {has('calendar') && mapOpen && (
+        <Card className="mb-4 px-5 py-4">
+          {type === 'Income'
+            ? <p className="text-sm text-muted-foreground">The calendar shows spending. Choose another type to see it.</p>
+            : <SpendingMap filters={mapFilters} shown={shownPeriod} onShow={showPeriod} onDay={pickDay} />}
         </Card>
       )}
 

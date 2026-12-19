@@ -70,15 +70,15 @@ interface SortableGridProps {
 // Generic drag-to-reorder grid, order persisted to localStorage (so it's
 // remembered on this device, same as KpiRow's tile order). Any item not
 // present in the saved order (a tile added after the user last reordered)
-// is appended at the end rather than dropped.
+// goes right after the one it follows by default.
 export function SortableGrid({ storageKey, items, className, handle = false }: SortableGridProps) {
   const [order, setOrder] = useLocalStorage<string[]>(storageKey, items.map((i) => i.id));
   const sensors = useTileSensors();
 
   const orderedIds = order.filter((id) => items.some((i) => i.id === id));
-  for (const item of items) {
-    if (!orderedIds.includes(item.id)) orderedIds.push(item.id);
-  }
+  items.forEach((item, i) => {
+    if (!orderedIds.includes(item.id)) orderedIds.splice(i ? orderedIds.indexOf(items[i - 1].id) + 1 : 0, 0, item.id);
+  });
   const ordered = orderedIds.map((id) => items.find((i) => i.id === id)!).filter(Boolean);
 
   function handleDragEnd(event: DragEndEvent) {

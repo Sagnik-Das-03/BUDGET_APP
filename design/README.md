@@ -17,26 +17,6 @@ Needs `npm install` in `frontend` for the charts.
   small button at the top.
 - Week, Year and All Time: the same card without "still expected" and "likely
   left", since the forecast is for this month only.
+- The spending map is already on the Dashboard (`SpendingMap.tsx`); it stays, at
+  the top of the charts.
 - Open: the big number could be "likely left at month end" instead.
-
-## Calendar (`calendar.html`)
-
-Each day coloured from green to red by what was spent.
-
-- Compared with a usual day, not with the highest one: one laptop would turn
-  every other day green.
-- Bills aren't counted unless asked for, or every rent day would be red.
-- The amount is always written too: red and green look alike to some people.
-- Lives on the Transactions page, as a List | Calendar switch, not as a page of
-  its own. The page's filters apply to both.
-- The Dashboard's Spending pattern card links to it.
-
-## Heatmap card on the Dashboard (`heatmap-card.html`)
-
-The same calendar as a card that zooms: year, month, week.
-
-- Press a month or a day to go in; + and -, pinch, or Ctrl and scroll. Plain
-  scrolling moves the page, never the zoom.
-- The card keeps its size at every zoom, so nothing below it jumps.
-- One component for both places: on Transactions the filters apply to it.
-- Opens on the month; follows "Hide numbers".

@@ -58,6 +58,12 @@ rationale - the short version:
 - **Recurring payments found by themselves**: bills, subscriptions, SIPs and
   salary, with their monthly and yearly cost, price changes and what hasn't
   come yet this month (`app/dashboard/recurring.py`).
+- **Spending by day, green to red**: a calendar on the Dashboard and above the
+  transactions list that zooms between a year, a month and a week. A day is
+  compared with a usual one of your own, without the monthly bills
+  (`app/dashboard/days.py`). Pressing a day shows its transactions.
+- **Search that finds more**: words in any order, in the description, notes,
+  category and account, and amounts (`450`, `>500`, `500-1000`).
 - **Your whole account at once**: the All profiles page puts every profile
   an account owns side by side, with its figures and trend, and syncs them all
   with one button. Nothing is added together.
