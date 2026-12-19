@@ -5,7 +5,12 @@ from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 
 from app import models  # noqa: F401 - registers every model on Base
+from app.config import settings
 from app.db import Base, _db_path_for, get_session, session_for
+from app.repositories.app_settings import CREDENTIALS_PATH_KEY, SPREADSHEET_ID_KEY, AppSettingRepository
+from app.sheets import layout
+from app.sync import scheduler
+from app.sync.reports import NOTE
 from app.user_registry import registry
 
 router = APIRouter(prefix="/api/schema", tags=["schema"])
@@ -44,6 +49,34 @@ def live_schema(profile: Optional[str] = None, session: Session = Depends(get_se
         with session_for(db_file) as other:
             return _describe(other, profile, db_file)
     return _describe(session, active, registry.get_db_file(active) if active else None)
+
+
+@router.get("/sheet")
+def live_sheet_schema(profile: Optional[str] = None):
+    """The tabs of a profile's Google Sheet as they are now, and the tables in
+    them. Reads the Sheet (2 requests), so only when asked, not on a timer.
+    Never returns its id or what is in its rows."""
+    name = profile or registry.get_active()
+    user = registry.get_user(name) if name else None
+    if not user or not _db_path_for(user["db_file"]).exists():
+        raise HTTPException(404, f"No profile named {name!r}")
+    if settings.read_only_mode:
+        return {"profile": name, "available": False, "why": "The Sheet is only shown on the desktop."}
+    with session_for(user["db_file"]) as session:
+        own = AppSettingRepository(session)
+        spreadsheet_id = own.get(SPREADSHEET_ID_KEY) or user.get("spreadsheet_id")
+        key = scheduler.usable_key(own.get(CREDENTIALS_PATH_KEY))
+    if not spreadsheet_id or not key:
+        return {"profile": name, "available": False, "why": "This profile has no Google Sheet."}
+    try:
+        sheets = scheduler.GoogleSheetsService(key)
+        tabs = sheets.get_sheets(spreadsheet_id)
+        grids = [t.title for t in tabs if t.rows]
+        tops = sheets.get_tops(spreadsheet_id, grids) if grids else {}
+    except Exception as e:
+        raise HTTPException(502, f"Google didn't return the Sheet ({type(e).__name__})") from e
+    return {"profile": name, "available": True,
+            "tabs": [layout.describe(t.title, t.rows, t.cols, tops.get(t.title, []), NOTE) for t in tabs]}
 
 
 def _describe(session: Session, profile: Optional[str], db_file: Optional[str]) -> dict:

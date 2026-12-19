@@ -107,6 +107,8 @@ def with_retry(fn: Callable[[], T], *, retries: int = 4, base_delay: float = 1.5
 class SheetInfo:
     title: str
     sheet_id: int
+    rows: int = 0  # of the grid, empty ones too
+    cols: int = 0
 
 
 class GoogleSheetsService:
@@ -143,8 +145,11 @@ class GoogleSheetsService:
 
     def get_sheets(self, spreadsheet_id: str) -> list[SheetInfo]:
         meta = with_retry(lambda: self._sheets.spreadsheets().get(spreadsheetId=spreadsheet_id).execute())
-        return [SheetInfo(title=s["properties"]["title"], sheet_id=s["properties"]["sheetId"])
-                for s in meta.get("sheets", [])]
+        out = []
+        for p in (s["properties"] for s in meta.get("sheets", [])):
+            grid = p.get("gridProperties", {})  # a chart on a tab of its own has none
+            out.append(SheetInfo(p["title"], p["sheetId"], grid.get("rowCount", 0), grid.get("columnCount", 0)))
+        return out
 
     def spreadsheet_url(self, spreadsheet_id: str) -> str:
         return f"https://docs.google.com/spreadsheets/d/{spreadsheet_id}/edit"
