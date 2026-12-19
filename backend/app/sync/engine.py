@@ -16,7 +16,7 @@ from app.repositories.categories import CategoryRepository
 from app.repositories.sync import SyncRepository
 from app.repositories.transactions import TransactionRepository
 from app.sheets import mapping
-from app.sheets.adapter import GoogleSheetsService
+from app.sheets.adapter import BATCH_ROWS, GoogleSheetsService
 from app.sync import periods as periods_mod
 from app.sync import reports as reports_mod
 from app.utils import next_transaction_id
@@ -186,13 +186,15 @@ def compact_and_sort(sheets: GoogleSheetsService, spreadsheet_id: str, descendin
 
 
 def push(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str,
-         id_to_row_number: dict[str, int]) -> dict:
+         id_to_row_number: dict[str, int], descending: bool = True, progress: Progress = _no_progress) -> dict:
+    """In batches, each noted as sent right after it was: when one fails or the
+    app is closed, the next sync goes on from there."""
     tx_repo = TransactionRepository(session)
-    pending = tx_repo.list_pending_sync()
+    # In the order of the tab, which then needn't be sorted afterwards.
+    pending = sorted(tx_repo.list_pending_sync(), key=lambda t: t.date, reverse=descending)
 
-    updates: dict[int, list[str]] = {}
-    appends: list[list[str]] = []
-    sent: list[tuple[str, str]] = []
+    updates: list[tuple[int, list[str], str]] = []  # row number, row, hash
+    appends: list[tuple[list[str], str]] = []
 
     for txn in pending:
         row = mapping.to_row(
@@ -203,21 +205,31 @@ def push(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str,
         )
         row_num = id_to_row_number.get(txn.transaction_id)
         if row_num:
-            updates[row_num] = row
+            updates.append((row_num, row, txn.content_hash))
         else:
-            appends.append(row)
-        sent.append((txn.transaction_id, txn.content_hash))
+            appends.append((row, txn.content_hash))
 
-    if updates:
-        sheets.update_rows(spreadsheet_id, TRANSACTIONS_SHEET, updates)
-    if appends:
-        sheets.append_rows(spreadsheet_id, TRANSACTIONS_SHEET, appends)
+    total, done = len(pending), 0
 
-    for tid, sent_hash in sent:
-        tx_repo.mark_synced(tid, sent_hash)
-    session.commit()
+    def note_sent(batch: list[tuple[list[str], str]]) -> None:
+        nonlocal done
+        for row, sent_hash in batch:
+            tx_repo.mark_synced(row[0], sent_hash)
+        session.commit()
+        done += len(batch)
+        if total > BATCH_ROWS:
+            progress("push", "running", {"done": done, "total": total})
 
-    return {"pushed": len(sent), "updated": len(updates), "appended": len(appends)}
+    for start in range(0, len(updates), BATCH_ROWS):
+        batch = updates[start:start + BATCH_ROWS]
+        sheets.update_rows(spreadsheet_id, TRANSACTIONS_SHEET, {n: row for n, row, _ in batch})
+        note_sent([(row, sent_hash) for _, row, sent_hash in batch])
+    for start in range(0, len(appends), BATCH_ROWS):
+        batch = appends[start:start + BATCH_ROWS]
+        sheets.append_rows(spreadsheet_id, TRANSACTIONS_SHEET, [row for row, _ in batch])
+        note_sent(batch)
+
+    return {"pushed": total, "updated": len(updates), "appended": len(appends)}
 
 
 def run_sync_cycle(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str,
@@ -251,7 +263,7 @@ def run_sync_cycle(session: Session, sheets: GoogleSheetsService, spreadsheet_id
             progress("push", "skipped", {})
         else:
             progress("push", "running", {})
-            summary["push"] = push(session, sheets, spreadsheet_id, pull_result["id_to_row_number"])
+            summary["push"] = push(session, sheets, spreadsheet_id, pull_result["id_to_row_number"], sort_descending, progress)
             sync_repo.touch_meta(spreadsheet_id, TRANSACTIONS_SHEET)
             session.commit()
             progress("push", "done", summary["push"])

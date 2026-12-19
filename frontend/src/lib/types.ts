@@ -464,7 +464,7 @@ export interface SyncStep {
   key: 'pull' | 'push' | 'tidy' | 'months' | 'reports' | 'tab_order';
   state: 'waiting' | 'running' | 'done' | 'skipped' | 'failed';
   error?: string;
-  done?: number; // report tabs
+  done?: number; // report tabs, or rows when there are many to send
   total?: number;
   paused?: boolean;
   created?: number; // pull
