@@ -1,18 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api, type DateBounds } from '../lib/api';
-import { fmtKpi, fmtMoney, fmtPct } from '../lib/format';
+import { fmtKpi, fmtMoney, fmtMoneySigned, fmtPct } from '../lib/format';
 import { monthBounds, monthLabel, yearBounds } from '../lib/dates';
 import type { RangeKey } from '../lib/types';
 import { RangeToggle } from '../components/RangeToggle';
-import { MetricsRow } from '../components/MetricsRow';
-import { AlertBanner } from '../components/AlertBanner';
+import { AttentionList } from '../components/AttentionList';
+import { OverviewCard } from '../components/OverviewCard';
 import { KpiRow, type KpiTileData } from '../components/KpiRow';
 import { TrendChart } from '../components/TrendChart';
 import { CategoryChart } from '../components/CategoryChart';
 import { BudgetChart } from '../components/BudgetChart';
-import { InsightChip, InsightPanel } from '../components/InsightCard';
-import { ForecastCard } from '../components/ForecastCard';
+import { InsightButton, InsightPanel } from '../components/InsightCard';
 import { SpendingMapCard } from '../components/SpendingMapCard';
 import { SpendingChange } from '../components/SpendingChange';
 import { CategoryConsistency } from '../components/CategoryConsistency';
@@ -21,11 +21,15 @@ import { SavingsRateTrendChart } from '../components/SavingsRateTrendChart';
 import { EssentialSplitCard } from '../components/EssentialSplitCard';
 import { SortableGrid } from '../components/SortableGrid';
 import { ResizableChartCard } from '../components/ResizableChartCard';
+import { Button } from '@/components/ui/button';
+import { Eye, EyeOff } from 'lucide-react';
 import { useCapabilities } from '../lib/useCapabilities';
 import { useLocalStorage } from '../lib/useLocalStorage';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cloneElement, isValidElement, type ReactNode } from 'react';
+
+const WHEN: Record<RangeKey, string> = { this_week: 'this week', this_month: 'this month', this_year: 'this year', all_time: '' };
 
 const RANGE_LABEL: Record<RangeKey, string> = {
   this_week: 'This Week', this_month: 'This Month', this_year: 'This Year', all_time: 'All Time',
@@ -160,10 +164,11 @@ export function Dashboard() {
     queryFn: () => api.savingsGoalProgress(goalPeriodKey),
   });
 
+  const forecast = useQuery({ queryKey: ['forecast'], queryFn: api.forecast });
+
   const s = summary.data;
+  const h = highlights.data;
   const g = savingsGoal.data;
-  const goalCls = g?.status === 'met' ? 'met' : g?.status === 'behind' ? 'behind' : '';
-  const goalIcon = g?.status === 'met' ? '✓' : g?.status === 'behind' ? '⚠' : '';
 
   // Aggregate budget utilization: total actual spend vs total goal, across every
   // category that actually has a goal set - reuses the same query BudgetChart
@@ -190,28 +195,16 @@ export function Dashboard() {
   }, [categoryTree.data]);
 
   const tiles: KpiTileData[] = [
-    {
-      id: 'income', label: 'Income', value: fmtMoney(s?.income),
-      description: 'Total money received this period, across all accounts.',
-    },
-    {
-      id: 'expenses', label: 'Expenses', value: fmtMoney(s?.expenses),
-      description: 'Everything spent this period: every category in a group that counts as spending (Expenses, plus EMI, Insurance and any custom group set that way).',
-    },
-    // One tile per category group (Settings -> Category groups); the Expense
-    // group is left out because the Expenses tile above already covers it.
-    ...(s?.groups ?? []).filter((grp) => grp.key !== 'expense').map((grp): KpiTileData => ({
-      // Investments/Savings keep their old tile ids so a saved order or hidden state carries over.
-      id: grp.key === 'investment' ? 'sip' : grp.key === 'savings' ? 'cash-savings' : `group-${grp.key}`,
+    // Income, Expenses and the set-aside groups are in the card above. A group
+    // that counts as spending (EMI, Insurance, your own) keeps its own figure.
+    ...(s?.groups ?? []).filter((grp) => grp.counts_as_expense && grp.key !== 'expense').map((grp): KpiTileData => ({
+      id: `group-${grp.key}`,
       label: grp.name,
       value: fmtMoney(grp.total),
-      description: grp.counts_as_expense
-        ? `Spent on categories in the ${grp.name} group this period — also included in Expenses. Manage groups in Settings.`
-        : `Set aside in the ${grp.name} group this period — still yours, not counted as an expense. Manage groups in Settings.`,
-      sub: s && s.income && grp.total ? { text: `${fmtPct(grp.total / s.income)} of income` } : undefined,
-      breakdown: grp.categories.map((c) => ({
-        label: c.name, value: fmtMoney(c.total), color: c.color_hex, share: grp.total ? c.total / grp.total : undefined,
-      })),
+      description: `Spent on categories in the ${grp.name} group this period — also included in Expenses. Manage groups in Settings.`,
+      sub: grp.categories.length > 1
+        ? { text: grp.categories.map((cat) => `${cat.name} ${fmtMoney(cat.total)}`).join(', ') }
+        : s?.income && grp.total ? { text: `${fmtPct(grp.total / s.income)} of income` } : undefined,
     })),
     // Custom KPIs (Settings -> Custom KPIs), worked out by the server.
     ...(kpiValues.data ?? []).map((k): KpiTileData => ({
@@ -229,10 +222,6 @@ export function Dashboard() {
     {
       id: 'net', label: 'Net Savings', value: fmtMoney(s?.net),
       description: 'Income minus Expenses. Investments and Savings aren’t subtracted here since they’re not real spending — this is what’s actually left over this period.',
-      sub: g?.goal ? {
-        text: `${goalIcon} ${(g.pct! * 100).toFixed(0)}% of ${fmtMoney(g.goal)} goal (${goalPeriodKey ? monthLabel(goalPeriodKey) : 'this month'})`.trim(),
-        className: goalCls,
-      } : undefined,
     },
     {
       id: 'rate', label: 'Savings Rate', value: fmtPct(s?.savings_rate),
@@ -243,7 +232,7 @@ export function Dashboard() {
       value: budgetUtilization ? fmtPct(budgetUtilization.pct) : '—',
       description: 'Total actual spend vs. total budget, across spending categories that have a budget. Savings and investment targets aren’t included — reaching those is good, not budget used.',
       sub: budgetUtilization ? {
-        text: `${fmtMoney(budgetUtilization.totalActual)} of ${fmtMoney(budgetUtilization.totalGoal)} budgeted`,
+        text: `${fmtMoney(budgetUtilization.totalActual)} of ${fmtMoney(budgetUtilization.totalGoal)}`,
         className: budgetUtilization.pct >= 1 ? 'behind' : undefined,
       } : undefined,
     },
@@ -258,7 +247,7 @@ export function Dashboard() {
       value: essentialSplit.data ? fmtPct(essentialSplit.data.essential_pct) : '—',
       description: 'Share of real spending on categories marked "Essential" in Settings (Rent, Utilities, etc. by default) vs. flexible/discretionary spending.',
       sub: essentialSplit.data ? {
-        text: `${fmtMoney(essentialSplit.data.essential)} essential · ${fmtMoney(essentialSplit.data.discretionary)} discretionary`,
+        text: `${fmtMoney(essentialSplit.data.essential)} of ${fmtMoney(essentialSplit.data.essential + essentialSplit.data.discretionary)}`,
       } : undefined,
     },
     {
@@ -276,6 +265,24 @@ export function Dashboard() {
         ? { text: `${fmtMoney(spendConcentration.data.top_sum)} of ${fmtMoney(spendConcentration.data.total)}` }
         : undefined,
     },
+    {
+      id: 'avg-daily-spend', label: 'Average per Day', value: h ? fmtMoney(h.avg_daily_spend) : '—',
+      description: 'Expenses divided by the days of this period so far.',
+      sub: h ? { text: `over ${h.days} day${h.days === 1 ? '' : 's'}` } : undefined,
+    },
+    {
+      id: 'top-category', label: 'Top Category', value: h?.top_category ? h.top_category.category : '—',
+      description: 'The category most was spent on this period.',
+      sub: h?.top_category ? { text: fmtMoney(h.top_category.total) } : undefined,
+    },
+    // An amount, not a percentage: net can be zero or negative, and a change
+    // from a near-zero or negative number has no sensible percentage.
+    ...(h?.comparison ? [{
+      id: 'vs-previous-period', label: 'Net vs Before', value: fmtMoneySigned(h.comparison.net_delta_abs),
+      className: h.comparison.net_delta_abs >= 0 ? 'met' : 'behind',
+      description: 'How Net Savings compares with the same number of days in the period before.',
+    }] : []),
+    { id: 'transactions', label: 'Transactions', value: h ? String(h.transaction_count) : '—' },
   ];
 
   const monthOptions = range === 'this_year' && trend.data?.granularity === 'monthly'
@@ -295,16 +302,8 @@ export function Dashboard() {
 
   return (
     <>
-      <h1 className="text-2xl font-bold tracking-tight">Finance Dashboard</h1>
-      <p className="mb-5 mt-1 text-sm text-muted-foreground">
-        {readOnly
-          ? 'Read-only, live from Google Sheets — editing happens in the main app.'
-          : config.data?.credentials_configured
-          ? 'Live view of your budget, computed straight from the database.'
-          : <>⚙ Google Sheets sync isn't configured yet — see <a href="/settings" className="underline underline-offset-2">Settings</a>. The dashboard below still works from local data.</>}
-      </p>
-
       <div className="mb-4 flex flex-wrap items-center gap-2">
+        <h1 className="mr-auto text-2xl font-bold tracking-tight max-sm:w-full">Dashboard</h1>
         <RangeToggle value={range} onChange={setRange} />
         {yearOptions.length > 0 && (
           <Select value={selectedYear ?? '__all__'} onValueChange={(v) => setSelectedYear(v === '__all__' ? null : v)}>
@@ -328,19 +327,31 @@ export function Dashboard() {
             </SelectContent>
           </Select>
         )}
+        {has('ai') && <InsightButton range={effectiveRange} dateBounds={effectiveBounds} label={categoryLabel} />}
+        <Button variant="outline" size="sm" className="gap-1.5 text-xs" onClick={() => setRevealed(!revealed)}>
+          {revealed ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+          {revealed ? 'Hide numbers' : 'Show numbers'}
+        </Button>
       </div>
+      {readOnly ? (
+        <p className="-mt-2 mb-4 text-sm text-muted-foreground">Read-only, live from Google Sheets — editing happens in the main app.</p>
+      ) : config.data && !config.data.credentials_configured && (
+        <p className="-mt-2 mb-4 text-sm text-muted-foreground">
+          Google Sheets sync isn't configured yet — see <Link to="/settings" className="underline underline-offset-2">Settings</Link>. The dashboard still works from local data.
+        </p>
+      )}
 
-      <AlertBanner alerts={alerts.data} />
-      <MetricsRow
-        highlights={highlights.data}
-        extra={!has('ai') ? [] : [{
-          id: 'ai-explain',
-          node: <InsightChip range={effectiveRange} dateBounds={effectiveBounds} label={categoryLabel} />,
-        }]}
-      />
       {has('ai') && <InsightPanel range={effectiveRange} dateBounds={effectiveBounds} label={categoryLabel} />}
-      <KpiRow tiles={tiles} revealed={revealed} onReveal={setRevealed} />
-      {range === 'this_month' && <ForecastCard revealed={revealed} />}
+      <OverviewCard
+        summary={s}
+        forecast={range === 'this_month' ? forecast.data : undefined}
+        when={drillKind ? `in ${categoryLabel}` : WHEN[range]}
+        goal={g}
+        goalWhen={goalPeriodKey ? `for ${monthLabel(goalPeriodKey)}` : 'for this month'}
+        revealed={revealed}
+      />
+      <AttentionList alerts={alerts.data} forecast={forecast.data} revealed={revealed} />
+      <KpiRow tiles={tiles} revealed={revealed} />
 
       <SortableGrid
         storageKey="dashboard.cardOrder"
@@ -348,14 +359,14 @@ export function Dashboard() {
         className="flex flex-wrap gap-5"
         items={[
           ...(has('calendar') ? [{ id: 'spending-map', node: resizableChart('spending-map', <SpendingMapCard revealed={revealed} />), style: chartItemStyle('spending-map', '100%') }] : []),
-          { id: 'trend', node: resizableChart('trend', <TrendChart data={trend.data} />), style: chartItemStyle('trend', '100%') },
+          { id: 'trend', node: resizableChart('trend', <TrendChart data={trend.data} />), style: chartItemStyle('trend') },
           { id: 'category', node: resizableChart('category', <CategoryChart tree={categoryTree.data} rangeLabel={categoryLabel} />), style: chartItemStyle('category') },
           { id: 'budget', node: resizableChart('budget', <BudgetChart rows={budget.data} />), style: chartItemStyle('budget') },
           { id: 'category-trends', node: resizableChart('category-trends', <SpendingChange range={effectiveRange} dateBounds={effectiveBounds} />), style: chartItemStyle('category-trends') },
           { id: 'category-consistency', node: resizableChart('category-consistency', <CategoryConsistency />), style: chartItemStyle('category-consistency') },
           { id: 'spending-pattern', node: resizableChart('spending-pattern', <SpendingPatternCard range={effectiveRange} dateBounds={effectiveBounds} />), style: chartItemStyle('spending-pattern') },
           { id: 'savings-rate-trend', node: resizableChart('savings-rate-trend', <SavingsRateTrendChart rows={monthlyBreakdown.data} />), style: chartItemStyle('savings-rate-trend') },
-          { id: 'essential-split', node: resizableChart('essential-split', <EssentialSplitCard data={essentialSplit.data} />), style: chartItemStyle('essential-split', '100%') },
+          { id: 'essential-split', node: resizableChart('essential-split', <EssentialSplitCard data={essentialSplit.data} />), style: chartItemStyle('essential-split') },
         ]}
       />
 

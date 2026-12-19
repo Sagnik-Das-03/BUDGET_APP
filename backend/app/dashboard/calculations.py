@@ -221,14 +221,18 @@ def category_drilldown(session: Session, date_from: Optional[date_type] = None, 
     return result
 
 
-def highlights(session: Session, date_from: Optional[date_type] = None, date_to: Optional[date_type] = None) -> dict:
+def highlights(session: Session, date_from: Optional[date_type] = None, date_to: Optional[date_type] = None,
+               today: Optional[date_type] = None) -> dict:
     """Extra header metrics beyond the core KPIs: top spending category,
-    transaction count, and average daily spend over the range."""
+    transaction count, and average daily spend over the days of the range that
+    have been (a month half over isn't divided by all of its days)."""
     cats = by_category(session, date_from, date_to, transaction_type="Expense")
     txns = list(session.scalars(_base_query(date_from, date_to)))
     t = totals(session, date_from, date_to)
     if date_from and date_to:
-        days = (date_to - date_from).days + 1
+        today = today or date_type.today()
+        last = min(date_to, today) if date_from <= today else date_to
+        days = (last - date_from).days + 1
     else:
         dates = [tx.date for tx in txns]
         days = (max(dates) - min(dates)).days + 1 if dates else 1

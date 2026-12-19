@@ -78,3 +78,16 @@ def test_excludes_categories_that_do_not_count_as_a_real_expense(session):
     result = calc.category_trends(session, "this_month", date(2026, 9, 1), date(2026, 9, 30))
 
     assert not any(r["category"] == "SIP" for r in result)
+
+
+def test_the_daily_average_leaves_out_days_still_to_come(session):
+    tx_repo, account = TransactionRepository(session), AccountRepository(session).get_or_create("Primary")
+    _txn(tx_repo, CategoryRepository(session).get_by_name("Shopping"), account, d=date(2026, 9, 5), amount=1000.0)
+    session.commit()
+
+    def average(today):
+        h = calc.highlights(session, date(2026, 9, 1), date(2026, 9, 30), today=today)
+        return h["days"], h["avg_daily_spend"]
+
+    assert average(date(2026, 9, 10)) == (10, 100.0)
+    assert average(date(2026, 12, 1)) == (30, 33.33)

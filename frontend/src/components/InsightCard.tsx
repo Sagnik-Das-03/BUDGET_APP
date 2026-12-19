@@ -17,7 +17,7 @@ interface InsightProps {
 // One detailed explanation covering both the overall picture and any unusual
 // transactions. Kept as a manually-triggered useQuery (not useMutation),
 // keyed on the period, so it lives in the shared QueryClient cache: leaving
-// the page and coming back keeps the generation, and the chip (which starts
+// the page and coming back keeps the generation, and the button (which starts
 // it) and the panel (which shows it) read the same result without sharing
 // any state of their own.
 function useInsight({ range, dateBounds, label }: InsightProps) {
@@ -30,39 +30,25 @@ function useInsight({ range, dateBounds, label }: InsightProps) {
   });
 }
 
-/** Compact launcher sized like the metric chips it sits beside. */
-export function InsightChip(props: InsightProps) {
+/** Starts the explanation, from the top of the page. */
+export function InsightButton(props: InsightProps) {
   const insight = useInsight(props);
   const elapsed = useElapsedSeconds(insight.isFetching);
   return (
-    <Card className="min-w-[230px] flex-1 py-0">
-      <CardContent className="flex items-center gap-3 px-4 py-3">
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-primary">
-          <Sparkles className="size-4" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-            AI Explain — {props.label}
-          </div>
-          <div className="truncate text-xs text-muted-foreground">
-            {insight.isFetching ? `Thinking… ${elapsed}s` : insight.data ? 'Shown below' : 'Summary + anything unusual'}
-          </div>
-        </div>
-        <Button
-          size="sm" variant="outline" className="shrink-0"
-          disabled={insight.isFetching}
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={() => insight.refetch()}
-        >
-          {insight.isFetching ? '…' : insight.data ? 'Regenerate' : 'Generate'}
-        </Button>
-      </CardContent>
-    </Card>
+    <Button
+      size="sm" variant="outline" className="gap-1.5 text-xs"
+      disabled={insight.isFetching}
+      title={`Explain ${props.label}, and point out anything unusual`}
+      onClick={() => insight.refetch()}
+    >
+      <Sparkles className="size-3.5 text-primary" />
+      {insight.isFetching ? `Thinking… ${elapsed}s` : insight.data ? 'Explain again' : 'AI Explain'}
+    </Button>
   );
 }
 
-/** The explanation itself, full width under the metrics row - rendered only
- * once there's something to show, so the row stays compact until then. */
+/** The explanation itself, full width - rendered only once there's
+ * something to show. */
 export function InsightPanel(props: InsightProps) {
   const insight = useInsight(props);
   const elapsed = useElapsedSeconds(insight.isFetching);

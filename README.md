@@ -44,13 +44,16 @@ rationale - the short version:
   (Qwen3 via LiteRT-LM), no cloud calls, no API key required for these.
 - **Category groups and custom KPIs**: every category belongs to a group
   (Expenses, Savings, Investments, plus EMI, Insurance and any you add in
-  Settings), each group gets its own Dashboard tile, and you can define your
-  own tiles as formulas such as `income - savings - investment`. See
+  Settings), each group shows on the Dashboard by itself, and you can define your
+  own figures as formulas such as `income - savings - investment`. See
   "Category groups & custom KPIs" below.
 - **A currency per profile** (₹ unless you change it): Settings → Currency picks
   the symbol and digit grouping. Amounts are never converted, and All profiles
   shows each profile in its own. The Sheets report tabs and the phone
   follow with their next sync.
+- **One look at the month**: the top card says what is left after savings and
+  where the income went. Below it, what needs attention (budgets, bills not
+  paid yet), then every other figure in one compact block.
 - **Month-end forecast**: the Dashboard says where this month is heading - spent
   so far, bills still to come, everyday spending for the days left - and which
   budgets won't hold. It makes the same forecast for past months to say how
@@ -313,8 +316,8 @@ To track a new kind of investment (FD, RD, PPF…), add it as a category and put
 it in Investments.
 
 - A group that **counts as spending** is included in Expenses *and* gets its
-  own tile; one that doesn't is set-aside money, excluded from Expenses.
-- Every group except Expenses gets a Dashboard tile automatically.
+  own Dashboard figure; one that doesn't is set-aside money, excluded from
+  Expenses and listed under *Saved and invested* in the top card.
 - Each group has a **key** (`savings`, `investment`, `emi`, …) - its name in
   KPI formulas. The key is fixed when the group is created, so renaming a
   group never breaks a formula.
@@ -593,8 +596,8 @@ unless you first clear that profile's data (Settings → Data management).
   instead, not routed tabs - Ask in particular keeps running (and keeps its
   chat state) if you switch left-nav tabs mid-question, since it's mounted
   once outside the routed area, not per-page. The Dashboard's charts have a
-  type switcher (bar/line/pie/donut/sunburst where it makes sense), the KPI
-  tiles are drag-to-reorder, and clicking a category in the breakdown chart
+  type switcher (bar/line/pie/donut/sunburst where it makes sense), the
+  figures are drag-to-reorder, and clicking a category in the breakdown chart
   drills into its transactions. The user switcher (bottom of the nav) is
   where you swap profiles or create a new one.
 - **CLI** (needs `backend/.venv`, which `run.bat` creates - run these from a

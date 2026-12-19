@@ -43,7 +43,7 @@ export function ResizableChartCard({
   }
 
   return (
-    <div ref={ref} className="relative w-full">
+    <div ref={ref} className="relative h-full w-full [&>[data-slot=card]]:h-full">
       <button
         type="button"
         onPointerDown={(e) => e.stopPropagation()}
