@@ -107,6 +107,9 @@ its configuration.
   python -m app.cli category add "Pets" --color "#e87ba4"
   python -m app.cli category list
   ```
+- **Demo data**: double-click `load_demo.bat` to fill the `demo` account's profiles
+  with made-up transactions up to today. It skips days that have some, and never
+  touches other accounts.
 - Categories, accounts, budgets and the savings goal are in **Settings**.
 
 ## For developers
