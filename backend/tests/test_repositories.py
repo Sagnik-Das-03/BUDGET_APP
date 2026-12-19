@@ -195,5 +195,8 @@ def test_search_looks_everywhere_and_at_amounts(session):
     assert find(">500") == find("> ₹500") == ["Order 450-B", "Zomato lunch"]
     assert find("zomato <=450.50") == ["Zomato dinner"] and find(">=2,000") == ["Order 450-B"]
     assert find("400-900") == ["Zomato dinner", "Zomato lunch"]
+    assert find("zomato txns > 500") == find("zomato more than 0.5k transactions") == ["Zomato lunch"]
+    assert find("zomato = 900") == find("zomato 500+") == ["Zomato lunch"] and find("txns") == []
+    assert find("under 100") == ["100% juice"] and find("zomato > 450 < 900") == ["Zomato dinner"]
     assert find("100%") == ["100% juice"] and find("%") == ["100% juice"] and find("_") == []
     assert len(find("  ")) == 4 and find("450-b") == ["Order 450-B"]

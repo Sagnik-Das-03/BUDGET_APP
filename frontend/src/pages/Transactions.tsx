@@ -50,6 +50,8 @@ interface NewRow {
   suggestionDurationSec?: number;
   categoryTouched?: boolean;
   amountTouched?: boolean;
+  /** Quick add didn't know the words, so the model is asked meanwhile. */
+  categoryThinking?: boolean;
 }
 function emptyRow(): NewRow {
   return {
@@ -492,8 +494,13 @@ const saveView = useMutation({
       const filled: NewRow = {
         id: nextRowId++, date: parsed.date, description: parsed.description, amount: String(parsed.amount),
         transaction_type: parsed.transaction_type, category: parsed.category, account: parsed.account,
-        categoryTouched: true,
+        categoryTouched: !!parsed.category, categoryThinking: !parsed.category,
       };
+      if (!parsed.category) {
+        api.quickAddCategory(parsed.description).catch(() => ({ category: '' })).then(({ category: found }) =>
+          setNewRows((rows) => rows.map((r) => (r.id === filled.id
+            ? { ...r, categoryThinking: false, category: r.category || r.categoryTouched ? r.category : found } : r))));
+      }
       setNewRows((rows) => {
         const emptyIdx = rows.findIndex((r) => !r.description.trim() && !parseFloat(r.amount));
         if (emptyIdx >= 0) {
@@ -606,8 +613,8 @@ const saveView = useMutation({
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input
             type="search" aria-label="Search transactions" value={search}
-            placeholder="Search: zomato, >500, 450…"
-            title="Looks in the description, notes, category and account. Amounts work too: 450, >500, <200 or 500-1000. -salary leaves those out, zomato|swiggy finds either."
+            placeholder={has('ai') ? 'Search: zomato txns > 500, then Enter for "last month" and more' : 'Search: zomato, >500, 450…'}
+            title="Looks in the description, notes, category and account. Amounts work too: 450, >500, over 1k, <200 or 500-1000. -salary leaves those out, zomato|swiggy finds either."
             onChange={(e) => { setSearch(e.target.value); aiSearch.reset(); setAiSearchDuration(null); }}
             onKeyDown={(e) => { if (e.key === 'Enter' && has('ai')) runAiSearch(); }}
             className={has('ai') ? 'h-10 pr-28 pl-9' : 'h-10 pl-9'}
@@ -628,6 +635,7 @@ const saveView = useMutation({
             {aiSearch.data?.used_model
               ? <>Filters set by AI in {aiSearchDuration.toFixed(1)}s <ModelBadge task="query_parse" /></>
               : 'Filters set from your words'}
+            {Object.entries(aiSearch.data?.read_as ?? {}).map(([typed, meant]) => ` · read “${typed}” as “${meant}”`).join('')}
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2">
@@ -774,10 +782,12 @@ const saveView = useMutation({
               <Button variant="outline" disabled={quickAdd.isPending || !quickAddText.trim()} onClick={runQuickAdd}>
                 {quickAdd.isPending ? 'Filling in…' : 'Fill in'}
               </Button>
-              <ModelBadge task="quick_add" />
+              {newRows.some((r) => r.categoryThinking) && <ModelBadge task="query_parse" />}
               {quickAdd.isError && <span className="w-full text-sm text-destructive">{(quickAdd.error as Error).message}</span>}
               {!quickAdd.isPending && quickAddDuration !== null && (
-                <span className="w-full text-xs text-muted-foreground">Filled in below in {quickAddDuration.toFixed(1)}s. Check it, then save.</span>
+                <span className="w-full text-xs text-muted-foreground">{newRows.some((r) => r.categoryThinking)
+                    ? 'Filled in below. These words are new, so AI is choosing the category. Pick one yourself if you like.'
+                    : 'Filled in below. Check it, then save.'}</span>
               )}
             </div>
           )}
@@ -840,7 +850,7 @@ const saveView = useMutation({
                       <Select value={row.category || ANY} onValueChange={(v) => updateRow(row.id, { category: v === ANY ? '' : v, categoryTouched: true })}>
                         <SelectTrigger size="sm" className="w-[150px]"><SelectValue placeholder="Category…" /></SelectTrigger>
                         <SelectContent>
-                          <SelectItem value={ANY}>Category…</SelectItem>
+                          <SelectItem value={ANY}>{row.categoryThinking ? 'AI is choosing…' : 'Category…'}</SelectItem>
                           {categories.data?.map((c) => <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>)}
                         </SelectContent>
                       </Select>

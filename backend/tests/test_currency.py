@@ -1,9 +1,12 @@
 """A profile's currency: what reads it, and that no amount ever changes."""
+from datetime import date
+
 import pytest
 from fastapi import HTTPException
 
 from app import currency, db
 from app.api import appearance, llm
+from app.llm import quick_add
 from app.repositories.accounts import AccountRepository
 from app.repositories.app_settings import SPREADSHEET_ID_KEY, AppSettingRepository
 from app.repositories.categories import CategoryRepository
@@ -28,8 +31,8 @@ def test_what_is_not_an_amount_is_refused():
     ("coffee rs. 180", 180, "coffee"), ("cars 900 on 12th", 900, "cars"),
 ])
 def test_quick_add_understands_them(text, amount, description):
-    assert llm._extract_quick_add_amount(text) == amount
-    assert llm._extract_quick_add_description(text) == description
+    rest, found = quick_add.read_amount(quick_add.read_day(text, date(2026, 12, 19))[0])
+    assert (found, quick_add._tidy(rest)) == (amount, description)
 
 
 @pytest.fixture()

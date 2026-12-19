@@ -3,18 +3,20 @@
 Rules read what has one right answer: times and amounts. The other words are
 looked up in the profile itself: its categories, its accounts, and what its
 transactions are called. Then come the rules it has learned (app/llm/rules.py).
-Only a word found nowhere goes to the model, which picks a category for it. So the usual search needs no model and no waiting,
-and a new shop is understood as soon as it has one transaction."""
+A word found nowhere may be a slip of one that is ("zomto"). Only what is left
+goes to the model, which picks a category for it. So the usual search needs no
+model and no waiting, and a new shop is understood as soon as it has one transaction."""
 import re
 from calendar import monthrange
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from difflib import get_close_matches
 from typing import Callable, Optional
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
-from app import currency
+from app.amounts import NUMBER, number, plain, read_amounts
 from app.models import Transaction
 from app.llm.rules import FILLER, Rules, key, starting_with, stem, words
 from app.repositories.accounts import AccountRepository
@@ -37,57 +39,7 @@ class Filters:
     search: str = ""
     used_model: bool = False
     used_rules: list[str] = field(default_factory=list)
-
-
-# ---------- amounts ----------
-
-_UNITS = {"k": 1e3, "thousand": 1e3, "l": 1e5, "lakh": 1e5, "lakhs": 1e5, "lac": 1e5, "lacs": 1e5,
-          "m": 1e6, "million": 1e6, "cr": 1e7, "crore": 1e7, "crores": 1e7}
-_N = (rf"(?:{currency.PREFIX}\s*)?\d[\d,]*(?:\.\d+)?(?:\s*(?:{'|'.join(sorted(_UNITS, key=len, reverse=True))})\b)?"
-      r"(?![\d.,]*\d)(?!\s*(?:days?|weeks?|months?|years?|times|st|nd|rd|th)\b)")
-_AMOUNTS = [(re.compile(p, re.IGNORECASE), kind) for p, kind in (
-    (rf"\b(?:between|from)\s+(?P<a>{_N})\s*(?:and|to|-|–)\s*(?P<b>{_N})", "range"),
-    (rf"(?<![\w-])(?P<a>{_N})\s*(?:to|-|–)\s*(?P<b>{_N})", "range"),
-    (rf"(?:\b(?:no more than|not more than|not over|under|below|less than|lower than|smaller than|cheaper than|up ?to|at most|max(?:imum)?(?: of)?|within)|<=?)\s*(?P<a>{_N})", "max"),
-    (rf"(?:\b(?:no less than|not less than|not under|over|above|more than|greater than|bigger than|larger than|higher than|exceeding|at least|min(?:imum)?(?: of)?)|>=?)\s*(?P<a>{_N})", "min"),
-    (rf"(?<![\w-])(?P<a>{_N})\s*(?:or more|and more|or above|and above|or over|and up|plus\b|\+)", "min"),
-    (rf"(?<![\w-])(?P<a>{_N})\s*(?:or less|and less|or below|and below|or under|and under|max\b)", "max"),
-    (rf"(?:\b(?:around|about|approximately|approx|roughly|near)|~)\s*(?P<a>{_N})", "near"),
-)]
-
-
-def _number(text: str) -> float:
-    digits = re.search(r"\d[\d,]*(?:\.\d+)?", text)
-    unit = text[digits.end():].strip().lower()
-    return float(digits[0].replace(",", "")) * _UNITS.get(unit, 1)
-
-
-def _is_year(text: str) -> bool:
-    return re.fullmatch(r"20\d\d", text.strip()) is not None
-
-
-def read_amounts(text: str) -> tuple[str, Optional[float], Optional[float]]:
-    """The text without its amounts, the smallest and the largest."""
-    low = high = None
-    for pattern, kind in _AMOUNTS:
-        m = pattern.search(text)
-        if not m or (kind == "range" and _is_year(m["a"]) and _is_year(m["b"])):
-            continue
-        a = _number(m["a"])
-        if kind == "range":
-            b = _number(m["b"])
-            # "5-10k" is 5,000 to 10,000
-            if a < b and a < 1000 <= b and not re.search(r"[a-z]\s*$", m["a"], re.IGNORECASE) and re.search(r"\d\s*[a-z]+$", m["b"], re.IGNORECASE):
-                a *= _UNITS[re.search(r"[a-z]+$", m["b"], re.IGNORECASE)[0].lower()]
-            low, high = min(a, b), max(a, b)
-        elif kind == "near":
-            low, high = round(a * 0.9, 2), round(a * 1.1, 2)
-        elif kind == "min":
-            low = a
-        else:
-            high = a
-        text = f"{text[:m.start()]} {text[m.end():]}"
-    return text, low, high
+    read_as: dict[str, str] = field(default_factory=dict)  # "zomto" -> "zomato"
 
 
 # ---------- times ----------
@@ -226,6 +178,8 @@ def read_time(text: str, today: date) -> tuple[str, Optional[date], Optional[dat
 _EXCEPT = re.compile(r"\b(?:except(?: for)?|excluding|exclude|without|other than|aside from|apart from|but not|not|non|minus)\b", re.IGNORECASE)
 _EXPENSE = re.compile(r"\b(?:spend|spent|spending|spendings|expenses?|expenditures?|purchases?|bought|debits?|debited)\b", re.IGNORECASE)
 _INCOME = re.compile(r"\b(?:incomes?|earnings?|earned|received|credited)\b", re.IGNORECASE)
+_TOP = re.compile(r"\b(?:top|first|last|latest)\s+\d{1,3}\b|\b\d{1,3}\s+(?=(?:biggest|highest|largest|smallest|lowest|latest)\b)", re.IGNORECASE)
+_BARE = re.compile(rf"(?<![\w.,/-]){NUMBER}(?![\w/-])", re.IGNORECASE)
 _AND = re.compile(r"\s*(?:,|&|\+|\band\b|\bor\b)\s*", re.IGNORECASE)
 
 
@@ -238,6 +192,8 @@ class _Profile:
         self.accounts = {a.name: [stem(w) for w in words(a.name)] for a in AccountRepository(session).list()}
         self.rules = Rules(session).used()
         self.used_rules: list[str] = []
+        self.read_as: dict[str, str] = {}
+        self._vocabulary: Optional[list[str]] = None
 
     def category(self, words: list[str]) -> Optional[str]:
         """Its whole name, or the beginning of exactly one ("food")."""
@@ -257,6 +213,18 @@ class _Profile:
             self.used_rules.append(phrase)
         return name
 
+    def nearly(self, word: str) -> Optional[str]:
+        """The word this profile has that is one slip away: "zomto" is zomato.
+        Looked for only when the word itself is found nowhere."""
+        if len(word) < 4 or not word.isalpha():
+            return None
+        if self._vocabulary is None:
+            names = [*self.session.scalars(select(Transaction.description).where(Transaction.deleted_at.is_(None)).distinct()),
+                     *self.categories, *self.accounts]
+            self._vocabulary = sorted({w for name in names for w in words(name) if len(w) > 3 and w.isalpha()})
+        same_start = [w for w in self._vocabulary if w[0] == word[0]]
+        return next(iter(get_close_matches(word, same_start, n=1, cutoff=0.84)), None)
+
     def in_transactions(self, words: list[str]) -> Optional[str]:
         """How to search for these words, if some transaction has them all."""
         for form in (words, [stem(w) for w in words]):
@@ -272,9 +240,10 @@ class _Profile:
         return None
 
 
-def _resolve(text: str, profile: _Profile) -> tuple[list[str], list[str], list[str], list[str]]:
-    """Categories, accounts, searches, and words that mean nothing here."""
-    categories, accounts, searches, unknown = [], [], [], []
+def _resolve(text: str, profile: _Profile) -> tuple[list[str], list[str], list[str], list[str], list[str]]:
+    """Categories, accounts, searches, amounts without a comparison, and words
+    that mean nothing here."""
+    categories, accounts, searches, numbers, unknown = [], [], [], [], []
     for part in _AND.split(text):
         said = words(part)
         missing, found, here, i = [], False, None, 0
@@ -291,7 +260,7 @@ def _resolve(text: str, profile: _Profile) -> tuple[list[str], list[str], list[s
                 if name:
                     categories.append(name)
                     break
-                search = profile.in_transactions([w for w in window if w not in FILLER])
+                search = None if window[0].isdecimal() and len(window) == 1 else profile.in_transactions([w for w in window if w not in FILLER])
                 if search:
                     if here and i and said[i - 1] in ("from", "at"):
                         searches.remove(here)  # "groceries from blinkit" is about blinkit
@@ -302,7 +271,15 @@ def _resolve(text: str, profile: _Profile) -> tuple[list[str], list[str], list[s
                     categories.append(name)
                     break
             else:
-                if said[i] not in FILLER:
+                if said[i].isdecimal():
+                    if int(said[i]) >= 10:  # not the 2 of "2 coffees"
+                        numbers.append(said[i])
+                elif said[i] not in FILLER:
+                    meant = profile.nearly(said[i])
+                    if meant and meant != said[i] and said[i] not in profile.read_as.values():  # once only
+                        profile.read_as[said[i]] = meant
+                        said[i] = meant
+                        continue
                     missing.append(said[i])
                 i += 1
                 continue
@@ -310,7 +287,7 @@ def _resolve(text: str, profile: _Profile) -> tuple[list[str], list[str], list[s
         # "birthday cake from blinkit": what is known says enough.
         if missing and not found:
             unknown.append(" ".join(missing))
-    return list(dict.fromkeys(categories)), list(dict.fromkeys(accounts)), list(dict.fromkeys(searches)), unknown
+    return list(dict.fromkeys(categories)), list(dict.fromkeys(accounts)), list(dict.fromkeys(searches)), numbers, unknown
 
 
 def _search_text(searches: list[str], leave_out: list[str]) -> str:
@@ -325,6 +302,8 @@ def parse(session: Session, text: str, today: date, ask_model: Callable[[str], O
     out = Filters()
     rest, out.amount_min, out.amount_max = read_amounts(text)
     rest, out.date_from, out.date_to = read_time(rest, today)
+    rest = _TOP.sub(" ", rest)
+    rest = _BARE.sub(lambda m: plain(int(number(m[0]))), rest)  # ₹1,200 and 1.2k are 1200
 
     wanted, *left_out = _EXCEPT.split(rest)
     unwanted = " , ".join(left_out)
@@ -336,17 +315,19 @@ def parse(session: Session, text: str, today: date, ask_model: Callable[[str], O
     profile = _Profile(session)
 
     def resolve(part: str):
-        categories, accounts, searches, unknown = _resolve(_INCOME.sub(" ", _EXPENSE.sub(" ", part)), profile)
+        categories, accounts, searches, numbers, unknown = _resolve(_INCOME.sub(" ", _EXPENSE.sub(" ", part)), profile)
         for words in unknown:
             out.used_model = True
             name = ask_model(words)
             (categories if name else searches).append(name or words)
-        return list(dict.fromkeys(categories)), accounts, searches
+        return list(dict.fromkeys(categories)), accounts, searches, numbers
 
-    categories, accounts, searches = resolve(wanted)
-    no_categories, no_accounts, no_searches = resolve(unwanted)
+    categories, accounts, searches, numbers = resolve(wanted)
+    no_categories, no_accounts, no_searches, _ = resolve(unwanted)
     out.category, out.category_exclude = (categories, False) if categories else (no_categories, bool(no_categories))
     out.account, out.account_exclude = (accounts, False) if accounts else (no_accounts, bool(no_accounts))
-    out.search = _search_text(searches, no_searches)
+    # A number alone stays in the search box, which finds 450 and 450.50.
+    out.search = " ".join([*filter(None, [_search_text(searches, no_searches)]), *numbers])
+    out.read_as = profile.read_as
     out.used_rules = profile.used_rules
     return out

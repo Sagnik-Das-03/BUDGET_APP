@@ -205,6 +205,7 @@ class SearchParseOut(BaseModel):
     amount_min: Optional[float] = None
     amount_max: Optional[float] = None
     used_model: bool = False  # false: no waiting for it was needed
+    read_as: dict[str, str] = {}  # spelling slips: "zomto" -> "zomato"
     category: list[str]
     category_exclude: bool
     account: list[str]
