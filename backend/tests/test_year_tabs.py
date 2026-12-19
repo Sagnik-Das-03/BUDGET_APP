@@ -1,4 +1,4 @@
-"""Months older than the last three are merged into one tab per year."""
+"""Months before the current one are merged into one tab per year."""
 from datetime import date
 
 import pytest
@@ -51,13 +51,13 @@ def book(session, sheets, monkeypatch):
     return b
 
 
-def test_which_months_are_separate(monkeypatch):
+def test_only_the_current_month_is_separate(monkeypatch):
     class Today(date):
         @classmethod
         def today(cls):
             return cls(2027, 1, 5)
     monkeypatch.setattr(periods, "date_type", Today)
-    assert periods.first_separate_month() == "2026-11"
+    assert periods.first_separate_month() == "2027-01"
 
 
 def test_older_months_become_one_tab_per_year(book, sheets):
@@ -71,6 +71,17 @@ def test_older_months_become_one_tab_per_year(book, sheets):
     assert ["Total", 36000.0, 10800.0, 0.0, 0.0, 25200.0, 0.7] in whole
     assert ["RENT", *[900.0] * 9, 8100.0] in part
     assert len([r for r in whole if r[1:2] == ["Rent"]]) == 12 and len([r for r in part if r[1:2] == ["Rent"]]) == 9
+
+
+def test_a_new_year_completes_the_last_one(book, sheets):
+    book.separate_from("2026-12")
+    book.sync()
+    assert book.dated() == ["2026-12", "2026", "2025"]
+    book.add(2027, 1)
+    book.separate_from("2027-01")
+    book.sync()
+    assert not book.summary["errors"] and book.dated() == ["2027-01", "2026", "2025"]
+    assert sheets.values["2026"][0] == ["2026"]
 
 
 def test_the_next_month_moves_one_more(book):

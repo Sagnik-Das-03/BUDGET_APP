@@ -1,4 +1,4 @@
-"""Regenerates every generated, read-only tab (recent months, years, Weekly Summary, Yearly
+"""Regenerates every generated, read-only tab (this month, years, Weekly Summary, Yearly
 Summary, Dashboard) from the current DB state - human-readable formatting + native
 charts, reusing the validated color palette from the earlier xlsx dashboard work.
 Called at the end of every sync cycle that actually changed something, so these

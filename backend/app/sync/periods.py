@@ -6,21 +6,20 @@ from sqlalchemy.orm import Session
 
 from app.models import MonthlyPeriod, SavedView, Transaction
 from app.sheets.adapter import GoogleSheetsService
-from app.utils import month_label_for, period_key_for, shift_period_key
+from app.utils import month_label_for, period_key_for
 from typing import Optional
 
 PERIOD_RE = re.compile(r"^\d{4}-\d{2}$")
 YEAR_RE = re.compile(r"^\d{4}$")
-SEPARATE_MONTHS = 3
 
 RESERVED_SHEET_NAMES = {"Transactions", "Dashboard", "Config", "Monthly Breakdown", "Weekly Summary", "Yearly Summary"}
 
 
 def first_separate_month() -> str:
-    """This month and the two before it have a tab each. Anything older is
-    merged into one tab per year: a tab per month would reach Google's limits,
-    and take minutes to write."""
-    return shift_period_key(period_key_for(date_type.today()), 1 - SEPARATE_MONTHS)
+    """Only this month has a tab of its own. Anything older is merged
+    into one tab per year: a tab per month would reach Google's limits, and take
+    minutes to write."""
+    return period_key_for(date_type.today())
 
 
 def ensure_period(session: Session, period_key: str, *, discovered_from_sheet: bool = False,
@@ -66,7 +65,7 @@ def reorder_period_tabs(session: Session, sheets: GoogleSheetsService, spreadshe
     all_sheets = sheets.get_sheets(spreadsheet_id)
     by_title = {s.title: s.sheet_id for s in all_sheets}
 
-    # A year's tab holds the months before the separate ones, so it sorts below them.
+    # A year's tab holds the months before the separate one, so it sorts below them.
     dated_titles = sorted((t for t in by_title if PERIOD_RE.match(t) or YEAR_RE.match(t)), reverse=descending)
     front = [t for t in ("Transactions", "Dashboard", "Config", "Yearly Summary", "Monthly Breakdown", "Weekly Summary")
              if t in by_title]
