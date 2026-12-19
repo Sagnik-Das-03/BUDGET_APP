@@ -408,12 +408,14 @@ export function Transactions() {
     showPeriod(dates.from === day && dates.to === day ? monthSpan(day.slice(0, 7)) : { date_from: day, date_to: day });
   }
 
-  // The Dashboard's map opens a day, week, month or year here.
+  // The Dashboard opens a day, week, month or year here, or one category of it.
   const [params, setParams] = useSearchParams();
   useEffect(() => {
     const [from, to] = [params.get('from'), params.get('to')];
-    if (!from || !to) return;
-    showPeriod({ date_from: from, date_to: to });
+    const only = params.get('category');
+    if (!only && !(from && to)) return;
+    if (only) { setCategory([only]); setCategoryExclude(false); setAccount([]); setAccountExclude(false); setType(''); setSearch(''); }
+    if (from && to) showPeriod({ date_from: from, date_to: to }); else showAllTime();
     if (params.has('map')) setMapOpen(true);
     setParams({}, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps

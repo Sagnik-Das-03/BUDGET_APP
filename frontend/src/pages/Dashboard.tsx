@@ -3,22 +3,19 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type DateBounds } from '../lib/api';
 import { fmtKpi, fmtMoney, fmtMoneySigned, fmtPct } from '../lib/format';
-import { monthBounds, monthLabel, yearBounds } from '../lib/dates';
+import { monthBounds, monthLabel, monthSpan, thisMonthValue, thisWeekValue, weekBounds, yearBounds } from '../lib/dates';
 import type { RangeKey } from '../lib/types';
 import { RangeToggle } from '../components/RangeToggle';
 import { AttentionList } from '../components/AttentionList';
 import { OverviewCard } from '../components/OverviewCard';
 import { KpiRow, type KpiTileData } from '../components/KpiRow';
 import { TrendChart } from '../components/TrendChart';
-import { CategoryChart } from '../components/CategoryChart';
-import { BudgetChart } from '../components/BudgetChart';
+import { CategoryTable } from '../components/CategoryTable';
+import { IncomeChart } from '../components/IncomeChart';
 import { InsightButton, InsightPanel } from '../components/InsightCard';
 import { SpendingMapCard } from '../components/SpendingMapCard';
-import { SpendingChange } from '../components/SpendingChange';
-import { CategoryConsistency } from '../components/CategoryConsistency';
 import { SpendingPatternCard } from '../components/SpendingPatternCard';
 import { SavingsRateTrendChart } from '../components/SavingsRateTrendChart';
-import { EssentialSplitCard } from '../components/EssentialSplitCard';
 import { SortableGrid } from '../components/SortableGrid';
 import { ResizableChartCard } from '../components/ResizableChartCard';
 import { Button } from '@/components/ui/button';
@@ -37,13 +34,9 @@ const RANGE_LABEL: Record<RangeKey, string> = {
   this_week: 'This Week', this_month: 'This Month', this_year: 'This Year', all_time: 'All Time',
 };
 
-// Cards whose own chart has a fixed pixel height baked in via a `height`
-// prop (the rest - SpendingChange, CategoryConsistency, EssentialSplitCard -
-// have no chart to stretch, so the extra room from a full-screen dialog is
-// enough on its own). Maximizing clones the element with a much taller
-// height so "full screen" means the chart itself fills the screen, not just
-// a bigger empty box around the same small chart.
-const CHARTS_WITH_HEIGHT_PROP = new Set(['trend', 'category', 'budget', 'spending-pattern', 'savings-rate-trend']);
+// Cards with a chart that takes a `height`: maximizing clones the element with
+// a much taller one, so that the chart itself fills the screen.
+const CHARTS_WITH_HEIGHT_PROP = new Set(['trend', 'categories', 'income', 'spending-pattern', 'savings-rate-trend']);
 
 function cloneForMaximize(id: string, node: ReactNode): ReactNode {
   if (CHARTS_WITH_HEIGHT_PROP.has(id) && isValidElement(node)) {
@@ -142,7 +135,10 @@ export function Dashboard() {
     queryKey: ['categoryDrilldown', effectiveRange, selectedYear, selectedMonth],
     queryFn: () => api.categoryDrilldown(effectiveRange, 'Expense', effectiveBounds, LISTED),
   });
-  const budget = useQuery({ queryKey: ['budgetVsActual'], queryFn: api.budgetVsActual });
+  const budget = useQuery({ queryKey: ['budgetVsActual'], queryFn: () => api.budgetVsActual() });
+  const monthBudget = useQuery({
+    queryKey: ['budgetVsActual', selectedMonth], queryFn: () => api.budgetVsActual(selectedMonth!), enabled: drillKind === 'month',
+  });
   // Not gated to range === 'all_time' - the month/year dropdowns below only
   // read it in that view, but the "Monthly Savings Rate" trend chart wants
   // this all-time history regardless of whichever range is currently picked.
@@ -173,8 +169,7 @@ export function Dashboard() {
   const g = savingsGoal.data;
 
   // Aggregate budget utilization: total actual spend vs total goal, across every
-  // category that actually has a goal set - reuses the same query BudgetChart
-  // already fetches, no extra API call.
+  // category that actually has a goal set.
   const budgetUtilization = useMemo(() => {
     // Spending caps only - a savings/investment target isn't money "used" from a budget.
     const budgeted = (budget.data ?? []).filter((r) => r.goal > 0 && r.kind === 'cap');
@@ -185,7 +180,7 @@ export function Dashboard() {
   }, [budget.data]);
 
   // Single biggest transaction in the current range, flattened out of the same
-  // category drill-down tree CategoryChart already fetches.
+  // category drill-down tree the categories card shows.
   const largestExpense = useMemo(() => {
     let best: { name: string; value: number; category: string } | null = null;
     for (const node of categoryTree.data ?? []) {
@@ -302,6 +297,12 @@ export function Dashboard() {
     : drillKind === 'year' ? selectedYear!
     : RANGE_LABEL[range];
 
+  const shownDates: DateBounds | undefined = drillKind === 'month' ? monthSpan(selectedMonth!) : effectiveBounds
+    ?? (range === 'this_week' ? weekBounds(thisWeekValue())
+      : range === 'this_month' ? monthSpan(thisMonthValue())
+      : range === 'this_year' ? yearBounds(thisMonthValue().slice(0, 4))
+      : undefined);
+
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -361,14 +362,20 @@ export function Dashboard() {
         className="flex flex-wrap gap-5"
         items={[
           ...(has('calendar') ? [{ id: 'spending-map', node: resizableChart('spending-map', <SpendingMapCard revealed={revealed} />), style: chartItemStyle('spending-map', '100%') }] : []),
+          {
+            id: 'categories', style: chartItemStyle('categories', '100%'),
+            node: resizableChart('categories', (
+              <CategoryTable
+                tree={categoryTree.data} split={essentialSplit.data} range={effectiveRange} dateBounds={effectiveBounds} shownDates={shownDates}
+                budgets={drillKind === 'month' ? monthBudget.data : effectiveRange === 'this_month' ? budget.data : undefined}
+                label={categoryLabel} revealed={revealed}
+              />
+            )),
+          },
           { id: 'trend', node: resizableChart('trend', <TrendChart data={trend.data} />), style: chartItemStyle('trend') },
-          { id: 'category', node: resizableChart('category', <CategoryChart tree={categoryTree.data} rangeLabel={categoryLabel} />), style: chartItemStyle('category') },
-          { id: 'budget', node: resizableChart('budget', <BudgetChart rows={budget.data} />), style: chartItemStyle('budget') },
-          { id: 'category-trends', node: resizableChart('category-trends', <SpendingChange range={effectiveRange} dateBounds={effectiveBounds} />), style: chartItemStyle('category-trends') },
-          { id: 'category-consistency', node: resizableChart('category-consistency', <CategoryConsistency />), style: chartItemStyle('category-consistency') },
+          { id: 'income', node: resizableChart('income', <IncomeChart rows={monthlyBreakdown.data} revealed={revealed} />), style: chartItemStyle('income') },
+          { id: 'savings-rate-trend', node: resizableChart('savings-rate-trend', <SavingsRateTrendChart rows={monthlyBreakdown.data} revealed={revealed} />), style: chartItemStyle('savings-rate-trend') },
           { id: 'spending-pattern', node: resizableChart('spending-pattern', <SpendingPatternCard range={effectiveRange} dateBounds={effectiveBounds} />), style: chartItemStyle('spending-pattern') },
-          { id: 'savings-rate-trend', node: resizableChart('savings-rate-trend', <SavingsRateTrendChart rows={monthlyBreakdown.data} />), style: chartItemStyle('savings-rate-trend') },
-          { id: 'essential-split', node: resizableChart('essential-split', <EssentialSplitCard data={essentialSplit.data} />), style: chartItemStyle('essential-split') },
         ]}
       />
 

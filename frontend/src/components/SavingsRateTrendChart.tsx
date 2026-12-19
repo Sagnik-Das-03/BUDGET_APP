@@ -1,91 +1,50 @@
-import ReactECharts from 'echarts-for-react';
-import { useMemo } from 'react';
-import type { EChartsOption } from 'echarts';
+import { PiggyBank } from 'lucide-react';
 import type { MonthlyBreakdownRow } from '../lib/types';
-import { fmtMoney, fmtPct } from '../lib/format';
+import { fmtMoney, fmtMoneyShort, fmtPct } from '../lib/format';
+import { MASK } from '../lib/mask';
 import { usePalette } from '../lib/usePalette';
 import { useLocalStorage } from '../lib/useLocalStorage';
-import { useIsDark } from '@/lib/useIsDark';
-import { chartTheme } from '@/lib/chartTheme';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { ChartTypeToggle } from './ChartTypeToggle';
+import { MonthsChart } from './MonthsChart';
 
-// Net Savings / Income for every month on record - pure arithmetic, already
-// computed by monthly_breakdown() for the Dashboard's month/year dropdowns,
-// just plotted here as its own trend instead of a table of numbers.
-export function SavingsRateTrendChart({
-  rows, height = 280,
-}: { rows: MonthlyBreakdownRow[] | undefined; height?: number | string }) {
-  const isDark = useIsDark();
-  const t = chartTheme(isDark);
+const sum = (months: MonthlyBreakdownRow[], key: 'net' | 'income') => months.reduce((total, r) => total + r[key], 0);
+const amount = (months: MonthlyBreakdownRow[]) => sum(months, 'net');
+/** Of all of it together: in an average of rates, a month with hardly any
+ * income would count as much as a full one. */
+const rate = (months: MonthlyBreakdownRow[]) => (sum(months, 'income') > 0 ? sum(months, 'net') / sum(months, 'income') : null);
+const axisPct = (v: number) => `${Math.round(v * 100)}%`;
+
+/** Net savings month by month or year by year, as a share of income or as an
+ * amount: a share says little in a month with a tiny income. */
+export function SavingsRateTrendChart({ rows, revealed, height }: { rows: MonthlyBreakdownRow[] | undefined; revealed: boolean; height?: number | string }) {
   const palette = usePalette();
-  // Raw view plots the actual rupee Net Savings for the month instead of its
-  // share of income - useful when the % reading is misleading on its own
-  // (e.g. a tiny-income month swinging the rate wildly even though the real
-  // rupee amount barely moved). Off by default: the rate is the more usual
-  // thing to track month over month.
-  const [rawAmount, setRawAmount] = useLocalStorage('dashboard.savingsRateTrend.raw', false);
-
-  const option = useMemo<EChartsOption>(() => {
-    const data = rows ?? [];
-    const values = data.map((r) => (rawAmount ? r.net : r.savings_rate));
-    return {
-      backgroundColor: 'transparent',
-      textStyle: { color: t.text },
-      tooltip: {
-        trigger: 'axis',
-        valueFormatter: (v) => (rawAmount ? fmtMoney(v as number) : fmtPct(v as number)),
-        backgroundColor: t.tooltipBg,
-        borderColor: t.tooltipBorder,
-        textStyle: { color: t.text },
-      },
-      grid: { left: 60, right: 20, top: 20, bottom: 40 },
-      xAxis: {
-        type: 'category', data: data.map((r) => r.period_key),
-        // 'auto' picks the widest spacing that still fits every label
-        // horizontally (dropping some rather than tilting them) - with many
-        // months on record, rotated text was harder to read than fewer,
-        // evenly-spaced, upright labels.
-        axisLabel: { color: t.muted, interval: 'auto' }, axisLine: { lineStyle: { color: t.grid } },
-      },
-      yAxis: {
-        type: 'value',
-        axisLabel: {
-          color: t.muted,
-          formatter: (v: number) => (rawAmount ? fmtMoney(v) : `${(v * 100).toFixed(0)}%`),
-        },
-        splitLine: { lineStyle: { color: t.grid } },
-      },
-      series: [{
-        type: 'line', data: values, smooth: true,
-        areaStyle: { color: palette.net, opacity: 0.12 }, color: palette.net,
-        markLine: {
-          silent: true, symbol: 'none', lineStyle: { color: t.muted, type: 'dashed' }, data: [{ yAxis: 0 }],
-        },
-      }],
-    };
-  }, [rows, t, palette, rawAmount]);
-
+  const [raw, setRaw] = useLocalStorage('dashboard.savingsRateTrend.raw', false);
   if (!rows || rows.length < 2) return null;
-
   return (
-    <Card>
-      <CardHeader className="flex-col items-start gap-2 space-y-0">
-        <CardTitle className="text-sm font-semibold">
-          Monthly {rawAmount ? 'Net Savings' : 'Savings Rate'}
-        </CardTitle>
-        <ToggleGroup
-          type="single" variant="outline" size="sm"
-          value={rawAmount ? 'amount' : 'rate'}
-          onValueChange={(v) => v && setRawAmount(v === 'amount')}
-        >
-          <ToggleGroupItem value="rate" className="px-2.5 text-xs">Rate</ToggleGroupItem>
-          <ToggleGroupItem value="amount" className="px-2.5 text-xs">Amount</ToggleGroupItem>
-        </ToggleGroup>
-      </CardHeader>
-      <CardContent>
-        <ReactECharts option={option} className="w-full" style={{ height }} notMerge />
-      </CardContent>
-    </Card>
+    <MonthsChart
+      title={<><PiggyBank className="size-4 text-primary" /> {raw ? 'Net savings' : 'Savings rate'}</>}
+      controls={(
+        <ChartTypeToggle
+          value={raw ? 'amount' : 'rate'} onChange={(v) => setRaw(v === 'amount')}
+          options={[{ type: 'rate', label: 'Rate' }, { type: 'amount', label: 'Amount' }]}
+        />
+      )}
+      rows={rows} value={raw ? amount : rate} format={raw ? fmtMoney : fmtPct} axis={raw ? fmtMoneyShort : axisPct}
+      colors={{ up: palette.net, down: palette.expenses }} floor={raw ? undefined : -1} height={height}
+      summary={(months, before, when) => {
+        if (raw) {
+          return <><span className="font-semibold text-foreground">{revealed ? fmtMoney(amount(months) / months.length) : MASK}</span> a month on average</>;
+        }
+        const now = rate(months), then = before && rate(before);
+        if (now === null) return null;
+        const points = then === null ? null : Math.round((now - then) * 100);
+        return (
+          <>
+            <span className="font-semibold text-foreground">{fmtPct(now)}</span> of income kept
+            {points !== null && (points === 0 ? `, about the same as ${when}` : `, ${Math.abs(points)} point${Math.abs(points) === 1 ? '' : 's'} ${points > 0 ? 'more' : 'less'} than ${when}`)}
+          </>
+        );
+      }}
+    />
   );
 }

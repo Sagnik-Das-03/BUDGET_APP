@@ -17,6 +17,7 @@
   `docs/<name>`.
 - Once it is tested and the user says yes, merge it with
   `git merge --no-ff <branch>`, push `master`, and delete the branch.
-- Tag a milestone with an annotated tag (`git tag -a v1.1 -m "..."`) when the
-  user asks for one.
+- Tag each checkpoint: after a merge that adds or fixes something the user
+  would notice, put the next annotated tag on `master`
+  (`git tag -a v1.1 -m "..."`) and push it together with `master`.
 - Never rewrite or force-push what is on GitHub.

@@ -77,7 +77,7 @@ export const api = {
   highlights: (range: string, dateBounds?: DateBounds) =>
     request<Highlights>(`/api/dashboard/highlights${qs({ range, ...dateBounds })}`),
   trendForRange: (range: string) => request<TrendForRange>(`/api/dashboard/trend_for_range${qs({ range })}`),
-  budgetVsActual: () => request<BudgetVsActual[]>('/api/dashboard/budget_vs_actual'),
+  budgetVsActual: (month?: string) => request<BudgetVsActual[]>(`/api/dashboard/budget_vs_actual${qs({ period_key: month })}`),
   monthlyBreakdown: () => request<MonthlyBreakdownRow[]>('/api/dashboard/monthly_breakdown'),
   budgetAlerts: () => request<BudgetAlert[]>('/api/dashboard/budget_alerts'),
   categoryTrends: (range: string, type = 'Expense', dateBounds?: DateBounds) =>
