@@ -25,6 +25,15 @@ export function fmtMoney(v: number | null | undefined, currency?: Currency | nul
   return money(v, { maximumFractionDigits: 0 }, currency);
 }
 
+const STEPS: [number, string][] = [[1e9, 'B'], [1e6, 'M'], [1e3, 'k']];
+const INDIAN_STEPS: [number, string][] = [[1e7, 'Cr'], [1e5, 'L'], [1e3, 'k']];
+
+/** Rounded, for a chart's axis: ₹1.5L, $20k. */
+export function fmtMoneyShort(v: number): string {
+  const [size, unit] = (shown.grouping === 'en-IN' ? INDIAN_STEPS : STEPS).find(([s]) => Math.abs(v) >= s) ?? [1, ''];
+  return money(v / size, { maximumFractionDigits: 1 }) + unit;
+}
+
 // Like fmtMoney, but keeps the decimals when the value actually has them (e.g. a
 // transaction entered as 49.50) instead of always rounding to whole numbers -
 // for per-transaction amounts, not aggregate totals, where rounding away a

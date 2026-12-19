@@ -7,6 +7,7 @@ import { fmtMoney } from '../lib/format';
 import { MASK } from '../lib/mask';
 import type { SpendingDay } from '../lib/types';
 import { useLocalStorage } from '../lib/useLocalStorage';
+import { useZoomGesture } from '../lib/useZoomGesture';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { cn } from '@/lib/utils';
@@ -94,38 +95,7 @@ export function SpendingMap({ filters = {}, revealed = true, shown = null, onSho
     go(next, picked && picked >= period.date_from && picked <= period.date_to ? picked : at);
   }
 
-  // Pinch, or Ctrl and the wheel (a trackpad's pinch comes in as that too). React
-  // adds these as passive, and then the browser would zoom the page as well.
-  const latest = useRef(zoomBy);
-  useEffect(() => { latest.current = zoomBy; });
-  useEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    let last = 0, apart = 0;
-    const gap = (e: TouchEvent) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-    const wheel = (e: WheelEvent) => {
-      if (!e.ctrlKey) return;
-      e.preventDefault();
-      if (Date.now() - last < 350) return;
-      last = Date.now();
-      latest.current(e.deltaY < 0 ? 1 : -1);
-    };
-    const start = (e: TouchEvent) => { apart = e.touches.length === 2 ? gap(e) : 0; };
-    const move = (e: TouchEvent) => {
-      if (e.touches.length !== 2) return;
-      e.preventDefault();
-      const by = apart ? gap(e) / apart : 1;
-      if (by > 1.3 || by < 0.75) { apart = 0; latest.current(by > 1 ? 1 : -1); }
-    };
-    el.addEventListener('wheel', wheel, { passive: false });
-    el.addEventListener('touchstart', start, { passive: true });
-    el.addEventListener('touchmove', move, { passive: false });
-    return () => {
-      el.removeEventListener('wheel', wheel);
-      el.removeEventListener('touchstart', start);
-      el.removeEventListener('touchmove', move);
-    };
-  }, []);
+  useZoomGesture(box, zoomBy);
 
   const today = data?.today ?? todayValue();
   const first = data?.first ?? today;

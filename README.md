@@ -67,6 +67,12 @@ rationale - the short version:
   (`app/dashboard/days.py`). Pressing a day shows its transactions. Below it are
   the highest and lowest day with everything counted, the highest without
   monthly bills, and how many had no spending.
+- **One table for the categories**: spent, budget, change and what is usual, side
+  by side, or the same as a bar, pie, donut or sunburst chart. Pressing a
+  category shows its largest transactions.
+- **Income and savings rate over the years**: opens on the last twelve months and
+  zooms out to three years or all of them. Pressing a year opens its months,
+  pressing a month its transactions.
 - **Search that finds more**: words in any order, in the description, notes,
   category and account, and amounts (`450`, `>500`, `500-1000`).
 - **Your whole account at once**: the All profiles page puts every profile
@@ -599,8 +605,7 @@ unless you first clear that profile's data (Settings → Data management).
   chat state) if you switch left-nav tabs mid-question, since it's mounted
   once outside the routed area, not per-page. The Dashboard's charts have a
   type switcher (bar/line/pie/donut/sunburst where it makes sense), the
-  figures are drag-to-reorder, and clicking a category in the breakdown chart
-  drills into its transactions. The user switcher (bottom of the nav) is
+  figures are drag-to-reorder, and clicking a category shows its transactions. The user switcher (bottom of the nav) is
   where you swap profiles or create a new one.
 - **CLI** (needs `backend/.venv`, which `run.bat` creates - run these from a
   *second* terminal):

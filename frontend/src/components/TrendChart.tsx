@@ -1,6 +1,8 @@
 import ReactECharts from 'echarts-for-react';
 import { useMemo } from 'react';
 import type { EChartsOption } from 'echarts';
+import { monthLabel, weekBounds } from '../lib/dates';
+import { fmtMoney, fmtMoneyShort } from '../lib/format';
 import type { TrendForRange, TrendRow } from '../lib/types';
 import { usePalette } from '../lib/usePalette';
 import { ChartTypeToggle } from './ChartTypeToggle';
@@ -10,17 +12,25 @@ import { chartTheme } from '@/lib/chartTheme';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 const GRANULARITY_TITLE: Record<string, string> = {
-  daily: 'Daily Breakdown (This Week)',
-  weekly: 'Weekly Breakdown (This Month)',
-  monthly: 'Monthly Breakdown (This Year)',
-  yearly: 'Yearly Breakdown (All Time)',
+  daily: 'Day by day, this week',
+  weekly: 'Week by week, this month',
+  monthly: 'Month by month, this year',
+  yearly: 'Year by year',
 };
 
+const day = (iso: string) => new Date(`${iso}T00:00:00`);
+
+/** "14 – 20 Dec" says more than "2026-W51". */
 function rowLabel(row: TrendRow): string {
-  return String(row.day ?? row.week_key ?? row.period_key ?? row.year ?? '');
+  if (row.day) return day(row.day).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' });
+  if (row.week_key) {
+    const { date_from, date_to } = weekBounds(row.week_key);
+    return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' }).formatRange(day(date_from), day(date_to));
+  }
+  return row.period_key ? monthLabel(row.period_key).slice(0, 3) : String(row.year ?? '');
 }
 
-export function TrendChart({ data, height = 340 }: { data: TrendForRange | undefined; height?: number | string }) {
+export function TrendChart({ data, height = 320 }: { data: TrendForRange | undefined; height?: number | string }) {
   const [type, setType] = useLocalStorage('dashboard.chartType.trend', 'line');
   const isDark = useIsDark();
   const t = chartTheme(isDark);
@@ -39,15 +49,15 @@ export function TrendChart({ data, height = 340 }: { data: TrendForRange | undef
       backgroundColor: 'transparent',
       textStyle: { color: t.text },
       tooltip: {
-        trigger: 'axis',
+        trigger: 'axis', confine: true, valueFormatter: (v) => fmtMoney(v as number),
         backgroundColor: t.tooltipBg,
         borderColor: t.tooltipBorder,
         textStyle: { color: t.text },
       },
       legend: { bottom: 0, textStyle: { color: t.muted } },
-      grid: { left: 50, right: 20, top: 20, bottom: 40 },
+      grid: { left: 4, right: 12, top: 12, bottom: 32, containLabel: true },
       xAxis: { type: 'category', data: labels, axisLine: { lineStyle: { color: t.grid } }, axisLabel: { color: t.muted } },
-      yAxis: { type: 'value', splitLine: { lineStyle: { color: t.grid } }, axisLabel: { color: t.muted } },
+      yAxis: { type: 'value', splitNumber: 4, splitLine: { lineStyle: { color: t.grid } }, axisLabel: { color: t.muted, formatter: fmtMoneyShort } },
       series: [
         mk('Income', rows.map((r) => r.income), palette.income),
         mk('Expenses', rows.map((r) => r.expenses), palette.expenses),
@@ -58,7 +68,7 @@ export function TrendChart({ data, height = 340 }: { data: TrendForRange | undef
 
   return (
     <Card>
-      <CardHeader className="flex-row items-center justify-between gap-2 space-y-0">
+      <CardHeader className="flex min-h-8 flex-row flex-wrap items-center gap-3 pr-20">
         <CardTitle className="text-sm font-semibold">{data ? GRANULARITY_TITLE[data.granularity] : 'Trend'}</CardTitle>
         <ChartTypeToggle
           value={type}

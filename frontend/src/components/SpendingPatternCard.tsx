@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { EChartsOption } from 'echarts';
 import { CalendarClock } from 'lucide-react';
 import { api, type DateBounds } from '../lib/api';
-import { fmtMoney } from '../lib/format';
+import { fmtMoney, fmtMoneyShort } from '../lib/format';
 import { usePalette } from '../lib/usePalette';
 import { useIsDark } from '@/lib/useIsDark';
 import { chartTheme } from '@/lib/chartTheme';
@@ -22,7 +22,7 @@ interface SpendingPatternCardProps {
 // Pure descriptive breakdown of WHEN expense spending happens within a week
 // and within a month - no AI, no threshold. Surfaces things like a
 // "weekend spender" pattern or spending front-loaded early in the month.
-export function SpendingPatternCard({ range, dateBounds, height = 180 }: SpendingPatternCardProps & { height?: number | string }) {
+export function SpendingPatternCard({ range, dateBounds, height = 270 }: SpendingPatternCardProps & { height?: number | string }) {
   const isDark = useIsDark();
   const t = chartTheme(isDark);
   const palette = usePalette();
@@ -41,10 +41,10 @@ export function SpendingPatternCard({ range, dateBounds, height = 180 }: Spendin
       borderColor: t.tooltipBorder,
       textStyle: { color: t.text },
     },
-    grid: { left: 50, right: 12, top: 12, bottom: 24 },
-    xAxis: { type: 'category', data: labels, axisLabel: { color: t.muted }, axisLine: { lineStyle: { color: t.grid } } },
-    yAxis: { type: 'value', splitLine: { lineStyle: { color: t.grid } }, axisLabel: { color: t.muted } },
-    series: [{ type: 'bar', data: values, color: palette.expenses, barMaxWidth: 28 }],
+    grid: { left: 4, right: 8, top: 12, bottom: 4, containLabel: true },
+    xAxis: { type: 'category', data: labels, axisTick: { show: false }, axisLabel: { color: t.muted, interval: 0, fontSize: 11 }, axisLine: { lineStyle: { color: t.grid } } },
+    yAxis: { type: 'value', splitNumber: 4, splitLine: { lineStyle: { color: t.grid } }, axisLabel: { color: t.muted, formatter: fmtMoneyShort } },
+    series: [{ type: 'bar', data: values, color: palette.expenses, barMaxWidth: 28, itemStyle: { borderRadius: [4, 4, 0, 0] } }],
   });
 
   const dowOption = useMemo(() => {
@@ -55,7 +55,7 @@ export function SpendingPatternCard({ range, dateBounds, height = 180 }: Spendin
 
   const thirdOption = useMemo(() => {
     const rows = pattern.data?.by_month_third ?? [];
-    return barOption(rows.map((r) => r.label!), rows.map((r) => r.total));
+    return barOption(['Days 1–10', '11–20', '21 on'], rows.map((r) => r.total));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pattern.data, t, palette]);
 
@@ -66,11 +66,10 @@ export function SpendingPatternCard({ range, dateBounds, height = 180 }: Spendin
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-sm font-semibold">
-          <CalendarClock className="size-4 text-primary" /> Discretionary Spending Pattern
+          <CalendarClock className="size-4 text-primary" /> When you spend
         </CardTitle>
         <p className="text-xs text-muted-foreground">
-          Essential spending (rent, bills) excluded - it's usually paid on a fixed date regardless of habit, which
-          would bury the actual pattern here.
+          Without essentials: rent and bills come on a fixed date, whatever your habits.
         </p>
       </CardHeader>
       <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
