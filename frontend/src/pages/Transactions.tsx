@@ -22,14 +22,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { MultiSelectFilter } from '@/components/MultiSelectFilter';
-import { DateFilter } from '@/components/DateFilter';
+import { WhenFilter, describeWhen } from '@/components/WhenFilter';
 import { SpendingMap, type Period } from '@/components/SpendingMap';
 import { SaveViewPopover } from '@/components/SaveViewPopover';
 import { ModelBadge } from '@/components/ModelBadge';
 import { useCapabilities } from '@/lib/useCapabilities';
 
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
-  'August', 'September', 'October', 'November', 'December'];
 
 const SYNC_VARIANT: Record<string, 'default' | 'secondary' | 'destructive' | 'outline'> = {
   synced: 'default', pending: 'secondary', conflict: 'destructive', error: 'destructive',
@@ -409,14 +407,22 @@ export function Transactions() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params]);
 
-  function clearFilters() {
+  function showAllTime() {
     setYear(''); setMonth(''); setDates({ from: '', to: '' });
+  }
+
+  /** Back to how the page opens: everything of this month. */
+  function resetFilters() {
+    setYear(CURRENT_YEAR); setMonth(CURRENT_MONTH); setDates({ from: '', to: '' });
+    setAiSearchDuration(null);
     setCategory([]); setCategoryExclude(false);
     setAccount([]); setAccountExclude(false);
     setType(''); setSearch('');
   }
 
-  const hasActiveFilters = !!(year || month || dates.from || dates.to || category.length || account.length || type || search);
+  const narrowed = !!(category.length || account.length || type || search);
+  const changed = narrowed || year !== CURRENT_YEAR || month !== CURRENT_MONTH || !!dates.from || !!dates.to;
+  const when = { year, month, ...dates };
 
 const saveView = useMutation({
     // Saved views are category/type/search presets, not a snapshot frozen to
@@ -507,7 +513,6 @@ const saveView = useMutation({
   }
 
   const aiSearchStartRef = useRef(0);
-  const [aiSearchText, setAiSearchText] = useState('');
   const [aiSearchDuration, setAiSearchDuration] = useState<number | null>(null);
   const aiSearch = useMutation({
     mutationFn: (text: string) => api.searchParse(text),
@@ -521,7 +526,7 @@ const saveView = useMutation({
   });
 
   function runAiSearch() {
-    const text = aiSearchText.trim();
+    const text = search.trim();
     if (!text || aiSearch.isPending) return;
     aiSearchStartRef.current = Date.now();
     setAiSearchDuration(null);
@@ -532,13 +537,28 @@ const saveView = useMutation({
     <>
       <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-bold tracking-tight">Transactions</h1>
-        {!readOnly && (
-          <label className="flex items-center gap-2 text-sm">
-            {editsLocked ? <Lock className="size-4 text-muted-foreground" /> : <Unlock className="size-4 text-muted-foreground" />}
-            <Label className="text-sm text-muted-foreground">{editsLocked ? 'Edits locked' : 'Edits enabled'}</Label>
-            <Switch checked={!editsLocked} onCheckedChange={(v) => setEditsLocked(!v)} aria-label="Enable editing transactions" />
-          </label>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {!readOnly && (
+            <label className="mr-2 flex items-center gap-2 text-sm">
+              {editsLocked ? <Lock className="size-4 text-muted-foreground" /> : <Unlock className="size-4 text-muted-foreground" />}
+              <Label className="text-sm text-muted-foreground">{editsLocked ? 'Edits locked' : 'Edits enabled'}</Label>
+              <Switch checked={!editsLocked} onCheckedChange={(v) => setEditsLocked(!v)} aria-label="Enable editing transactions" />
+            </label>
+          )}
+          {has('calendar') && (
+            <Button
+              variant="outline" size="sm" aria-pressed={mapOpen} className="aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+              onClick={() => setMapOpen(!mapOpen)}
+            >
+              <CalendarDays className="size-4" /> Calendar
+            </Button>
+          )}
+          {!readOnly && (
+            <Button size="sm" disabled={editsLocked} aria-expanded={showAddForm} onClick={() => setShowAddForm(!showAddForm)}>
+              <Plus className="size-4" /> Add
+            </Button>
+          )}
+        </div>
       </div>
       <p className="mb-5 mt-1 text-sm text-muted-foreground">
         {readOnly
@@ -585,114 +605,79 @@ const saveView = useMutation({
         </Collapsible>
       )}
 
-      <div className="mb-3 flex flex-wrap items-start gap-x-6 gap-y-3">
-        {!readOnly && has('ai') && (
-          <div className="flex flex-wrap items-center gap-2">
-            <Sparkles className="size-4 shrink-0 text-primary" />
-            <Input
-              placeholder='Quick add: "Zomato 250 today"'
-              value={quickAddText}
-              onChange={(e) => setQuickAddText(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') runQuickAdd(); }}
-              className="w-64"
-              disabled={editsLocked}
-            />
-            <Button variant="outline" size="sm" disabled={editsLocked || quickAdd.isPending || !quickAddText.trim()} onClick={runQuickAdd}>
-              {quickAdd.isPending ? 'Parsing…' : 'Add'}
-            </Button>
-            <ModelBadge task="quick_add" />
-            {quickAdd.isError && <span className="text-sm text-destructive">{(quickAdd.error as Error).message}</span>}
-            {!quickAdd.isPending && quickAddDuration !== null && (
-              <span className="text-xs text-muted-foreground">Parsed in {quickAddDuration.toFixed(1)}s</span>
-            )}
-          </div>
-        )}
-
-        {has('ai') && <div className="flex flex-wrap items-center gap-2">
-          <Search className="size-4 shrink-0 text-primary" />
+      <div className="mb-4 flex flex-col gap-2">
+        <div className="relative">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input
-            placeholder='AI search: "zomato last month"'
-            value={aiSearchText}
-            onChange={(e) => setAiSearchText(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') runAiSearch(); }}
-            className="w-64"
+            type="search" aria-label="Search transactions" value={search}
+            placeholder="Search: zomato, >500, 450…"
+            title="Looks in the description, notes, category and account. Amounts work too: 450, >500, <200 or 500-1000."
+            onChange={(e) => { setSearch(e.target.value); aiSearch.reset(); setAiSearchDuration(null); }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && has('ai')) runAiSearch(); }}
+            className={has('ai') ? 'h-10 pr-28 pl-9' : 'h-10 pl-9'}
           />
-          <Button variant="outline" size="sm" disabled={aiSearch.isPending || !aiSearchText.trim()} onClick={runAiSearch}>
-            {aiSearch.isPending ? 'Searching…' : 'Search'}
-          </Button>
-          <ModelBadge task="query_parse" />
-          {aiSearch.isError && <span className="text-sm text-destructive">{(aiSearch.error as Error).message}</span>}
-          {!aiSearch.isPending && aiSearchDuration !== null && (
-            <span className="text-xs text-muted-foreground">Parsed in {aiSearchDuration.toFixed(1)}s</span>
+          {has('ai') && (
+            <Button
+              variant="ghost" size="sm" className="absolute top-1 right-1 text-primary hover:text-primary"
+              disabled={aiSearch.isPending || !search.trim()} onClick={runAiSearch}
+              title={'Turns a sentence like "zomato last month" into filters, on this computer. Enter does the same.'}
+            >
+              <Sparkles className="size-3.5" /> {aiSearch.isPending ? 'Thinking…' : 'Ask AI'}
+            </Button>
           )}
-        </div>}
-      </div>
-
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Input type="number" placeholder="Year" value={year} onChange={(e) => { setYear(e.target.value); setDates({ from: '', to: '' }); }} className="w-24" />
-        <Select value={month || ANY} onValueChange={(v) => { setMonth(v === ANY ? '' : v); setDates({ from: '', to: '' }); }}>
-          <SelectTrigger size="sm" className="w-[130px]"><SelectValue placeholder="Any month" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ANY}>Any month</SelectItem>
-            {MONTHS.map((m, i) => <SelectItem key={m} value={String(i + 1)}>{m}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <DateFilter
-          from={dates.from} to={dates.to}
-          onChange={(from, to) => {
-            setDates({ from, to });
-            // Without days it's this month again, rather than everything.
-            setYear(from || to ? '' : CURRENT_YEAR); setMonth(from || to ? '' : CURRENT_MONTH);
-          }}
-        />
-        <MultiSelectFilter
-          label="Category"
-          options={categories.data?.map((c) => ({ value: c.name, label: c.name })) ?? []}
-          selected={category}
-          onSelectedChange={setCategory}
-          exclude={categoryExclude}
-          onExcludeChange={setCategoryExclude}
-        />
-        <MultiSelectFilter
-          label="Account"
-          options={accounts.data?.map((a) => ({ value: a.name, label: a.name })) ?? []}
-          selected={account}
-          onSelectedChange={setAccount}
-          exclude={accountExclude}
-          onExcludeChange={setAccountExclude}
-        />
-        <Select value={type || ANY} onValueChange={(v) => setType(v === ANY ? '' : v)}>
-          <SelectTrigger size="sm" className="w-[130px]"><SelectValue placeholder="Any type" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ANY}>Any type</SelectItem>
-            <SelectItem value="Income">Income</SelectItem>
-            <SelectItem value="Expense">Expense</SelectItem>
-          </SelectContent>
-        </Select>
-        <Input
-          type="search" placeholder="Search: zomato, >500, 450…" aria-label="Search transactions" value={search}
-          title="Looks in the description, notes, category and account. Amounts work too: 450, >500, <200 or 500-1000."
-          onChange={(e) => setSearch(e.target.value)} className="w-64"
-        />
-        {has('calendar') && (
-          <Button
-            variant="outline" size="sm" aria-pressed={mapOpen} className="aria-pressed:bg-accent aria-pressed:text-accent-foreground"
-            onClick={() => setMapOpen(!mapOpen)}
-          >
-            <CalendarDays className="size-4" /> Calendar
-          </Button>
+        </div>
+        {aiSearch.isError && <p className="text-sm text-destructive">{(aiSearch.error as Error).message}</p>}
+        {!aiSearch.isPending && aiSearchDuration !== null && (
+          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            Filters set by AI in {aiSearchDuration.toFixed(1)}s <ModelBadge task="query_parse" />
+          </p>
         )}
-        {hasActiveFilters && (
-          <Button variant="ghost" size="sm" onClick={clearFilters}>
-            <X className="size-4" /> Clear
-          </Button>
-        )}
-        {!readOnly && hasActiveFilters && <SaveViewPopover onSave={saveCurrentView} />}
-        {!readOnly && (
-          <Button size="sm" disabled={editsLocked} onClick={() => setShowAddForm(!showAddForm)}>
-            <Plus className="size-4" /> Add Transactions
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <WhenFilter
+            when={when}
+            onPeriod={(p) => (p ? showPeriod(p) : showAllTime())}
+            onDates={(from, to) => {
+              setDates({ from, to });
+              // Without days it's this month again, rather than everything.
+              setYear(from || to ? '' : CURRENT_YEAR); setMonth(from || to ? '' : CURRENT_MONTH);
+            }}
+          />
+          <MultiSelectFilter
+            label="Category"
+            options={categories.data?.map((c) => ({ value: c.name, label: c.name })) ?? []}
+            selected={category}
+            onSelectedChange={setCategory}
+            exclude={categoryExclude}
+            onExcludeChange={setCategoryExclude}
+          />
+          <MultiSelectFilter
+            label="Account"
+            options={accounts.data?.map((a) => ({ value: a.name, label: a.name })) ?? []}
+            selected={account}
+            onSelectedChange={setAccount}
+            exclude={accountExclude}
+            onExcludeChange={setAccountExclude}
+          />
+          <Select value={type || ANY} onValueChange={(v) => setType(v === ANY ? '' : v)}>
+            <SelectTrigger
+              size="sm" aria-label="Type"
+              className={type ? 'gap-1.5 bg-accent font-medium text-accent-foreground dark:bg-accent' : 'gap-1.5 font-medium'}
+            >
+              <SelectValue>{type || 'Type'}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ANY}>Income and expenses</SelectItem>
+              <SelectItem value="Income">Income</SelectItem>
+              <SelectItem value="Expense">Expense</SelectItem>
+            </SelectContent>
+          </Select>
+          {changed && (
+            <Button variant="ghost" size="sm" onClick={resetFilters}>
+              <X className="size-4" /> Reset
+            </Button>
+          )}
+          {!readOnly && narrowed && <SaveViewPopover onSave={saveCurrentView} />}
+        </div>
       </div>
 
       {savedViews.length > 0 && (
@@ -783,7 +768,28 @@ const saveView = useMutation({
       )}
 
       {!readOnly && showAddForm && (
-        <Card className="mb-4 py-0">
+        <Card className="mb-4 gap-0 py-0">
+          {has('ai') && (
+            <div className="flex flex-wrap items-center gap-2 border-b px-6 py-3">
+              <div className="relative min-w-0 flex-1 basis-64">
+                <Sparkles className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-primary" aria-hidden />
+                <Input
+                  autoFocus aria-label="Quick add" placeholder="Type it in a sentence: Zomato 250 today" value={quickAddText}
+                  onChange={(e) => setQuickAddText(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') runQuickAdd(); }}
+                  className="pl-9"
+                />
+              </div>
+              <Button variant="outline" disabled={quickAdd.isPending || !quickAddText.trim()} onClick={runQuickAdd}>
+                {quickAdd.isPending ? 'Filling in…' : 'Fill in'}
+              </Button>
+              <ModelBadge task="quick_add" />
+              {quickAdd.isError && <span className="w-full text-sm text-destructive">{(quickAdd.error as Error).message}</span>}
+              {!quickAdd.isPending && quickAddDuration !== null && (
+                <span className="w-full text-xs text-muted-foreground">Filled in below in {quickAddDuration.toFixed(1)}s. Check it, then save.</span>
+              )}
+            </div>
+          )}
           <div className="max-h-[420px] overflow-y-auto">
             <Table>
               <TableHeader>
@@ -871,7 +877,7 @@ const saveView = useMutation({
                 ? 'Saving…'
                 : `Save ${validRows.length} Transaction${validRows.length === 1 ? '' : 's'}`}
             </Button>
-            <Button size="sm" variant="outline" onClick={() => { setShowAddForm(false); setNewRows([emptyRow()]); }}>Cancel</Button>
+            <Button size="sm" variant="outline" onClick={() => { setShowAddForm(false); setNewRows([emptyRow()]); setQuickAddText(''); setQuickAddDuration(null); }}>Cancel</Button>
             <span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
               Autocomplete <ModelBadge task="autocomplete" />
             </span>
@@ -911,7 +917,10 @@ const saveView = useMutation({
           <TableBody>
             {!pagedRows.length ? (
               <TableRow><TableCell colSpan={readOnly ? 6 : 9}>
-                <div className="py-8 text-center text-sm text-muted-foreground">No transactions match these filters.</div>
+                <div className="flex flex-col items-center gap-3 py-8 text-sm text-muted-foreground">
+                  {transactions.isPending ? 'Loading…' : describeWhen(when) === 'All time' ? 'No transactions match these filters.' : `Nothing found in this time: ${describeWhen(when)}.`}
+                  {!transactions.isPending && describeWhen(when) !== 'All time' && <Button variant="outline" size="sm" onClick={showAllTime}>Look in all time</Button>}
+                </div>
               </TableCell></TableRow>
             ) : pagedRows.map((t) => (
               !readOnly && editingId === t.transaction_id && editDraft ? (

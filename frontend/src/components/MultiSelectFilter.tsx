@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { cn } from '@/lib/utils';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
 export interface MultiSelectOption {
@@ -31,14 +32,17 @@ export function MultiSelectFilter({
   }
 
   const triggerLabel = selected.length === 0
-    ? `Any ${label.toLowerCase()}`
-    : `${label} ${exclude ? 'excl. ' : ''}(${selected.length})`;
+    ? label
+    : `${exclude ? 'Not ' : ''}${selected[0]}${selected.length > 1 ? ` +${selected.length - 1}` : ''}`;
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className={className}>
-          {triggerLabel}
+        <Button
+          variant="outline" size="sm" aria-label={`${label}: ${selected.length ? `${exclude ? 'not ' : ''}${selected.join(', ')}` : 'any'}`}
+          className={cn('max-w-52', selected.length > 0 && 'bg-accent text-accent-foreground dark:bg-accent', className)}
+        >
+          <span className="truncate">{triggerLabel}</span>
           <ChevronDown className="size-3.5 opacity-60" />
         </Button>
       </PopoverTrigger>
