@@ -64,7 +64,8 @@ rationale - the short version:
 - **Spending by day, green to red**: a calendar on the Dashboard and above the
   transactions list that zooms between a year, a month and a week. A day is
   compared with a usual one of your own, without the monthly bills
-  (`app/dashboard/days.py`). Pressing a day shows its transactions.
+  (`app/dashboard/days.py`). Pressing a day shows its transactions. Below it are
+  the highest and lowest day, and how many had no spending.
 - **Search that finds more**: words in any order, in the description, notes,
   category and account, and amounts (`450`, `>500`, `500-1000`).
 - **Your whole account at once**: the All profiles page puts every profile
