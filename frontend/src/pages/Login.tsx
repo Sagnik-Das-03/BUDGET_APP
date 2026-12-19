@@ -4,6 +4,7 @@ import { ShieldCheck, User as UserIcon } from 'lucide-react';
 import { api } from '../lib/api';
 import { useCapabilities } from '../lib/useCapabilities';
 import { markLoginGatePassed } from '../lib/loginGate';
+import { Version } from '@/components/Version'
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -240,6 +241,7 @@ export function Login() {
         <div className="mb-5 flex items-center gap-2 text-lg font-semibold">
           <img src="/favicon.svg?v=2" alt="" className="size-6 rounded-md" />
           Budget Tracker
+          <Version />
         </div>
 
         {has('admin') && <div className="mb-4 flex gap-1 rounded-md bg-muted p-1">

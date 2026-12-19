@@ -41,6 +41,13 @@ chaquopy {
     }
 }
 
+// "1.6" on a tagged commit, "1.6+3" three commits later (same as frontend/vite.config.ts).
+val gitVersion = providers.exec {
+    workingDir = rootDir
+    commandLine("git", "describe", "--tags", "--match", "v*")
+    isIgnoreExitValue = true
+}.standardOutput.asText.map { it.trim().removePrefix("v").replace(Regex("-(\\d+)-g[0-9a-f]+$"), "+$1").ifEmpty { "dev" } }
+
 android {
     namespace = "com.sd.budgetdashboard"
     compileSdk {
@@ -52,7 +59,7 @@ android {
         minSdk = 24
         targetSdk = 37
         versionCode = 1
-        versionName = "1.0"
+        versionName = gitVersion.get()
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
@@ -73,6 +80,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -86,6 +94,7 @@ val buildFrontend by tasks.registering(Exec::class) {
     workingDir = frontend
     if (System.getProperty("os.name").startsWith("Windows")) commandLine("cmd", "/c", "npm run build")
     else commandLine("npm", "run", "build")
+    inputs.property("version", gitVersion) // shown in the page
     inputs.files(fileTree(frontend) { exclude("node_modules", "dist", ".vite", "**/*.tsbuildinfo") })
     outputs.dir(frontend.resolve("dist"))
 }

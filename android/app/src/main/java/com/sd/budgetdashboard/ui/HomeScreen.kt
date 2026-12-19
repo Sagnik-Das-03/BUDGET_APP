@@ -65,6 +65,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.sd.budgetdashboard.BuildConfig
 import com.sd.budgetdashboard.Connection
 import com.sd.budgetdashboard.DataStatus
 import com.sd.budgetdashboard.DesktopLink
@@ -268,7 +269,14 @@ fun HomeScreen(
                 Logo(40.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Budget Tracker", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    Row {
+                        Text("Budget Tracker", Modifier.alignByBaseline(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "v${BuildConfig.VERSION_NAME}", Modifier.alignByBaseline(), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     Muted("Your dashboard, hosted on this phone")
                 }
                 ThemeMenu()

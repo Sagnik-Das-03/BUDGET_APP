@@ -20,4 +20,6 @@
 - Tag each checkpoint: after a merge that adds or fixes something the user
   would notice, put the next annotated tag on `master`
   (`git tag -a v1.1 -m "..."`) and push it together with `master`.
+- Both apps show the version next to their name, read from that tag when they
+  are built: tag first, then build the frontend and the Android app.
 - Never rewrite or force-push what is on GitHub.
