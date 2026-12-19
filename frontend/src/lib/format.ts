@@ -9,16 +9,34 @@ export function showCurrency(currency: Currency) {
   shown = currency;
 }
 
+/** How digits are grouped: as the currency does, or always one way (Settings). */
+export type NumberStyle = 'currency' | 'en-IN' | 'en-US';
+const STYLE_KEY = 'budget_tracker.numberStyle'; // of this browser, like the theme
+const style: NumberStyle = (() => {
+  const saved = localStorage.getItem(STYLE_KEY);
+  return saved === 'en-IN' || saved === 'en-US' ? saved : 'currency';
+})();
+
+export const numberStyle = () => style;
+
+/** Every amount on the page changes, so it loads again. */
+export function setNumberStyle(next: NumberStyle) {
+  localStorage.setItem(STYLE_KEY, next);
+  location.reload();
+}
+
+const groupingOf = (currency: Currency) => (style === 'currency' ? currency.grouping : style);
+
 export function currencySymbol(): string {
   return shown.symbol.trim();
 }
 
 // The minus goes before the symbol, and never in front of a rounded-off zero.
 function money(v: number | null | undefined, options: Intl.NumberFormatOptions, currency?: Currency | null): string {
-  const { symbol, grouping } = currency ?? shown;
+  const used = currency ?? shown;
   const n = Number(v || 0);
-  const digits = Math.abs(n).toLocaleString(grouping, options);
-  return (n < 0 && /[1-9]/.test(digits) ? '-' : '') + symbol + digits;
+  const digits = Math.abs(n).toLocaleString(groupingOf(used), options);
+  return (n < 0 && /[1-9]/.test(digits) ? '-' : '') + used.symbol + digits;
 }
 
 export function fmtMoney(v: number | null | undefined, currency?: Currency | null): string {
@@ -30,7 +48,7 @@ const INDIAN_STEPS: [number, string][] = [[1e7, 'Cr'], [1e5, 'L'], [1e3, 'k']];
 
 /** Rounded, for a chart's axis: ₹1.5L, $20k. */
 export function fmtMoneyShort(v: number): string {
-  const [size, unit] = (shown.grouping === 'en-IN' ? INDIAN_STEPS : STEPS).find(([s]) => Math.abs(v) >= s) ?? [1, ''];
+  const [size, unit] = (groupingOf(shown) === 'en-IN' ? INDIAN_STEPS : STEPS).find(([s]) => Math.abs(v) >= s) ?? [1, ''];
   return money(v / size, { maximumFractionDigits: 1 }) + unit;
 }
 
