@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { NavLink } from 'react-router-dom';
 import {
-  AlertTriangle, ArrowLeftRight, BookOpen, GitCompare, Layers, LayoutDashboard, ListPlus, Menu, Repeat,
+  AlertTriangle, ArrowLeftRight, BookOpen, GitCompare, GraduationCap, Layers, LayoutDashboard, ListPlus, Menu, Repeat,
   ShieldCheck, Settings, Smartphone, Trash2, Upload, type LucideIcon,
 } from 'lucide-react';
 import type { Feature } from '@/lib/types';
@@ -26,6 +26,7 @@ const LINKS: { to: string; label: string; icon: LucideIcon; end?: boolean; featu
   { to: '/phone', label: 'Phone', icon: Smartphone, feature: 'phone_inbox' },
   { to: '/import', label: 'Import', icon: Upload, feature: 'import' },
   { to: '/compare', label: 'Compare', icon: GitCompare, feature: 'compare' },
+  { to: '/training', label: 'AI training', icon: GraduationCap, feature: 'ai' },
   { to: '/conflicts', label: 'Conflicts', icon: AlertTriangle, feature: 'conflicts' },
   { to: '/trash', label: 'Trash', icon: Trash2, feature: 'trash' },
   { to: '/settings', label: 'Settings', icon: Settings, feature: 'settings' },
@@ -33,6 +34,7 @@ const LINKS: { to: string; label: string; icon: LucideIcon; end?: boolean; featu
 
 const ADMIN_LINKS: typeof LINKS = [
   { to: '/admin', label: 'Admin', end: true, icon: ShieldCheck },
+  { to: '/training', label: 'AI training', icon: GraduationCap, feature: 'ai' },
 ];
 
 // Ask and Logs live in TopRightDrawers (rendered from App.tsx) instead of
@@ -46,7 +48,7 @@ function NavContent({ onNavigate }: { onNavigate?: () => void }) {
   const isAdmin = users.data?.some((u) => u.is_active && u.is_admin) ?? false;
   // admin isn't a financial profile - it never has transactions of its own,
   // so it gets only user management, not the rest of the app's nav.
-  const links = isAdmin ? ADMIN_LINKS : LINKS.filter((l) => !l.feature || has(l.feature));
+  const links = (isAdmin ? ADMIN_LINKS : LINKS).filter((l) => !l.feature || has(l.feature));
 
   return (
     <>

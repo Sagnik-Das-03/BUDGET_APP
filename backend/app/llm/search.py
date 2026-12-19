@@ -2,8 +2,8 @@
 
 Rules read what has one right answer: times and amounts. The other words are
 looked up in the profile itself: its categories, its accounts, and what its
-transactions are called. Only a word found nowhere goes to the model, which
-picks a category for it. So the usual search needs no model and no waiting,
+transactions are called. Then come the rules it has learned (app/llm/rules.py).
+Only a word found nowhere goes to the model, which picks a category for it. So the usual search needs no model and no waiting,
 and a new shop is understood as soon as it has one transaction."""
 import re
 from calendar import monthrange
@@ -11,11 +11,12 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Callable, Optional
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app import currency
 from app.models import Transaction
+from app.llm.rules import FILLER, Rules, key, starting_with, stem, words
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
 
@@ -35,6 +36,7 @@ class Filters:
     account_exclude: bool = False
     search: str = ""
     used_model: bool = False
+    used_rules: list[str] = field(default_factory=list)
 
 
 # ---------- amounts ----------
@@ -225,21 +227,6 @@ _EXCEPT = re.compile(r"\b(?:except(?: for)?|excluding|exclude|without|other than
 _EXPENSE = re.compile(r"\b(?:spend|spent|spending|spendings|expenses?|expenditures?|purchases?|bought|debits?|debited)\b", re.IGNORECASE)
 _INCOME = re.compile(r"\b(?:incomes?|earnings?|earned|received|credited)\b", re.IGNORECASE)
 _AND = re.compile(r"\s*(?:,|&|\+|\band\b|\bor\b)\s*", re.IGNORECASE)
-_FILLER = set("""a about all am an any anything are at by did do does every everything find for from get give gave got had has have how i in is it
- list made make many me money much my of on only out paid pay payment payments please pull see show some something than that the them there these
- thing things this to total transaction transactions txn txns up was we were what whats when where which with you biggest highest largest smallest
- lowest top latest recent bill bills amount amounts amounting costing cost costs item items stuff related""".split())
-
-
-def _words(text: str) -> list[str]:
-    return re.findall(r"[^\W_]+", text.lower())
-
-
-def _stem(word: str) -> str:
-    """Enough to see that "rides" is "ride" and "gifts" is "gift"."""
-    if len(word) > 4 and word.endswith("ies"):
-        return word[:-3] + "y"
-    return word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word
 
 
 class _Profile:
@@ -247,29 +234,37 @@ class _Profile:
 
     def __init__(self, session: Session):
         self.session = session
-        self.categories = {c.name: [_stem(w) for w in _words(c.name)] for c in CategoryRepository(session).list()}
-        self.accounts = {a.name: [_stem(w) for w in _words(a.name)] for a in AccountRepository(session).list()}
+        self.categories = {c.name: [stem(w) for w in words(c.name)] for c in CategoryRepository(session).list()}
+        self.accounts = {a.name: [stem(w) for w in words(a.name)] for a in AccountRepository(session).list()}
+        self.rules = Rules(session).used()
+        self.used_rules: list[str] = []
 
     def category(self, words: list[str]) -> Optional[str]:
         """Its whole name, or the beginning of exactly one ("food")."""
-        stems = [_stem(w) for w in words]
+        stems = [stem(w) for w in words]
         exact = next((name for name, own in self.categories.items() if own == stems), None)
         begins = [name for name, own in self.categories.items() if own[:len(stems)] == stems]
         return exact or (begins[0] if len(begins) == 1 else None)
 
     def account(self, words: list[str]) -> Optional[str]:
-        stems = [_stem(w) for w in words]
+        stems = [stem(w) for w in words]
         return next((name for name, own in self.accounts.items() if own == stems), None)
+
+    def rule(self, part: list[str]) -> Optional[str]:
+        phrase = key(" ".join(part))
+        name = self.rules.get(phrase)
+        if name:
+            self.used_rules.append(phrase)
+        return name
 
     def in_transactions(self, words: list[str]) -> Optional[str]:
         """How to search for these words, if some transaction has them all."""
-        for form in (words, [_stem(w) for w in words]):
+        for form in (words, [stem(w) for w in words]):
             if any(len(w) < 2 for w in form):
                 continue
             starts = []
             for column in (Transaction.description, Transaction.notes):
-                text = func.lower(column)
-                starts.append([or_(text.startswith(w, autoescape=True), text.contains(f" {w}", autoescape=True)) for w in form])
+                starts.append([starting_with(column, w) for w in form])
             found = self.session.scalar(select(Transaction.id).where(
                 Transaction.deleted_at.is_(None), or_(*(and_(*s) for s in starts))).limit(1))
             if found is not None:
@@ -281,12 +276,12 @@ def _resolve(text: str, profile: _Profile) -> tuple[list[str], list[str], list[s
     """Categories, accounts, searches, and words that mean nothing here."""
     categories, accounts, searches, unknown = [], [], [], []
     for part in _AND.split(text):
-        words = _words(part)
+        said = words(part)
         missing, found, here, i = [], False, None, 0
-        while i < len(words):
-            for j in range(len(words), i, -1):
-                window = words[i:j]
-                if window[0] in _FILLER or window[-1] in _FILLER:
+        while i < len(said):
+            for j in range(len(said), i, -1):
+                window = said[i:j]
+                if window[0] in FILLER or window[-1] in FILLER:
                     continue
                 name = profile.account(window)
                 if name:
@@ -296,15 +291,19 @@ def _resolve(text: str, profile: _Profile) -> tuple[list[str], list[str], list[s
                 if name:
                     categories.append(name)
                     break
-                search = profile.in_transactions([w for w in window if w not in _FILLER])
+                search = profile.in_transactions([w for w in window if w not in FILLER])
                 if search:
-                    if here and i and words[i - 1] in ("from", "at"):
+                    if here and i and said[i - 1] in ("from", "at"):
                         searches.remove(here)  # "groceries from blinkit" is about blinkit
                     searches.append(here := search)
                     break
+                name = profile.rule(window)
+                if name:
+                    categories.append(name)
+                    break
             else:
-                if words[i] not in _FILLER:
-                    missing.append(words[i])
+                if said[i] not in FILLER:
+                    missing.append(said[i])
                 i += 1
                 continue
             found, i = True, j
@@ -349,4 +348,5 @@ def parse(session: Session, text: str, today: date, ask_model: Callable[[str], O
     out.category, out.category_exclude = (categories, False) if categories else (no_categories, bool(no_categories))
     out.account, out.account_exclude = (accounts, False) if accounts else (no_accounts, bool(no_accounts))
     out.search = _search_text(searches, no_searches)
+    out.used_rules = profile.used_rules
     return out

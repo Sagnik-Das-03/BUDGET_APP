@@ -15,6 +15,7 @@ from app.db import get_session
 from app.llm import search
 from app.llm.config import MODEL_DISPLAY_NAMES, TASK_MODEL
 from app.llm.router import llm_router
+from app.llm.rules import Rules
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
 from app.repositories.chat import ChatRepository
@@ -160,6 +161,10 @@ def categorize(payload: CategorizeIn, session: Session = Depends(get_session)):
     if rule:
         return CategorizeOut(category=rule["category"], amount=rule["amount"])
 
+    learned = next(iter(Rules(session).mentioned(description).values()), None)
+    if learned:
+        return CategorizeOut(category=learned)
+
     categories = [c.name for c in CategoryRepository(session).list()]
     if not llm_router.available or not categories:
         return CategorizeOut(category="")
@@ -283,7 +288,8 @@ def quick_add(payload: QuickAddIn, session: Session = Depends(get_session)):
     if amount <= 0:
         raise HTTPException(422, "Couldn't figure out an amount from that - try including a number")
 
-    category = parsed.get("category")
+    # A learned rule for one of the words beats the model's guess.
+    category = next(iter(Rules(session).mentioned(text).values()), None) or parsed.get("category")
     if category not in categories:
         category = "Other" if "Other" in categories else categories[0]
     ttype = parsed.get("transaction_type")
@@ -309,10 +315,21 @@ def search_parse(payload: SearchParseIn, session: Session = Depends(get_session)
     text = payload.text.strip()
     if not text:
         raise HTTPException(400, "Empty input")
-    return SearchParseOut(**vars(search.parse(session, text, date_type.today(), lambda words: _category_for(session, words))))
+    rules = Rules(session)
+
+    def ask_model(words: str) -> Optional[str]:
+        name = category_for(session, words)
+        if name:  # at once the next time
+            rules.learn(words, CategoryRepository(session).get_by_name(name), right=1)
+        return name
+
+    found = search.parse(session, text, date_type.today(), ask_model)
+    rules.count_use(found.used_rules)
+    session.commit()
+    return SearchParseOut(**{k: v for k, v in vars(found).items() if k != "used_rules"})
 
 
-def _category_for(session: Session, words: str) -> Optional[str]:
+def category_for(session: Session, words: str) -> Optional[str]:
     """Which category the model would look in for words that no transaction
     has. None searches for the words themselves."""
     if not llm_router.available:
@@ -510,6 +527,7 @@ def ask(payload: AskIn, session: Session = Depends(get_session)):
         f'- "{c.question}" - {c.note}' for c in corrections if c.note
     )
 
+    meanings = Rules(session).mentioned(question)
     schema = {
         "type": "object",
         "properties": {
@@ -533,6 +551,7 @@ def ask(payload: AskIn, session: Session = Depends(get_session)):
         (f"Conversation so far in this chat:\n{history_context}\n\n" if history_context else "")
         + (f"Known past mistakes on similar questions - do not repeat these:\n{corrections_context}\n\n"
            if corrections_context else "")
+        + (f"In this profile: {'; '.join(f'{w} means {c}' for w, c in meanings.items())}.\n" if meanings else "")
         + f"Today's date: {date_type.today().isoformat()}\n"
         + f'New user question: "{question}"\n'
         + "Extract this new question as a structured query, resolving it against the conversation above if it "

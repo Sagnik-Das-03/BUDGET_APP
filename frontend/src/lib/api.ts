@@ -4,7 +4,7 @@ import type {
   CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow, CurrencySetting,
   EssentialSplit, Highlights, ImportCommitResult, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
   MonthlyBreakdownRow, NearbyPhone, PhoneInbox, PhoneQueue, ProfileSync, QuickAddResult, RecurringIncomeSuggestion, SavedView, SavingsGoalProgress, SavingsStreak,
-  SearchParseResult, SpendConcentration, SpendingPattern, SyncConfig, SyncLogEntry, SyncStatus, Totals, Transaction,
+  SearchParseResult, SpendConcentration, SpendingPattern, SyncConfig, SyncLogEntry, SyncStatus, Totals, Training, Transaction,
   TrashedTransaction, TrendForRange, UserStats, ViewFilters,
 } from './types';
 import { lanAuthHeader } from './lanAuth';
@@ -206,6 +206,16 @@ export const api = {
     request<QuickAddResult>('/api/llm/quick_add', { method: 'POST', body: JSON.stringify({ text }) }),
   searchParse: (text: string) =>
     request<SearchParseResult>('/api/llm/search_parse', { method: 'POST', body: JSON.stringify({ text }) }),
+
+  // ---------- AI training ----------
+  // `profile`: for the admin, who trains any profile; otherwise the open one.
+  training: (profile?: string) => request<Training>(`/api/llm/training${qs({ profile })}`),
+  startTraining: (rounds: number, profile?: string) => request<Training>(`/api/llm/training/start${qs({ profile })}`, { method: 'POST', body: JSON.stringify({ rounds }) }),
+  stopTraining: (profile?: string) => request<{ stopping: boolean }>(`/api/llm/training/stop${qs({ profile })}`, { method: 'POST' }),
+  continueTraining: (profile?: string) => request<{ continuing: boolean }>(`/api/llm/training/continue${qs({ profile })}`, { method: 'POST' }),
+  answerTraining: (text: string, category: string | null, profile?: string, wrong = false) =>
+    request<Training>(`/api/llm/training/answer${qs({ profile })}`, { method: 'POST', body: JSON.stringify({ text, category, wrong }) }),
+  forgetRule: (id: number, profile?: string) => request<Training>(`/api/llm/training/rules/${id}${qs({ profile })}`, { method: 'DELETE' }),
 
   // ---------- saved views ----------
   listSavedViews: () => request<SavedView[]>('/api/saved_views'),
