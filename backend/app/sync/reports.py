@@ -427,6 +427,8 @@ def _saved_view_transactions(session: Session, filters: dict) -> list[Transactio
         category_ids=category_ids, category_exclude=bool(filters.get("categoryExclude")),
         account_ids=account_ids, account_exclude=bool(filters.get("accountExclude")),
         transaction_type=filters.get("type") or None,
+        amount_min=float(filters["amountMin"]) if filters.get("amountMin") else None,
+        amount_max=float(filters["amountMax"]) if filters.get("amountMax") else None,
         search=filters.get("search") or None,
     )
 

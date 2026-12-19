@@ -3,7 +3,7 @@ import operator
 import re
 from datetime import date as date_type, datetime, timedelta
 
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import and_, func, not_, or_, select, update
 from sqlalchemy.orm import Session, joinedload
 
 from app.models import Account, Category, DismissedRecurringIncome, SyncStatus, Transaction, TransactionSource, TransactionType
@@ -17,16 +17,26 @@ RECURRING_RULE_MIN_COUNT = 3
 
 
 # "a phrase", > 500 with or without the space, or a word.
-_SEARCH_TERM = re.compile(r'"[^"]+"|[<>]=?\s*[₹$€£]?[\d,.]+|\S+')
+_WORD = r'(?:"[^"]+"|[^\s"|]+)'
+_SEARCH_TERM = re.compile(rf'-?{_WORD}(?:\|{_WORD})+|-?"[^"]+"|[<>]=?\s*[₹$€£]?[\d,.]+|\S+')
 _AMOUNT = re.compile(r"(?P<op>[<>]=?)?\s*[₹$€£]?(?P<low>\d[\d,]*(?:\.\d+)?)(?:-(?P<high>\d[\d,]*(?:\.\d+)?))?")
 
 
 def _search_conditions(search: str) -> list:
     """Every word has to be there, in any order: in the description, the notes,
     the category or the account. A number also finds that amount (450 finds
-    450.50 too); >500, <=200 and 500-1000 look at amounts."""
+    450.50 too); >500, <=200 and 500-1000 look at amounts. -salary leaves those
+    out, and zomato|swiggy finds either."""
     conditions = []
     for term in _SEARCH_TERM.findall(search):
+        if re.match(r'-["\w]', term) and not term[1].isdigit():
+            conditions.append(not_(and_(*_search_conditions(term[1:]))))
+            continue
+        if "|" in term:
+            either = [and_(*c) for c in map(_search_conditions, re.findall(_WORD, term)) if c]
+            if len(either) > 1:
+                conditions.append(or_(*either))
+                continue
         word = term.strip('"').strip().lower()
         if not word:
             continue
@@ -43,7 +53,7 @@ def _search_conditions(search: str) -> list:
                       else and_(Transaction.amount >= low, Transaction.amount < low + (1 if low == int(low) else 0.01)))
 
         def has(column):
-            return func.lower(column).contains(word, autoescape=True)
+            return func.lower(func.coalesce(column, "")).contains(word, autoescape=True)
         found = [has(Transaction.description), has(Transaction.notes),
                  Transaction.category.has(has(Category.name)), Transaction.account.has(has(Account.name))]
         conditions.append(or_(*found) if amount is None else or_(amount, *found))
@@ -103,6 +113,8 @@ class TransactionRepository:
         transaction_type: Optional[str] = None,
         date_from: Optional[date_type] = None,
         date_to: Optional[date_type] = None,
+        amount_min: Optional[float] = None,
+        amount_max: Optional[float] = None,
         search: Optional[str] = None,
         include_deleted: bool = False,
     ) -> list[Transaction]:
@@ -127,6 +139,10 @@ class TransactionRepository:
             stmt = stmt.where(Transaction.date >= date_from)
         if date_to:
             stmt = stmt.where(Transaction.date <= date_to)
+        if amount_min is not None:
+            stmt = stmt.where(Transaction.amount >= amount_min)
+        if amount_max is not None:
+            stmt = stmt.where(Transaction.amount <= amount_max)
         if search:
             stmt = stmt.where(*_search_conditions(search))
         stmt = stmt.order_by(Transaction.date.desc(), Transaction.id.desc())
