@@ -93,7 +93,7 @@ log in once and switch freely between all of them with no further password
 prompt. `admin` is neither an Account nor owned by one; it's a separate,
 flat superuser role, and the *only* one that manages Accounts themselves.
 
-- **`app/user_registry.py`** is a small YAML file (`data/users_registry.yaml`)
+- **`app/security/user_registry.py`** is a small YAML file (`data/users_registry.yaml`)
   with three things: the list of **tenants** (`username → db file`, plus an
   optional `account` field linking it to its owning Account), the list of
   **accounts** (a login name + hashed password, and an optional `deleted_at`
@@ -129,10 +129,10 @@ flat superuser role, and the *only* one that manages Accounts themselves.
   `activate_user` in `app/api/users.py`), and `set_tenant_account()` clears
   any existing `password_hash` the moment a tenant is assigned to an
   Account. `admin` (the one tenant with no Account) keeps the old
-  per-profile scheme: salted PBKDF2-HMAC-SHA256 (`app/user_registry.py`,
+  per-profile scheme: salted PBKDF2-HMAC-SHA256 (`app/security/user_registry.py`,
   stdlib `hashlib` only), open-by-default until a password is deliberately
   set, for the same backward-compatible reason as always.
-- **Account sessions are a signed, httpOnly cookie** (`app/account_session.py`),
+- **Account sessions are a signed, httpOnly cookie** (`app/security/account_session.py`),
   not a bare name (the Android host signs its per-browser profile cookie the
   same way) - dropping per-tenant passwords makes the Account
   login the *only* thing standing between a request and every profile it
@@ -233,7 +233,7 @@ any part of the formula to change it, or start from a ready-made KPI. **Remainin
 is created once as a starter and is yours to edit or delete.
 
 Formulas are parsed with Python's `ast` module and walked by hand
-(`app/kpi_formula.py`) - never `eval()`'d - so only arithmetic on known names
+(`app/dashboard/kpi_formula.py`) - never `eval()`'d - so only arithmetic on known names
 is possible. A formula that fails for one period (e.g. divides by a zero
 total) shows its reason on the tile instead of breaking the others.
 
@@ -245,7 +245,7 @@ Sheets **Config** tab, and the phone, which rebuilds both from that tab.
 | `backend/app/models.py` | `CategoryGroup`, `KpiDefinition`, `Category.group_id` |
 | `backend/app/repositories/category_groups.py` | built-in and starter groups, keys, moving categories |
 | `backend/app/repositories/kpis.py` | KPI storage and the starter Remaining KPI |
-| `backend/app/kpi_formula.py` | the safe formula parser |
+| `backend/app/dashboard/kpi_formula.py` | the safe formula parser |
 | `backend/app/dashboard/calculations.py` | `totals()` per group, `kpi_variables()` |
 | `backend/app/api/category_groups.py`, `api/kpis.py` | the routes, including `/api/kpis/values` |
 | `frontend/src/components/CategoryGroupsCard.tsx`, `CustomKpisCard.tsx` | the two Settings sections |

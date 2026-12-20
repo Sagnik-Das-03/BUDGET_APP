@@ -1,5 +1,5 @@
 """Whole-tenant data export/import, independent of Google Sheets sync - see
-app/export_import.py for exactly what's included and why."""
+app/imports/export_import.py for exactly what's included and why."""
 import json
 from datetime import date
 
@@ -9,8 +9,8 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.db import get_session
-from app.export_import import TenantImportError, export_tenant_data, import_tenant_data
-from app.user_registry import registry
+from app.imports.export_import import TenantImportError, export_tenant_data, import_tenant_data
+from app.security.user_registry import registry
 
 router = APIRouter(prefix="/api/export", tags=["export"])
 

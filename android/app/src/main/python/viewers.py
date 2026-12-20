@@ -15,7 +15,7 @@ so there's nothing to push, and the Viewer-only credentials couldn't push
 even if something tried to. Sheets API calls are already rate-limited
 process-wide by app/sheets/adapter.py's with_retry().
 
-The manifest is mirrored into the REAL registry (app.user_registry - the
+The manifest is mirrored into the REAL registry (app.security.user_registry - the
 same users_registry.yaml the desktop has, just with viewer_<name>.db files),
 so the desktop's own login, profile switcher, Admin and Docs endpoints work
 here unchanged. WHO is looking is decided per browser (server.py), never
@@ -33,9 +33,9 @@ from typing import Optional
 import yaml
 from sqlalchemy import func, select
 
-from app import currency
+from app.money import currency
 from app.config import BASE_DIR, settings
-from app.currency import parse_amount
+from app.money.currency import parse_amount
 from app.dashboard import recurring
 from app.db import create_empty_db, db_file_size, delete_db_file, session_for
 from app.models import Transaction
@@ -49,7 +49,7 @@ from app.repositories.savings_goal import SavingsGoalRepository
 from app.sheets.adapter import GoogleSheetsService
 from app.repositories.sync import SyncRepository
 from app.sync.engine import pull
-from app.user_registry import ADMIN_USERNAME, registry
+from app.security.user_registry import ADMIN_USERNAME, registry
 
 logger = logging.getLogger("budget_dashboard.viewers")
 

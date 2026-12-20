@@ -8,7 +8,7 @@ from typing import Callable
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import currency
+from app.money import currency
 from app.models import LogLevel, SavedView
 from app.repositories.accounts import AccountRepository
 from app.repositories.app_settings import AppSettingRepository

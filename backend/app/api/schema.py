@@ -11,7 +11,7 @@ from app.repositories.app_settings import CREDENTIALS_PATH_KEY, SPREADSHEET_ID_K
 from app.sheets import layout
 from app.sync import scheduler
 from app.sync.reports import NOTE
-from app.user_registry import registry
+from app.security.user_registry import registry
 
 router = APIRouter(prefix="/api/schema", tags=["schema"])
 

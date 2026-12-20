@@ -5,7 +5,7 @@ they're scoped to, so leaving them as plain JSON means anyone who can read
 this machine's filesystem (a backup, a synced folder, another app, a stolen
 drive) can read them directly, the same risk class as a stored password.
 Keyed by a secret generated once and kept server-side (data/.credentials_key,
-same lazy-generate-and-persist pattern as app/account_session.py's own
+same lazy-generate-and-persist pattern as app/security/account_session.py's own
 secret) - this defends against someone reading the file off disk, not
 against someone with access to this running process (which could just as
 easily read the decrypted key back out through this app's own API), which

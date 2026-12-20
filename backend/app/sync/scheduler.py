@@ -21,7 +21,7 @@ from app.sheets.adapter import GoogleSheetsService, limit_wait_seconds
 from app.sync import periods as periods_mod
 from app.sync.engine import REPORTS_PAUSED, STEPS, compact_and_sort, run_sync_cycle
 from app.sync.reports import regenerate_registry_backup, regenerate_viewer_manifest
-from app.user_registry import registry
+from app.security.user_registry import registry
 from typing import Optional
 
 MIN_INTERVAL_SECONDS = 15  # floor to avoid hammering the Sheets API from the UI
@@ -403,7 +403,7 @@ def _migrate_legacy_spreadsheet_id(session) -> None:
     sync unconfigured, full stop, so switching into one can't silently sync
     its local data against someone else's real Google Sheet."""
     from app.db import DEFAULT_USERNAME
-    from app.user_registry import registry
+    from app.security.user_registry import registry
     if registry.get_active() != DEFAULT_USERNAME or not settings.google_spreadsheet_id:
         return
     repo = AppSettingRepository(session)

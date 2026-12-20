@@ -5,17 +5,17 @@ from fastapi import APIRouter, Body, Cookie, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
-from app.account_session import verify_token
+from app.security.account_session import verify_token
 from app.config import settings
 from app.db import create_empty_db, db_file_size, delete_db_file, session_for, switch_active_db
-from app.demo_data import seed_demo_data
+from app.imports.demo_data import seed_demo_data
 from app.models import Transaction
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
 from app.sheets.adapter import GoogleSheetsService
 from app.sync.reports import apply_password_resets_from_backup
 from app.sync.scheduler import publish_viewer_manifest
-from app.user_registry import ADMIN_USERNAME, registry
+from app.security.user_registry import ADMIN_USERNAME, registry
 
 router = APIRouter(prefix="/api/users", tags=["users"])
 
@@ -28,7 +28,7 @@ class UserOut(BaseModel):
     tags: list[str] = []
     # None for admin and any other account-less tenant (still gated by its
     # own has_password, exactly as before) - set for a tenant that belongs
-    # to an Account instead (see app/user_registry.py's set_tenant_account),
+    # to an Account instead (see app/security/user_registry.py's set_tenant_account),
     # which the frontend uses to show "log into this account" rather than a
     # per-tenant password prompt.
     account: Optional[str] = None
@@ -191,7 +191,7 @@ def activate_user(
         raise HTTPException(404, f"User {username!r} not found")
 
     # A tenant that belongs to an Account is gated by that account's own
-    # login (see app/account_session.py) instead of a per-tenant password -
+    # login (see app/security/account_session.py) instead of a per-tenant password -
     # set_tenant_account() already clears password_hash on assignment, so
     # falling through to verify_password for one of these would always
     # succeed with an EMPTY password (same "no password = open" rule a

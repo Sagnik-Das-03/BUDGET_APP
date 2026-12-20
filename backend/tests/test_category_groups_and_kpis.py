@@ -3,7 +3,7 @@ from datetime import date, timedelta
 import pytest
 from fastapi import HTTPException
 
-from app import kpi_formula
+from app.dashboard import kpi_formula
 from app.api import kpis as kpis_api
 from app.dashboard import calculations as calc
 from app.models import TransactionType

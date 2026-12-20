@@ -19,7 +19,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
-from app.money import MoneyPaise
+from app.money.paise import MoneyPaise
 
 
 class TransactionType(str, enum.Enum):
@@ -101,7 +101,7 @@ class CategoryGroup(Base):
 
 class KpiDefinition(Base):
     """A dashboard tile the user defined as a formula over the period's totals
-    and group totals (see app/kpi_formula.py for what a formula may contain)."""
+    and group totals (see app/dashboard/kpi_formula.py for what a formula may contain)."""
     __tablename__ = "kpi_definitions"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)

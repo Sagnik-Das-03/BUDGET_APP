@@ -4,7 +4,7 @@ from datetime import date
 import pytest
 
 from app.api import llm
-from app.demo_data import seed_demo_data
+from app.imports.demo_data import seed_demo_data
 from app.llm import search
 from app.models import TransactionType
 from app.repositories.accounts import AccountRepository

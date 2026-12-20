@@ -10,7 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 
 // Gates the whole app behind the Android host's LAN password with a real
 // shadcn form instead of the browser's native Basic Auth dialog.
-// backend/app/auth.py's dynamic-password branch deliberately answers a bad/
+// backend/app/security/auth.py's dynamic-password branch deliberately answers a bad/
 // missing password with a WWW-Authenticate scheme other than "Basic" - a
 // browser auto-prompts its OWN dialog for literally any 401 that says
 // "Basic", including ones from fetch()/XHR, which would hijack this screen

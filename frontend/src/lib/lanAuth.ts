@@ -1,4 +1,4 @@
-// The Android host's LAN password (see backend/app/auth.py's dynamic-
+// The Android host's LAN password (see backend/app/security/auth.py's dynamic-
 // password branch, set from the phone app's Security card). Kept in
 // sessionStorage, not localStorage - cleared when the tab closes, matching
 // how a personal LAN dashboard should behave rather than remembering the

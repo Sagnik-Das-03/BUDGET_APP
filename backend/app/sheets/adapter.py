@@ -14,7 +14,7 @@ from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
 from app.config import settings
-from app.credentials_crypto import read_service_account_text
+from app.security.credentials_crypto import read_service_account_text
 
 SCOPES = [
     "https://www.googleapis.com/auth/spreadsheets",
@@ -117,7 +117,7 @@ class GoogleSheetsService:
         # Android app, encrypted by the phone's keystore) passes it directly.
         #
         # from_service_account_info, not _file - the key may be encrypted at
-        # rest (see app.credentials_crypto), so it's read/decrypted into
+        # rest (see app.security.credentials_crypto), so it's read/decrypted into
         # memory here rather than handed to google-auth as a path it would
         # read (and expect to be plain JSON) itself.
         info = json.loads(key_text or read_service_account_text(credentials_path))

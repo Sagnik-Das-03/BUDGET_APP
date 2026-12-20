@@ -6,7 +6,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app import currency
+from app.money import currency
 from app.dashboard import calculations as calc
 from app.db import get_session
 from app.llm import ask as asking

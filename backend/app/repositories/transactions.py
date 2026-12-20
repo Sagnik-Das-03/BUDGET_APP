@@ -6,7 +6,7 @@ from datetime import date as date_type, datetime, timedelta
 from sqlalchemy import and_, func, not_, or_, select, update
 from sqlalchemy.orm import Session, joinedload
 
-from app.amounts import as_typed_search
+from app.money.amounts import as_typed_search
 from app.models import Account, Category, DismissedRecurringIncome, SyncStatus, Transaction, TransactionSource, TransactionType
 from app.utils import content_hash, next_transaction_id, normalize_description, period_key_for, shift_period_key, utcnow
 from typing import Optional

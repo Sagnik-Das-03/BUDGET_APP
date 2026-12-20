@@ -168,14 +168,18 @@ budget_tracker/
   sync_android.bat     builds the phone app
   backend/
     app/
+      main.py          puts the app together; start here
+      config.py        settings from .env; features.yaml: what desktop and phone show
+      models.py        the tables; db.py opens them, schemas.py is what the API sends
       api/             the JSON API, the only thing the frontend talks to
-      dashboard/       every number shown anywhere: figures, forecast, recurring, calendar
-      models.py, repositories/   the tables and all queries on transactions, budgets, ...
+      repositories/    reading and saving transactions, categories, budgets, ...
+      dashboard/       every number shown anywhere: figures, forecast, recurring, KPIs
+      money/           amounts and currencies
+      security/        logins, profiles and their database files, encrypted keys
       sync/, sheets/   two-way sync and the report tabs; all calls to Google
-      llm/             the local models
+      imports/         bank files, a profile's backup, demo data
+      llm/             the local AI, rules first
       phone_link/      transactions queued on the phone
-      user_registry.py accounts, profiles and their database files
-      features.yaml    what the desktop and the phone each show
     data/              your databases, accounts and encrypted keys (never committed)
     tests/
   frontend/src/        pages/, components/, lib/ (React, TypeScript, Tailwind)

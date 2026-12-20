@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 from app.api import docs_live
 from app.main import app
-from app.user_registry import UserRegistry
+from app.security.user_registry import UserRegistry
 
 
 def test_repo_stats_count_the_real_source_tree():
@@ -46,7 +46,7 @@ def test_docs_are_for_the_admin_profile_only(monkeypatch, tmp_path):
     import pytest
     from fastapi import HTTPException
 
-    from app import auth, user_registry
+    from app.security import auth, user_registry
 
     reg = UserRegistry(tmp_path / "users_registry.yaml")
     reg.add_user("admin", "a.db")

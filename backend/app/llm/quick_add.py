@@ -13,8 +13,8 @@ from typing import NamedTuple, Optional
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app import currency
-from app.amounts import NUMBER, number
+from app.money import currency
+from app.money.amounts import NUMBER, number
 from app.llm.rules import FILLER, Rules, starting_with, stem, words
 from app.llm.search import read_time
 from app.models import Category, Transaction

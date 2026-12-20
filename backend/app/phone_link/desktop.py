@@ -16,7 +16,7 @@ from typing import Optional
 from sqlalchemy import select as sql_select
 
 from app.config import BASE_DIR
-from app import currency
+from app.money import currency
 from app.db import create_empty_db, session_for
 from app.models import Transaction, TransactionType
 from app.phone_link import wire
@@ -27,7 +27,7 @@ from app.repositories.categories import CategoryRepository
 from app.repositories.transactions import TransactionRepository
 from app.schemas import TransactionIn
 from app.sync.profiles import sync_soon
-from app.user_registry import registry
+from app.security.user_registry import registry
 
 logger = logging.getLogger("budget_tracker.phone_link")
 
@@ -51,7 +51,7 @@ _nearby: dict[str, dict] = {}    # address -> {"name", "port"}, from the last lo
 # ---------- the link ----------
 
 def _read_link() -> Optional[dict]:
-    from app.credentials_crypto import decrypt_bytes
+    from app.security.credentials_crypto import decrypt_bytes
     if not _LINK_PATH.exists():
         return None
     try:
@@ -63,7 +63,7 @@ def _read_link() -> Optional[dict]:
 
 
 def _write_link(link: dict) -> None:
-    from app.credentials_crypto import encrypt_text
+    from app.security.credentials_crypto import encrypt_text
     _LINK_PATH.parent.mkdir(parents=True, exist_ok=True)
     _LINK_PATH.write_bytes(encrypt_text(json.dumps(
         {"root": link["keys"].root.hex(), "name": link["name"], "host": link["host"], "port": link["port"]})))

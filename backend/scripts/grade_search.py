@@ -22,7 +22,7 @@ from sqlalchemy import create_engine  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 from app.api.llm import search_parse  # noqa: E402
-from app.demo_data import seed_demo_data  # noqa: E402
+from app.imports.demo_data import seed_demo_data  # noqa: E402
 from app.models import Base, TransactionType  # noqa: E402
 from app.repositories.accounts import AccountRepository  # noqa: E402
 from app.repositories.categories import CategoryRepository  # noqa: E402

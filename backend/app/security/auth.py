@@ -84,7 +84,7 @@ def is_admin_profile_active() -> bool:
     password, so this is the same bar as the Admin page itself. On the
     Android host "active" means this browser's own signed login (see
     UserRegistry.set_active_resolver)."""
-    from app.user_registry import ADMIN_USERNAME, registry
+    from app.security.user_registry import ADMIN_USERNAME, registry
     return registry.get_active() == ADMIN_USERNAME
 
 

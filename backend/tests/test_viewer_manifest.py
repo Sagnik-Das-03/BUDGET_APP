@@ -1,5 +1,5 @@
 from app.sync import reports
-from app.user_registry import UserRegistry
+from app.security.user_registry import UserRegistry
 
 
 def test_manifest_names_accounts_and_skips_trashed_ones(tmp_path, sheets, monkeypatch):

@@ -37,7 +37,7 @@ def _transactions(seed: int) -> list[list[str]]:
 
 
 def tabs(with_accounts: bool = True) -> dict:
-    from app.user_registry import _hash_password
+    from app.security.user_registry import _hash_password
     asha, ravi, admin = (_hash_password(p) for p in ("asha-pw", "ravi-pw", "admin-pw"))
     viewers = [["Name", "Spreadsheet ID", "Password Hash", "Account"],
                ["Asha-HDFC", "s1", asha, "Asha"], ["Asha-SBI", "s2", asha, "Asha"], ["Ravi", "s3", ravi]]

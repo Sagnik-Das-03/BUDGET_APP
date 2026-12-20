@@ -12,7 +12,7 @@ from typing import Callable, Optional
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import currency
+from app.money import currency
 from app.dashboard import calculations as calc
 from app.dashboard import recurring
 from app.models import Category, MonthlyPeriod, SavedView, SavingsGoal, Transaction, TransactionType
@@ -27,7 +27,7 @@ from app.repositories.transactions import TransactionRepository
 from app.sheets import formatting, mapping
 from app.sheets.adapter import GoogleSheetsService
 from app.sync import periods as periods_mod
-from app.user_registry import ADMIN_USERNAME, registry
+from app.security.user_registry import ADMIN_USERNAME, registry
 from app.utils import month_label_for, period_key_for, week_key_for, year_key_for
 
 # Kept in sync by hand with app/api/appearance.py's DEFAULT_PALETTE - this is
@@ -543,7 +543,7 @@ def regenerate_config_tab(session: Session, sheets: GoogleSheetsService, spreads
     # see SavedViewRepository) - a read-only consumer with no database of
     # its own (the Android host) applies these exactly like the desktop
     # Transactions page does, and the export/import bundle carries the same
-    # shape (see app/export_import.py).
+    # shape (see app/imports/export_import.py).
     grid.append(["Saved Views"])
     header_rows0.append((len(grid), 2))
     grid.append(["Name", "Filters (JSON)"])

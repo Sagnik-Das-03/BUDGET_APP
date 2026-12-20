@@ -176,7 +176,7 @@ branch inside the application code itself:
   refreshes every viewer every 60s; Sheets API calls are rate-limited
   process-wide in `app/sheets/adapter.py` regardless of how many viewers are
   refreshing.
-- **A LAN password, set from the app itself, fails closed.** `app/auth.py`'s
+- **A LAN password, set from the app itself, fails closed.** `app/security/auth.py`'s
   existing Basic Auth gate (`require_auth`, already applied to every route)
   gained `set_password_provider()` - a verify-function hook Android registers
   at startup (`android/app/src/main/python/auth_glue.py`, a salted PBKDF2

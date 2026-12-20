@@ -1,4 +1,4 @@
-"""Signed session tokens for an Account login (see app/user_registry.py's
+"""Signed session tokens for an Account login (see app/security/user_registry.py's
 accounts). Unlike the Android read-only host's plain `viewer` cookie (just a
 name, trusted because it's only ever SET right after a password check, and
 only ever gates read-only viewing), this token has to be unforgeable on its

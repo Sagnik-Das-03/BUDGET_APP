@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import date as date_type, datetime
 from typing import Optional
 
-from app.currency import parse_amount
+from app.money.currency import parse_amount
 
 HEADERS = ["Transaction ID", "Date", "Description", "Category", "Account", "Amount",
            "Type", "Month", "Notes", "Deleted"]

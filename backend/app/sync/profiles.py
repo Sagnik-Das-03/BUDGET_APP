@@ -14,7 +14,7 @@ from app.repositories.app_settings import CREDENTIALS_PATH_KEY, SPREADSHEET_ID_K
 from app.repositories.sync import SyncRepository
 from app.repositories.transactions import TransactionRepository
 from app.sync import scheduler
-from app.user_registry import registry
+from app.security.user_registry import registry
 
 logger = logging.getLogger("budget_tracker.profile_sync")
 

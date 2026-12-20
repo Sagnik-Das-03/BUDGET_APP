@@ -11,7 +11,7 @@ from app.api import (
     account_login, account_view, accounts, appearance, budgets, categories, category_groups, conflicts, dashboard, data_export, docs_live,
     imports, kpis, llm, phone_inbox, phone_queue, recurring, saved_views, savings_goal, schema, sync, training, transactions, users,
 )
-from app.auth import is_admin_profile_active, require_admin_profile, require_auth
+from app.security.auth import is_admin_profile_active, require_admin_profile, require_auth
 from app.config import settings
 from app import db
 from app.features import FEATURES, check_routes, disabled_feature_for
@@ -22,7 +22,7 @@ from app.repositories.categories import CategoryRepository
 from app.sheets.adapter import GoogleSheetsService
 from app.sync import profiles as profile_sync, scheduler
 from app.sync.reports import recover_registry_after_fresh_bootstrap
-from app.user_registry import registry
+from app.security.user_registry import registry
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("budget_tracker.main")
@@ -115,11 +115,11 @@ def on_startup() -> None:
 
     # One-time: an existing setup's AUTH_USERNAME/AUTH_PASSWORD in .env
     # (plaintext) is migrated into the registry's hashed lan_auth entry (see
-    # app/user_registry.py's set_lan_auth) the first time it's seen, so
+    # app/security/user_registry.py's set_lan_auth) the first time it's seen, so
     # upgrading never silently turns this gate off. Only runs while nothing's
     # been migrated yet - once set, change it with the `set-lan-password` CLI
     # command instead, not by editing .env (require_auth no longer reads
-    # settings.auth_username/auth_password at all - see app/auth.py).
+    # settings.auth_username/auth_password at all - see app/security/auth.py).
     if settings.auth_enabled and registry.get_lan_auth() is None:
         registry.set_lan_auth(settings.auth_username, settings.auth_password)
         logger.warning(

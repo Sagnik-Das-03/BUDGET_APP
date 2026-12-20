@@ -25,10 +25,10 @@ from sqlalchemy import select  # noqa: E402
 from sqlalchemy.orm import Session, joinedload  # noqa: E402
 
 from app.db import session_for  # noqa: E402
-from app.demo_data import seed_demo_data  # noqa: E402
+from app.imports.demo_data import seed_demo_data  # noqa: E402
 from app.models import Transaction  # noqa: E402
 from app.repositories.transactions import TransactionRepository  # noqa: E402
-from app.user_registry import registry  # noqa: E402
+from app.security.user_registry import registry  # noqa: E402
 from app.utils import next_transaction_id  # noqa: E402
 
 ACCOUNT = "demo"

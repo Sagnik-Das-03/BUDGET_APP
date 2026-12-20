@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from app.api import llm
 from app.api import training as api
-from app.demo_data import seed_demo_data
+from app.imports.demo_data import seed_demo_data
 from app.llm import training
 from app.llm.rules import Rules, key, weight
 from app.models import AiRound, AiRule, TransactionType

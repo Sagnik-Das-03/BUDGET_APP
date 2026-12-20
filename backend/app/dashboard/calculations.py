@@ -100,7 +100,7 @@ def totals(session: Session, date_from: Optional[date_type] = None, date_to: Opt
 
 def kpi_variables(t: dict) -> dict[str, float]:
     """What a custom KPI formula can use: the period totals plus every group
-    total by its key (see app/kpi_formula.py)."""
+    total by its key (see app/dashboard/kpi_formula.py)."""
     names = {"income": t["income"], "expenses": t["expenses"], "net": t["net"]}
     names.update({g["key"]: g["total"] for g in t["groups"]})
     return names

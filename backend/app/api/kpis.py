@@ -4,7 +4,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app import kpi_formula
+from app.dashboard import kpi_formula
 from app.dashboard import calculations as calc
 from app.db import get_session
 from app.repositories.category_groups import CategoryGroupRepository
