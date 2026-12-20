@@ -138,7 +138,7 @@ if not exist "data" mkdir data
 
 echo.
 echo [6/6] Starting Budget Tracker...
-echo   URL: http://127.0.0.1:8000
+echo   Its addresses appear below when it is ready.
 echo   Press Ctrl+C in this window to stop the server.
 echo   (backend\.venv and frontend\node_modules are kept between runs so the
 echo    next launch is fast - you'll be asked at the end if you want them cleared.)
