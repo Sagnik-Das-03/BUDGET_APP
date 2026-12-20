@@ -11,27 +11,10 @@ from typing import Optional
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 
-RANGE_FN = {
-    "this_week": calc.range_this_week,
-    "this_month": calc.range_this_month,
-    "this_year": calc.range_this_year,
-    "previous_year": calc.range_previous_year,
-}
-
-
-def _resolve_range(range_: str, date_from: Optional[date_type], date_to: Optional[date_type]):
-    if range_ == "all_time":
-        return None, None
-    if range_ == "custom":
-        return date_from, date_to
-    fn = RANGE_FN.get(range_, calc.range_this_month)
-    return fn()
-
-
 @router.get("/summary")
 def summary(range: str = "this_month", date_from: Optional[date_type] = None, date_to: Optional[date_type] = None,
             session: Session = Depends(get_session)):
-    d_from, d_to = _resolve_range(range, date_from, date_to)
+    d_from, d_to = calc.resolve_range(range, date_from, date_to)
     return calc.totals(session, d_from, d_to)
 
 
@@ -39,7 +22,7 @@ def summary(range: str = "this_month", date_from: Optional[date_type] = None, da
 def by_category(range: str = "this_month", type: str = "Expense",
                  date_from: Optional[date_type] = None, date_to: Optional[date_type] = None,
                  session: Session = Depends(get_session)):
-    d_from, d_to = _resolve_range(range, date_from, date_to)
+    d_from, d_to = calc.resolve_range(range, date_from, date_to)
     return calc.by_category(session, d_from, d_to, transaction_type=type)
 
 
@@ -58,7 +41,7 @@ def trend_for_range(range: str = "this_year", date_from: Optional[date_type] = N
                      date_to: Optional[date_type] = None, session: Session = Depends(get_session)):
     """Auto-picks the breakdown granularity for the given range - This Week -> daily,
     This Month -> weekly, This Year -> monthly, All Time -> yearly."""
-    d_from, d_to = _resolve_range(range, date_from, date_to)
+    d_from, d_to = calc.resolve_range(range, date_from, date_to)
     return calc.trend_for_range(session, range, d_from, d_to)
 
 
@@ -71,14 +54,14 @@ def monthly_breakdown(session: Session = Depends(get_session)):
 def category_drilldown(range: str = "this_month", type: str = Query("Expense", pattern="^(Expense|Income)$"),
                         date_from: Optional[date_type] = None, date_to: Optional[date_type] = None,
                         top: Optional[int] = Query(None, ge=1), session: Session = Depends(get_session)):
-    d_from, d_to = _resolve_range(range, date_from, date_to)
+    d_from, d_to = calc.resolve_range(range, date_from, date_to)
     return calc.category_drilldown(session, d_from, d_to, transaction_type=type, top=top)
 
 
 @router.get("/highlights")
 def highlights(range: str = "this_month", date_from: Optional[date_type] = None,
                date_to: Optional[date_type] = None, session: Session = Depends(get_session)):
-    d_from, d_to = _resolve_range(range, date_from, date_to)
+    d_from, d_to = calc.resolve_range(range, date_from, date_to)
     result = calc.highlights(session, d_from, d_to)
     result["comparison"] = calc.period_comparison(session, range, d_from, d_to, today=date_type.today())
     return result
@@ -88,7 +71,7 @@ def highlights(range: str = "this_month", date_from: Optional[date_type] = None,
 def category_trends(range: str = "this_month", type: str = "Expense",
                      date_from: Optional[date_type] = None, date_to: Optional[date_type] = None,
                      session: Session = Depends(get_session)):
-    d_from, d_to = _resolve_range(range, date_from, date_to)
+    d_from, d_to = calc.resolve_range(range, date_from, date_to)
     return calc.category_trends(session, range, d_from, d_to, transaction_type=type, today=date_type.today())
 
 
@@ -100,14 +83,14 @@ def category_volatility(months: int = 6, session: Session = Depends(get_session)
 @router.get("/spending_pattern")
 def spending_pattern(range: str = "this_month", date_from: Optional[date_type] = None,
                       date_to: Optional[date_type] = None, session: Session = Depends(get_session)):
-    d_from, d_to = _resolve_range(range, date_from, date_to)
+    d_from, d_to = calc.resolve_range(range, date_from, date_to)
     return calc.spending_pattern(session, d_from, d_to)
 
 
 @router.get("/essential_split")
 def essential_split(range: str = "this_month", date_from: Optional[date_type] = None,
                      date_to: Optional[date_type] = None, session: Session = Depends(get_session)):
-    d_from, d_to = _resolve_range(range, date_from, date_to)
+    d_from, d_to = calc.resolve_range(range, date_from, date_to)
     return calc.essential_vs_discretionary(session, d_from, d_to)
 
 
@@ -119,7 +102,7 @@ def savings_streak(session: Session = Depends(get_session)):
 @router.get("/spend_concentration")
 def spend_concentration(range: str = "this_month", top_n: int = 3, date_from: Optional[date_type] = None,
                          date_to: Optional[date_type] = None, session: Session = Depends(get_session)):
-    d_from, d_to = _resolve_range(range, date_from, date_to)
+    d_from, d_to = calc.resolve_range(range, date_from, date_to)
     return calc.spend_concentration(session, d_from, d_to, top_n=top_n)
 
 

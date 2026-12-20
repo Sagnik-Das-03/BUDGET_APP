@@ -5,7 +5,6 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app import kpi_formula
-from app.api.dashboard import _resolve_range
 from app.dashboard import calculations as calc
 from app.db import get_session
 from app.repositories.category_groups import CategoryGroupRepository
@@ -110,7 +109,7 @@ def kpi_values(range: str = "this_month", date_from: Optional[date_type] = None,
     """Every custom KPI worked out for the same range as /api/dashboard/summary.
     A formula that fails for this period (e.g. a group was deleted, or it
     divides by a zero total) comes back with `error` set instead of a value."""
-    d_from, d_to = _resolve_range(range, date_from, date_to)
+    d_from, d_to = calc.resolve_range(range, date_from, date_to)
     totals = calc.totals(session, d_from, d_to)
     return [{"id": kpi.id, "name": kpi.name, "formula": kpi.formula, "format": kpi.format,
              "description": kpi.description, **_work_out(kpi.formula, kpi.format, totals)}

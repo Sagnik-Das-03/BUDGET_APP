@@ -11,7 +11,6 @@ from sqlalchemy.orm import Session
 
 from app import currency
 from app.account_session import verify_token
-from app.api.dashboard import _resolve_range
 from app.dashboard import calculations as calc
 from app.db import create_empty_db, session_for
 from app.models import Category
@@ -90,7 +89,7 @@ _EMPTY = {"income": 0.0, "expenses": 0.0, "net": 0.0}
 @router.get("")
 def account_view(range: str = "this_month", account: str = fastapi.Depends(logged_in_account)):
     today = date_type.today()
-    start, end = _resolve_range(range, None, None)
+    start, end = calc.resolve_range(range, None, None)
     before = calc.same_days_before(range, start, today) if start else None
     rows, by_month = [], {}
     for user in _own(account):
