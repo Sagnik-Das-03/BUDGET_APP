@@ -19,12 +19,13 @@ them. The one thing you can add there is its queue.
    manifest from then on.
 4. Download the new service account's key (a `.json` file) and copy it to the
    phone. You add it in the app in step 6; it's never built into the APK.
-5. Build the APK: `sync_android.bat` from the repo root (also copies it to
-   Google Drive), or open `android/` in Android Studio, or run
-   `.\gradlew.bat assembleDebug` from there. All three rebuild the frontend
+5. Build the APK: `install_phone.bat` from the repo root (also installs it on
+   the phone connected by USB, keeping its data), or `sync_android.bat` (also
+   copies it to Google Drive), or open `android/` in Android Studio, or run
+   `.\gradlew.bat assembleDebug` from there. All of them rebuild the frontend
    and copy it and `backend/app/` in first, so the phone is always built from
    the current code.
-6. Install it, unlock it (biometric/
+6. Install it if you haven't yet, unlock it (biometric/
    PIN), set a LAN password, add the key under Security > Google key (then
    delete the file from the phone), start the server, then visit `http://<phone's
    LAN IP>:8000` (shown with a Copy button) from any device on the same
