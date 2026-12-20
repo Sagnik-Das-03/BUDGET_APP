@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from app.db import Base
+from app.core.db import Base
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
 

@@ -3,7 +3,7 @@ Used by the search box, Ask AI and quick add, so they all agree."""
 import re
 from typing import Optional
 
-from app import currency
+from app.money import currency
 
 UNITS = {"k": 1e3, "thousand": 1e3, "l": 1e5, "lakh": 1e5, "lakhs": 1e5, "lac": 1e5, "lacs": 1e5,
          "m": 1e6, "million": 1e6, "cr": 1e7, "crore": 1e7, "crores": 1e7}

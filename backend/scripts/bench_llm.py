@@ -26,7 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app.config import settings  # noqa: E402
+from app.core.config import settings  # noqa: E402
 from app.llm.config import MODEL_DISPLAY_NAMES, MODEL_FILES, TASK_MODEL  # noqa: E402
 from app.llm.router import llm_router  # noqa: E402
 

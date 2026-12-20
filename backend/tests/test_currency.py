@@ -4,7 +4,8 @@ from datetime import date
 import pytest
 from fastapi import HTTPException
 
-from app import currency, db
+from app.core import db
+from app.money import currency
 from app.api import appearance, llm
 from app.llm import quick_add
 from app.repositories.accounts import AccountRepository
@@ -12,7 +13,7 @@ from app.repositories.app_settings import SPREADSHEET_ID_KEY, AppSettingReposito
 from app.repositories.categories import CategoryRepository
 from app.repositories.savings_goal import SavingsGoalRepository
 from app.sync import engine, reports
-from app.user_registry import UserRegistry
+from app.security.user_registry import UserRegistry
 
 
 @pytest.mark.parametrize("written", [

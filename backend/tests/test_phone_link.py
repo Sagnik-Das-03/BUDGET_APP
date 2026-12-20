@@ -14,7 +14,9 @@ from urllib.parse import urlencode
 import pytest
 from sqlalchemy import select
 
-from app import credentials_crypto, currency, db
+from app.core import db
+from app.money import currency
+from app.security import credentials_crypto
 from app.api import account_view
 from app.models import SyncStatus, Transaction, TransactionType
 from app.phone_link import desktop, host, queue, wire
@@ -25,7 +27,7 @@ from app.repositories.app_settings import CREDENTIALS_PATH_KEY, SPREADSHEET_ID_K
 from app.repositories.categories import CategoryRepository
 from app.repositories.transactions import TransactionRepository
 from app.sync import profiles, scheduler
-from app.user_registry import UserRegistry
+from app.security.user_registry import UserRegistry
 from tests.android_host import ROOT
 from tests.fakes import FakeGoogleSheetsService
 from tests.test_android_host import Browser

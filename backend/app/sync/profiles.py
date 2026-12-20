@@ -7,14 +7,14 @@ import threading
 from datetime import datetime, timezone
 from typing import Iterable, Optional
 
-from app.config import BASE_DIR
-from app.db import create_empty_db, session_for
+from app.core.config import BASE_DIR
+from app.core.db import create_empty_db, session_for
 from app.phone_link.store import JsonFile
 from app.repositories.app_settings import CREDENTIALS_PATH_KEY, SPREADSHEET_ID_KEY, AppSettingRepository
 from app.repositories.sync import SyncRepository
 from app.repositories.transactions import TransactionRepository
 from app.sync import scheduler
-from app.user_registry import registry
+from app.security.user_registry import registry
 
 logger = logging.getLogger("budget_tracker.profile_sync")
 

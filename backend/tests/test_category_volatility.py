@@ -5,7 +5,7 @@ from app.models import TransactionType
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
 from app.repositories.transactions import TransactionRepository
-from app.utils import period_key_for
+from app.core.utils import period_key_for
 
 
 def _txn(tx_repo, category, account, *, d, amount):

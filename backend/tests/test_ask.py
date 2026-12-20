@@ -2,7 +2,7 @@
 import pytest
 
 from app.api import llm
-from app.demo_data import seed_demo_data
+from app.imports.demo_data import seed_demo_data
 from app.llm import ask as asking
 from app.llm.router import LLMRouter
 from app.repositories.chat import ChatRepository

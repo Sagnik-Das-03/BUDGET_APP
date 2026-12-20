@@ -7,14 +7,14 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.llm import category_for
-from app.auth import is_admin_profile_active
-from app.db import create_empty_db, session_for
+from app.security.auth import is_admin_profile_active
+from app.core.db import create_empty_db, session_for
 from app.llm.router import llm_router
 from app.llm.rules import Rules
 from app.llm.training import MAX_ROUNDS, overview, trainer
 from app.models import AiRule
 from app.repositories.categories import CategoryRepository
-from app.user_registry import ADMIN_USERNAME, registry
+from app.security.user_registry import ADMIN_USERNAME, registry
 
 router = APIRouter(prefix="/api/llm/training", tags=["llm"])
 

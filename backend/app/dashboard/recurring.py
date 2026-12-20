@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Category, Transaction, TransactionType
 from app.repositories.app_settings import AppSettingRepository
-from app.utils import period_key_for, shift_period_key
+from app.core.utils import period_key_for, shift_period_key
 
 IGNORED_KEY = "recurring_ignored"
 MIN_MONTHS = 3

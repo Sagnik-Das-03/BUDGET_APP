@@ -4,7 +4,7 @@ import re
 import threading
 from typing import Any, Optional
 
-from app.config import settings
+from app.core.config import settings
 from app.llm.config import EAGER_TASKS, TASK_MODEL, model_path
 
 logger = logging.getLogger("budget_tracker.llm")

@@ -8,9 +8,9 @@ from pathlib import Path
 
 from apscheduler.schedulers.background import BackgroundScheduler
 
-from app import db
-from app.config import settings
-from app.db import session_for, session_scope
+from app.core import db
+from app.core.config import settings
+from app.core.db import session_for, session_scope
 from app.repositories.app_settings import (
     CREDENTIALS_PATH_KEY, PERIOD_TAB_SORT_DIRECTION_KEY, SHEET_SORT_DIRECTION_KEY, SPREADSHEET_ID_KEY,
     SYNC_INTERVAL_KEY, AppSettingRepository,
@@ -21,7 +21,7 @@ from app.sheets.adapter import GoogleSheetsService, limit_wait_seconds
 from app.sync import periods as periods_mod
 from app.sync.engine import REPORTS_PAUSED, STEPS, compact_and_sort, run_sync_cycle
 from app.sync.reports import regenerate_registry_backup, regenerate_viewer_manifest
-from app.user_registry import registry
+from app.security.user_registry import registry
 from typing import Optional
 
 MIN_INTERVAL_SECONDS = 15  # floor to avoid hammering the Sheets API from the UI
@@ -402,8 +402,8 @@ def _migrate_legacy_spreadsheet_id(session) -> None:
     other user - a brand new profile (demo, admin, ...) always starts with
     sync unconfigured, full stop, so switching into one can't silently sync
     its local data against someone else's real Google Sheet."""
-    from app.db import DEFAULT_USERNAME
-    from app.user_registry import registry
+    from app.core.db import DEFAULT_USERNAME
+    from app.security.user_registry import registry
     if registry.get_active() != DEFAULT_USERNAME or not settings.google_spreadsheet_id:
         return
     repo = AppSettingRepository(session)

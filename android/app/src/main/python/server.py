@@ -1,12 +1,12 @@
 """Android host entry point - Kotlin's ServerService.kt calls
 Python.getModule("server").callAttr("start_server"). Runs the REAL backend
 (app/, a copy of backend/app/ - made by every Gradle build) as a read-only host: sets
-the environment overrides app/config.py and app/main.py already know how to
+the environment overrides app/core/config.py and app/main.py already know how to
 read, BEFORE importing anything from app.*, then just serves it. Nothing in
 app/ itself contains an "if Android" branch - this file is the only
 Android-specific code in the whole request path.
 
-The LAN password stays real HTTP Basic Auth on the wire (app/auth.py's
+The LAN password stays real HTTP Basic Auth on the wire (app/security/auth.py's
 require_auth, via auth_glue.check_password below) - only how the frontend
 COLLECTS it changes (a shadcn password field instead of the browser's
 native prompt - see frontend/src/lib/lanAuth.ts). The frontend builds the
@@ -43,11 +43,11 @@ from typing import Optional
 import auth_glue
 import traffic
 import viewers
-from app.account_session import TOKEN_TTL_SECONDS, create_token, verify_token
-from app.auth import set_password_provider
-from app.features import FEATURES
+from app.security.account_session import TOKEN_TTL_SECONDS, create_token, verify_token
+from app.security.auth import set_password_provider
+from app.core.features import FEATURES
 from app.phone_link import host as phone_host
-from app.user_registry import ADMIN_USERNAME, registry
+from app.security.user_registry import ADMIN_USERNAME, registry
 
 set_password_provider(auth_glue.check_password)
 
@@ -124,7 +124,7 @@ def _install_session_routes(app) -> None:
 
     from app.api.account_login import ACCOUNT_COOKIE
     from app.api.users import ActivateIn, UserOut, _to_out
-    from app.auth import require_auth
+    from app.security.auth import require_auth
 
     router = fastapi.APIRouter(dependencies=[Depends(require_auth)])
 
@@ -162,12 +162,12 @@ def _install_session_routes(app) -> None:
 
 def _install_session_override(app) -> None:
     """Every /api/* read resolves to this browser's own profile instead of
-    app.db's single process-wide engine, so two devices never fight over one
+    app.core.db's single process-wide engine, so two devices never fight over one
     pointer. dependency_overrides is FastAPI's supported way to swap that in
     without touching any route."""
     import fastapi
 
-    from app.db import get_session
+    from app.core.db import get_session
 
     def _per_browser_session():
         name = registry.get_active()

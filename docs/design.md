@@ -93,14 +93,14 @@ log in once and switch freely between all of them with no further password
 prompt. `admin` is neither an Account nor owned by one; it's a separate,
 flat superuser role, and the *only* one that manages Accounts themselves.
 
-- **`app/user_registry.py`** is a small YAML file (`data/users_registry.yaml`)
+- **`app/security/user_registry.py`** is a small YAML file (`data/users_registry.yaml`)
   with three things: the list of **tenants** (`username → db file`, plus an
   optional `account` field linking it to its owning Account), the list of
   **accounts** (a login name + hashed password, and an optional `deleted_at`
   for a soft-deleted one - see below), and which tenant is currently active.
   It has to be a plain file, not a database table, because it's what decides
   *which* database file this process even opens - it exists a layer below
-  `app/db.py`.
+  `app/core/db.py`.
 - **Switching profiles rebinds the process's live engine**, in place, via
   `switch_active_db()`. Every repository and API route reaches the database
   only through `get_session()`/`session_scope()`, which look up the current
@@ -129,10 +129,10 @@ flat superuser role, and the *only* one that manages Accounts themselves.
   `activate_user` in `app/api/users.py`), and `set_tenant_account()` clears
   any existing `password_hash` the moment a tenant is assigned to an
   Account. `admin` (the one tenant with no Account) keeps the old
-  per-profile scheme: salted PBKDF2-HMAC-SHA256 (`app/user_registry.py`,
+  per-profile scheme: salted PBKDF2-HMAC-SHA256 (`app/security/user_registry.py`,
   stdlib `hashlib` only), open-by-default until a password is deliberately
   set, for the same backward-compatible reason as always.
-- **Account sessions are a signed, httpOnly cookie** (`app/account_session.py`),
+- **Account sessions are a signed, httpOnly cookie** (`app/security/account_session.py`),
   not a bare name (the Android host signs its per-browser profile cookie the
   same way) - dropping per-tenant passwords makes the Account
   login the *only* thing standing between a request and every profile it
@@ -233,7 +233,7 @@ any part of the formula to change it, or start from a ready-made KPI. **Remainin
 is created once as a starter and is yours to edit or delete.
 
 Formulas are parsed with Python's `ast` module and walked by hand
-(`app/kpi_formula.py`) - never `eval()`'d - so only arithmetic on known names
+(`app/dashboard/kpi_formula.py`) - never `eval()`'d - so only arithmetic on known names
 is possible. A formula that fails for one period (e.g. divides by a zero
 total) shows its reason on the tile instead of breaking the others.
 
@@ -242,10 +242,10 @@ Sheets **Config** tab, and the phone, which rebuilds both from that tab.
 
 | Where | What it does |
 |---|---|
-| `backend/app/models.py` | `CategoryGroup`, `KpiDefinition`, `Category.group_id` |
+| `backend/app/models/categories.py` | `CategoryGroup`, `KpiDefinition`, `Category.group_id` |
 | `backend/app/repositories/category_groups.py` | built-in and starter groups, keys, moving categories |
 | `backend/app/repositories/kpis.py` | KPI storage and the starter Remaining KPI |
-| `backend/app/kpi_formula.py` | the safe formula parser |
+| `backend/app/dashboard/kpi_formula.py` | the safe formula parser |
 | `backend/app/dashboard/calculations.py` | `totals()` per group, `kpi_variables()` |
 | `backend/app/api/category_groups.py`, `api/kpis.py` | the routes, including `/api/kpis/values` |
 | `frontend/src/components/CategoryGroupsCard.tsx`, `CustomKpisCard.tsx` | the two Settings sections |
@@ -274,8 +274,8 @@ significant rework, not a small patch.
 Logging in to an Account sets a signed cookie, but that's only checked when
 switching profile - after that, "being" a user is just whichever profile
 the shared process currently has active. Anyone at the machine (or on the
-network, if `APP_HOST` is ever bound beyond `127.0.0.1`) can attempt to
-switch into any profile; a password only stops the switch from completing,
+Wi-Fi, if `SHARE_ON_WIFI` is on and they have its password) sees the open
+profile and can attempt to switch into any other; a password only stops the switch from completing,
 with no rate-limiting or lockout on attempts. A password-less profile is
 wide open by design (see above). This is an acceptable
 tradeoff for a single-machine tool behind your own login, not a real
@@ -287,7 +287,7 @@ profile is a fully separate SQLite file - strong isolation, trivial backup
 each file in turn), no shared categories/accounts (every new
 profile starts from the same seeded defaults, independently), and schema
 migrations only apply to whichever file is active at the moment
-(`_add_missing_columns()` in `app/db.py` runs at startup against the *active*
+(`_add_missing_columns()` in `app/core/db.py` runs at startup against the *active*
 engine only - a profile that hasn't been switched into since a schema change
 picks up the new column the next time it's activated, not immediately). More
 profiles also means more files to individually keep an eye on for growth,

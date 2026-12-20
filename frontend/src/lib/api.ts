@@ -302,7 +302,7 @@ export const api = {
 
   // ---------- tenant data export/import ----------
   // Whole-tenant backup independent of Sheets sync - see backend's
-  // app/export_import.py for exactly what's included (no spreadsheet id or
+  // app/imports/export_import.py for exactly what's included (no spreadsheet id or
   // credentials, just categories/accounts/budgets/savings goal/transactions).
   exportTenantDataUrl: '/api/export',
   importTenantData: (data: Record<string, unknown>) =>

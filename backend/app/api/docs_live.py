@@ -18,13 +18,13 @@ from fastapi.routing import APIRoute
 from sqlalchemy import func, inspect, select
 
 from app import models
-from app.auth import has_password_provider
-from app.config import BASE_DIR, settings
-from app.db import Base, _db_path_for, db_file_size, session_for
+from app.security.auth import has_password_provider
+from app.core.config import BASE_DIR, settings
+from app.core.db import Base, _db_path_for, db_file_size, session_for
 from app.repositories.app_settings import (
     CREDENTIALS_PATH_KEY, SPREADSHEET_ID_KEY, SYNC_INTERVAL_KEY, AppSettingRepository,
 )
-from app.user_registry import ADMIN_USERNAME, registry
+from app.security.user_registry import ADMIN_USERNAME, registry
 
 router = APIRouter(prefix="/api/docs", tags=["docs"])
 

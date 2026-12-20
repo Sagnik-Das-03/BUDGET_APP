@@ -1,4 +1,4 @@
-"""Login for an Account (see app/user_registry.py's accounts section) -
+"""Login for an Account (see app/security/user_registry.py's accounts section) -
 separate from `admin` and from a tenant's own legacy per-profile password,
 and from the UNRELATED financial "Account" concept in app/api/accounts.py
 (Primary/Savings, a dimension on Transaction - this is a login, that's a
@@ -14,15 +14,15 @@ import fastapi
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
-from app import currency
-from app.account_session import TOKEN_TTL_SECONDS, create_token, verify_token
+from app.money import currency
+from app.security.account_session import TOKEN_TTL_SECONDS, create_token, verify_token
 from app.api.users import _require_admin
-from app.db import create_empty_db, db_file_size, delete_db_file, session_for
-from app.demo_data import seed_demo_data
+from app.core.db import create_empty_db, db_file_size, delete_db_file, session_for
+from app.imports.demo_data import seed_demo_data
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
 from app.sync.scheduler import publish_viewer_manifest
-from app.user_registry import registry
+from app.security.user_registry import registry
 
 router = APIRouter(prefix="/api/account", tags=["account"])
 

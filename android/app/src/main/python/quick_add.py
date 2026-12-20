@@ -6,7 +6,7 @@ import json
 
 from pydantic import ValidationError
 
-from app.features import FEATURES
+from app.core.features import FEATURES
 from app.phone_link import entry
 from app.schemas import TransactionIn
 

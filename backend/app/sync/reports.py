@@ -12,7 +12,7 @@ from typing import Callable, Optional
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import currency
+from app.money import currency
 from app.dashboard import calculations as calc
 from app.dashboard import recurring
 from app.models import Category, MonthlyPeriod, SavedView, SavingsGoal, Transaction, TransactionType
@@ -27,8 +27,8 @@ from app.repositories.transactions import TransactionRepository
 from app.sheets import formatting, mapping
 from app.sheets.adapter import GoogleSheetsService
 from app.sync import periods as periods_mod
-from app.user_registry import ADMIN_USERNAME, registry
-from app.utils import month_label_for, period_key_for, week_key_for, year_key_for
+from app.security.user_registry import ADMIN_USERNAME, registry
+from app.core.utils import month_label_for, period_key_for, week_key_for, year_key_for
 
 # Kept in sync by hand with app/api/appearance.py's DEFAULT_PALETTE - this is
 # the fixed fallback baked into the Sheets-side generated native charts, which
@@ -543,7 +543,7 @@ def regenerate_config_tab(session: Session, sheets: GoogleSheetsService, spreads
     # see SavedViewRepository) - a read-only consumer with no database of
     # its own (the Android host) applies these exactly like the desktop
     # Transactions page does, and the export/import bundle carries the same
-    # shape (see app/export_import.py).
+    # shape (see app/imports/export_import.py).
     grid.append(["Saved Views"])
     header_rows0.append((len(grid), 2))
     grid.append(["Name", "Filters (JSON)"])
@@ -611,7 +611,7 @@ def _recover_spreadsheet_id_from_own_db(user_entry: dict) -> Optional[str]:
     "Android only showing one viewer" once already). Falls back to reading
     their own database directly, and heals the registry so this doesn't
     have to run again for them."""
-    from app.db import session_for
+    from app.core.db import session_for
     from app.repositories.app_settings import SPREADSHEET_ID_KEY, AppSettingRepository
 
     db_file = user_entry.get("db_file")
@@ -681,7 +681,7 @@ def restore_registry_from_backup(sheets: GoogleSheetsService, manifest_spreadshe
 
 
 def recover_registry_after_fresh_bootstrap(sheets: GoogleSheetsService, manifest_spreadsheet_id: str) -> list[str]:
-    """Called once, only by app/main.py's on_startup() when app/db.py's
+    """Called once, only by app/main.py's on_startup() when app/core/db.py's
     REGISTRY_WAS_BOOTSTRAPPED is True - i.e. users_registry.yaml was missing
     ENTIRELY this run (UserRegistry.ensure_admin_exists() just created a
     bare placeholder), not merely missing a few users (that's

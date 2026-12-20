@@ -3,7 +3,7 @@ from datetime import date, timedelta
 from typing import Optional
 
 from app.dashboard import calculations as calc
-from app.user_registry import registry
+from app.security.user_registry import registry
 
 RANGE_LABELS = {
     "this_week": "this week", "this_month": "this month", "last_month": "last month",

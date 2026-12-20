@@ -16,7 +16,7 @@ from typing import Callable, Optional
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
-from app.amounts import NUMBER, number, plain, read_amounts
+from app.money.amounts import NUMBER, number, plain, read_amounts
 from app.models import Transaction
 from app.llm.rules import FILLER, Rules, key, starting_with, stem, words
 from app.repositories.accounts import AccountRepository

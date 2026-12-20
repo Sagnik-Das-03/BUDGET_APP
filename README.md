@@ -73,7 +73,11 @@ edit too. An Android app shows the same dashboard on your phone.
    your spreadsheet ID from **Settings -> Google Sheets sync**, from inside
    your own profile (not `admin`, which has no Settings page). No restart or
    `.env` edit needed - it's saved straight into that profile.
-4. **To stop**: close the console window or press Ctrl+C in it. `run.bat`
+4. **To open it on other devices** on your Wi-Fi (off by default): in `backend`,
+   run `.venv\Scripts\python.exe -m app.cli set-lan-password --username <name>`,
+   set `SHARE_ON_WIFI=true` in `backend/.env`, and restart. They are asked for
+   that password, then see and can change whatever profile is open here.
+5. **To stop**: close the console window or press Ctrl+C in it. `run.bat`
    then asks whether to clear `backend/.venv` and `frontend/node_modules` to
    free disk space. Say no to keep the next start quick; say yes and it
    reinstalls both. `.env` and everything in `data/` are untouched either way.
@@ -168,14 +172,19 @@ budget_tracker/
   sync_android.bat     builds the phone app
   backend/
     app/
+      main.py          puts the app together; start here (cli.py: the same from a command line)
+      core/            settings from .env, what desktop and phone show, opening the database
+      models/          the database's tables, one file per subject
+      schemas/         what the API takes and returns
       api/             the JSON API, the only thing the frontend talks to
-      dashboard/       every number shown anywhere: figures, forecast, recurring, calendar
-      models.py, repositories/   the tables and all queries on transactions, budgets, ...
+      repositories/    reading and saving transactions, categories, budgets, ...
+      dashboard/       every number shown anywhere: figures, forecast, recurring, KPIs
+      money/           amounts and currencies
+      security/        logins, profiles and their database files, encrypted keys
       sync/, sheets/   two-way sync and the report tabs; all calls to Google
-      llm/             the local models
+      imports/         bank files, a profile's backup, demo data
+      llm/             the local AI, rules first
       phone_link/      transactions queued on the phone
-      user_registry.py accounts, profiles and their database files
-      features.yaml    what the desktop and the phone each show
     data/              your databases, accounts and encrypted keys (never committed)
     tests/
   frontend/src/        pages/, components/, lib/ (React, TypeScript, Tailwind)

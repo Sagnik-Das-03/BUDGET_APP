@@ -1,9 +1,9 @@
 """The Android host's LAN password - set from MainActivity.kt's "LAN
 Password" card, never over HTTP (the HTTP server is exactly what this
 password protects). Same PBKDF2-HMAC-SHA256, salted scheme as the desktop
-app's own per-user passwords (backend/app/user_registry.py), stored as
+app's own per-user passwords (backend/app/security/user_registry.py), stored as
 "<salt hex>:<digest hex>". Wired into the real backend's auth gate via
-app.auth.set_password_provider() at server startup (see server.py) - the
+app.security.auth.set_password_provider() at server startup (see server.py) - the
 provider contract is a verify function, not a password getter, since a
 one-way hash can never hand back the plaintext to compare elsewhere.
 
@@ -18,7 +18,7 @@ import secrets
 from pathlib import Path
 from typing import Optional
 
-from app.config import BASE_DIR
+from app.core.config import BASE_DIR
 
 AUTH_CONFIG_PATH = BASE_DIR / "auth_config.json"
 _PBKDF2_ITERATIONS = 200_000
@@ -59,7 +59,7 @@ def set_password(password: str) -> None:
 
 
 def check_password(submitted: str) -> Optional[bool]:
-    """The provider function registered with app.auth.set_password_provider -
+    """The provider function registered with app.security.auth.set_password_provider -
     None means no password set yet (caller should fail closed), else
     whether `submitted` matches."""
     stored = _read_hash()

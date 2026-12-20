@@ -4,7 +4,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.db import get_session
+from app.core.db import get_session
 from app.models import SavedView
 from app.repositories.saved_views import SavedViewRepository
 from app.schemas import SavedViewIn, SavedViewOut

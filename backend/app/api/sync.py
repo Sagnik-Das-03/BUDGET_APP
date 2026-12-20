@@ -5,14 +5,14 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.config import settings
-from app.features import FEATURES
-from app.credentials_crypto import CREDENTIALS_DIR, encrypt_text, read_service_account_text
-from app.db import get_session
+from app.core.config import settings
+from app.core.features import FEATURES
+from app.security.credentials_crypto import CREDENTIALS_DIR, encrypt_text, read_service_account_text
+from app.core.db import get_session
 from app.repositories.sync import SyncRepository
 from app.repositories.transactions import TransactionRepository
 from app.sync import scheduler
-from app.user_registry import registry
+from app.security.user_registry import registry
 
 router = APIRouter(prefix="/api/sync", tags=["sync"])
 
@@ -102,7 +102,7 @@ def upload_credentials(payload: CredentialsIn):
     JSON) before being written - a malformed file would otherwise fail
     confusingly deep inside the Sheets client on the next sync attempt. The
     ".enc" extension (not ".json") is deliberate - the content on disk is
-    encrypted ciphertext (see app.credentials_crypto), and naming it .json
+    encrypted ciphertext (see app.security.credentials_crypto), and naming it .json
     just invited editors/tools to try to parse it as JSON and flag it as
     broken."""
     try:

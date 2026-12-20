@@ -57,7 +57,7 @@ function Result({ preview, format, onFormat }: { preview: KpiPreview; format: Kp
 }
 
 // Formulas are built from options (FormulaBuilder), never typed, and the
-// server still validates every one (app/kpi_formula.py) as a second check.
+// server still validates every one (app/dashboard/kpi_formula.py) as a second check.
 export function CustomKpisCard() {
   const queryClient = useQueryClient();
   const { confirm, dialog } = useConfirmDialog();

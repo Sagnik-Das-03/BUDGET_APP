@@ -5,9 +5,9 @@ from typing import NamedTuple, Optional
 
 from sqlalchemy.orm import Session
 
-from app.db import create_empty_db, session_for
+from app.core.db import create_empty_db, session_for
 from app.repositories.app_settings import AppSettingRepository
-from app.user_registry import registry
+from app.security.user_registry import registry
 
 CURRENCY_KEY = "currency"
 DEFAULT = "INR"

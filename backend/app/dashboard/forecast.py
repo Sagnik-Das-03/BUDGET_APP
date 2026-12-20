@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.dashboard import calculations as calc
 from app.dashboard import recurring
 from app.dashboard.recurring import Entry, Series
-from app.utils import period_key_for, shift_period_key
+from app.core.utils import period_key_for, shift_period_key
 
 HISTORY_MONTHS = 3
 MIN_HISTORY = 2

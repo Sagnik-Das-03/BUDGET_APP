@@ -25,7 +25,7 @@ STARTER_GROUPS = [
 _STARTERS_SEEDED_KEY = "category_groups_seeded"
 
 # Names custom KPI formulas already use for the period totals, so a group's
-# key can never shadow one (see app/kpi_formula.py and api/kpis.py).
+# key can never shadow one (see app/dashboard/kpi_formula.py and api/kpis.py).
 RESERVED_KEYS = {"income", "expenses", "net"}
 
 

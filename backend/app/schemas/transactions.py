@@ -1,0 +1,73 @@
+"""Transactions, one or many, and income found by itself."""
+from datetime import date as date_type, datetime
+from typing import Optional
+
+from pydantic import BaseModel, Field
+
+from app.core.pydantic_compat import FromAttributes, field_validator, list_field
+
+
+class TransactionIn(BaseModel):
+    date: date_type
+    description: str = Field(min_length=1, max_length=255)
+    amount: float
+    transaction_type: str  # "Income" | "Expense"
+    category: str
+    account: Optional[str] = None  # None or blank -> the default account
+    notes: Optional[str] = None
+
+    @field_validator("transaction_type")
+    @classmethod
+    def _valid_type(cls, v: str) -> str:
+        if v not in ("Income", "Expense"):
+            raise ValueError('transaction_type must be "Income" or "Expense"')
+        return v
+
+    @field_validator("amount")
+    @classmethod
+    def _positive_amount(cls, v: float) -> float:
+        if v <= 0:
+            raise ValueError("amount must be positive (sign is derived from transaction_type)")
+        return v
+
+
+class TransactionOut(FromAttributes):
+    transaction_id: str
+    date: date_type
+    description: str
+    amount: float
+    transaction_type: str
+    category: str
+    account: str
+    period_key: str
+    notes: Optional[str]
+    source: str
+    sync_status: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class TransactionTrashOut(TransactionOut):
+    deleted_at: datetime
+    can_permanently_delete: bool
+
+
+class BulkCreateIn(BaseModel):
+    transactions: list[TransactionIn] = list_field(min_len=1, max_len=200)
+
+
+class BulkDeleteIn(BaseModel):
+    transaction_ids: list[str] = list_field(min_len=1)
+
+
+class RecurringIncomeSuggestion(BaseModel):
+    amount: float
+    description: str
+    category: str
+    account: str
+    last_date: date_type
+    occurrences: int
+
+
+class DismissRecurringIncomeIn(BaseModel):
+    amount: float

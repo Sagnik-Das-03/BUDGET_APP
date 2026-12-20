@@ -1,14 +1,14 @@
 import os
 from pathlib import Path
 
-from app._pydantic_compat import PYDANTIC_V2, BaseSettings, SettingsConfigDict
+from app.core.pydantic_compat import PYDANTIC_V2, BaseSettings, SettingsConfigDict
 
 # Overridable so the Android host (see android/app/src/main/python/server.py)
 # can point this at Chaquopy's app-private storage instead of a sibling of
 # this file, which doesn't exist as a writable location on Android. Not read
 # anywhere by desktop/Docker, which never sets this env var.
 BASE_DIR = Path(os.environ["BUDGET_TRACKER_HOME"]) if os.environ.get("BUDGET_TRACKER_HOME") \
-    else Path(__file__).resolve().parent.parent
+    else Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
@@ -37,8 +37,11 @@ class Settings(BaseSettings):
     # HTTP Basic Auth - off by default. Set both to turn it on (see docs).
     auth_username: str = ""
     auth_password: str = ""
-    app_host: str = "127.0.0.1"
     app_port: int = 8000
+    # Lets other devices on the same Wi-Fi open the desktop app. They are asked
+    # for the password from `set-lan-password`; without one it stays off. See
+    # app/__main__.py and app/security/lan.py.
+    share_on_wifi: bool = False
     # Directory holding .litertlm model files for local AI features (see app/llm/).
     # Empty = default to backend/models.
     lite_llm_models_dir: str = ""

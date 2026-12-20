@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from typing import Optional
 
-from app.db import get_session
+from app.core.db import get_session
 from app.repositories.budgets import BudgetRepository
 from app.repositories.categories import CategoryRepository
 from app.schemas import BudgetIn

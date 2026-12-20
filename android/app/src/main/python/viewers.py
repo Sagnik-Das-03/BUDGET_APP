@@ -15,7 +15,7 @@ so there's nothing to push, and the Viewer-only credentials couldn't push
 even if something tried to. Sheets API calls are already rate-limited
 process-wide by app/sheets/adapter.py's with_retry().
 
-The manifest is mirrored into the REAL registry (app.user_registry - the
+The manifest is mirrored into the REAL registry (app.security.user_registry - the
 same users_registry.yaml the desktop has, just with viewer_<name>.db files),
 so the desktop's own login, profile switcher, Admin and Docs endpoints work
 here unchanged. WHO is looking is decided per browser (server.py), never
@@ -33,11 +33,11 @@ from typing import Optional
 import yaml
 from sqlalchemy import func, select
 
-from app import currency
-from app.config import BASE_DIR, settings
-from app.currency import parse_amount
+from app.money import currency
+from app.core.config import BASE_DIR, settings
+from app.money.currency import parse_amount
 from app.dashboard import recurring
-from app.db import create_empty_db, db_file_size, delete_db_file, session_for
+from app.core.db import create_empty_db, db_file_size, delete_db_file, session_for
 from app.models import Transaction
 from app.repositories.app_settings import SPREADSHEET_ID_KEY, AppSettingRepository
 from app.repositories.budgets import BudgetRepository
@@ -49,7 +49,7 @@ from app.repositories.savings_goal import SavingsGoalRepository
 from app.sheets.adapter import GoogleSheetsService
 from app.repositories.sync import SyncRepository
 from app.sync.engine import pull
-from app.user_registry import ADMIN_USERNAME, registry
+from app.security.user_registry import ADMIN_USERNAME, registry
 
 logger = logging.getLogger("budget_dashboard.viewers")
 
@@ -325,7 +325,7 @@ _session_factories: dict[str, object] = {}
 
 def _session_factory_for(name: str):
     """One cached SQLAlchemy sessionmaker per viewer, bound to that
-    viewer's own SQLite file directly - separate from app.db's single
+    viewer's own SQLite file directly - separate from app.core.db's single
     process-wide engine/SessionLocal, and separate from refresh_viewer_
     data()'s own throwaway session_for() connections (a background refresh
     and a request being served concurrently each get their own connection
@@ -348,7 +348,7 @@ def _session_factory_for(name: str):
 
 def get_request_session(name: str):
     """A FastAPI-dependency-shaped generator bound to ONE profile -
-    server.py overrides app.db.get_session with a wrapper around this, so
+    server.py overrides app.core.db.get_session with a wrapper around this, so
     two devices open at once each read their own profile."""
     factory = _session_factory_for(name)
     session = factory()

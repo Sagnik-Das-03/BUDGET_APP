@@ -24,13 +24,13 @@ import openpyxl
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app.db import init_db, session_scope  # noqa: E402
+from app.core.db import init_db, session_scope  # noqa: E402
 from app.models import SyncStatus, Transaction, TransactionSource, TransactionType  # noqa: E402
 from app.repositories.accounts import AccountRepository  # noqa: E402
 from app.repositories.categories import CategoryRepository  # noqa: E402
 from app.repositories.transactions import TransactionRepository  # noqa: E402
 from app.sync.periods import ensure_periods_for_transactions  # noqa: E402
-from app.utils import content_hash, next_transaction_id, period_key_for  # noqa: E402
+from app.core.utils import content_hash, next_transaction_id, period_key_for  # noqa: E402
 
 START_ROW = {
     "April 2026":  {"income": 21, "expense": 21},

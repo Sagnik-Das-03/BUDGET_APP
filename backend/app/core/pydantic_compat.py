@@ -1,4 +1,4 @@
-"""Makes app/schemas.py and app/config.py agnostic to whether Pydantic v1 or
+"""Makes app/schemas and app/core/config.py agnostic to whether Pydantic v1 or
 v2 is installed, so the SAME source tree runs on desktop/Docker (real
 pydantic==2.x, pinned in requirements.txt) and on Android via Chaquopy (real
 pydantic<2, pinned in the Android build's own dependency list). v2 depends

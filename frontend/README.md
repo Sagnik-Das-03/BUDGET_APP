@@ -25,6 +25,6 @@ data to show.
 
 Don't check for "phone" or "desktop" in a component. Ask `useCapabilities()`
 instead: `readOnly` hides anything that edits, and `has('compare')` follows the
-switches in `backend/app/features.yaml`.
+switches in `backend/app/core/features.yaml`.
 
 See the [main README](../README.md) for everything else.

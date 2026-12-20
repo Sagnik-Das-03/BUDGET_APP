@@ -156,7 +156,7 @@ REM startup fails outright - the main script moves straight on to running
 REM uvicorn in the foreground below, not blocked by the polling.
 start "" /min powershell -NoProfile -WindowStyle Hidden -Command ^
     "for ($i = 0; $i -lt 30; $i++) { try { $r = Invoke-WebRequest -Uri 'http://127.0.0.1:8000/health' -UseBasicParsing -TimeoutSec 1; if ($r.StatusCode -eq 200) { Start-Process 'http://127.0.0.1:8000'; break } } catch {}; Start-Sleep -Seconds 1 }"
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+python -m app
 if errorlevel 1 (
     echo.
     echo ERROR: The backend server exited with an error. See output above.

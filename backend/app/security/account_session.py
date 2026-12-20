@@ -1,4 +1,4 @@
-"""Signed session tokens for an Account login (see app/user_registry.py's
+"""Signed session tokens for an Account login (see app/security/user_registry.py's
 accounts). Unlike the Android read-only host's plain `viewer` cookie (just a
 name, trusted because it's only ever SET right after a password check, and
 only ever gates read-only viewing), this token has to be unforgeable on its
@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 from typing import Optional
 
-from app.config import BASE_DIR
+from app.core.config import BASE_DIR
 
 _SECRET_PATH = BASE_DIR / "data" / ".account_session_secret"
 TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60  # 30 days - matches the viewer cookie's own max_age

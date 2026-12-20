@@ -1,5 +1,5 @@
 """One-off cleanup: is_essential was added to Category as a NEW column with a
-SQL-level DEFAULT of True (see app/db._add_missing_columns), so every
+SQL-level DEFAULT of True (see app/core/db._add_missing_columns), so every
 category that existed before this column was introduced got blanket
 True ("essential") regardless of DEFAULT_CATEGORIES' actual per-category
 guess (Shopping/Food-Order/Travel/etc default to discretionary there).
@@ -25,7 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app.db import init_db, session_scope  # noqa: E402
+from app.core.db import init_db, session_scope  # noqa: E402
 from app.repositories.categories import DEFAULT_CATEGORIES, CategoryRepository  # noqa: E402
 
 

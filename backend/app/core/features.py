@@ -6,7 +6,7 @@ from typing import Iterable, NamedTuple, Optional
 
 import yaml
 
-from app.config import settings
+from app.core.config import settings
 
 logger = logging.getLogger("budget_tracker.features")
 
@@ -78,7 +78,7 @@ def disabled_feature_for(path: str, features: Optional[dict[str, Feature]] = Non
 
 # pkgutil, not open(): inside the Android app this package isn't a folder.
 _LOADED = parse(
-    (pkgutil.get_data("app", "features.yaml") or b"").decode("utf-8"),
+    (pkgutil.get_data("app.core", "features.yaml") or b"").decode("utf-8"),
     "android" if settings.read_only_mode else "desktop", settings.read_only_mode,
 )
 FEATURES: dict[str, bool] = {name: feature.on for name, feature in _LOADED.items()}

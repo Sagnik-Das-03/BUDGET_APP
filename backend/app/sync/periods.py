@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.models import MonthlyPeriod, SavedView, Transaction
 from app.sheets.adapter import GoogleSheetsService
-from app.utils import month_label_for, period_key_for
+from app.core.utils import month_label_for, period_key_for
 from typing import Optional
 
 PERIOD_RE = re.compile(r"^\d{4}-\d{2}$")

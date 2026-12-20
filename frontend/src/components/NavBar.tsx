@@ -16,7 +16,7 @@ import { Version } from '@/components/Version'
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 
-// `feature`: shown only where backend/app/features.yaml has it on.
+// `feature`: shown only where backend/app/core/features.yaml has it on.
 const LINKS: { to: string; label: string; icon: LucideIcon; end?: boolean; feature?: Feature }[] = [
   { to: '/', label: 'Dashboard', end: true, icon: LayoutDashboard },
   { to: '/transactions', label: 'Transactions', icon: ArrowLeftRight },

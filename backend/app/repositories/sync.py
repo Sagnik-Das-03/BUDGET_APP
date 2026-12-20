@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import LogLevel, SyncLog, SyncMeta
-from app.utils import utcnow
+from app.core.utils import utcnow
 from typing import Optional
 
 

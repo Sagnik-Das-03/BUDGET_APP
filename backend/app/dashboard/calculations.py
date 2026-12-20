@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.models import Category, CategoryGroup, Transaction, TransactionType
 from app.repositories.budgets import BudgetRepository
 from app.repositories.savings_goal import SavingsGoalRepository
-from app.utils import day_key_for, period_key_for, week_key_for, year_key_for
+from app.core.utils import day_key_for, period_key_for, week_key_for, year_key_for
 from typing import Optional
 
 
@@ -100,7 +100,7 @@ def totals(session: Session, date_from: Optional[date_type] = None, date_to: Opt
 
 def kpi_variables(t: dict) -> dict[str, float]:
     """What a custom KPI formula can use: the period totals plus every group
-    total by its key (see app/kpi_formula.py)."""
+    total by its key (see app/dashboard/kpi_formula.py)."""
     names = {"income": t["income"], "expenses": t["expenses"], "net": t["net"]}
     names.update({g["key"]: g["total"] for g in t["groups"]})
     return names

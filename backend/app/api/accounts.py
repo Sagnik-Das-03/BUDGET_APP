@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.db import get_session
+from app.core.db import get_session
 from app.repositories.accounts import AccountRepository
 from app.schemas import AccountIn, AccountOut
 

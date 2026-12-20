@@ -8,7 +8,7 @@ from typing import Callable
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import currency
+from app.money import currency
 from app.models import LogLevel, SavedView
 from app.repositories.accounts import AccountRepository
 from app.repositories.app_settings import AppSettingRepository
@@ -19,7 +19,7 @@ from app.sheets import mapping
 from app.sheets.adapter import BATCH_ROWS, GoogleSheetsService
 from app.sync import periods as periods_mod
 from app.sync import reports as reports_mod
-from app.utils import next_transaction_id
+from app.core.utils import next_transaction_id
 
 logger = logging.getLogger("budget_tracker.sync")
 

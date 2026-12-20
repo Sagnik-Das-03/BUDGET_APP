@@ -13,7 +13,7 @@ chaquopy {
             // backend/requirements.txt, trimmed to what it actually needs:
             // pydantic<2 instead of ==2.10.6 (v2 depends on pydantic-core,
             // a Rust extension with no Android wheel and no Rust toolchain
-            // in Chaquopy to build one - see app/_pydantic_compat.py for
+            // in Chaquopy to build one - see app/core/pydantic_compat.py for
             // how the same source tree supports both), no pydantic-settings
             // (v1's BaseSettings lives in pydantic itself), no typer/
             // openpyxl (app/cli.py and scripts/ aren't copied here at all),
@@ -30,12 +30,12 @@ chaquopy {
             install("apscheduler==3.11.0")
             install("python-dotenv==1.0.1")
             install("python-multipart==0.0.20")
-            // users_registry.yaml (app/user_registry.py) - pure Python. Missing
+            // users_registry.yaml (app/security/user_registry.py) - pure Python. Missing
             // this crashed the app on startup ("No module named 'yaml'"), since
-            // app.db imports the registry before anything else runs.
+            // app.core.db imports the registry before anything else runs.
             install("PyYAML==6.0.3")
             // Deliberately NOT cryptography: it's only needed to encrypt the
-            // desktop's uploaded Google keys (app/credentials_crypto.py imports
+            // desktop's uploaded Google keys (app/security/credentials_crypto.py imports
             // it lazily), and this host only reads its own plain key file.
         }
     }

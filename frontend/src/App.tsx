@@ -59,7 +59,7 @@ function AppShell() {
   const location = useLocation();
   // One frontend build, served as-is by both the desktop app and the
   // phone's read-only host (android/app/src/main/python/server.py). Which
-  // pages exist comes from backend/app/features.yaml, not from a second build.
+  // pages exist comes from backend/app/core/features.yaml, not from a second build.
   const { has } = useCapabilities();
   // Same query NavBar/UserSwitcher already run, so this is a cache hit -
   // just used here to decide whether Ask/Logs show at all.

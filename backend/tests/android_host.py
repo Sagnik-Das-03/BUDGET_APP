@@ -5,7 +5,7 @@ hand to look at the phone's UI without a phone:
     python tests/android_host.py 8123 <empty folder>     LAN password: lan
 
 Its own process on purpose: the phone's settings (BUDGET_TRACKER_HOME,
-read-only mode) are read once, when app.config is first imported."""
+read-only mode) are read once, when app.core.config is first imported."""
 import json
 import os
 import sys
@@ -37,7 +37,7 @@ def _transactions(seed: int) -> list[list[str]]:
 
 
 def tabs(with_accounts: bool = True) -> dict:
-    from app.user_registry import _hash_password
+    from app.security.user_registry import _hash_password
     asha, ravi, admin = (_hash_password(p) for p in ("asha-pw", "ravi-pw", "admin-pw"))
     viewers = [["Name", "Spreadsheet ID", "Password Hash", "Account"],
                ["Asha-HDFC", "s1", asha, "Asha"], ["Asha-SBI", "s2", asha, "Asha"], ["Ravi", "s3", ravi]]

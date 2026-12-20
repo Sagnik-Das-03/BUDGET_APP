@@ -16,7 +16,7 @@ from app.repositories.transactions import TransactionRepository
 from app.sheets import layout
 from app.sync.engine import run_sync_cycle
 from app.sync.reports import NOTE
-from app.utils import period_key_for
+from app.core.utils import period_key_for
 
 
 @pytest.fixture()

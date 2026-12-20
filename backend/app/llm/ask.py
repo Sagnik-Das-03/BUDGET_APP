@@ -16,7 +16,7 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 
-from app import currency
+from app.money import currency
 from app.dashboard import calculations as calc
 from app.llm.common import RANGE_LABELS, active_username, resolve_named_range
 from app.llm.router import llm_router
