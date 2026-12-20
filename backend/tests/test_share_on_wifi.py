@@ -54,6 +54,19 @@ def test_without_a_password_it_stays_on_this_computer(shared, monkeypatch):
     assert start.host() == "127.0.0.1"
 
 
+def test_the_window_shows_the_wifi_address_only_when_it_works(shared, monkeypatch):
+    monkeypatch.setattr(start, "wifi_address", lambda: "192.168.0.50")
+    port = start.settings.app_port
+    assert "no password yet" in start.addresses(start.host())
+    shared.set_lan_auth("home", "right")
+    shown = start.addresses(start.host())
+    assert f"http://192.168.0.50:{port}" in shown and f"http://127.0.0.1:{port}" in shown
+    monkeypatch.setattr(start, "wifi_address", lambda: None)
+    assert "isn't on a network" in start.addresses(start.host())
+    monkeypatch.setattr(main.settings, "share_on_wifi", False)
+    assert "sharing is off" in start.addresses(start.host())
+
+
 def test_every_address_asks_other_devices(shared):
     shared.set_lan_auth("home", "right")
     for path in ("/health", "/", "/openapi.json", "/api/users", "/assets/x.js"):

@@ -76,7 +76,8 @@ edit too. An Android app shows the same dashboard on your phone.
 4. **To open it on other devices** on your Wi-Fi (off by default): in `backend`,
    run `.venv\Scripts\python.exe -m app.cli set-lan-password --username <name>`,
    set `SHARE_ON_WIFI=true` in `backend/.env`, and restart. They are asked for
-   that password, then see and can change whatever profile is open here.
+   that password, then see and can change whatever profile is open here. The
+   address to open shows in the `run.bat` window once the app is ready.
 5. **To stop**: close the console window or press Ctrl+C in it. `run.bat`
    then asks whether to clear `backend/.venv` and `frontend/node_modules` to
    free disk space. Say no to keep the next start quick; say yes and it
