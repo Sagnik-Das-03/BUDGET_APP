@@ -73,7 +73,11 @@ edit too. An Android app shows the same dashboard on your phone.
    your spreadsheet ID from **Settings -> Google Sheets sync**, from inside
    your own profile (not `admin`, which has no Settings page). No restart or
    `.env` edit needed - it's saved straight into that profile.
-4. **To stop**: close the console window or press Ctrl+C in it. `run.bat`
+4. **To open it on other devices** on your Wi-Fi (off by default): in `backend`,
+   run `.venv\Scripts\python.exe -m app.cli set-lan-password --username <name>`,
+   set `SHARE_ON_WIFI=true` in `backend/.env`, and restart. They are asked for
+   that password, then see and can change whatever profile is open here.
+5. **To stop**: close the console window or press Ctrl+C in it. `run.bat`
    then asks whether to clear `backend/.venv` and `frontend/node_modules` to
    free disk space. Say no to keep the next start quick; say yes and it
    reinstalls both. `.env` and everything in `data/` are untouched either way.

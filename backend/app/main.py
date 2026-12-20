@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -11,6 +12,7 @@ from app.api import (
     account_login, account_view, accounts, appearance, budgets, categories, category_groups, conflicts, dashboard, data_export, docs_live,
     imports, kpis, llm, phone_inbox, phone_queue, recurring, saved_views, savings_goal, schema, sync, training, transactions, users,
 )
+from app.security import lan
 from app.security.auth import is_admin_profile_active, require_admin_profile, require_auth
 from app.core.config import settings
 from app.core import db
@@ -71,6 +73,18 @@ async def refuse_disabled_features(request: Request, call_next):
     return await call_next(request)
 
 
+@app.middleware("http")
+async def ask_other_devices_for_the_password(request: Request, call_next):
+    """SHARE_ON_WIFI: added last, so it runs first and covers every address."""
+    if settings.share_on_wifi:
+        status = await run_in_threadpool(lan.refusal, request.client.host if request.client else None, request.headers.get("authorization"))
+        if status:
+            return JSONResponse(
+                {"detail": {401: "Unauthorized", 403: "No password set for sharing."}.get(status, "Too many wrong passwords. Try again in 5 minutes.")},
+                status_code=status, headers={"WWW-Authenticate": 'Basic realm="Budget Tracker"'} if status == 401 else None)
+    return await call_next(request)
+
+
 _auth = [Depends(require_auth)]
 app.include_router(transactions.router, dependencies=_auth)
 app.include_router(categories.router, dependencies=_auth)
@@ -118,8 +132,9 @@ def on_startup() -> None:
     # app/security/user_registry.py's set_lan_auth) the first time it's seen, so
     # upgrading never silently turns this gate off. Only runs while nothing's
     # been migrated yet - once set, change it with the `set-lan-password` CLI
-    # command instead, not by editing .env (require_auth no longer reads
-    # settings.auth_username/auth_password at all - see app/security/auth.py).
+    # command instead. It is what other devices need with SHARE_ON_WIFI
+    # (app/security/lan.py). While AUTH_* stay in .env, require_auth also asks
+    # everyone for those.
     if settings.auth_enabled and registry.get_lan_auth() is None:
         registry.set_lan_auth(settings.auth_username, settings.auth_password)
         logger.warning(

@@ -413,7 +413,7 @@ class UserRegistry:
     # ---------- LAN auth (HTTP Basic gate on the whole app) ----------
     # Separate from both accounts and tenants - this isn't "who's data am I
     # looking at", it's "is this request even allowed to talk to the server
-    # at all" (see app/security/auth.py's require_auth). Used to live as plaintext
+    # at all" (see app/security/lan.py). Used to live as plaintext
     # AUTH_USERNAME/AUTH_PASSWORD in .env, compared directly - moved here,
     # hashed, for the same reason every other credential in this file is:
     # a stray `cat .env`/screenshot/backup shouldn't hand over a working

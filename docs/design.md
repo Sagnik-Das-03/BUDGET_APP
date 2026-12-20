@@ -274,8 +274,8 @@ significant rework, not a small patch.
 Logging in to an Account sets a signed cookie, but that's only checked when
 switching profile - after that, "being" a user is just whichever profile
 the shared process currently has active. Anyone at the machine (or on the
-network, if `APP_HOST` is ever bound beyond `127.0.0.1`) can attempt to
-switch into any profile; a password only stops the switch from completing,
+Wi-Fi, if `SHARE_ON_WIFI` is on and they have its password) sees the open
+profile and can attempt to switch into any other; a password only stops the switch from completing,
 with no rate-limiting or lockout on attempts. A password-less profile is
 wide open by design (see above). This is an acceptable
 tradeoff for a single-machine tool behind your own login, not a real
