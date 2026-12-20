@@ -2,6 +2,7 @@ import ReactECharts from 'echarts-for-react';
 import { useMemo, type ReactNode } from 'react';
 import type { EChartsOption } from 'echarts';
 import { Link } from 'react-router-dom';
+import { Info } from 'lucide-react';
 import { fmtMoney, fmtPct } from '../lib/format';
 import type { Forecast, SavingsGoalProgress, Totals } from '../lib/types';
 import { MASK } from '../lib/mask';
@@ -10,6 +11,7 @@ import { usePalette } from '../lib/usePalette';
 import { useIsDark } from '@/lib/useIsDark';
 import { chartTheme } from '@/lib/chartTheme';
 import { Card } from '@/components/ui/card';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 
 type Ready = Extract<Forecast, { ready: true }>;
@@ -83,8 +85,9 @@ export function OverviewCard({ summary: s, forecast, when, goal, goalWhen, revea
     <Card className="mb-4 gap-0 px-5 py-5" role="region" aria-label="Overview">
       <div className={cn('grid items-end gap-x-8 gap-y-4', f && 'lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]')}>
         <div>
-          <div className="text-sm text-muted-foreground">
+          <div className="flex items-center gap-1 text-sm text-muted-foreground">
             {left < 0 ? `Short${when && ` ${when}`}, after savings` : `Left${when && ` ${when}`}, after savings`}
+            <HowItAddsUp s={s} f={f} saved={saved} left={left} likely={likely} hasGoal={!!goal?.goal} money={money} />
           </div>
           <div className="text-3xl font-semibold tracking-tight tabular-nums sm:text-[40px] sm:leading-tight">{money(Math.abs(left))}</div>
           {f && (
@@ -130,6 +133,66 @@ export function OverviewCard({ summary: s, forecast, when, goal, goalWhen, revea
       {f && income > 0 && !f.accuracy && <p className="mt-3 text-xs text-muted-foreground">{accuracyText(f, money)}</p>}
       {f?.accuracy && f.accuracy.within > ROUGH * f.expenses && <p className="mt-3 text-xs text-muted-foreground">{accuracyText(f, money)}</p>}
     </Card>
+  );
+}
+
+/** The same figures as a sum, for when the card raises the question of how one
+ * can be short and still be saving. */
+function HowItAddsUp({ s, f, saved, left, likely, hasGoal, money }: {
+  s: Totals; f: Ready | null; saved: number; left: number; likely: number; hasGoal: boolean; money: (v: number) => string;
+}) {
+  const kept = s.income - s.expenses;
+  const ends = (v: number) => `${money(Math.abs(v))} ${v < 0 ? 'short' : 'left'}`;
+  const rows: { label: string; value: number; sign?: '+' | '−'; sum?: boolean }[] = [
+    { label: f ? 'Income so far' : 'Income', value: s.income },
+    { label: f ? 'Spent so far' : 'Spent', value: s.expenses, sign: '−' },
+    { label: kept < 0 ? 'Spent more than came in' : 'Left after spending', value: kept, sum: true },
+    { label: 'Saved and invested', value: saved, sign: '−' },
+    { label: `${left < 0 ? 'Short' : 'Left'}${f ? ' today' : ''}`, value: left, sum: true },
+    ...(f ? [
+      { label: 'Spending still expected', value: f.bills + f.everyday_total, sign: '−' as const },
+      ...(f.set_aside_due ? [{ label: 'Saving still to come', value: f.set_aside_due, sign: '−' as const }] : []),
+      ...(f.income_due ? [{ label: 'Income still to come', value: f.income_due, sign: '+' as const }] : []),
+      { label: `Likely ${likely < 0 ? 'short' : 'left'} at month end`, value: likely, sum: true },
+    ] : []),
+  ];
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button type="button" aria-label="How this adds up" title="How this adds up" className="-my-1 rounded-full p-1.5 hover:text-foreground">
+          <Info className="size-3.5" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" collisionPadding={12} aria-label="How this adds up" className="max-h-(--radix-popover-content-available-height) w-80 max-w-[calc(100vw-24px)] overflow-y-auto text-xs">
+        <div className="text-sm font-semibold">How this adds up</div>
+        <dl className="mt-2">
+          {rows.map((r) => (
+            <div key={r.label} className={cn('flex justify-between gap-4 py-1', r.sum ? 'mb-1 border-t font-semibold' : 'text-muted-foreground')}>
+              <dt>{r.label}</dt>
+              <dd className="tabular-nums">{r.sign && `${r.sign} `}{money(Math.abs(r.value))}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="mt-1 flex flex-col gap-2 text-muted-foreground">
+          {left < 0 && (
+            <p>
+              {kept >= 0
+                ? 'You put aside more than was left after spending. You did not spend more than you earned: '
+                : 'You spent more than came in: '}
+              the difference came from money you already had, or from income that isn't entered yet.
+            </p>
+          )}
+          {hasGoal && <p>Your savings goal is measured on income minus spending, whether or not you moved that money to savings.</p>}
+          {f && <p>Spending still expected is your regular bills not paid yet, plus everyday spending like in your recent months.</p>}
+          {f?.accuracy && (
+            <p>
+              The forecast is usually within {money(f.accuracy.within)}, so the month will probably end between{' '}
+              {ends(likely - f.accuracy.within)} and {ends(likely + f.accuracy.within)}.
+            </p>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
 
