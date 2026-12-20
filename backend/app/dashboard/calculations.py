@@ -673,3 +673,17 @@ def range_this_year(today: Optional[date_type] = None) -> tuple[date_type, date_
 def range_previous_year(today: Optional[date_type] = None) -> tuple[date_type, date_type]:
     today = today or date_type.today()
     return date_type(today.year - 1, 1, 1), date_type(today.year - 1, 12, 31)
+
+
+_RANGES = {"this_week": range_this_week, "this_month": range_this_month, "this_year": range_this_year, "previous_year": range_previous_year}
+
+
+def resolve_range(name: str, date_from: Optional[date_type] = None,
+                  date_to: Optional[date_type] = None) -> tuple[Optional[date_type], Optional[date_type]]:
+    """The first and last day of a range the pages know by name. An unknown
+    name is this month."""
+    if name == "all_time":
+        return None, None
+    if name == "custom":
+        return date_from, date_to
+    return _RANGES.get(name, range_this_month)()
