@@ -6,7 +6,7 @@ import pytest
 
 from app import __main__ as start
 from app import main
-from app.config import Settings
+from app.core.config import Settings
 from app.security import lan
 from app.security.user_registry import UserRegistry
 

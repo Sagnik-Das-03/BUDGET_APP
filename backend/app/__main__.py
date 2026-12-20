@@ -4,7 +4,7 @@ import socket
 
 import uvicorn
 
-from app.config import settings
+from app.core.config import settings
 from app.security.user_registry import registry
 
 logger = logging.getLogger("budget_tracker.start")
