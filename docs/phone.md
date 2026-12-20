@@ -22,7 +22,7 @@ them. The one thing you can add there is its queue.
 5. Build the APK: `install_phone.bat` from the repo root (also installs it on
    the phone connected by USB, keeping its data), or `sync_android.bat` (also
    copies it to Google Drive), or open `android/` in Android Studio, or run
-   `.\gradlew.bat assembleDebug` from there. All of them rebuild the frontend
+   `.\gradlew.bat assembleDebug --no-daemon` from there. All of them rebuild the frontend
    and copy it and `backend/app/` in first, so the phone is always built from
    the current code.
 6. Install it if you haven't yet, unlock it (biometric/

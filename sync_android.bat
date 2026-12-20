@@ -25,7 +25,9 @@ echo.
 echo.
 echo Building the frontend, syncing both into the Android app, building the APK...
 cd android
-call gradlew.bat assembleDebug
+REM --no-daemon: otherwise Gradle may borrow the one VS Code's Java extension
+REM keeps running, whose cut-down Java can't build Android apps (no jlink).
+call gradlew.bat assembleDebug --no-daemon
 if errorlevel 1 (
     echo.
     echo ERROR: Gradle build failed. See output above.
