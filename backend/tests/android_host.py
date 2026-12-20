@@ -5,7 +5,7 @@ hand to look at the phone's UI without a phone:
     python tests/android_host.py 8123 <empty folder>     LAN password: lan
 
 Its own process on purpose: the phone's settings (BUDGET_TRACKER_HOME,
-read-only mode) are read once, when app.config is first imported."""
+read-only mode) are read once, when app.core.config is first imported."""
 import json
 import os
 import sys

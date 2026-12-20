@@ -21,7 +21,7 @@ from typing import Callable, Optional
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
-from app.config import settings
+from app.core.config import settings
 
 security = HTTPBasic(auto_error=False)
 

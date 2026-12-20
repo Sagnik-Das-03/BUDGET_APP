@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.models import Category, CategoryGroup, Transaction, TransactionType
 from app.repositories.budgets import BudgetRepository
 from app.repositories.savings_goal import SavingsGoalRepository
-from app.utils import day_key_for, period_key_for, week_key_for, year_key_for
+from app.core.utils import day_key_for, period_key_for, week_key_for, year_key_for
 from typing import Optional
 
 

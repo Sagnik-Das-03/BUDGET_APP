@@ -5,7 +5,7 @@ from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
 from app.repositories.transactions import TransactionRepository
 from app.sync.periods import discover_sheet_periods, ensure_periods_for_transactions
-from app.utils import period_key_for, week_key_for, year_key_for
+from app.core.utils import period_key_for, week_key_for, year_key_for
 from sqlalchemy import select
 
 

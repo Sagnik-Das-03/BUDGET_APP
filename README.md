@@ -168,9 +168,10 @@ budget_tracker/
   sync_android.bat     builds the phone app
   backend/
     app/
-      main.py          puts the app together; start here
-      config.py        settings from .env; features.yaml: what desktop and phone show
-      models.py        the tables; db.py opens them, schemas.py is what the API sends
+      main.py          puts the app together; start here (cli.py: the same from a command line)
+      core/            settings from .env, what desktop and phone show, opening the database
+      models/          the database's tables, one file per subject
+      schemas/         what the API takes and returns
       api/             the JSON API, the only thing the frontend talks to
       repositories/    reading and saving transactions, categories, budgets, ...
       dashboard/       every number shown anywhere: figures, forecast, recurring, KPIs

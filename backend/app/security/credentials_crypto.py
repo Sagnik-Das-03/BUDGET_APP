@@ -15,7 +15,7 @@ a single-user local app.
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
-from app.config import BASE_DIR
+from app.core.config import BASE_DIR
 
 if TYPE_CHECKING:
     from cryptography.fernet import Fernet

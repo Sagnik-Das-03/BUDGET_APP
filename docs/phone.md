@@ -130,7 +130,7 @@ branch inside the application code itself:
   Settings, Admin, Docs and Sync Logs; what it leaves out is only what can't
   work there: anything that writes (Import, Conflicts, every edit control)
   and the local-AI features. No second build, no duplicated components.
-- **One file says what each version shows.** `backend/app/features.yaml` has a
+- **One file says what each version shows.** `backend/app/core/features.yaml` has a
   desktop and an android switch per feature (Compare, Trash, AI, Admin...),
   plus the server routes that belong to it. The app won't start if a listed
   route doesn't exist, so a typo can't leave a feature open.
@@ -149,7 +149,7 @@ branch inside the application code itself:
 - **One backend, made Pydantic-version-agnostic.** The real blocker to
   reusing `backend/app/` on Android was Pydantic v2's dependency on
   `pydantic-core` (a Rust extension - no Android wheel, no Rust toolchain in
-  Chaquopy to build one). `app/_pydantic_compat.py` routes every v2-only
+  Chaquopy to build one). `app/core/pydantic_compat.py` routes every v2-only
   call site (`field_validator`, `model_config`, `.model_dump()`) through a
   tiny shim, so the identical source installs `pydantic==2.10.6` on
   desktop/Docker (`backend/requirements.txt`, unchanged) and real
@@ -168,7 +168,7 @@ branch inside the application code itself:
   `docs/service_account_setup.md`, same steps, Viewer instead of Editor).
 - **Renders from a local database, refreshed on a timer - never a live
   Sheets call per request.** Each viewer gets their own local SQLite file
-  (`android/app/src/main/python/viewers.py`, reusing `app/db.py`'s normal
+  (`android/app/src/main/python/viewers.py`, reusing `app/core/db.py`'s normal
   per-user-file convention for "viewer" instead of "user"), populated by
   calling the REAL `app/sync/engine.py`'s `pull()` - the exact Sheets-
   parsing and upsert logic the desktop uses, just never `push()` (nothing

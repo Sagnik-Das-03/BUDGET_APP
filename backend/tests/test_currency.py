@@ -4,7 +4,7 @@ from datetime import date
 import pytest
 from fastapi import HTTPException
 
-from app import db
+from app.core import db
 from app.money import currency
 from app.api import appearance, llm
 from app.llm import quick_add

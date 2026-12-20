@@ -10,7 +10,7 @@ import threading
 import time
 import uuid
 
-from app.config import BASE_DIR
+from app.core.config import BASE_DIR
 from app.phone_link.store import JsonFile
 
 KEEP_ANSWERED_SECONDS = 30 * 24 * 3600

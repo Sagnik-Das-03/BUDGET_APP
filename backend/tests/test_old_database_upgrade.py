@@ -2,7 +2,7 @@ import sqlite3
 
 from sqlalchemy import create_engine, inspect
 
-import app.db as db
+import app.core.db as db
 
 
 def test_create_empty_db_adds_columns_missing_from_an_older_file(tmp_path, monkeypatch):

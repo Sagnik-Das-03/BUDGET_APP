@@ -2,8 +2,8 @@ from datetime import date as date_type
 
 import typer
 
-from app.config import settings
-from app.db import init_db, session_scope
+from app.core.config import settings
+from app.core.db import init_db, session_scope
 from app.dashboard import calculations as calc
 from app.models import TransactionType
 from app.repositories.accounts import AccountRepository
@@ -13,7 +13,7 @@ from app.sheets.adapter import GoogleSheetsService
 from app.sync import scheduler
 from app.sync.reports import apply_password_resets_from_backup, restore_registry_from_backup
 from app.security.user_registry import registry
-from app.utils import period_key_for
+from app.core.utils import period_key_for
 
 app = typer.Typer(help="Budget Tracker CLI")
 category_app = typer.Typer(help="Manage categories")

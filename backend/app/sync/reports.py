@@ -28,7 +28,7 @@ from app.sheets import formatting, mapping
 from app.sheets.adapter import GoogleSheetsService
 from app.sync import periods as periods_mod
 from app.security.user_registry import ADMIN_USERNAME, registry
-from app.utils import month_label_for, period_key_for, week_key_for, year_key_for
+from app.core.utils import month_label_for, period_key_for, week_key_for, year_key_for
 
 # Kept in sync by hand with app/api/appearance.py's DEFAULT_PALETTE - this is
 # the fixed fallback baked into the Sheets-side generated native charts, which
@@ -611,7 +611,7 @@ def _recover_spreadsheet_id_from_own_db(user_entry: dict) -> Optional[str]:
     "Android only showing one viewer" once already). Falls back to reading
     their own database directly, and heals the registry so this doesn't
     have to run again for them."""
-    from app.db import session_for
+    from app.core.db import session_for
     from app.repositories.app_settings import SPREADSHEET_ID_KEY, AppSettingRepository
 
     db_file = user_entry.get("db_file")
@@ -681,7 +681,7 @@ def restore_registry_from_backup(sheets: GoogleSheetsService, manifest_spreadshe
 
 
 def recover_registry_after_fresh_bootstrap(sheets: GoogleSheetsService, manifest_spreadsheet_id: str) -> list[str]:
-    """Called once, only by app/main.py's on_startup() when app/db.py's
+    """Called once, only by app/main.py's on_startup() when app/core/db.py's
     REGISTRY_WAS_BOOTSTRAPPED is True - i.e. users_registry.yaml was missing
     ENTIRELY this run (UserRegistry.ensure_admin_exists() just created a
     bare placeholder), not merely missing a few users (that's

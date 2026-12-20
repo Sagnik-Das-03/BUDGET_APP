@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from app.money import currency
 from app.security.account_session import TOKEN_TTL_SECONDS, create_token, verify_token
 from app.api.users import _require_admin
-from app.db import create_empty_db, db_file_size, delete_db_file, session_for
+from app.core.db import create_empty_db, db_file_size, delete_db_file, session_for
 from app.imports.demo_data import seed_demo_data
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository

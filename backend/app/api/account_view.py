@@ -12,11 +12,11 @@ from sqlalchemy.orm import Session
 from app.money import currency
 from app.security.account_session import verify_token
 from app.dashboard import calculations as calc
-from app.db import create_empty_db, session_for
+from app.core.db import create_empty_db, session_for
 from app.models import Category
 from app.sync import profiles
 from app.security.user_registry import registry
-from app.utils import period_key_for
+from app.core.utils import period_key_for
 
 router = APIRouter(prefix="/api/account_view", tags=["account view"])
 

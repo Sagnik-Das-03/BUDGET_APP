@@ -1,8 +1,8 @@
 """What both ways of noting something down on the phone share: the Queue page
 and the quick add form. No web framework here: that form has to open fast."""
 from app.money import currency
-from app._pydantic_compat import model_to_dict
-from app.db import session_for
+from app.core.pydantic_compat import model_to_dict
+from app.core.db import session_for
 from app.phone_link import queue
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository

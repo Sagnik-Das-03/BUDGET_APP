@@ -18,7 +18,7 @@ import secrets
 from pathlib import Path
 from typing import Optional
 
-from app.config import BASE_DIR
+from app.core.config import BASE_DIR
 
 AUTH_CONFIG_PATH = BASE_DIR / "auth_config.json"
 _PBKDF2_ITERATIONS = 200_000

@@ -9,7 +9,7 @@ import threading
 import time
 from typing import Callable, Optional
 
-from app.config import BASE_DIR
+from app.core.config import BASE_DIR
 from app.phone_link import queue, wire
 from app.phone_link.wire import Keys, Refused
 

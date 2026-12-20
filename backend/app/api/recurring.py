@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.dashboard import recurring
-from app.db import get_session
+from app.core.db import get_session
 
 router = APIRouter(prefix="/api/recurring", tags=["recurring"])
 

@@ -4,8 +4,8 @@ from sqlalchemy.orm import Session
 from typing import Optional
 
 from app.money import currency
-from app._pydantic_compat import model_to_dict
-from app.db import get_session
+from app.core.pydantic_compat import model_to_dict
+from app.core.db import get_session
 from app.repositories.app_settings import AppSettingRepository
 
 router = APIRouter(prefix="/api/appearance", tags=["appearance"])

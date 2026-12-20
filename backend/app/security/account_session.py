@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 from typing import Optional
 
-from app.config import BASE_DIR
+from app.core.config import BASE_DIR
 
 _SECRET_PATH = BASE_DIR / "data" / ".account_session_secret"
 TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60  # 30 days - matches the viewer cookie's own max_age

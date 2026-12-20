@@ -5,8 +5,8 @@ from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 
 from app import models  # noqa: F401 - registers every model on Base
-from app.config import settings
-from app.db import Base, _db_path_for, get_session, session_for
+from app.core.config import settings
+from app.core.db import Base, _db_path_for, get_session, session_for
 from app.repositories.app_settings import CREDENTIALS_PATH_KEY, SPREADSHEET_ID_KEY, AppSettingRepository
 from app.sheets import layout
 from app.sync import scheduler
@@ -31,7 +31,7 @@ def live_schema(profile: Optional[str] = None, session: Session = Depends(get_se
     """The active profile's database as it really is on disk - tables,
     columns, row counts and links - compared against the models in code.
     Read-only. An edge's `kind` is "fk" (a foreign key in the file),
-    "code_only" (declared in models.py but missing from this file - e.g. a
+    "code_only" (declared in models but missing from this file - e.g. a
     column added to an older file by db._add_missing_columns, which can't add
     the constraint) or "value" (matched by value, see VALUE_LINKS). A column
     or table with in_code false is left over in the file from an older

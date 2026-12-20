@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.dashboard import recurring
 from app.dashboard.recurring import Entry
 from app.models import Category, Transaction, TransactionType
-from app.utils import period_key_for, shift_period_key
+from app.core.utils import period_key_for, shift_period_key
 
 USUAL_DAYS = 365
 EDGE = timedelta(days=7)  # a week over New Year needs days from both years

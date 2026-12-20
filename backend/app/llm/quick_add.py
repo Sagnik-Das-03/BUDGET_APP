@@ -19,7 +19,7 @@ from app.llm.rules import FILLER, Rules, starting_with, stem, words
 from app.llm.search import read_time
 from app.models import Category, Transaction
 from app.repositories.categories import CategoryRepository
-from app.utils import normalize_description
+from app.core.utils import normalize_description
 
 _NUMBER = re.compile(rf"(?<![\w.,/-]){NUMBER}", re.IGNORECASE)
 _LOOSE_NUMBER = re.compile(rf"(?:{currency.PREFIX}\s*)?\d[\d,]*(?:\.\d+)?", re.IGNORECASE)  # "zomato250"

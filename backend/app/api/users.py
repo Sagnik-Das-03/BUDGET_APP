@@ -6,8 +6,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from app.security.account_session import verify_token
-from app.config import settings
-from app.db import create_empty_db, db_file_size, delete_db_file, session_for, switch_active_db
+from app.core.config import settings
+from app.core.db import create_empty_db, db_file_size, delete_db_file, session_for, switch_active_db
 from app.imports.demo_data import seed_demo_data
 from app.models import Transaction
 from app.repositories.accounts import AccountRepository

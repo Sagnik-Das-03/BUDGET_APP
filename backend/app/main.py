@@ -12,10 +12,10 @@ from app.api import (
     imports, kpis, llm, phone_inbox, phone_queue, recurring, saved_views, savings_goal, schema, sync, training, transactions, users,
 )
 from app.security.auth import is_admin_profile_active, require_admin_profile, require_auth
-from app.config import settings
-from app import db
-from app.features import FEATURES, check_routes, disabled_feature_for
-from app.db import init_db, session_scope, switch_active_db
+from app.core.config import settings
+from app.core import db
+from app.core.features import FEATURES, check_routes, disabled_feature_for
+from app.core.db import init_db, session_scope, switch_active_db
 from app.llm.router import llm_router
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository

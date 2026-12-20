@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.db import get_session
+from app.core.db import get_session
 from app.repositories.category_groups import CategoryGroupRepository
 from app.schemas import CategoryGroupIn, CategoryGroupOut, CategoryGroupUpdate
 

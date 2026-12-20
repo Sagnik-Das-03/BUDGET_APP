@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from app.config import settings
+from app.core.config import settings
 
 # .litertlm files expected one per subfolder under settings.lite_llm_dir,
 # named after the model key (e.g. models/qwen3_4b/qwen3_4b_mixed_int4.litertlm)

@@ -5,8 +5,8 @@ from sqlalchemy.orm import Session
 
 from app.dashboard import calculations as calc
 from app.dashboard import forecast as forecasting
-from app.db import get_session
-from app.utils import period_key_for
+from app.core.db import get_session
+from app.core.utils import period_key_for
 from typing import Optional
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])

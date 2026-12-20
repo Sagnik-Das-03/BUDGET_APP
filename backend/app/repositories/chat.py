@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import AskCorrection, ChatMessage, ChatThread
-from app.utils import utcnow
+from app.core.utils import utcnow
 
 
 class ChatRepository:

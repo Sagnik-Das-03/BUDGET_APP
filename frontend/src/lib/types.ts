@@ -618,7 +618,7 @@ export interface SyncConfig {
   period_tab_sort_descending: boolean;
   // true only on the phone's server: hides every editing control.
   read_only: boolean;
-  // backend/app/features.yaml, already resolved for the host we're talking to.
+  // backend/app/core/features.yaml, already resolved for the host we're talking to.
   features: Record<Feature, boolean>;
 }
 

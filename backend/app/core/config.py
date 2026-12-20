@@ -1,14 +1,14 @@
 import os
 from pathlib import Path
 
-from app._pydantic_compat import PYDANTIC_V2, BaseSettings, SettingsConfigDict
+from app.core.pydantic_compat import PYDANTIC_V2, BaseSettings, SettingsConfigDict
 
 # Overridable so the Android host (see android/app/src/main/python/server.py)
 # can point this at Chaquopy's app-private storage instead of a sibling of
 # this file, which doesn't exist as a writable location on Android. Not read
 # anywhere by desktop/Docker, which never sets this env var.
 BASE_DIR = Path(os.environ["BUDGET_TRACKER_HOME"]) if os.environ.get("BUDGET_TRACKER_HOME") \
-    else Path(__file__).resolve().parent.parent
+    else Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):

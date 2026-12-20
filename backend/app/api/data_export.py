@@ -8,7 +8,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.db import get_session
+from app.core.db import get_session
 from app.imports.export_import import TenantImportError, export_tenant_data, import_tenant_data
 from app.security.user_registry import registry
 

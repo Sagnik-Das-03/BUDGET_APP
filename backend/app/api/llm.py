@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.money import currency
 from app.dashboard import calculations as calc
-from app.db import get_session
+from app.core.db import get_session
 from app.llm import ask as asking
 from app.llm import quick_add as quick_add_rules
 from app.llm import search
@@ -25,7 +25,7 @@ from app.schemas import (
     ChatFeedbackIn, ChatMessageOut, ChatThreadOut, InsightOut,
     QuickAddIn, QuickAddOut, SearchParseIn, SearchParseOut,
 )
-from app.utils import normalize_description
+from app.core.utils import normalize_description
 
 router = APIRouter(prefix="/api/llm", tags=["llm"])
 logger = logging.getLogger("budget_tracker.llm")

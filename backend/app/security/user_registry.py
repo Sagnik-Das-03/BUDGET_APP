@@ -9,7 +9,7 @@ from typing import Callable, Optional
 
 import yaml
 
-from app.config import BASE_DIR
+from app.core.config import BASE_DIR
 
 REGISTRY_PATH = BASE_DIR / "data" / "users_registry.yaml"
 # Where this file used to live, back when it was JSON - _load() migrates it
@@ -451,7 +451,7 @@ class UserRegistry:
 
         Returns True if this call actually created a fresh file (the
         registry was missing entirely, not just missing some users) - see
-        app/db.py's REGISTRY_WAS_BOOTSTRAPPED and app/main.py's on_startup,
+        app/core/db.py's REGISTRY_WAS_BOOTSTRAPPED and app/main.py's on_startup,
         which use this to decide whether to attempt recovering the REAL
         registry from the Sheets backup before settling for this bare
         placeholder."""

@@ -5,10 +5,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.config import settings
-from app.features import FEATURES
+from app.core.config import settings
+from app.core.features import FEATURES
 from app.security.credentials_crypto import CREDENTIALS_DIR, encrypt_text, read_service_account_text
-from app.db import get_session
+from app.core.db import get_session
 from app.repositories.sync import SyncRepository
 from app.repositories.transactions import TransactionRepository
 from app.sync import scheduler

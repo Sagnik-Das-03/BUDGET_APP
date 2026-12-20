@@ -4,11 +4,11 @@ from typing import Optional
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.db import get_session
+from app.core.db import get_session
 from app.dashboard import calculations as calc
 from app.repositories.savings_goal import SavingsGoalRepository
 from app.schemas import SavingsGoalIn
-from app.utils import period_key_for
+from app.core.utils import period_key_for
 
 router = APIRouter(prefix="/api/savings_goal", tags=["savings_goal"])
 

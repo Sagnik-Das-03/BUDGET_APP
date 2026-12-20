@@ -15,9 +15,9 @@ from typing import Optional
 
 from sqlalchemy import select as sql_select
 
-from app.config import BASE_DIR
+from app.core.config import BASE_DIR
 from app.money import currency
-from app.db import create_empty_db, session_for
+from app.core.db import create_empty_db, session_for
 from app.models import Transaction, TransactionType
 from app.phone_link import wire
 from app.phone_link.store import JsonFile

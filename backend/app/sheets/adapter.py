@@ -13,7 +13,7 @@ from google_auth_httplib2 import AuthorizedHttp
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
-from app.config import settings
+from app.core.config import settings
 from app.security.credentials_crypto import read_service_account_text
 
 SCOPES = [

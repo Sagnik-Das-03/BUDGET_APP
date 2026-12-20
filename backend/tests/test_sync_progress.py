@@ -7,7 +7,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from app.api import sync as sync_api
-from app.db import Base
+from app.core.db import Base
 from app.models import SyncStatus, TransactionType
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository

@@ -1,7 +1,7 @@
 """Android host entry point - Kotlin's ServerService.kt calls
 Python.getModule("server").callAttr("start_server"). Runs the REAL backend
 (app/, a copy of backend/app/ - made by every Gradle build) as a read-only host: sets
-the environment overrides app/config.py and app/main.py already know how to
+the environment overrides app/core/config.py and app/main.py already know how to
 read, BEFORE importing anything from app.*, then just serves it. Nothing in
 app/ itself contains an "if Android" branch - this file is the only
 Android-specific code in the whole request path.
@@ -45,7 +45,7 @@ import traffic
 import viewers
 from app.security.account_session import TOKEN_TTL_SECONDS, create_token, verify_token
 from app.security.auth import set_password_provider
-from app.features import FEATURES
+from app.core.features import FEATURES
 from app.phone_link import host as phone_host
 from app.security.user_registry import ADMIN_USERNAME, registry
 
@@ -162,12 +162,12 @@ def _install_session_routes(app) -> None:
 
 def _install_session_override(app) -> None:
     """Every /api/* read resolves to this browser's own profile instead of
-    app.db's single process-wide engine, so two devices never fight over one
+    app.core.db's single process-wide engine, so two devices never fight over one
     pointer. dependency_overrides is FastAPI's supported way to swap that in
     without touching any route."""
     import fastapi
 
-    from app.db import get_session
+    from app.core.db import get_session
 
     def _per_browser_session():
         name = registry.get_active()

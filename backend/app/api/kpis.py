@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.dashboard import kpi_formula
 from app.dashboard import calculations as calc
-from app.db import get_session
+from app.core.db import get_session
 from app.repositories.category_groups import CategoryGroupRepository
 from app.repositories.kpis import FORMATS, KpiRepository
 from app.schemas import KpiIn, KpiOut, KpiPreviewOut, KpiValueOut

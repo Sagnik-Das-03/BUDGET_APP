@@ -4,7 +4,7 @@ from datetime import date, timedelta
 import pytest
 from sqlalchemy import select
 
-import app.db as db
+import app.core.db as db
 import scripts.load_demo as load_demo
 from app.imports.demo_data import seed_demo_data
 from app.models import Transaction

@@ -34,10 +34,10 @@ import yaml
 from sqlalchemy import func, select
 
 from app.money import currency
-from app.config import BASE_DIR, settings
+from app.core.config import BASE_DIR, settings
 from app.money.currency import parse_amount
 from app.dashboard import recurring
-from app.db import create_empty_db, db_file_size, delete_db_file, session_for
+from app.core.db import create_empty_db, db_file_size, delete_db_file, session_for
 from app.models import Transaction
 from app.repositories.app_settings import SPREADSHEET_ID_KEY, AppSettingRepository
 from app.repositories.budgets import BudgetRepository
@@ -325,7 +325,7 @@ _session_factories: dict[str, object] = {}
 
 def _session_factory_for(name: str):
     """One cached SQLAlchemy sessionmaker per viewer, bound to that
-    viewer's own SQLite file directly - separate from app.db's single
+    viewer's own SQLite file directly - separate from app.core.db's single
     process-wide engine/SessionLocal, and separate from refresh_viewer_
     data()'s own throwaway session_for() connections (a background refresh
     and a request being served concurrently each get their own connection
@@ -348,7 +348,7 @@ def _session_factory_for(name: str):
 
 def get_request_session(name: str):
     """A FastAPI-dependency-shaped generator bound to ONE profile -
-    server.py overrides app.db.get_session with a wrapper around this, so
+    server.py overrides app.core.db.get_session with a wrapper around this, so
     two devices open at once each read their own profile."""
     factory = _session_factory_for(name)
     session = factory()

@@ -6,8 +6,8 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from app._pydantic_compat import model_to_dict
-from app.db import get_session
+from app.core.pydantic_compat import model_to_dict
+from app.core.db import get_session
 from app.imports.csv_parser import CsvParseError, ParseResult, parse_csv
 from app.imports.pdf_parser import PdfParseError, parse_pdf
 from app.imports.post_parser import PostParseError, parse_post_pdf

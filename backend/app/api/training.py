@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.api.llm import category_for
 from app.security.auth import is_admin_profile_active
-from app.db import create_empty_db, session_for
+from app.core.db import create_empty_db, session_for
 from app.llm.router import llm_router
 from app.llm.rules import Rules
 from app.llm.training import MAX_ROUNDS, overview, trainer

@@ -4,7 +4,7 @@ from pathlib import Path
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
-from app.config import BASE_DIR
+from app.core.config import BASE_DIR
 from app.security.user_registry import ADMIN_USERNAME, registry
 
 # Historical: the username the original single-user install's database was

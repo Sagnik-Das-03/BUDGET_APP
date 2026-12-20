@@ -14,7 +14,7 @@ from urllib.parse import urlencode
 import pytest
 from sqlalchemy import select
 
-from app import db
+from app.core import db
 from app.money import currency
 from app.security import credentials_crypto
 from app.api import account_view

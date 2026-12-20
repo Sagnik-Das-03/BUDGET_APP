@@ -18,7 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app.db import init_db, session_scope  # noqa: E402
+from app.core.db import init_db, session_scope  # noqa: E402
 from app.repositories.categories import CategoryRepository  # noqa: E402
 from app.repositories.transactions import TransactionRepository  # noqa: E402
 

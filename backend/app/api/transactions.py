@@ -3,9 +3,9 @@ from datetime import date as date_type
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
-from app._pydantic_compat import model_to_dict
+from app.core.pydantic_compat import model_to_dict
 from app.dashboard import days
-from app.db import get_session
+from app.core.db import get_session
 from app.models import Account, Category, SyncStatus, Transaction, TransactionType
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
@@ -16,7 +16,7 @@ from app.schemas import (
 )
 from app.sync import scheduler
 from app.sync.engine import clear_sheet_rows
-from app.utils import period_key_for
+from app.core.utils import period_key_for
 from typing import List, Optional
 
 router = APIRouter(prefix="/api/transactions", tags=["transactions"])

@@ -20,7 +20,7 @@ from typing import Callable, Optional
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.db import session_for
+from app.core.db import session_for
 from app.llm import search
 from app.llm.rules import USED_FROM, Rules, key, weight, words
 from app.models import AiRound, AiRule, Category, Transaction

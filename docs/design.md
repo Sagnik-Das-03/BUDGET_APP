@@ -100,7 +100,7 @@ flat superuser role, and the *only* one that manages Accounts themselves.
   for a soft-deleted one - see below), and which tenant is currently active.
   It has to be a plain file, not a database table, because it's what decides
   *which* database file this process even opens - it exists a layer below
-  `app/db.py`.
+  `app/core/db.py`.
 - **Switching profiles rebinds the process's live engine**, in place, via
   `switch_active_db()`. Every repository and API route reaches the database
   only through `get_session()`/`session_scope()`, which look up the current
@@ -242,7 +242,7 @@ Sheets **Config** tab, and the phone, which rebuilds both from that tab.
 
 | Where | What it does |
 |---|---|
-| `backend/app/models.py` | `CategoryGroup`, `KpiDefinition`, `Category.group_id` |
+| `backend/app/models/categories.py` | `CategoryGroup`, `KpiDefinition`, `Category.group_id` |
 | `backend/app/repositories/category_groups.py` | built-in and starter groups, keys, moving categories |
 | `backend/app/repositories/kpis.py` | KPI storage and the starter Remaining KPI |
 | `backend/app/dashboard/kpi_formula.py` | the safe formula parser |
@@ -287,7 +287,7 @@ profile is a fully separate SQLite file - strong isolation, trivial backup
 each file in turn), no shared categories/accounts (every new
 profile starts from the same seeded defaults, independently), and schema
 migrations only apply to whichever file is active at the moment
-(`_add_missing_columns()` in `app/db.py` runs at startup against the *active*
+(`_add_missing_columns()` in `app/core/db.py` runs at startup against the *active*
 engine only - a profile that hasn't been switched into since a schema change
 picks up the new column the next time it's activated, not immediately). More
 profiles also means more files to individually keep an eye on for growth,

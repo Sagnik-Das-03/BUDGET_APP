@@ -3,7 +3,7 @@ app/sync/reports.py writes these tabs; tests/test_sheet_schema.py fails when a
 table here is no longer what it writes."""
 from app.sheets.mapping import HEADERS
 from app.sync.periods import PERIOD_RE, YEAR_RE
-from app.utils import month_label_for
+from app.core.utils import month_label_for
 
 # Where the app keeps each column of the Transactions tab.
 STORED_IN = {
