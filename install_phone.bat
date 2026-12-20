@@ -59,7 +59,9 @@ echo Found %PHONE%
 echo.
 echo [2/3] Building the app...
 pushd android
-call .\gradlew.bat assembleDebug
+REM --no-daemon: otherwise Gradle may borrow the one VS Code's Java extension
+REM keeps running, whose cut-down Java can't build Android apps (no jlink).
+call .\gradlew.bat assembleDebug --no-daemon
 if errorlevel 1 (
     popd
     echo.
