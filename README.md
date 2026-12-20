@@ -170,7 +170,8 @@ files, so they are always current; that is why the tables aren't listed here.
 budget_tracker/
   run.bat              starts everything: builds the frontend, runs the backend
   sync_now.bat         one sync from the command line
-  sync_android.bat     builds the phone app
+  sync_android.bat     builds the phone app and copies it to Google Drive
+  install_phone.bat    builds the phone app and installs it on the phone connected by USB
   backend/
     app/
       main.py          puts the app together; start here (cli.py: the same from a command line)
