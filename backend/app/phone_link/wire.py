@@ -127,6 +127,10 @@ class Keys:
 
 
 TO_PHONE, TO_DESKTOP = "to phone", "to desktop"
+# The queue as a file, sent by mail, WhatsApp or Bluetooth. Its own key, so a
+# file can't pass for a message on the Wi-Fi or the other way round.
+FILE_APP, IN_A_FILE = "budget-tracker-queue-file-1", "file to desktop"
+FILE_LIMIT = 2_000_000
 
 
 # ---------- finding each other ----------

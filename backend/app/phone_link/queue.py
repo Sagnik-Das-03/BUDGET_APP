@@ -5,17 +5,22 @@ the Sheet.
     waiting     only here
     sent        the person tapped Send; goes out while the two are connected
     delivered   the desktop has it and is asking
+    filed       put in a file to send by mail, WhatsApp or Bluetooth. The
+                phone hears no answer to a file: it closes one when it turns
+                up in its profile (from the Sheet), or when the two meet on
+                the Wi-Fi
     added / declined   the answer, kept for a month"""
 import threading
 import time
 import uuid
+from typing import Callable
 
 from app.core.config import BASE_DIR
 from app.phone_link.store import JsonFile
 
 KEEP_ANSWERED_SECONDS = 30 * 24 * 3600
 MAX_OPEN = 500
-OPEN = ("waiting", "sent", "delivered")
+OPEN = ("waiting", "sent", "delivered", "filed")
 _file = JsonFile(BASE_DIR / "data" / "phone_queue.json", {"items": []})
 _lock = threading.Lock()
 
@@ -62,6 +67,38 @@ def send(account: str) -> int:
         return len(going)
 
 
+def file_out(account: str, already_there: Callable[[dict], int]) -> list[dict]:
+    """What goes in a file: everything the desktop doesn't have yet, also
+    what went in an earlier file, in case that one never arrived.
+    `already_there` counts the same transaction in its profile now, so that
+    one entered there before doesn't close this one."""
+    with _lock:
+        items = _file.read()["items"]
+        going = [i for i in items if i["account"] == account and i["state"] in ("waiting", "sent", "filed")]
+        for item in going:
+            if item["state"] != "filed":
+                item.update(state="filed", there_before=already_there(item))
+        if going:
+            _save(items)
+        return [_out(i) for i in going]
+
+
+def settle_filed(account: str, already_there: Callable[[dict], int]) -> None:
+    """Closes the filed ones that have since turned up in their profile."""
+    with _lock:
+        items = _file.read()["items"]
+        done = [i for i in items if i["account"] == account and i["state"] == "filed"
+                and already_there(i) > i.get("there_before", 0)]
+        for item in done:
+            item.update(state="added", answered_at=time.time())
+        if done:
+            _save(items)
+
+
+def _out(item: dict) -> dict:
+    return {k: item[k] for k in ("id", "account", "profile", "spreadsheet_id", "transaction", "created_at")}
+
+
 def exchange(answers: dict) -> list[dict]:
     """Takes the desktop's answers and returns what is still open. Repeating
     it changes nothing, so a lost reply is simply asked for again."""
@@ -70,11 +107,10 @@ def exchange(answers: dict) -> list[dict]:
         before = [i["state"] for i in items]
         for item in items:
             answer = answers.get(item["id"])
-            if item["state"] in ("sent", "delivered") and answer in ("added", "declined"):
+            if item["state"] in ("sent", "delivered", "filed") and answer in ("added", "declined"):
                 item.update(state=answer, answered_at=time.time())
-            elif item["state"] == "sent":
+            elif item["state"] in ("sent", "filed"):
                 item["state"] = "delivered"
         if [i["state"] for i in items] != before:
             _save(items)
-        return [{k: i[k] for k in ("id", "account", "profile", "spreadsheet_id", "transaction", "created_at")}
-                for i in items if i["state"] == "delivered"]
+        return [_out(i) for i in items if i["state"] == "delivered"]

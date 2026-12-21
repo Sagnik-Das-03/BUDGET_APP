@@ -19,7 +19,7 @@ from app.money import currency
 from app.security import credentials_crypto
 from app.api import account_view
 from app.models import SyncStatus, Transaction, TransactionType
-from app.phone_link import desktop, host, queue, wire
+from app.phone_link import desktop, entry, host, queue, wire
 from app.phone_link.store import JsonFile
 from app.phone_link.wire import Refused
 from app.repositories.accounts import AccountRepository
@@ -607,3 +607,79 @@ def test_a_phone_not_shared_on_wifi_does_not_look_for_a_desktop(pair, monkeypatc
     host.set_on_wifi(True)
     host.switch_on()
     assert host.status()["seconds_left"] > 0
+
+
+# ---------- the queue as a file, for a Wi-Fi that keeps devices apart ----------
+
+def test_the_queue_travels_as_a_sealed_file(pair):
+    to = linked(pair)
+    queue.add("Asha", "Asha-HDFC", "s1", coffee(description="Secret gift"))
+    queue.add("Asha", "Asha-SBI", "s2", coffee(description="Bonus", transaction_type="Income"))
+    queue.add("Ravi", "Ravi", "s3", coffee(description="Ravi's"))
+    data = host.queue_file("Asha")
+    assert b"Secret" not in data and b"Asha" not in data and b"120.5" not in data
+    assert {i["state"] for i in queue.items_for("Asha")} == {"filed"} and queue.items_for("Ravi")[0]["state"] == "waiting"
+
+    assert desktop.import_file(data) == {"new": 2, "already": 0}
+    assert desktop.import_file(data) == {"new": 0, "already": 2}  # opened twice: nothing twice
+    items = {i["description"]: i for i in desktop.waiting_for("Asha")["items"]}
+    assert set(items) == {"Secret gift", "Bonus"} and items["Bonus"]["profile"] == "Asha-SBI-new"
+    assert not desktop.waiting_for("Ravi")["items"]
+    desktop.decide("Asha", [(items["Secret gift"]["id"], True, None), (items["Bonus"]["id"], False, None)])
+    assert [t.description for t in transactions("Asha-HDFC")] == ["Secret gift"]
+
+    # Sent again, perhaps because the first never arrived: what was answered stays answered.
+    assert desktop.import_file(host.queue_file("Asha")) == {"new": 0, "already": 2}
+    # Once they meet on a Wi-Fi after all, the phone hears the answers, and the desktop forgets them...
+    desktop._call(to)
+    desktop._call(to)
+    assert {i["transaction"]["description"]: i["state"] for i in queue.items_for("Asha")} == {"Secret gift": "added", "Bonus": "declined"}
+    assert not desktop._inbox_file.read()["items"]
+    # ...but still won't take them from an old file again.
+    assert desktop.import_file(data) == {"new": 0, "already": 2} and not desktop.waiting_for("Asha")["items"]
+    assert len(transactions("Asha-HDFC")) == 1
+    with pytest.raises(ValueError):
+        host.queue_file("Asha")  # nothing left to send
+
+
+def test_a_queue_file_is_opened_only_by_its_own_desktop(pair):
+    queue.add("Asha", "Asha-HDFC", "s1", coffee())
+    with pytest.raises(LookupError):
+        host.queue_file("Asha")  # no desktop linked: nobody could open it
+    linked(pair)
+    data = host.queue_file("Asha")
+    sealed = json.loads(data)
+    altered = dict(sealed, c=wire.b64(bytes([wire.unb64(sealed["c"])[0] ^ 1]) + wire.unb64(sealed["c"])[1:]))
+    for bad in (json.dumps(altered).encode(), b"not a file", json.dumps({**sealed, "app": "x"}).encode(),
+                b"x" * (wire.FILE_LIMIT + 1)):
+        with pytest.raises(Refused):
+            desktop.import_file(bad)
+    assert not desktop._inbox_file.read()["items"]
+    # Linked again: a file sealed with the old link is from someone else now.
+    desktop.unlink()
+    host.switch_on()
+    linked(pair)
+    with pytest.raises(Refused, match="another phone"):
+        desktop.import_file(data)
+    desktop.unlink()
+    with pytest.raises(ValueError):
+        desktop.import_file(data)
+
+
+def test_a_filed_one_closes_when_it_arrives_in_its_profile(pair, desk, monkeypatch):
+    monkeypatch.setattr(entry, "registry", desk)
+    linked(pair)
+    with db.session_for("Asha-HDFC.db") as s:  # the same lunch, entered before
+        TransactionRepository(s).create(date=date(2026, 12, 1), description="Coffee", amount=120.5,
+                                         transaction_type=TransactionType.expense, category=CategoryRepository(s).add("Food"),
+                                         account=AccountRepository(s).resolve(None))
+        s.commit()
+    queue.add("Asha", "Asha-HDFC", "s1", coffee())
+    host.queue_file("Asha")
+    queue.settle_filed("Asha", entry.already_there)
+    assert queue.items_for("Asha")[0]["state"] == "filed"
+    desktop.import_file(host.queue_file("Asha"))
+    (item,) = desktop.waiting_for("Asha")["items"]
+    desktop.decide("Asha", [(item["id"], True, None)])  # the phone sees it on its next read of the Sheet
+    queue.settle_filed("Asha", entry.already_there)
+    assert queue.items_for("Asha")[0]["state"] == "added"

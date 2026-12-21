@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Monitor, Plus, Search, Send, X } from 'lucide-react';
+import { FileLock2, Monitor, Plus, Search, Send, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { fmtMoneyExact } from '../lib/format';
 import type { PhoneQueue, QueueState } from '../lib/types';
@@ -18,9 +18,37 @@ const STATE: Record<QueueState, { label: string; className: string }> = {
   waiting: { label: 'On this phone', className: 'bg-muted text-muted-foreground' },
   sent: { label: 'Sending', className: WAIT },
   delivered: { label: 'Waiting for your yes on the desktop', className: WAIT },
+  filed: { label: 'Sent as a file', className: WAIT },
   added: { label: 'Added', className: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400' },
   declined: { label: 'Declined', className: 'bg-destructive/10 text-destructive' },
 };
+
+declare global {
+  // The phone app's share menu (android/.../Dashboard.kt); absent in a browser.
+  interface Window { BudgetApp?: { shareFile(name: string, base64: string): boolean } }
+}
+
+/** The phone app's share menu, a browser's, or else a download. */
+async function hand(file: File): Promise<void> {
+  if (window.BudgetApp) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let text = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    if (window.BudgetApp.shareFile(file.name, btoa(text))) return;
+  }
+  if (navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      return;
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return;
+    }
+  }
+  const url = URL.createObjectURL(file);
+  const a = Object.assign(document.createElement('a'), { href: url, download: file.name });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
 
 const today = () => {
   const d = new Date();
@@ -37,11 +65,19 @@ export function Queue() {
   const search = useMutation({ mutationFn: api.queueSearch, onSuccess });
   const send = useMutation({ mutationFn: api.queueSend, onSuccess });
   const remove = useMutation({ mutationFn: api.queueRemove, onSuccess });
+  const asFile = useMutation({
+    mutationFn: async () => {
+      const { file, queue } = await api.queueFile();
+      onSuccess(queue);
+      await hand(file);
+    },
+  });
   const data = queue.data;
   const waiting = data?.items.filter((i) => i.state === 'waiting').length ?? 0;
+  const fileable = data?.items.filter((i) => ['waiting', 'sent', 'filed'].includes(i.state)).length ?? 0;
   const looking = (data?.link.seconds_left ?? 0) > 0;
   const connected = looking && !!data?.link.nearby;
-  const error = search.error ?? send.error ?? remove.error;
+  const error = search.error ?? send.error ?? remove.error ?? asFile.error;
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-4">
@@ -78,6 +114,16 @@ export function Queue() {
               ) : null}
               {error && <p className="w-full text-sm text-destructive">{(error as Error).message}</p>}
             </CardContent>
+            {data.link.desktop && (
+              <CardContent className="flex flex-wrap items-center gap-3 border-t pt-4">
+                <p className="min-w-0 flex-1 basis-48 text-sm text-muted-foreground">
+                  Wi-Fi keeps them apart? Send a locked file by WhatsApp, mail or Bluetooth, and import it on the desktop's Phone page. Only {data.link.desktop} can open it.
+                </p>
+                <Button variant="outline" disabled={!fileable || asFile.isPending} onClick={() => asFile.mutate()}>
+                  <FileLock2 className="size-4" /> {fileable ? `Send ${fileable} as a file` : 'Nothing to send'}
+                </Button>
+              </CardContent>
+            )}
           </Card>
           {data.items.length > 0 && (
             <Card className="gap-0 divide-y py-0">

@@ -1,5 +1,7 @@
 """What both ways of noting something down on the phone share: the Queue page
 and the quick add form. No web framework here: that form has to open fast."""
+from datetime import date
+
 from app.money import currency
 from app.core.pydantic_compat import model_to_dict
 from app.core.db import session_for
@@ -34,6 +36,19 @@ def _profile(account: str, name: str) -> dict:
 def usual_category(account: str, profile: str, description: str, transaction_type: str) -> str:
     with session_for(_profile(account, profile)["db_file"]) as session:
         return TransactionRepository(session).remembered_category(description, transaction_type) or ""
+
+
+def already_there(item: dict) -> int:
+    """How many of this queued transaction its profile on the phone has."""
+    t = item["transaction"]
+    try:
+        user = _profile(item["account"], item["profile"])
+    except LookupError:
+        return 0
+    with session_for(user["db_file"]) as session:
+        found = TransactionRepository(session).find_duplicates(
+            date=date.fromisoformat(t["date"]), amount=t["amount"], transaction_type=t["transaction_type"])
+        return sum(f.description == t["description"] for f in found)
 
 
 def add(account: str, profile: str, t: TransactionIn) -> None:

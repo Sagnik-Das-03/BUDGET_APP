@@ -697,7 +697,7 @@ export interface PhoneInbox {
 
 export interface NearbyPhone { address: string; name: string }
 
-export type QueueState = 'waiting' | 'sent' | 'delivered' | 'added' | 'declined';
+export type QueueState = 'waiting' | 'sent' | 'delivered' | 'filed' | 'added' | 'declined';
 
 /** The phone's side (backend/app/phone_link/queue.py). */
 export interface PhoneQueue {

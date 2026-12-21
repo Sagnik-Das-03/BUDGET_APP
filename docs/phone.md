@@ -115,6 +115,29 @@ Not found? Guest networks and some routers keep devices apart. Use *Enter its
 address* on the desktop with the address the phone app shows. One phone can be
 linked at a time.
 
+### When the Wi-Fi keeps them apart: send it as a file
+
+Some Wi-Fi (flats, offices, guest networks) never lets two devices talk. Then:
+
+1. On the phone's *Queue* page tap *Send as a file* and pick WhatsApp, mail,
+   Bluetooth or anything else in the share menu. Send it to yourself.
+2. On the desktop, save the file (`budget-queue-….btq`) and choose it under
+   *Import a file from the phone* on the *Phone* page.
+3. Answer what arrived as usual, for all profiles of the account.
+
+- **Locked for your desktop.** Sealed with the link's own key (AES-256-GCM),
+  so WhatsApp, Google or anyone who gets the file can't read it, and the
+  desktop refuses it if one byte changed, or if it came from another phone or
+  an older link. The phone has to have been linked once, on a Wi-Fi or the
+  phone's hotspot.
+- **Nothing twice.** Opening a file again, or a newer file that repeats what
+  an older one had, adds nothing that already arrived or was answered.
+- **The phone hears no answer to a file.** Its entries show *Sent as a file*
+  and close by themselves once they turn up in their profile after the next
+  read of the Sheet, or when the two meet on a Wi-Fi. Declined ones stay
+  until you remove them. A file always carries everything not yet answered,
+  so sending another one is safe if the first got lost.
+
 ## How it works
 
 The Android app hosts the SAME backend (`backend/app/`, copied in as-is by

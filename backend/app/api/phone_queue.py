@@ -1,11 +1,16 @@
 """On the phone: its queue, and the door the linked desktop knocks on. The
 queue is the one thing this otherwise read-only server lets anyone add to."""
+import hashlib
+import json
+from datetime import datetime
+from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
 from pydantic import BaseModel
 
 from app.api.account_view import logged_in_account
+from app.core.config import BASE_DIR
 from app.phone_link import entry, host, queue
 from app.phone_link.wire import Refused
 from app.schemas import TransactionIn
@@ -26,6 +31,7 @@ class SearchIn(BaseModel):
 
 
 def _view(account: str) -> dict:
+    queue.settle_filed(account, entry.already_there)
     link = host.status()
     return {
         "link": {"desktop": link["desktop"], "nearby": link["nearby"], "seconds_left": link["seconds_left"]},
@@ -82,6 +88,38 @@ def search(payload: SearchIn, account: str = Depends(logged_in_account)):
     except ValueError as e:
         raise HTTPException(409, str(e)) from e
     return _view(account)
+
+
+@router.post("/file")
+def make_file(account: str = Depends(logged_in_account)):
+    """Seals the queue for the linked desktop. GET /file hands it over: a
+    download is what the phone app turns into its share menu."""
+    try:
+        data = host.queue_file(account)
+    except LookupError as e:
+        raise HTTPException(409, str(e)) from e
+    except ValueError as e:
+        raise HTTPException(409, str(e)) from e
+    name = f"budget-queue-{datetime.now():%Y-%m-%d-%H%M}.btq"
+    _outbox(account).write_bytes(json.dumps({"name": name, "data": data.decode()}).encode())
+    return {"name": name, **_view(account)}
+
+
+@router.get("/file")
+def get_file(account: str = Depends(logged_in_account)):
+    path = _outbox(account)
+    if not path.exists():
+        raise HTTPException(404, "Make the file first.")
+    saved = json.loads(path.read_bytes())
+    return Response(saved["data"].encode(), media_type="application/octet-stream",
+                    headers={"Content-Disposition": f'attachment; filename="{saved["name"]}"'})
+
+
+def _outbox(account: str) -> Path:
+    """The last file made, one per account. It is sealed, so it may wait here."""
+    folder = BASE_DIR / "data" / "queue_files"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder / f"{hashlib.sha256(account.encode()).hexdigest()[:16]}.json"
 
 
 @router.post("/{item_id}/remove")
