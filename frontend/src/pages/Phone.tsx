@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Check, Search, Smartphone, X } from 'lucide-react';
+import { Check, FileUp, Search, Smartphone, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { fmtMoneyExact } from '../lib/format';
 import type { NearbyPhone, PhoneInbox } from '../lib/types';
@@ -36,6 +36,7 @@ export function Phone() {
       </div>
       {inbox.isError && <Card><CardContent className="text-sm text-destructive">{(inbox.error as Error).message}</CardContent></Card>}
       {data && (data.phone ? <Linked data={data} /> : <LinkPhone data={data} />)}
+      {data?.phone && <FromAFile />}
       {data && (data.phone || data.items.length > 0) && <Waiting data={data} />}
     </div>
   );
@@ -79,6 +80,40 @@ function Linked({ data }: { data: PhoneInbox }) {
         <Button variant="ghost" className="text-destructive" disabled={unlink.isPending} onClick={askUnlink}>Unlink</Button>
       </CardContent>
       {dialog}
+    </Card>
+  );
+}
+
+/** For a Wi-Fi that keeps devices apart: the queue, sent by WhatsApp, mail or Bluetooth. */
+function FromAFile() {
+  const queryClient = useQueryClient();
+  const input = useRef<HTMLInputElement>(null);
+  const read = useMutation({
+    mutationFn: api.phoneImportFile,
+    onSuccess: (d) => queryClient.setQueryData(['phoneInbox'], d.inbox),
+    onSettled: () => { if (input.current) input.current.value = ''; },
+  });
+  const r = read.data;
+  return (
+    <Card>
+      <CardContent className="flex flex-wrap items-center gap-3">
+        <div className="min-w-0 flex-1 basis-60">
+          <div className="font-semibold">Import a file from the phone</div>
+          <p className="text-sm text-muted-foreground">
+            When the Wi-Fi keeps them apart: tap "Send as a file" on the phone's Queue page, send it to yourself, and choose it here. It's locked: only this computer can open it.
+          </p>
+          {r && (
+            <p className="text-sm">
+              {r.new ? `${r.new} new, waiting for your answer below.` : 'Nothing new in that file.'}
+              {r.already > 0 && ` ${r.already} had already arrived.`}
+            </p>
+          )}
+          {read.isError && <p className="text-sm text-destructive">{(read.error as Error).message}</p>}
+        </div>
+        <input ref={input} type="file" accept=".btq" className="hidden" aria-label="Queue file from the phone"
+          onChange={(e) => { const f = e.target.files?.[0]; if (f) read.mutate(f); }} />
+        <Button variant="outline" disabled={read.isPending} onClick={() => input.current?.click()}><FileUp className="size-4" /> Choose file</Button>
+      </CardContent>
     </Card>
   );
 }

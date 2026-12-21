@@ -1,11 +1,11 @@
 """On the desktop: the linked phone, and what it sent that waits for a yes."""
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from app.api.account_view import logged_in_account
-from app.phone_link import desktop
+from app.phone_link import desktop, wire
 from app.phone_link.wire import Refused
 
 router = APIRouter(prefix="/api/phone_inbox", tags=["phone inbox"])
@@ -53,6 +53,21 @@ def search(account: str = Depends(logged_in_account)):
 def stop(account: str = Depends(logged_in_account)):
     desktop.stop_session()
     return _view(account)
+
+
+@router.post("/file")
+async def import_file(file: UploadFile = File(...), account: str = Depends(logged_in_account)):
+    """A queue the phone sent as a file: by mail, WhatsApp or Bluetooth."""
+    data = await file.read(wire.FILE_LIMIT + 1)
+    try:
+        result = desktop.import_file(data)
+    except ValueError as e:
+        raise HTTPException(409, str(e)) from e
+    except Refused as e:
+        raise HTTPException(422, "This isn't a queue file from your linked phone, or it was changed on the way."
+                            if str(e) != "from another phone" else
+                            "This file is from another phone, or from before the phone was linked again.") from e
+    return {**result, "inbox": _view(account)}
 
 
 @router.post("/decide")

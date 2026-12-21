@@ -133,6 +133,21 @@ def status_json() -> str:
     return json.dumps(status())
 
 
+def queue_file(account: str) -> bytes:
+    """The queue sealed for the linked desktop, to send another way when the
+    Wi-Fi keeps the two apart. Nobody else can read or change it."""
+    from app.phone_link.entry import already_there
+    with _lock:
+        link = _current()
+    if not link:
+        raise LookupError("Link a desktop in the phone app first: only that desktop can open the file.")
+    items = queue.file_out(account, already_there)
+    if not items:
+        raise ValueError("There's nothing to send.")
+    sealed = link["keys"].seal(wire.IN_A_FILE, {"items": items, "made_at": time.time()}, answers="file")
+    return json.dumps({"app": wire.FILE_APP, **sealed}).encode()
+
+
 # ---------- for the desktop ----------
 
 def handle(message: dict) -> dict:

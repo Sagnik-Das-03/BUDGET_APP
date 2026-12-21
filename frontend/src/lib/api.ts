@@ -440,6 +440,12 @@ export const api = {
   phoneLinkConfirm: () => request<PhoneInbox>('/api/phone_inbox/link/confirm', { method: 'POST' }),
   phoneLinkCancel: () => request<PhoneInbox>('/api/phone_inbox/link/cancel', { method: 'POST' }),
   phoneUnlink: () => request<PhoneInbox>('/api/phone_inbox/unlink', { method: 'POST' }),
+  phoneImportFile: (file: File) => {
+    const body = new FormData();
+    body.append('file', file);
+    return request<{ new: number; already: number; inbox: PhoneInbox }>(
+      '/api/phone_inbox/file', { method: 'POST', body, headers: lanAuthHeader() });
+  },
 
   // ---------- phone queue, on the phone ----------
   phoneQueue: () => request<PhoneQueue>('/api/phone_queue'),
@@ -451,6 +457,13 @@ export const api = {
   queueSend: () => request<PhoneQueue>('/api/phone_queue/send', { method: 'POST' }),
   queueSearch: (on: boolean) => request<PhoneQueue>('/api/phone_queue/search', { method: 'POST', body: JSON.stringify({ on }) }),
   queueRemove: (id: string) => request<PhoneQueue>(`/api/phone_queue/${id}/remove`, { method: 'POST' }),
+  /** Seals the queue for the linked desktop and returns it as a file. */
+  queueFile: async (): Promise<{ file: File; queue: PhoneQueue }> => {
+    const made = await request<PhoneQueue & { name: string }>('/api/phone_queue/file', { method: 'POST' });
+    const res = await fetch('/api/phone_queue/file', { headers: lanAuthHeader() });
+    if (!res.ok) throw new ApiError('The file could not be made. Try again.', res.status);
+    return { file: new File([await res.blob()], made.name, { type: 'application/octet-stream' }), queue: made };
+  },
 
   syncLogs: (limit = 500) => request<SyncLogEntry[]>(`/api/sync/logs?limit=${limit}`),
 };

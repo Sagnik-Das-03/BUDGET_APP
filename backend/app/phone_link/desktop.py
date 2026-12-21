@@ -36,6 +36,7 @@ CALL_EVERY = 3
 PROBE_SECONDS = 0.8
 NEARBY_SECONDS = 12
 DUPLICATE_DAYS = 2  # a bank often books a payment later
+KEEP_DONE_SECONDS = 400 * 24 * 3600
 
 _LINK_PATH = BASE_DIR / "data" / ".phone_link"
 _inbox_file = JsonFile(BASE_DIR / "data" / "phone_inbox.json", {"items": {}})
@@ -322,16 +323,21 @@ def _unsent_answers() -> dict:
         return {i["id"]: i["state"] for i in _inbox_file.read()["items"].values() if i["state"] != "waiting"}
 
 
-def _collect(answer: dict, told: Optional[dict] = None) -> None:
+def _collect(answer: dict, told: Optional[dict] = None) -> int:
+    """How many are new."""
     with _inbox_lock:
         inbox = _inbox_file.read()
         items = inbox["items"]
+        # Answered and forgotten here, so an old file can't bring one back.
+        done = {k: v for k, v in inbox.get("done", {}).items() if v > time.time() - KEEP_DONE_SECONDS}
         for item_id in told or {}:
             items.pop(item_id, None)  # the phone knows; done with it
-        added = False
+            done[item_id] = time.time()
+        inbox["done"] = done
+        added = 0
         for row in answer.get("items") or []:
             item_id = str(row.get("id"))
-            if item_id in items or item_id in (told or {}) or not (len(item_id) == 32 and item_id.isalnum()):
+            if item_id in items or item_id in done or not (len(item_id) == 32 and item_id.isalnum()):
                 continue
             transaction = _checked(row.get("transaction"))
             items[item_id] = {
@@ -339,12 +345,35 @@ def _collect(answer: dict, told: Optional[dict] = None) -> None:
                 "spreadsheet_id": str(row.get("spreadsheet_id") or ""), "transaction": transaction,
                 "received_at": time.time(), "state": "waiting" if transaction else "declined",
             }
-            added = True
+            added += 1
         if added or told:
             _inbox_file.write(inbox)
     with _lock:
         if added and _session is not None:
             _session["until"] = time.time() + SESSION_SECONDS
+    return added
+
+
+def import_file(data: bytes) -> dict:
+    """A queue the phone sent as a file. Its entries wait here like those that
+    came over the Wi-Fi."""
+    link = _read_link()
+    if not link:
+        raise ValueError("Link your phone first: the file can only be opened with that link.")
+    try:
+        sealed = json.loads(data[:wire.FILE_LIMIT + 1]) if len(data) <= wire.FILE_LIMIT else None
+    except ValueError:
+        sealed = None
+    if not isinstance(sealed, dict) or sealed.get("app") != wire.FILE_APP:
+        raise Refused("not a queue file")
+    if sealed.get("id") != link["keys"].id:
+        raise Refused("from another phone")
+    opened = link["keys"].open(wire.IN_A_FILE, sealed, answers="file")
+    rows = opened.get("items")
+    if not isinstance(rows, list):
+        raise Refused("unreadable")
+    new = _collect({"items": rows})
+    return {"new": new, "already": len(rows) - new}
 
 
 def _owner(item: dict) -> Optional[dict]:

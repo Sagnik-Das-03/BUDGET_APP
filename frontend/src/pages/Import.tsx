@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { Upload } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { api } from '../lib/api';
 import { fmtMoney } from '../lib/format';
+import { useCapabilities } from '../lib/useCapabilities';
 import type { ImportPreviewResult, ImportRowPreview } from '../lib/types';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -19,6 +21,7 @@ interface RowState {
 }
 
 export function Import() {
+  const { has } = useCapabilities();
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState<string | null>(null);
@@ -91,6 +94,7 @@ export function Import() {
       <h1 className="text-2xl font-bold tracking-tight">Import Transactions</h1>
       <p className="mb-5 mt-1 text-sm text-muted-foreground">
         Upload a bank statement CSV or PDF. Nothing is saved until you review the preview below and confirm.
+        {has('phone_inbox') && <> A queue file from your phone goes on the <Link to="/phone" className="underline underline-offset-2">Phone</Link> page instead.</>}
       </p>
 
       <Card className="mb-5">

@@ -77,6 +77,8 @@ class Dashboard(private val context: Context) {
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             setBackgroundColor(if (dark) 0xFF131211.toInt() else 0xFFF9F9F7.toInt())
+            // Only our own pages load here (shouldOverrideUrlLoading below).
+            addJavascriptInterface(ShareBridge(this@Dashboard.context), "BudgetApp")
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
