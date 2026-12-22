@@ -57,6 +57,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -106,6 +109,8 @@ fun HomeScreen(
     var confirmRebuild by remember { mutableStateOf(false) }
     var link by remember { mutableStateOf<DesktopLink?>(null) }
     var confirmUnlink by remember { mutableStateOf(false) }
+    var scanned by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val context = LocalContext.current
     var blocking by remember { mutableStateOf<String?>(null) }
 
     suspend fun reload() {
@@ -202,6 +207,28 @@ fun HomeScreen(
             },
         )
     }
+    scanned?.let { (desktop, code) ->
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Linked to $desktop") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        code.chunked(3).joinToString(" "), fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold,
+                    )
+                    Text("Check that the desktop shows the same number, then press Linked there.")
+                }
+            },
+            confirmButton = { TextButton(onClick = { scanned = null }) { Text("Same number") } },
+            dismissButton = {
+                TextButton(onClick = {
+                    scanned = null
+                    run("Unlinked. Show a new code on the desktop and scan again.") { PyHost.unlinkDesktop() }
+                }) { Text("Different") }
+            },
+        )
+    }
     if (confirmUnlink) {
         AlertDialog(
             onDismissRequest = { confirmUnlink = false },
@@ -294,6 +321,21 @@ fun HomeScreen(
                 link,
                 onFind = { on -> run(if (on) "Press the Look button on the desktop's Phone page." else "Stopped looking.") { PyHost.findDesktop(on) } },
                 onUnlink = { confirmUnlink = true },
+                onScan = {
+                    scanQr(context, onText = { text ->
+                        scope.launch {
+                            try {
+                                scanned = withContext(Dispatchers.IO) {
+                                    PyHost.start(context)
+                                    PyHost.linkFromQr(text)
+                                }
+                                reload()
+                            } catch (e: Exception) {
+                                snackbar.showSnackbar(e.userMessage())
+                            }
+                        }
+                    }, onError = { scope.launch { snackbar.showSnackbar(it) } })
+                },
             )
             QuickAddCard(status)
             DataCard(
@@ -513,7 +555,7 @@ private fun ConnectionRow(
 
 /** Off until the button is tapped, and off again by itself after a few minutes. */
 @Composable
-private fun DesktopCard(link: DesktopLink?, onFind: (Boolean) -> Unit, onUnlink: () -> Unit) {
+private fun DesktopCard(link: DesktopLink?, onFind: (Boolean) -> Unit, onUnlink: () -> Unit, onScan: () -> Unit) {
     val running = ServerService.phase == Phase.RUNNING
     val desktop = link?.desktop.orEmpty()
     val looking = running && (link?.secondsLeft ?: 0) > 0
@@ -538,8 +580,15 @@ private fun DesktopCard(link: DesktopLink?, onFind: (Boolean) -> Unit, onUnlink:
             FilledTonalButton(onClick = { onFind(true) }, enabled = running && ServerService.onWifi && link != null, modifier = Modifier.fillMaxWidth()) {
                 IconText(R.drawable.ic_link, if (desktop.isEmpty()) "Link a desktop" else "Look for desktop")
             }
-            if (!running) Muted("Start the server first.")
-            else if (!ServerService.onWifi) Muted("Switch on Share on Wi-Fi first.")
+            if (desktop.isEmpty()) {
+                // Needs no server and no Wi-Fi: the secret travels in the code.
+                FilledTonalButton(onClick = onScan, enabled = link != null, modifier = Modifier.fillMaxWidth()) {
+                    IconText(R.drawable.ic_qr, "Scan QR code")
+                }
+                Muted("On the desktop's Phone page press \u201cLink with a QR code\u201d. Works on any Wi-Fi.")
+            }
+            if (!running) Muted("Look for desktop needs the server on.")
+            else if (!ServerService.onWifi) Muted("Look for desktop needs Share on Wi-Fi on.")
         }
         if (desktop.isNotEmpty() && !looking) {
             TextButton(onClick = onUnlink, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
@@ -547,6 +596,14 @@ private fun DesktopCard(link: DesktopLink?, onFind: (Boolean) -> Unit, onUnlink:
             }
         }
     }
+}
+
+/** Google's scanner from Play services: it asks for the camera itself, this app never sees it. */
+private fun scanQr(context: Context, onText: (String) -> Unit, onError: (String) -> Unit) {
+    val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+    GmsBarcodeScanning.getClient(context, options).startScan()
+        .addOnSuccessListener { code -> code.rawValue?.let(onText) ?: onError("That code has no text.") }
+        .addOnFailureListener { onError("The scanner couldn't start: ${it.message ?: "Google Play services may need an update."}") }
 }
 
 @Composable

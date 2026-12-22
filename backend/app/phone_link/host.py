@@ -108,6 +108,27 @@ def confirm(code: str) -> None:
         pairing["confirmed"] = True
 
 
+def link_from_qr(text: str) -> dict:
+    """The desktop's QR code, scanned. Linked at once; the desktop waits for
+    the person to see the same number on both."""
+    global _link
+    secret, name = wire.read_qr(text)
+    with _lock:
+        if _current():
+            raise ValueError("Unlink the desktop first.")
+        keys = wire.qr_keys(secret)
+        _store.save(json.dumps({"root": keys.root.hex(), "name": name}))
+        _link = {"keys": keys, "name": name}
+    return {"desktop": name, "code": keys.code}
+
+
+def link_from_qr_json(text: str) -> str:
+    try:
+        return json.dumps(link_from_qr(text))
+    except Refused:
+        raise ValueError("That isn't a Budget Tracker link code. Open the desktop's Phone page and scan the code there.") from None
+
+
 def unlink() -> None:
     global _link, _last_contact
     with _lock:
@@ -144,7 +165,8 @@ def queue_file(account: str) -> bytes:
     items = queue.file_out(account, already_there)
     if not items:
         raise ValueError("There's nothing to send.")
-    sealed = link["keys"].seal(wire.IN_A_FILE, {"items": items, "made_at": time.time()}, answers="file")
+    message = {"items": items, "made_at": time.time(), "name": wire.clean_name(_name())}
+    sealed = link["keys"].seal(wire.IN_A_FILE, message, answers="file")
     return json.dumps({"app": wire.FILE_APP, **sealed}).encode()
 
 

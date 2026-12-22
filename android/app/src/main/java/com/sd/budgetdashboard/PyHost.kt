@@ -168,6 +168,10 @@ object PyHost {
         link().callAttr("confirm", code)
     }
 
+    /** The desktop's QR code, scanned: its name and the number both should show. */
+    fun linkFromQr(text: String): Pair<String, String> =
+        JSONObject(link().callAttr("link_from_qr_json", text).toString()).run { getString("desktop") to getString("code") }
+
     fun unlinkDesktop() {
         link().callAttr("unlink")
     }

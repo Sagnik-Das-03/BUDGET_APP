@@ -170,13 +170,41 @@ def start_linking(address: str) -> None:
                     "until": time.time() + wire.CODE_SECONDS}
 
 
+def start_qr() -> dict:
+    """A code for the phone to scan. Linked once the person says both show
+    the same number."""
+    global _pairing
+    with _lock:
+        if _read_link():
+            raise ValueError("A phone is linked already. Unlink it first.")
+        secret = secrets.token_bytes(32)
+        keys = wire.qr_keys(secret)
+        # The phone's address comes later: the desktop finds it on the Wi-Fi, if ever.
+        _pairing = {"keys": keys, "host": "", "port": wire.PORT, "name": "Phone", "qr": True,
+                    "until": time.time() + wire.QR_SECONDS}
+        return {"text": wire.qr_text(secret, socket.gethostname()), "code": keys.code, "seconds": wire.QR_SECONDS}
+
+
+def finish_qr(code: str) -> None:
+    global _pairing
+    with _lock:
+        pairing = _pairing
+        if not pairing or not pairing.get("qr") or time.time() > pairing["until"]:
+            _pairing = None
+            raise ValueError("That took too long. Show a new code.")
+        if not wire.same(code, pairing["keys"].code):
+            raise ValueError("That isn't the code shown.")
+        _write_link(pairing)
+        _pairing = None
+
+
 def finish_linking() -> bool:
     """The person says the numbers match. False until they've said so on the
     phone as well."""
     global _pairing
     with _lock:
         pairing = _pairing
-    if not pairing:
+    if not pairing or pairing.get("qr"):
         raise ValueError("Nothing is being linked.")
     if time.time() > pairing["until"]:
         _pairing = None
@@ -204,7 +232,7 @@ def cancel_linking() -> None:
 
 
 def _tell_unlinked(other: Optional[dict]) -> None:
-    if other:
+    if other and other.get("host"):
         try:
             _say(other, {"op": "unlink"})
         except (OSError, Refused):
@@ -274,19 +302,32 @@ def _call(link: dict) -> None:
     sent = _unsent_answers()
     message = {"op": "exchange", "answers": sent}
     try:
+        if not link["host"]:
+            raise OSError("not found yet")  # linked by QR code, never seen on the Wi-Fi
         answer = _say(link, message)
     except (OSError, Refused):
         # Its address changes now and then; someone else may have the old one.
-        found = _look(link["keys"]) or _look(link["keys"], link["host"])
+        found = _look(link["keys"]) or (link["host"] and _look(link["keys"], link["host"]))
         if not found:
             raise
         host, phone = next(iter(found.items()))
         link = {**link, "host": host, "port": phone["port"]}
         answer = _say(link, message)
-        with _lock:
-            if _LINK_PATH.exists():
-                _write_link(link)
+        _keep(link)
+    _named(link, answer.get("name"))
     _collect(answer, sent)
+
+
+def _keep(link: dict) -> None:
+    with _lock:
+        if _LINK_PATH.exists():
+            _write_link(link)
+
+
+def _named(link: dict, name) -> None:
+    """A phone linked by QR code tells its name the first time it's heard from."""
+    if isinstance(name, str) and name and wire.clean_name(name) != link["name"]:
+        _keep({**link, "name": wire.clean_name(name)})
 
 
 def status() -> dict:
@@ -299,7 +340,7 @@ def status() -> dict:
             "looking": session is not None,
             "nearby": bool(session) and time.time() - session["last_seen"] < NEARBY_SECONDS,
             "error": session["error"] if session else "",
-            "linking": {"name": pairing["name"], "code": pairing["keys"].code} if pairing else None,
+            "linking": {"name": pairing["name"], "code": pairing["keys"].code} if pairing and not pairing.get("qr") else None,
         }
 
 
@@ -372,6 +413,7 @@ def import_file(data: bytes) -> dict:
     rows = opened.get("items")
     if not isinstance(rows, list):
         raise Refused("unreadable")
+    _named(link, opened.get("name"))
     new = _collect({"items": rows})
     return {"new": new, "already": len(rows) - new}
 
