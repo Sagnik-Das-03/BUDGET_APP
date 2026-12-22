@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FileLock2, Monitor, Plus, Search, Send, X } from 'lucide-react';
+import { CalendarClock, FileLock2, Monitor, Plus, Search, Send, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { fmtMoneyExact } from '../lib/format';
 import type { PhoneQueue, QueueState } from '../lib/types';
@@ -90,6 +90,7 @@ export function Queue() {
       {queue.isError && <Card><CardContent className="text-sm text-destructive">{(queue.error as Error).message}</CardContent></Card>}
       {data && (
         <>
+          {data.due.length > 0 && <DueNow data={data} onAnswered={onSuccess} />}
           <AddForm data={data} onAdded={onSuccess} />
           <Card>
             <CardContent className="flex flex-wrap items-center gap-4">
@@ -145,6 +146,51 @@ export function Queue() {
         </>
       )}
     </div>
+  );
+}
+
+const ordinal = (n: number) => {
+  if (n % 100 >= 11 && n % 100 <= 13) return `${n}th`;
+  return `${n}${({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th'}`;
+};
+
+/** What usually goes out or comes in by now, one tap away from the queue. */
+function DueNow({ data, onAnswered }: { data: PhoneQueue; onAnswered: (d: PhoneQueue) => void }) {
+  const answer = useMutation({
+    mutationFn: ({ profile, key, add }: { profile: string; key: string; add: boolean }) => api.queueDue(profile, key, add),
+    onSuccess: onAnswered,
+  });
+  const several = data.profiles.length > 1;
+  return (
+    <Card className="gap-0 py-0">
+      <div className="flex items-center gap-2 px-4 pt-4 pb-2 text-sm font-semibold">
+        <CalendarClock className="size-4 text-muted-foreground" /> Due now
+        <span className="font-normal text-muted-foreground">· the usual, not in yet</span>
+      </div>
+      <div className="divide-y">
+        {data.due.map((d) => {
+          const busy = answer.isPending && answer.variables?.key === d.key && answer.variables.profile === d.profile;
+          return (
+            <div key={`${d.profile}|${d.key}`} className="flex items-center gap-3 px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <div className="truncate font-medium">{d.description}</div>
+                <div className="truncate text-xs text-muted-foreground">
+                  {ordinal(d.day)} · {d.category}{several ? ` · ${d.profile}` : ''}
+                </div>
+              </div>
+              <span className="tabular-nums">
+                {d.transaction_type === 'Income' ? '+' : ''}{fmtMoneyExact(d.amount, data.profiles.find((p) => p.name === d.profile)?.currency)}
+              </span>
+              <Button variant="ghost" size="icon" disabled={busy} aria-label={`Not this month: ${d.description}`} title="Not this month"
+                onClick={() => answer.mutate({ profile: d.profile, key: d.key, add: false })}><X className="size-4" /></Button>
+              <Button size="sm" disabled={busy} aria-label={`Add ${d.description}`}
+                onClick={() => answer.mutate({ profile: d.profile, key: d.key, add: true })}><Plus className="size-4" /> Add</Button>
+            </div>
+          );
+        })}
+      </div>
+      {answer.isError && <p className="px-4 pb-3 text-sm text-destructive">{(answer.error as Error).message}</p>}
+    </Card>
   );
 }
 

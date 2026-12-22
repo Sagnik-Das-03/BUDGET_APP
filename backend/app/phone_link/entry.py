@@ -1,10 +1,13 @@
 """What both ways of noting something down on the phone share: the Queue page
 and the quick add form. No web framework here: that form has to open fast."""
+from calendar import monthrange
 from datetime import date
+from typing import Optional
 
 from app.money import currency
 from app.core.pydantic_compat import model_to_dict
 from app.core.db import session_for
+from app.dashboard import recurring
 from app.phone_link import queue
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
@@ -49,6 +52,46 @@ def already_there(item: dict) -> int:
         found = TransactionRepository(session).find_duplicates(
             date=date.fromisoformat(t["date"]), amount=t["amount"], transaction_type=t["transaction_type"])
         return sum(f.description == t["description"] for f in found)
+
+
+def _due(account: str, today: date) -> list[tuple[dict, recurring.Series]]:
+    """Repeating payments of the account's profiles that are due by today and
+    not in the profile yet, nor queued or put off this month."""
+    month = today.strftime("%Y-%m")
+    queued = {(i["profile"], i["transaction"]["description"]) for i in queue.items_for(account)
+              if i["transaction"]["date"][:7] == month and i["state"] != "declined"}
+    put_off = queue.skipped(account, month)
+    last_day = monthrange(today.year, today.month)[1]
+    out = []
+    for user in registry.tenants_for_account(account):
+        with session_for(user["db_file"]) as session:
+            series = recurring.find(recurring.load(session, today=today), today, recurring.ignored(session))
+        for s in series:
+            if (s.status == "due" and today.day >= min(s.day, last_day) and (user["username"], s.name) not in queued
+                    and f"{user['username']}|{s.key}" not in put_off):
+                out.append((user, s))
+    return out
+
+
+def due(account: str, today: Optional[date] = None) -> list[dict]:
+    return [{"profile": user["username"], "key": s.key, "description": s.name, "amount": round(s.amount, 2),
+             "category": s.last.category, "transaction_type": "Income" if s.last.kind == "income" else "Expense",
+             "day": s.day} for user, s in _due(account, today or date.today())]
+
+
+def answer_due(account: str, profile: str, key: str, add_it: bool, today: Optional[date] = None) -> None:
+    """Queues it as it usually is, dated today, or puts it off until next
+    month. Looked up again here: what the page sent is only which one."""
+    today = today or date.today()
+    found = next((s for user, s in _due(account, today) if user["username"] == profile and s.key == key), None)
+    if not found:
+        raise LookupError("That one isn't due any more.")
+    if not add_it:
+        queue.skip(account, today.strftime("%Y-%m"), f"{profile}|{key}")
+        return
+    add(account, profile, TransactionIn(
+        date=today, description=found.name, amount=round(found.amount, 2), category=found.last.category,
+        transaction_type="Income" if found.last.kind == "income" else "Expense"))
 
 
 def add(account: str, profile: str, t: TransactionIn) -> None:
