@@ -78,7 +78,12 @@ edit too. An Android app shows the same dashboard on your phone.
    set `SHARE_ON_WIFI=true` in `backend/.env`, and restart. They are asked for
    that password, then see and can change whatever profile is open here. The
    address to open shows in the `run.bat` window once the app is ready.
-5. **To stop**: close the console window or press Ctrl+C in it. `run.bat`
+5. **To have it always running**: double-click `autostart.bat` and choose *on*.
+   It then starts hidden whenever you log in to Windows, and starts again by
+   itself if it ever stops; why it stopped goes to `backend/data/logs/keeper.log`.
+   `run.bat` still works: it rebuilds the website and just opens the app.
+   Choose *off* in `autostart.bat` to stop it and keep it stopped.
+6. **To stop**: close the console window or press Ctrl+C in it. `run.bat`
    then asks whether to clear `backend/.venv` and `frontend/node_modules` to
    free disk space. Say no to keep the next start quick; say yes and it
    reinstalls both. `.env` and everything in `data/` are untouched either way.
@@ -169,6 +174,7 @@ files, so they are always current; that is why the tables aren't listed here.
 ```
 budget_tracker/
   run.bat              starts everything: builds the frontend, runs the backend
+  autostart.bat        starts the app hidden with Windows and keeps it running
   sync_now.bat         one sync from the command line
   sync_android.bat     builds the phone app and copies it to Google Drive
   install_phone.bat    builds the phone app and installs it on the phone connected by USB

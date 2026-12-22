@@ -1,0 +1,162 @@
+"""Keeps the desktop app running in the background, started at login by
+autostart.bat. It runs `python -m app` and starts it again if it stops,
+unless it was stopped on purpose. Every start and stop is written to
+data/logs/keeper.log, and what the app itself prints to data/logs/app.log, so
+a stop that came from nowhere leaves a trace.
+
+    python -m app.core.keeper           keep it running (what login starts)
+    python -m app.core.keeper stop      stop both, until the next login or `on`
+    python -m app.core.keeper status
+"""
+import os
+import socket
+import subprocess
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Optional
+
+from app.core.config import BASE_DIR, settings
+
+BACKEND = Path(__file__).resolve().parents[2]
+LOGS = BASE_DIR / "data" / "logs"
+STOP = BASE_DIR / "data" / ".stop_app"   # "stop on purpose"
+PID = BASE_DIR / "data" / ".keeper_pid"
+LOG_LIMIT = 5_000_000
+CHECK_EVERY = 2
+# Waits after a stop: longer while it keeps failing at once, so a broken
+# start doesn't spin, back to short once it has run a while.
+WAITS = (5, 15, 60, 300)
+RAN_LONG_ENOUGH = 600
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
+def note(text: str) -> None:
+    LOGS.mkdir(parents=True, exist_ok=True)
+    with open(LOGS / "keeper.log", "a", encoding="utf-8") as f:
+        f.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} {text}\n")
+
+
+def answering(port: int) -> bool:
+    with socket.socket() as s:
+        s.settimeout(1)
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+def _alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH", "/FO", "CSV"],
+                             capture_output=True, text=True, creationflags=NO_WINDOW).stdout
+        return f'"{pid}"' in out
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def running_keeper() -> Optional[int]:
+    try:
+        pid = int(PID.read_text())
+    except (OSError, ValueError):
+        return None
+    return pid if pid != os.getpid() and _alive(pid) else None
+
+
+def _log_file():
+    LOGS.mkdir(parents=True, exist_ok=True)
+    log = LOGS / "app.log"
+    if log.exists() and log.stat().st_size > LOG_LIMIT:
+        log.replace(LOGS / "app.log.1")
+    return open(log, "a", encoding="utf-8")
+
+
+def _stop(child: subprocess.Popen) -> None:
+    if os.name == "nt":
+        # The venv's python.exe is a small launcher with the real Python under
+        # it: end the whole tree, or the real one keeps the port.
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(child.pid)], capture_output=True, creationflags=NO_WINDOW)
+    else:
+        child.terminate()
+    try:
+        child.wait(15)
+    except subprocess.TimeoutExpired:
+        child.kill()
+        child.wait()
+
+
+def keep() -> int:
+    if running_keeper():
+        return 0  # already kept by another one
+    STOP.unlink(missing_ok=True)
+    PID.parent.mkdir(parents=True, exist_ok=True)
+    PID.write_text(str(os.getpid()))
+    note(f"keeper started (pid {os.getpid()})")
+    failures = 0
+    try:
+        while not STOP.exists():
+            if answering(settings.app_port):
+                # Started some other way (run.bat): leave it, look again later.
+                time.sleep(30)
+                continue
+            with _log_file() as log:
+                log.write(f"\n===== {datetime.now():%Y-%m-%d %H:%M:%S} starting =====\n")
+                log.flush()
+                started = time.monotonic()
+                child = subprocess.Popen([sys.executable, "-m", "app"], cwd=BACKEND, stdout=log,
+                                         stderr=subprocess.STDOUT, creationflags=NO_WINDOW)
+                note(f"app started (pid {child.pid})")
+                while child.poll() is None and not STOP.exists():
+                    time.sleep(CHECK_EVERY)
+                if child.poll() is None:
+                    _stop(child)
+                    note("app stopped on purpose")
+                    break
+            ran = time.monotonic() - started
+            failures = 0 if ran > RAN_LONG_ENOUGH else failures + 1
+            wait = WAITS[min(failures, len(WAITS)) - 1] if failures else WAITS[0]
+            note(f"app stopped by itself after {ran:.0f} s, exit code {child.returncode}: "
+                 f"see logs/app.log; starting again in {wait} s")
+            end = time.monotonic() + wait
+            while time.monotonic() < end and not STOP.exists():
+                time.sleep(1)
+    finally:
+        PID.unlink(missing_ok=True)
+        note("keeper stopped")
+    return 0
+
+
+def stop() -> int:
+    pid = running_keeper()
+    if not pid:
+        print("It isn't running in the background.")
+        return 0
+    STOP.parent.mkdir(parents=True, exist_ok=True)
+    STOP.write_text("stop")
+    for _ in range(30):
+        if not _alive(pid):
+            print("Stopped.")
+            return 0
+        time.sleep(1)
+    print("It didn't stop within 30 seconds: see data/logs/keeper.log.")
+    return 1
+
+
+def status() -> int:
+    pid, port = running_keeper(), settings.app_port
+    print(f"Background keeper: {'running (pid %d)' % pid if pid else 'not running'}")
+    print(f"App on port {port}: {'answering' if answering(port) else 'not answering'}")
+    log = LOGS / "keeper.log"
+    if log.exists():
+        print("Last entries in data/logs/keeper.log:")
+        for line in log.read_text(encoding="utf-8").splitlines()[-5:]:
+            print("  " + line)
+    return 0
+
+
+if __name__ == "__main__":
+    command = sys.argv[1] if len(sys.argv) > 1 else "keep"
+    sys.exit({"keep": keep, "stop": stop, "status": status}.get(command, lambda: print(__doc__) or 2)())
