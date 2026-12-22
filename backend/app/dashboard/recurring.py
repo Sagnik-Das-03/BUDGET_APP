@@ -72,7 +72,8 @@ def load(session: Session, months_back: int = WINDOW_MONTHS, today: Optional[dat
     first = shift_period_key(period_key_for(today or date_type.today()), -months_back)
     stmt = (select(Transaction.id, Transaction.date, Transaction.amount, Transaction.transaction_type, Transaction.description,
                    Category.name, Category.counts_as_expense).join(Category)
-            .where(Transaction.deleted_at.is_(None), Transaction.date >= date_type(int(first[:4]), int(first[5:]), 1))
+            .where(Transaction.deleted_at.is_(None), Category.is_transfer.is_(False),  # a monthly transfer isn't a bill
+                   Transaction.date >= date_type(int(first[:4]), int(first[5:]), 1))
             .order_by(Transaction.date, Transaction.id))
     if until:
         stmt = stmt.where(Transaction.date <= until)

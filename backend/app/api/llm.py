@@ -122,7 +122,7 @@ def categorize(payload: CategorizeIn, session: Session = Depends(get_session)):
     if learned:
         return CategorizeOut(category=learned)
 
-    categories = [c.name for c in CategoryRepository(session).list()]
+    categories = [c.name for c in CategoryRepository(session).choosable()]
     if not llm_router.available or not categories:
         return CategorizeOut(category="")
 
@@ -206,7 +206,7 @@ def category_for(session: Session, words: str) -> Optional[str]:
         of = examples.setdefault(t.category.name, [])
         if len(of) < 4 and t.description not in of:
             of.append(t.description[:40])
-    names = [c.name for c in CategoryRepository(session).list()]
+    names = [c.name for c in CategoryRepository(session).choosable()]
     listed = "\n".join(f"- {n}" + (f" (has: {', '.join(examples[n])})" if n in examples else "") for n in names)
     try:
         parsed = llm_router.complete_json(

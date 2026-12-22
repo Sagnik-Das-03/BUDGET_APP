@@ -436,6 +436,8 @@ def _saved_view_transactions(session: Session, filters: dict) -> list[Transactio
 def _bucket_totals(txns: list[Transaction], key_fn) -> dict[str, dict[str, float]]:
     buckets: dict[str, dict[str, float]] = {}
     for t in txns:
+        if t.category.is_transfer:
+            continue  # neither income nor spending
         bucket = buckets.setdefault(key_fn(t.date), {"income": 0.0, "expenses": 0.0})
         if t.transaction_type == TransactionType.income:
             bucket["income"] += t.amount
@@ -507,10 +509,11 @@ def regenerate_config_tab(session: Session, sheets: GoogleSheetsService, spreads
     grid.append([])
 
     grid.append(["Categories"])
-    header_rows0.append((len(grid), 5))
-    grid.append(["Category", "Color", "Counts As Expense", "Is Essential", "Group"])
+    header_rows0.append((len(grid), 6))
+    grid.append(["Category", "Color", "Counts As Expense", "Is Essential", "Group", "Transfer"])
     for c in categories:
-        grid.append([c.name, c.color_hex, str(c.counts_as_expense), str(c.is_essential), c.group.key if c.group else ""])
+        grid.append([c.name, c.color_hex, str(c.counts_as_expense), str(c.is_essential), c.group.key if c.group else "",
+                     str(c.is_transfer)])
     grid.append([])
 
     grid.append(["KPIs"])

@@ -42,6 +42,9 @@ edit too. An Android app shows the same dashboard on your phone.
 **Profiles and sync**
 - Every profile is its own database, with its own Google Sheet, key and currency.
   One account can own several, and see them side by side without adding them up.
+- Money moved between two of your profiles can be marked as a transfer: it shows
+  as moved out of one and into the other, not as spending and income
+  ([transfers](docs/design.md#transfers-between-profiles)).
 - Two-way Google Sheets sync per profile, with report tabs: one for
   the current month, one per year for the months before it, and summaries.
 - `admin` only manages accounts and has no money data of its own.

@@ -2,10 +2,18 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.db import get_session
+from app.models import Category
 from app.repositories.categories import CategoryRepository
 from app.schemas import CategoryIn, CategoryOut
 
 router = APIRouter(prefix="/api/categories", tags=["categories"])
+
+
+def _not_transfer(session: Session, category_id: int) -> None:
+    """The phone and the Sheet know Transfer by its name, and it means one thing."""
+    cat = session.get(Category, category_id)
+    if cat is not None and cat.is_transfer:
+        raise HTTPException(400, "Transfer is built in: it can't be renamed, removed or moved to a group.")
 
 
 @router.get("", response_model=list[CategoryOut])
@@ -22,6 +30,9 @@ def add_category(payload: CategoryIn, session: Session = Depends(get_session)):
 
 @router.put("/{category_id}", response_model=CategoryOut)
 def update_category(category_id: int, payload: CategoryIn, session: Session = Depends(get_session)):
+    cat = session.get(Category, category_id)
+    if cat is not None and cat.is_transfer and payload.name != cat.name:
+        _not_transfer(session, category_id)
     repo = CategoryRepository(session)
     cat = repo.rename(category_id, payload.name)
     if not cat:
@@ -33,6 +44,7 @@ def update_category(category_id: int, payload: CategoryIn, session: Session = De
 
 @router.delete("/{category_id}")
 def deactivate_category(category_id: int, session: Session = Depends(get_session)):
+    _not_transfer(session, category_id)
     cat = CategoryRepository(session).deactivate(category_id)
     if not cat:
         raise HTTPException(404, "Category not found")
@@ -42,6 +54,7 @@ def deactivate_category(category_id: int, session: Session = Depends(get_session
 
 @router.put("/{category_id}/counts_as_expense", response_model=CategoryOut)
 def set_counts_as_expense(category_id: int, counts_as_expense: bool, session: Session = Depends(get_session)):
+    _not_transfer(session, category_id)
     cat = CategoryRepository(session).set_counts_as_expense(category_id, counts_as_expense)
     if not cat:
         raise HTTPException(404, "Category not found")
@@ -62,6 +75,7 @@ def set_is_essential(category_id: int, is_essential: bool, session: Session = De
 def set_group(category_id: int, group_key: str, session: Session = Depends(get_session)):
     """Moves a category into another group; its counts_as_expense follows the
     group, so every past transaction in it moves bucket too."""
+    _not_transfer(session, category_id)
     cat = CategoryRepository(session).set_group(category_id, group_key)
     if not cat:
         raise HTTPException(404, "Category or group not found")

@@ -23,7 +23,7 @@ def profiles(account: str) -> list[dict]:
             out.append({
                 "name": user["username"],
                 "currency": currency.get(session).shown,
-                "categories": [{"name": c.name, "is_income": c.is_income} for c in CategoryRepository(session).list()],
+                "categories": [{"name": c.name, "is_income": c.is_income} for c in CategoryRepository(session).choosable()],
                 "accounts": [a.name for a in AccountRepository(session).list()],
             })
     return out

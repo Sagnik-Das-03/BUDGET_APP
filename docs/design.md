@@ -240,6 +240,42 @@ total) shows its reason on the tile instead of breaking the others.
 Groups and KPIs travel everywhere categories do: export/import bundles, the
 Sheets **Config** tab, and the phone, which rebuilds both from that tab.
 
+### Transfers between profiles
+
+Moving 10,000 from Asha-HDFC to Asha-SBI is neither spending nor income. Every
+profile has one built-in **Transfer** category for it, outside every group: it
+is in no income or spending total, chart, budget, recurring bill or forecast
+(the filter is in `_where` in `calculations.py`, which every figure goes
+through). Instead each profile shows it on a line of its own, **Moved in** or
+**Moved out** (`moved()`), on the Dashboard's top card and the Transactions
+totals, and **Left** counts it: the money did arrive or leave. It can't be
+renamed, removed or put in a group, isn't offered when adding a row, and the AI
+never picks it: a row becomes a transfer only when you say so.
+
+- **Mark as transfer** (⇄ on a row in Transactions) asks which profile the
+  money went to or came from, then lists that profile's rows going the other
+  way within 2 days, with the same amount when both use the same currency. Pick
+  one, or have the missing side added there. Only profiles of the same account
+  are offered.
+- **Needs attention** on the Dashboard suggests pairs from the last 45 days: same
+  amount, opposite direction, at most 2 days apart. *Yes* marks both; *No*
+  hides that pair in both profiles. Nothing is marked without an answer.
+- **Not a transfer** undoes both sides: each gets its old category back, and a
+  side that was added for the pairing goes to the Trash. Deleting one side does
+  the same for the other. A paired row's category, amount and type can't be
+  edited until it is unpaired.
+
+Each profile keeps its own side of the link (`transfer_links`, plus
+`transfer_dismissals` for the *No*s) in its own database; they stay on the
+desktop. The Transfer flag itself goes to the Sheet's **Config** tab, so the phone
+leaves transfers out of its totals too.
+
+| Where | What it does |
+|---|---|
+| `backend/app/money/transfers.py` | candidates, mark, undo, suggestions |
+| `backend/app/api/transfers.py` | the `/api/transfers` routes |
+| `frontend/src/components/TransferDialog.tsx` | the Mark as transfer dialog |
+
 | Where | What it does |
 |---|---|
 | `backend/app/models/categories.py` | `CategoryGroup`, `KpiDefinition`, `Category.group_id` |

@@ -30,7 +30,7 @@ def test_defaults_put_every_category_in_a_group(session):
     assert cat_repo.get_by_name("SIP").group.key == "investment"
     assert cat_repo.get_by_name("Savings").group.key == "savings"
     assert cat_repo.get_by_name("Shopping").group.key == "expense"
-    assert all(c.group_id is not None for c in cat_repo.list(include_inactive=True))
+    assert all(c.group_id is not None for c in cat_repo.list(include_inactive=True) if not c.is_transfer)
 
 
 def test_moving_a_category_between_groups_carries_its_spending_flag(session):

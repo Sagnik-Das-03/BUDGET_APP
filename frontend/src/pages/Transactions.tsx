@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, Lock, Pencil, Plus, Search, Sparkles,
+  ArrowDown, ArrowLeftRight, ArrowUp, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, Lock, Pencil, Plus, Search, Sparkles,
   Trash2, Unlock, X,
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
@@ -27,6 +27,7 @@ import { WhenFilter, describeWhen } from '@/components/WhenFilter';
 import type { Period } from '@/components/SpendingMap';
 import { SaveViewPopover } from '@/components/SaveViewPopover';
 import { ModelBadge } from '@/components/ModelBadge';
+import { TransferDialog } from '@/components/TransferDialog';
 import { useCapabilities } from '@/lib/useCapabilities';
 
 
@@ -94,14 +95,20 @@ function computeTotals(rows: Transaction[], cats: Map<string, Category>, investm
   let expenses = 0;
   let savings = 0;
   let investments = 0;
+  let movedIn = 0;
+  let movedOut = 0;
   for (const t of rows) {
     const c = cats.get(t.category);
+    if (c?.is_transfer) {  // money moved between your own profiles: its own line
+      if (t.transaction_type === 'Income') movedIn += t.amount; else movedOut += t.amount;
+      continue;
+    }
     if (t.transaction_type === 'Income') income += t.amount;
     else if (c && !c.counts_as_expense && c.group_id === investmentGroupId) investments += t.amount;
     else if (c && !c.counts_as_expense) savings += t.amount;
     else expenses += t.amount;
   }
-  return { count: rows.length, income, expenses, savings, investments, net: income - expenses - savings - investments};
+  return { count: rows.length, income, expenses, savings, investments, movedIn, movedOut, net: income - expenses - savings - investments};
 }
 
 const _now = new Date();
@@ -217,6 +224,14 @@ export function Transactions() {
     enabled: !readOnly,
   });
   const [recurringOpen, setRecurringOpen] = useLocalStorage('transactions.recurringIncomeOpen', true);
+
+  // Pairing two sides of one transfer; "Not a transfer" undoes both.
+  const canPair = has('transfers') && !readOnly;
+  const [pairing, setPairing] = useState<Transaction | null>(null);
+  const unpair = useMutation({
+    mutationFn: (id: string) => api.unmarkTransfer(id),
+    onSuccess: () => queryClient.invalidateQueries(),
+  });
 
   const deleteTxn = useMutation({
     mutationFn: (id: string) => api.deleteTransaction(id),
@@ -743,6 +758,8 @@ const saveView = useMutation({
         <span>Expenses <span className="font-semibold text-destructive">{fmtMoney(filteredTotals.expenses)}</span></span>
         <span>Savings <span className="font-semibold text-sky-600 dark:text-sky-400">{fmtMoney(filteredTotals.savings)}</span></span>
         <span>Investments <span className="font-semibold text-violet-600 dark:text-violet-400">{fmtMoney(filteredTotals.investments)}</span></span>
+        {!!filteredTotals.movedIn && <span>Moved in <span className="font-semibold">{fmtMoney(filteredTotals.movedIn)}</span></span>}
+        {!!filteredTotals.movedOut && <span>Moved out <span className="font-semibold">{fmtMoney(filteredTotals.movedOut)}</span></span>}
         <span>Net <span className={`font-semibold ${filteredTotals.net >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive'}`}>{fmtMoney(filteredTotals.net)}</span></span>
       </div>
 
@@ -851,7 +868,7 @@ const saveView = useMutation({
                         <SelectTrigger size="sm" className="w-[150px]"><SelectValue placeholder="Category…" /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value={ANY}>{row.categoryThinking ? 'AI is choosing…' : 'Category…'}</SelectItem>
-                          {categories.data?.map((c) => <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>)}
+                          {categories.data?.filter((c) => !c.is_transfer).map((c) => <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>)}
                         </SelectContent>
                       </Select>
                     </TableCell>
@@ -946,7 +963,7 @@ const saveView = useMutation({
                       <SelectTrigger size="sm" className="w-[150px]"><SelectValue placeholder="Category…" /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value={ANY}>Category…</SelectItem>
-                        {categories.data?.map((c) => <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>)}
+                        {categories.data?.filter((c) => !c.is_transfer || c.name === editDraft.category).map((c) => <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>)}
                       </SelectContent>
                     </Select>
                   </TableCell>
@@ -989,7 +1006,14 @@ const saveView = useMutation({
                   )}
                   <TableCell className={`whitespace-nowrap ${readOnly ? 'pl-6' : ''}`}>{t.date}</TableCell>
                   <TableCell className="max-w-[380px] whitespace-normal break-words">{t.description}</TableCell>
-                  <TableCell>{t.category}</TableCell>
+                  <TableCell>
+                    {t.category}
+                    {t.transfer_profile && (
+                      <div className="text-xs text-muted-foreground">
+                        {t.transaction_type === 'Expense' ? 'to' : 'from'} {t.transfer_profile}
+                      </div>
+                    )}
+                  </TableCell>
                   <TableCell>{t.account}</TableCell>
                   <TableCell>{t.transaction_type}</TableCell>
                   <TableCell className="text-right tabular-nums">{fmtMoneyExact(t.amount)}</TableCell>
@@ -1000,6 +1024,17 @@ const saveView = useMutation({
                         <Button variant="outline" size="sm" disabled={editsLocked} onClick={() => startEdit(t)}>
                           <Pencil className="size-4" />
                         </Button>
+                        {canPair && (t.transfer_profile ? (
+                          <Button variant="outline" size="sm" className="ml-1.5" disabled={editsLocked || unpair.isPending}
+                            title={`Not a transfer: puts both sides back as they were`} onClick={async () => {
+                              if (await confirm(`Not a transfer? Both sides go back to how they were, here and in ${t.transfer_profile}.`)) unpair.mutate(t.transaction_id);
+                            }}>Not a transfer</Button>
+                        ) : (
+                          <Button variant="outline" size="sm" className="ml-1.5" disabled={editsLocked}
+                            title="Mark as transfer" aria-label={`Mark ${t.description} as a transfer`} onClick={() => setPairing(t)}>
+                            <ArrowLeftRight className="size-4" />
+                          </Button>
+                        ))}
                         <Button variant="destructive" size="sm" className="ml-1.5" disabled={editsLocked} onClick={async () => {
                           if (await confirm('Delete this transaction?')) deleteTxn.mutate(t.transaction_id);
                         }}>Delete</Button>
@@ -1039,6 +1074,7 @@ const saveView = useMutation({
       )}
 
       {confirmDialog}
+      {canPair && <TransferDialog txn={pairing} onClose={() => setPairing(null)} />}
     </>
   );
 }

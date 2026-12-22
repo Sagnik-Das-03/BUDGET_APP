@@ -1,0 +1,105 @@
+import { useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api } from '../lib/api';
+import { fmtMoneyExact } from '../lib/format';
+import type { Transaction } from '../lib/types';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+
+const CREATE = '__create__';
+
+/** Mark one row as money moved to or from another profile of this account:
+ *  pick the profile, then its matching row, or add the missing side there. */
+export function TransferDialog({ txn, onClose }: { txn: Transaction | null; onClose: () => void }) {
+  const qc = useQueryClient();
+  const found = useQuery({
+    queryKey: ['transfer-candidates', txn?.transaction_id],
+    queryFn: () => api.transferCandidates(txn!.transaction_id),
+    enabled: !!txn,
+  });
+  const [profile, setProfile] = useState('');
+  const [pick, setPick] = useState('');
+  const profiles = found.data?.profiles ?? [];
+  const chosen = profiles.find((p) => p.profile === profile);
+
+  useEffect(() => { setProfile(''); setPick(''); }, [txn?.transaction_id]);
+  useEffect(() => {  // the likeliest choice, ready to confirm
+    if (!profile && profiles.length) setProfile((profiles.find((p) => p.matches.length) ?? profiles[0]).profile);
+  }, [profiles, profile]);
+  useEffect(() => {
+    if (chosen) setPick(chosen.matches[0]?.transaction_id ?? (chosen.same_currency ? CREATE : ''));
+  }, [chosen]);
+
+  const mark = useMutation({
+    mutationFn: () => api.markTransfer({
+      transaction_id: txn!.transaction_id, other_profile: profile,
+      ...(pick === CREATE ? { create: true } : { other_transaction_id: pick }),
+    }),
+    onSuccess: () => {
+      onClose();
+      // Every total changes; the row's own candidates are gone, not stale.
+      qc.removeQueries({ queryKey: ['transfer-candidates'] });
+      qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'transfer-candidates' });
+    },
+  });
+
+  const towards = txn?.transaction_type === 'Expense' ? 'to' : 'from';
+  return (
+    <Dialog open={!!txn} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Mark as transfer</DialogTitle>
+          <DialogDescription>
+            {txn && <>{txn.description}, {fmtMoneyExact(txn.amount)} on {txn.date}. </>}
+            Money moved between your own profiles isn't income or spending: it shows as Moved out here and Moved in there.
+          </DialogDescription>
+        </DialogHeader>
+        {found.isLoading ? <p className="text-sm text-muted-foreground">Looking…</p>
+          : found.isError ? <p className="text-sm text-destructive">{(found.error as Error).message}</p>
+          : !profiles.length ? <p className="text-sm">This account has no other profile to move money {towards}.</p>
+          : (
+            <div className="grid gap-3 text-sm">
+              <label className="grid gap-1">
+                <span className="text-muted-foreground">Moved {towards}</span>
+                <Select value={profile} onValueChange={setProfile}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {profiles.map((p) => <SelectItem key={p.profile} value={p.profile}>{p.profile}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </label>
+              {chosen && (
+                <label className="grid gap-1">
+                  <span className="text-muted-foreground">The same money in {chosen.profile}</span>
+                  <Select value={pick} onValueChange={setPick}>
+                    <SelectTrigger><SelectValue placeholder="Nothing to pair with" /></SelectTrigger>
+                    <SelectContent>
+                      {chosen.matches.map((m) => (
+                        <SelectItem key={m.transaction_id} value={m.transaction_id}>
+                          {m.date} · {m.description} · {fmtMoneyExact(m.amount)}
+                        </SelectItem>
+                      ))}
+                      {chosen.same_currency && <SelectItem value={CREATE}>Not there yet: add it to {chosen.profile}</SelectItem>}
+                    </SelectContent>
+                  </Select>
+                  {!chosen.same_currency && (
+                    <span className="text-xs text-muted-foreground">
+                      {chosen.profile} uses {chosen.currency}, so its side has to be added there first.
+                    </span>
+                  )}
+                </label>
+              )}
+              {mark.isError && <p className="text-destructive">{(mark.error as Error).message}</p>}
+            </div>
+          )}
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button disabled={!profile || !pick || mark.isPending} onClick={() => mark.mutate()}>
+            {mark.isPending ? 'Marking…' : 'Mark as transfer'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

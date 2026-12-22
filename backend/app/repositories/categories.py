@@ -51,6 +51,12 @@ DEFAULT_CATEGORIES = [
     ("Other", "#898781", EXPENSE, False),
 ]
 
+# The built-in Transfer category (Category.is_transfer): money moved between
+# two profiles of one account. Neutral slate, no group: it is never spending,
+# income or saving.
+TRANSFER = "Transfer"
+TRANSFER_COLOR = "#64748B"
+
 
 class CategoryRepository:
     def __init__(self, session: Session):
@@ -61,6 +67,11 @@ class CategoryRepository:
         if not include_inactive:
             stmt = stmt.where(Category.is_active.is_(True))
         return list(self.session.scalars(stmt))
+
+    def choosable(self) -> "list[Category]":
+        """What can be picked for a new or imported transaction, or guessed by
+        the AI: everything but Transfer, which only "Mark as transfer" sets."""
+        return [c for c in self.list() if not c.is_transfer]
 
     def get_by_name(self, name: str) -> Optional[Category]:
         return self.session.scalar(select(Category).where(Category.name == name))
@@ -112,6 +123,8 @@ class CategoryRepository:
         cat = self.session.get(Category, category_id)
         if not cat:
             return None
+        if cat.is_transfer:
+            return cat  # never spending nor saving, and in no group
         if cat.counts_as_expense != counts_as_expense or cat.group_id is None:
             groups = CategoryGroupRepository(self.session)
             groups.ensure_built_ins()
@@ -123,7 +136,8 @@ class CategoryRepository:
         group = CategoryGroupRepository(self.session).get_by_key(group_key)
         if not cat or not group:
             return None
-        CategoryGroupRepository(self.session).assign(cat, group)
+        if not cat.is_transfer:
+            CategoryGroupRepository(self.session).assign(cat, group)
         return cat
 
     def set_is_essential(self, category_id: int, is_essential: bool) -> Optional[Category]:
@@ -159,8 +173,9 @@ class CategoryRepository:
         default_group ={name: key for name, _c, key, _e in DEFAULT_CATEGORIES}
         for name, color, group_key, is_essential in DEFAULT_CATEGORIES:
             self.get_or_create(name, color, is_essential, group_key)
+        self.ensure_transfer()
         by_id = {g.id: g for g in groups.list()}
-        for cat in self.session.scalars(select(Category)):
+        for cat in self.session.scalars(select(Category).where(Category.is_transfer.is_(False))):
             group = by_id.get(cat.group_id)
             if group is None:
                 key = EXPENSE if cat.counts_as_expense else default_group.get(cat.name, SAVINGS)
@@ -178,6 +193,25 @@ class CategoryRepository:
                 seeded.is_income = True
         self.session.flush()
         KpiRepository(self.session).seed_defaults()
+
+    def ensure_transfer(self) -> Category:
+        """The Transfer category, made once. A category already named
+        Transfer (typed into a Sheet, say) becomes it rather than a second one."""
+        cat = self.transfer_category()
+        if cat is None:
+            cat = self.get_by_name(TRANSFER)
+            if cat is None:
+                cat = Category(name=TRANSFER, color_hex=TRANSFER_COLOR, is_active=True, is_essential=False)
+                self.session.add(cat)
+            self.mark_transfer(cat)
+        return cat
+
+    def mark_transfer(self, cat: Category) -> None:
+        cat.is_transfer, cat.group_id, cat.counts_as_expense, cat.is_income = True, None, False, False
+        self.session.flush()
+
+    def transfer_category(self) -> Optional[Category]:
+        return self.session.scalar(select(Category).where(Category.is_transfer.is_(True)).order_by(Category.id))
 
     def income_category(self) -> Optional[Category]:
         return self.session.scalar(select(Category).where(Category.is_income.is_(True)).order_by(Category.id))

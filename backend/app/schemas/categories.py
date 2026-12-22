@@ -19,6 +19,7 @@ class CategoryOut(FromAttributes):
     counts_as_expense: bool
     is_essential: bool
     is_income: bool = False
+    is_transfer: bool = False
     group_id: Optional[int] = None
 
 

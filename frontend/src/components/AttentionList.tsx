@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { CircleCheck, CircleHelp, OctagonAlert, TriangleAlert } from 'lucide-react';
+import { ArrowLeftRight, CircleCheck, CircleHelp, OctagonAlert, TriangleAlert } from 'lucide-react';
 import { api } from '../lib/api';
-import type { BudgetAlert, Forecast } from '../lib/types';
+import type { BudgetAlert, Forecast, TransferSuggestion } from '../lib/types';
 import { fmtMoney } from '../lib/format';
 import { MASK } from '../lib/mask';
 import { useCapabilities } from '../lib/useCapabilities';
@@ -15,9 +15,11 @@ const LOOK = {
   soon: { Icon: TriangleAlert, cls: 'text-amber-600 dark:text-amber-400' },
   unpaid: { Icon: CircleHelp, cls: 'text-amber-600 dark:text-amber-400' },
   met: { Icon: CircleCheck, cls: 'text-emerald-700 dark:text-emerald-400' },
+  transfer: { Icon: ArrowLeftRight, cls: 'text-muted-foreground' },
 };
 
-interface Row { id: string; look: keyof typeof LOOK; text: ReactNode; to: string; action: string }
+/** A row links somewhere, or (a transfer suggestion) asks yes or no. */
+interface Row { id: string; look: keyof typeof LOOK; text: ReactNode; to: string; action: string; ask?: TransferSuggestion }
 
 /** What needs a look this month, worst first. Not there when nothing does. */
 export function AttentionList({ alerts = [], forecast, revealed }: {
@@ -26,6 +28,17 @@ export function AttentionList({ alerts = [], forecast, revealed }: {
   const { has, readOnly } = useCapabilities();
   const [all, setAll] = useState(false);
   const recurring = useQuery({ queryKey: ['recurring'], queryFn: api.recurring, enabled: has('recurring') });
+  // Only suggested, never marked by itself: the person answers each one.
+  const canPair = has('transfers') && !readOnly;
+  const suggested = useQuery({ queryKey: ['transfer-suggestions'], queryFn: api.transferSuggestions, enabled: canPair });
+  const qc = useQueryClient();
+  const answer = useMutation({
+    mutationFn: ({ s, yes }: { s: TransferSuggestion; yes: boolean }) => {
+      const body = { transaction_id: s.transaction.transaction_id, other_profile: s.other_profile, other_transaction_id: s.other.transaction_id };
+      return yes ? api.markTransfer(body) : api.dismissTransfer(body);
+    },
+    onSettled: () => qc.invalidateQueries(),  // every total changes
+  });
   const money = (v: number) => (revealed ? fmtMoney(v) : MASK);
   const heading = forecast?.ready ? forecast.over_budget : [];
   const budget = { to: '/settings', action: readOnly ? 'Budgets' : 'Edit budget' };
@@ -49,6 +62,10 @@ export function AttentionList({ alerts = [], forecast, revealed }: {
       id: `unpaid-${r.key}`, look: 'unpaid', to: '/recurring', action: 'Recurring',
       text: <><b>{r.name}</b> hasn't been paid when it usually is, last on {new Date(`${r.last_date}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}</>,
     })),
+    ...(canPair ? suggested.data?.items ?? [] : []).map((s): Row => ({
+      id: `transfer-${s.transaction.transaction_id}`, look: 'transfer', to: '/transactions', action: '', ask: s,
+      text: <><b>{s.transaction.description}</b> ({money(s.transaction.amount)}) and <b>{s.other.description}</b> in {s.other_profile} look like one transfer. Count it as moved, not spent and earned?</>,
+    })),
     ...alerts.filter((a) => a.status === 'met').map(alertRow),
   ];
   if (!rows.length) return null;
@@ -57,13 +74,22 @@ export function AttentionList({ alerts = [], forecast, revealed }: {
     <Card className="mb-4 gap-0 px-5 py-1.5" role="region" aria-label="Needs attention this month">
       <h2 className="pt-2 text-xs text-muted-foreground">Needs attention this month</h2>
       <ul className="divide-y text-sm">
-        {(all ? rows : rows.slice(0, SHOWN)).map(({ id, look, text, to, action }) => {
+        {(all ? rows : rows.slice(0, SHOWN)).map(({ id, look, text, to, action, ask }) => {
           const { Icon, cls } = LOOK[look];
           return (
             <li key={id} className="flex items-center gap-3 py-2.5">
               <Icon className={`size-4 shrink-0 ${cls}`} aria-hidden />
               <span className="min-w-0 flex-1 [&_b]:font-semibold">{text}</span>
-              <Link to={to} className="shrink-0 text-xs font-medium underline underline-offset-2">{action}</Link>
+              {ask ? (
+                <span className="flex shrink-0 gap-3 text-xs font-medium">
+                  <button type="button" disabled={answer.isPending} onClick={() => answer.mutate({ s: ask, yes: true })}
+                    className="underline underline-offset-2">Yes, a transfer</button>
+                  <button type="button" disabled={answer.isPending} onClick={() => answer.mutate({ s: ask, yes: false })}
+                    className="underline underline-offset-2">No</button>
+                </span>
+              ) : (
+                <Link to={to} className="shrink-0 text-xs font-medium underline underline-offset-2">{action}</Link>
+              )}
             </li>
           );
         })}

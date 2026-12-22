@@ -5,7 +5,7 @@ import type {
   EssentialSplit, Highlights, ImportCommitResult, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
   MonthlyBreakdownRow, NearbyPhone, PhoneInbox, PhoneQueue, ProfileSync, QuickAddResult, RecurringIncomeSuggestion, SavedView, SavingsGoalProgress, SavingsStreak,
   SearchParseResult, SpendConcentration, SpendingPattern, SyncConfig, SyncLogEntry, SyncStatus, Totals, Training, Transaction,
-  TrashedTransaction, TrendForRange, UserStats, ViewFilters,
+  TransferCandidates, TransferSuggestion, TrashedTransaction, TrendForRange, UserStats, ViewFilters,
 } from './types';
 import { clearLoginGate } from './loginGate';
 
@@ -134,6 +134,15 @@ export const api = {
   kpiVariables: () => request<KpiVariable[]>('/api/kpis/variables'),
   kpiValues: (params: Record<string, QueryValue>) => request<KpiValue[]>(`/api/kpis/values${qs(params)}`),
   recurring: () => request<RecurringList>('/api/recurring'),
+  transferSuggestions: () => request<{ items: TransferSuggestion[] }>('/api/transfers/suggestions'),
+  transferCandidates: (transactionId: string) =>
+    request<TransferCandidates>(`/api/transfers/candidates/${encodeURIComponent(transactionId)}`),
+  markTransfer: (body: { transaction_id: string; other_profile: string; other_transaction_id?: string; create?: boolean }) =>
+    request<unknown>('/api/transfers', { method: 'POST', body: JSON.stringify(body) }),
+  unmarkTransfer: (transactionId: string) =>
+    request<unknown>(`/api/transfers/${encodeURIComponent(transactionId)}`, { method: 'DELETE' }),
+  dismissTransfer: (body: { transaction_id: string; other_profile: string; other_transaction_id: string }) =>
+    request<unknown>('/api/transfers/dismiss', { method: 'POST', body: JSON.stringify(body) }),
   ignoreRecurring: (key: string, ignored: boolean) =>
     request<RecurringList>('/api/recurring/ignore', { method: 'POST', body: JSON.stringify({ key, ignored }) }),
   kpiPreview: (formula: string, format: KpiFormat) => request<KpiPreview>(`/api/kpis/preview${qs({ formula, format })}`),

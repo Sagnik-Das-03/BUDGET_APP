@@ -17,6 +17,8 @@ import { cn } from '@/lib/utils';
 type Ready = Extract<Forecast, { ready: true }>;
 const ROUGH = 0.25; // off by more than this share of the forecast, and it says so
 const SHOWN_CATEGORIES = 4;
+const MOVED = '#64748B';  // the Transfer category's grey
+const COLUMNS: Record<number, string> = { 3: 'md:grid-cols-3', 4: 'md:grid-cols-4', 5: 'md:grid-cols-5' };
 
 interface Part { id: string; label: string; value: number; color: string; hatched?: boolean; notes: ReactNode[] }
 
@@ -45,10 +47,13 @@ export function OverviewCard({ summary: s, forecast, when, goal, goalWhen, revea
   const aside = s.groups.filter((g) => !g.counts_as_expense);
   const saved = aside.reduce((sum, g) => sum + g.total, 0);
   const savedIn = aside.flatMap((g) => g.categories).sort((a, b) => b.total - a.total);
-  const left = s.income - s.expenses - saved;
+  // Moved from and to the account's other profiles: not income or spending,
+  // but the money did arrive or leave.
+  const movedIn = s.moved_in ?? 0, movedOut = s.moved_out ?? 0;
+  const left = s.income - s.expenses - saved + movedIn - movedOut;
   // Adds up the same way as `left`, with everything still expected in it.
   const income = f ? f.income : s.income;
-  const likely = f ? f.income - f.expenses - f.set_aside : left;
+  const likely = f ? f.income - f.expenses - f.set_aside + movedIn - movedOut : left;
 
   const parts: Part[] = [
     {
@@ -70,11 +75,16 @@ export function OverviewCard({ summary: s, forecast, when, goal, goalWhen, revea
         !!f?.set_aside_due && <>{money(f.set_aside_due)} of it still to come</>,
       ],
     },
+    ...(movedOut > 0 ? [{
+      id: 'moved', label: 'Moved out', value: movedOut, color: MOVED,
+      notes: [<>to your other profiles, not spent</>],
+    }] : []),
     {
       id: 'left', label: likely < 0 ? (f ? 'Likely short' : 'Short') : f ? 'Likely left' : 'Left', value: Math.abs(likely), color: 'var(--left)',
       notes: [
         f?.accuracy && <span title={accuracyText(f, money)}>usually within {money(f.accuracy.within)}</span>,
         !!f?.income_due && <>counts on {money(f.income_due)} income still to come</>,
+        movedIn > 0 && <>with {money(movedIn)} moved in from your other profiles</>,
       ],
     },
   ];
@@ -116,7 +126,7 @@ export function OverviewCard({ summary: s, forecast, when, goal, goalWhen, revea
           {inBar.map((p) => <div key={p.id} className="min-w-0.5" style={{ flex: p.value, ...fill(p) }} />)}
         </div>
       )}
-      <dl className={cn('mt-4 grid grid-cols-2 gap-x-4 gap-y-4', f ? 'md:grid-cols-4' : 'md:grid-cols-3')}>
+      <dl className={cn('mt-4 grid grid-cols-2 gap-x-4 gap-y-4', COLUMNS[parts.length])}>
         {parts.map((p) => (
           <div key={p.id} className="min-w-0">
             <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -148,6 +158,8 @@ function HowItAddsUp({ s, f, saved, left, likely, hasGoal, money }: {
     { label: f ? 'Spent so far' : 'Spent', value: s.expenses, sign: '−' },
     { label: kept < 0 ? 'Spent more than came in' : 'Left after spending', value: kept, sum: true },
     { label: 'Saved and invested', value: saved, sign: '−' },
+    ...(s.moved_in ? [{ label: 'Moved in from your other profiles', value: s.moved_in, sign: '+' as const }] : []),
+    ...(s.moved_out ? [{ label: 'Moved out to your other profiles', value: s.moved_out, sign: '−' as const }] : []),
     { label: `${left < 0 ? 'Short' : 'Left'}${f ? ' today' : ''}`, value: left, sum: true },
     ...(f ? [
       { label: 'Spending still expected', value: f.bills + f.everyday_total, sign: '−' as const },

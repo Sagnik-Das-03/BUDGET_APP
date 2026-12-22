@@ -64,7 +64,7 @@ export function CategoryTable({ tree, budgets, split, range, dateBounds, shownDa
 
   const rows = useMemo(() => {
     const find = <T extends { category: string }>(list: T[] | undefined, name: string) => list?.find((r) => r.category === name);
-    return (categories.data ?? []).filter((c) => !c.is_income).map((c): Row => {
+    return (categories.data ?? []).filter((c) => !c.is_income && !c.is_transfer).map((c): Row => {
       const node = tree?.find((n) => n.name === c.name);
       const budget = find(budgets, c.name);
       return {

@@ -24,7 +24,7 @@ KINDS: dict[str, tuple[str, list[tuple[str, list[str]]]]] = {
         ("Category Breakdown (All Time)", ["Category", "Total"]), ("Budget Goal vs Actual (with budgets)", ["Category", "Goal", "Actual"])]),
     "config": ("Settings that only the app's database has otherwise. The phone reads them here.", [
         ("Category Groups", ["Key", "Name", "Color", "Counts As Expense"]),
-        ("Categories", ["Category", "Color", "Counts As Expense", "Is Essential", "Group"]),
+        ("Categories", ["Category", "Color", "Counts As Expense", "Is Essential", "Group", "Transfer"]),
         ("KPIs", ["Name", "Formula", "Format", "Description"]), ("Budgets", ["Category", "Period", "Goal Amount"]),
         ("Savings Goal", ["Period", "Goal Amount"]), ("Saved Views", ["Name", "Filters (JSON)"])]),
     "yearly": ("One row per year.", [("Years", ["Year", *_TREND])]),

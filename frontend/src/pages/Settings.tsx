@@ -727,7 +727,12 @@ export function Settings() {
                   onChange={(color) => updateCategoryColor.mutate({ id: c.id, name: c.name, color })}
                 />
                 {c.name}
-                {!c.is_income && (
+                {c.is_transfer && (
+                  <span className="text-muted-foreground" title="Set by Mark as transfer on the Transactions page. In no total, so it has no group.">
+                    built in, in no total
+                  </span>
+                )}
+                {!c.is_income && !c.is_transfer && (
                   <button
                     type="button" data-state-label
                     className={c.is_essential ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'}
@@ -737,7 +742,7 @@ export function Settings() {
                     {c.is_essential ? 'Essential' : 'Discretionary'}
                   </button>
                 )}
-                {!c.is_income && (
+                {!c.is_income && !c.is_transfer && (
                   <select
                     aria-label={`${c.name} group`}
                     title="Which group (dashboard bucket) this category's money counts toward"
@@ -748,7 +753,7 @@ export function Settings() {
                     {categoryGroups.data?.map((g) => <option key={g.key} value={g.key}>{g.name}</option>)}
                   </select>
                 )}
-                <button
+                {!c.is_transfer && <button
                   className="ml-0.5 text-muted-foreground hover:text-destructive"
                   onClick={async () => {
                     if (await confirm("Deactivate this category? Historical transactions keep it, but it won't be selectable for new ones.")) {
@@ -757,7 +762,7 @@ export function Settings() {
                   }}
                 >
                   <X className="size-3" />
-                </button>
+                </button>}
               </Badge>
             ))}
           </div>

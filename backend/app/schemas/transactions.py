@@ -45,6 +45,8 @@ class TransactionOut(FromAttributes):
     sync_status: str
     created_at: datetime
     updated_at: datetime
+    # The other profile, when this is one side of a transfer.
+    transfer_profile: Optional[str] = None
 
 
 class TransactionTrashOut(TransactionOut):

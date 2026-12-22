@@ -120,7 +120,7 @@ def _stream_preview(result: ParseResult, session: Session):
         # offering it as a pickable category just invites the model to
         # mislabel an expense as income. Mirrors the regex rules' own
         # Income/Expense split, which never lets a pattern match into Income.
-        categories = [c.name for c in CategoryRepository(session).list() if not c.is_income]
+        categories = [c.name for c in CategoryRepository(session).choosable() if not c.is_income]
         processed = 0
         for start in range(0, len(unresolved), LLM_CATEGORIZE_BATCH_SIZE):
             batch_indices = unresolved[start:start + LLM_CATEGORIZE_BATCH_SIZE]
