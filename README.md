@@ -29,6 +29,8 @@ edit too. An Android app shows the same dashboard on your phone.
 - One table for the categories: spent, budget, change and what is usual. Or the
   same as a bar, pie, donut or sunburst chart.
 - Income and savings rate by month, zooming out to three years or all of them.
+- Merchants: where the money goes, by money or by visits, with the average and
+  share. "UPI/4471/ZOMATO LTD" and "UPI/9921/ZOMATO LTD" count as one merchant.
 - Your own figures as formulas, such as `income - savings - investment`
   ([groups and KPIs](docs/design.md#category-groups--custom-kpis)).
 
