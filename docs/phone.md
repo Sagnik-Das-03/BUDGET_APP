@@ -22,9 +22,10 @@ them. The one thing you can add there is its queue.
 5. Build the APK: `install_phone.bat` from the repo root (also installs it on
    the phone connected by USB, keeping its data), or `sync_android.bat` (also
    copies it to Google Drive), or open `android/` in Android Studio, or run
-   `.\gradlew.bat assembleDebug --no-daemon` from there. All of them rebuild the frontend
+   `.\gradlew.bat assembleRelease --no-daemon` from there. All of them rebuild the frontend
    and copy it and `backend/app/` in first, so the phone is always built from
-   the current code.
+   the current code. `install_phone.bat` installs the signed release build,
+   the same one GitHub carries (see [Updates](#updates)).
 6. Install it if you haven't yet, unlock it (biometric/
    PIN), add the key under Security > Google key (then delete the file from
    the phone), start the server, then visit `http://<phone's LAN IP>:8000`
@@ -38,6 +39,38 @@ To try the phone's version without a phone (made-up data, no Google account):
 `http://127.0.0.1:8123` (account `Asha` / `asha-pw`,
 admin `admin-pw`). Type `on`, `yes` or `off` and Enter in its window to press
 the phone app's Desktop buttons.
+
+## Updates
+
+After the first install, the phone updates itself from GitHub: no cable.
+
+- `release_phone.bat`, run on a tagged commit after the tag is pushed, builds
+  the signed app and attaches it to that tag's GitHub release as
+  `budget-tracker-v<version>-<number>.apk`. The number is the commit count and
+  rises with every version.
+- The app checks the newest release when you open it, at most every six hours,
+  or when you press **Check** on its App version card. When it's newer, an
+  **Update available** card downloads it, checks it against GitHub's checksum
+  and hands it to Android, which shows its own Install screen. The first time,
+  Android asks you to allow installs from Budget Tracker.
+- Your data stays. The server stops while Android replaces the app; open it
+  again afterwards.
+
+**The signing key.** Android installs an update only if it's signed with the
+same key as the app already on the phone. The key and its password are in
+`%USERPROFILE%\.budget-tracker-signing\` (or `BUDGET_SIGNING_DIR`), never in
+the repo. **Back up that folder** somewhere safe and private: without it, no
+new version can replace the app, and the only way back is to uninstall it,
+which erases the accounts, the desktop link and the Google key on the phone.
+Builds without the folder use Android's own debug key, and release builds stop
+with a message.
+
+To try an update without publishing one, build two copies for an x86_64
+emulator, `-Pabi=x86_64 -PupdateUrl=http://127.0.0.1:8765/latest.json` with
+`-PversionCode=900` and then `901`. Serve the second one and a `latest.json`
+shaped like GitHub's answer (`tag_name`, and `assets` with `name`,
+`browser_download_url`, `size`, `digest`) from that port, run
+`adb reverse tcp:8765 tcp:8765`, install the first one and open it.
 
 ## The app's own screen
 

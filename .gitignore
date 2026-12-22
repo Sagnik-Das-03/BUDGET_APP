@@ -17,3 +17,9 @@ service-account*.json
 
 # Claude Code plan files, if ever copied into the repo by accident
 .claude/
+
+# The phone app's signing key lives outside the repo (~/.budget-tracker-signing);
+# never let a copy in.
+*.jks
+*.keystore
+signing.properties

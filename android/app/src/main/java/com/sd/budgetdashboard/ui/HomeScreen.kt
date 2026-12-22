@@ -80,6 +80,7 @@ import com.sd.budgetdashboard.QuickAdd
 import com.sd.budgetdashboard.QuickAddTile
 import com.sd.budgetdashboard.R
 import com.sd.budgetdashboard.ServerService
+import com.sd.budgetdashboard.Updater
 import com.sd.budgetdashboard.localIpAddress
 import com.sd.budgetdashboard.ui.theme.ThemeChoice
 import com.sd.budgetdashboard.ui.theme.ThemeMode
@@ -111,6 +112,8 @@ fun HomeScreen(
     var scanned by remember { mutableStateOf<Pair<String, String>?>(null) }
     val context = LocalContext.current
     var blocking by remember { mutableStateOf<String?>(null) }
+    var update by remember { mutableStateOf<Updater.Release?>(null) }
+    var updateState by remember { mutableStateOf(UpdateState()) }
 
     suspend fun reload() {
         ip = withContext(Dispatchers.IO) { localIpAddress() }
@@ -138,6 +141,36 @@ fun HomeScreen(
             delay(1000)
         }
     }
+
+    fun checkForUpdate(quiet: Boolean) {
+        if (updateState.busy) return
+        scope.launch {
+            updateState = UpdateState(checking = true)
+            val result = withContext(Dispatchers.IO) { runCatching { Updater.check(context) } }
+            updateState = UpdateState()
+            result.onSuccess { update = it }
+            if (!quiet) snackbar.showSnackbar(
+                result.fold({ if (it == null) "You have the newest version." else "Version ${it.version} is ready to install." }, { it.userMessage() }),
+            )
+        }
+    }
+
+    fun installUpdate(release: Updater.Release) {
+        if (updateState.busy || !Updater.mayInstall(context)) return
+        scope.launch {
+            updateState = UpdateState(progress = 0f)
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val file = Updater.download(context, release) { p -> updateState = UpdateState(progress = p) }
+                    Updater.install(context, file)
+                }
+            }
+            updateState = UpdateState()
+            result.onFailure { snackbar.showSnackbar(it.userMessage()) }
+        }
+    }
+
+    LaunchedEffect(Unit) { if (Updater.due(context)) checkForUpdate(quiet = true) }
 
     fun run(done: String, action: () -> Unit) {
         scope.launch {
@@ -293,6 +326,7 @@ fun HomeScreen(
                 }
                 ThemeMenu()
             }
+            update?.let { UpdateCard(it, updateState, onInstall = { installUpdate(it) }) }
             ServerCard(ip, now, onStart, onStop, onOpenDashboard)
             if (ServerService.phase == Phase.RUNNING || connections.isNotEmpty()) {
                 ConnectionsCard(
@@ -329,6 +363,7 @@ fun HomeScreen(
                 onRebuild = { confirmRebuild = true },
             )
             SecurityCard(status, onPickKey = onPickKey)
+            if (update == null) AppVersionCard(updateState, now, onCheck = { checkForUpdate(quiet = false) })
         }
     }
 }
@@ -704,6 +739,42 @@ private fun SecurityCard(status: DataStatus?, onPickKey: () -> Unit) {
             else "View-only, stored encrypted by this phone",
             if (missing) "Add" else "Replace", onPickKey,
         )
+    }
+}
+
+private data class UpdateState(val checking: Boolean = false, val progress: Float? = null) {
+    val busy get() = checking || progress != null
+}
+
+@Composable
+private fun UpdateCard(release: Updater.Release, state: UpdateState, onInstall: () -> Unit) {
+    Section("Update available", "Version ${release.version}, you have ${BuildConfig.VERSION_NAME}") {
+        state.progress?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth()) }
+        Muted("Your data stays. The server stops while Android installs it; open the app again afterwards.")
+        Button(onClick = onInstall, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
+            Text(if (state.progress != null) "Downloading… ${(state.progress * 100).toInt()}%" else "Download and install")
+        }
+    }
+}
+
+@Composable
+private fun AppVersionCard(state: UpdateState, now: Long, onCheck: () -> Unit) {
+    val context = LocalContext.current
+    val checked = Updater.lastCheckMs(context)
+    Section("App version") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("v${BuildConfig.VERSION_NAME}", fontWeight = FontWeight.Medium)
+                Muted(
+                    when {
+                        state.checking -> "Checking GitHub…"
+                        checked == 0L -> "Updates come from GitHub. Not checked yet"
+                        else -> "Up to date, checked ${duration(now - checked)} ago"
+                    },
+                )
+            }
+            TextButton(onClick = onCheck, enabled = !state.busy) { Text("Check") }
+        }
     }
 }
 
