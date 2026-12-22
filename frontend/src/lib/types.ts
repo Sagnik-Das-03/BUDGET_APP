@@ -683,6 +683,19 @@ export interface AccountViewData {
   account: string;
   profiles: ProfileOverview[];
   trend: ProfileTrends;
+  /** Money moved between the profiles in the period, largest first. */
+  transfers?: TransferFlow[];
+}
+
+export interface TransferFlow {
+  from: string;
+  to: string;
+  total: number;
+  count: number;
+  /** In the sending profile's currency. */
+  currency: Currency;
+  /** The latest few. */
+  items: { date: string; description: string; amount: number }[];
 }
 
 export interface ProfileSync {

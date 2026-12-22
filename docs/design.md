@@ -268,6 +268,10 @@ never picks it: a row becomes a transfer only when you say so.
   side that was added for the pairing goes to the Trash. Deleting one side does
   the same for the other. A paired row's category, amount and type can't be
   edited until it is unpaired.
+- **All profiles** has a *Money moved between profiles* chart for the period:
+  senders on the left, receivers on the right, each band as wide as the money,
+  in each profile's own colour; hover for the transfers, or switch to a table.
+  It counts each transfer once, from its money-out side (`flows()`).
 
 Each profile keeps its own side of the link (`transfer_links`, plus
 `transfer_dismissals` for the *No*s) in its own database; they stay on the
@@ -279,6 +283,7 @@ leaves transfers out of its totals too.
 | `backend/app/money/transfers.py` | candidates, mark, undo, suggestions |
 | `backend/app/api/transfers.py` | the `/api/transfers` routes |
 | `frontend/src/components/TransferDialog.tsx` | the Mark as transfer dialog |
+| `frontend/src/components/TransferFlowChart.tsx` | the flow chart on All profiles |
 
 | Where | What it does |
 |---|---|

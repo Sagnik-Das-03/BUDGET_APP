@@ -7,6 +7,7 @@ import { useCapabilities } from '../lib/useCapabilities';
 import { AccountSync } from '../components/AccountSync';
 import { ProfileCard } from '../components/ProfileCard';
 import { ProfileTrendChart } from '../components/ProfileTrendChart';
+import { TransferFlowChart } from '../components/TransferFlowChart';
 import { RangeToggle } from '../components/RangeToggle';
 import { useIsDark } from '@/lib/useIsDark';
 import { Card, CardContent } from '@/components/ui/card';
@@ -32,7 +33,7 @@ function usedGroups(profiles: ProfileOverview[]) {
 }
 
 export function AccountView() {
-  const { readOnly } = useCapabilities();
+  const { readOnly, has } = useCapabilities();
   const colors = profileColors(useIsDark());
   const [range, setRange] = useState<RangeKey>('this_month');
   const view = useQuery({
@@ -63,6 +64,9 @@ export function AccountView() {
           </div>
           {profiles.length === 1 && <p className="text-sm text-muted-foreground">With a second profile in this account, the two are compared here.</p>}
           {profiles.length > 0 && <ProfileTrendChart trend={view.data.trend} profiles={profiles} />}
+          {profiles.length > 1 && (has('transfers') || !!view.data.transfers?.length) && (
+            <TransferFlowChart flows={view.data.transfers ?? []} profiles={profiles} />
+          )}
           {!readOnly && <AccountSync />}
         </div>
       )}

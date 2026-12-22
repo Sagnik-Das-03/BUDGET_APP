@@ -361,6 +361,32 @@ def suggestions(session: Session, profile: str, today: Optional[date_type] = Non
     return out[:MAX_SUGGESTIONS]
 
 
+FLOW_ITEMS = 5  # the latest transfers listed under each flow
+
+
+def flows(session: Session, profile: str, start: Optional[date_type] = None,
+          end: Optional[date_type] = None) -> list[dict]:
+    """What this profile sent to each of the account's other profiles in the
+    period, from its own money-out side of each transfer (so each is counted
+    once): {"to", "total", "count", "items": the latest few}."""
+    stmt = (select(Transaction, TransferLink.other_profile)
+            .join(TransferLink, TransferLink.transaction_id == Transaction.transaction_id)
+            .where(Transaction.deleted_at.is_(None), Transaction.transaction_type == TransactionType.expense)
+            .order_by(Transaction.date.desc(), Transaction.id.desc()))
+    if start:
+        stmt = stmt.where(Transaction.date >= start)
+    if end:
+        stmt = stmt.where(Transaction.date <= end)
+    out: dict[str, dict] = {}
+    for txn, to in session.execute(stmt):
+        flow = out.setdefault(to, {"from": profile, "to": to, "total": 0.0, "count": 0, "items": []})
+        flow["total"] = round(flow["total"] + txn.amount, 2)
+        flow["count"] += 1
+        if len(flow["items"]) < FLOW_ITEMS:
+            flow["items"].append({"date": txn.date.isoformat(), "description": txn.description, "amount": txn.amount})
+    return sorted(out.values(), key=lambda f: -f["total"])
+
+
 def profile_renamed(old: str, new: str) -> None:
     """Links name the other profile; a rename updates them in its account's profiles."""
     account = registry.account_for_tenant(new)

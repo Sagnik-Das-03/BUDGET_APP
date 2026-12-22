@@ -246,8 +246,8 @@ def test_through_the_app(two, monkeypatch):
     monkeypatch.setattr(one_login, "_wrong_name", defaultdict(list))
     monkeypatch.setattr(account_session, "_SECRET_PATH", two_path(monkeypatch) / "secret")
     monkeypatch.setattr(account_session, "_secret", None)
-    out = add("Asha-HDFC", "To SBI", 700)
-    into = add("Asha-SBI", "From HDFC", 700, IN, "Income")
+    out = add("Asha-HDFC", "To SBI", 700, day=date.today())  # in "this month", whenever the tests run
+    into = add("Asha-SBI", "From HDFC", 700, IN, "Income", day=date.today())
     # Another device, so every request uses Asha-HDFC's own (test) database. A
     # request as this computer would read the install's open profile instead.
     here = Device(PHONE)
@@ -266,7 +266,10 @@ def test_through_the_app(two, monkeypatch):
     assert cats["Transfer"]["is_transfer"]
     assert here.call("PUT", f"/api/categories/{cats['Transfer']['id']}", {"name": "Moved", "color_hex": "#000000"})[0] == 400
     assert here.call("DELETE", f"/api/categories/{cats['Transfer']['id']}")[0] == 400
+    flows = here.call("GET", "/api/account_view")[1]["transfers"]
+    assert [(f["from"], f["to"], f["total"], f["count"]) for f in flows] == [("Asha-HDFC", "Asha-SBI", 700, 1)]
     assert here.call("DELETE", f"/api/transfers/{out}")[0] == 200
+    assert here.call("GET", "/api/account_view")[1]["transfers"] == []
     assert here.call("DELETE", f"/api/transfers/{out}")[0] == 404
     assert rows("Asha-SBI")["From HDFC"][0] == "Income"
 
@@ -294,3 +297,17 @@ def test_a_pair_said_yes_to_comes_first_next_time(two):
     add("Asha-SBI", "Credit ref 91", 2000, IN, "Income", TODAY)
     found = run("Asha-HDFC", transfers.suggestions, TODAY)
     assert [(s["other"]["description"], s["why"]) for s in found] == [("Credit ref 91", ["you said yes to this pair before"])]
+
+
+def test_flows_count_each_transfer_once(two):
+    for day, amount in ((1, 100), (5, 200)):
+        out = add("Asha-HDFC", f"To SBI {day}", amount, OUT, "Other", TODAY - timedelta(days=day))
+        run("Asha-HDFC", transfers.mark, out, "Asha-SBI", create=True)
+    back = add("Asha-SBI", "Back to HDFC", 50, OUT, "Other", TODAY)
+    run("Asha-SBI", transfers.mark, back, "Asha-HDFC", create=True)
+    with db.session_for("Asha-HDFC.db") as s:
+        assert [(f["to"], f["total"], f["count"], [i["description"] for i in f["items"]]) for f in transfers.flows(s, "Asha-HDFC")] == [
+            ("Asha-SBI", 300, 2, ["To SBI 1", "To SBI 5"])]  # its money in from SBI is SBI's flow
+        assert [f["total"] for f in transfers.flows(s, "Asha-HDFC", TODAY - timedelta(days=2), TODAY)] == [100]
+    with db.session_for("Asha-SBI.db") as s:
+        assert [(f["to"], f["total"]) for f in transfers.flows(s, "Asha-SBI")] == [("Asha-HDFC", 50)]

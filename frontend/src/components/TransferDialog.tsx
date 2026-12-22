@@ -22,6 +22,7 @@ export function TransferDialog({ txn, onClose }: { txn: Transaction | null; onCl
   const [pick, setPick] = useState('');
   const profiles = found.data?.profiles ?? [];
   const chosen = profiles.find((p) => p.profile === profile);
+  const why = chosen?.matches.find((m) => m.transaction_id === pick)?.why;
 
   useEffect(() => { setProfile(''); setPick(''); }, [txn?.transaction_id]);
   useEffect(() => {  // the likeliest choice, ready to confirm
@@ -47,19 +48,20 @@ export function TransferDialog({ txn, onClose }: { txn: Transaction | null; onCl
   const towards = txn?.transaction_type === 'Expense' ? 'to' : 'from';
   return (
     <Dialog open={!!txn} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent>
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Mark as transfer</DialogTitle>
           <DialogDescription>
             {txn && <>{txn.description}, {fmtMoneyExact(txn.amount)} on {txn.date}. </>}
-            Money moved between your own profiles isn't income or spending: it shows as Moved out here and Moved in there.
+            Money moved between your own profiles isn't income or spending: it shows as
+            {txn?.transaction_type === 'Income' ? ' Moved in here and Moved out there.' : ' Moved out here and Moved in there.'}
           </DialogDescription>
         </DialogHeader>
         {found.isLoading ? <p className="text-sm text-muted-foreground">Looking…</p>
           : found.isError ? <p className="text-sm text-destructive">{(found.error as Error).message}</p>
           : !profiles.length ? <p className="text-sm">This account has no other profile to move money {towards}.</p>
           : (
-            <div className="grid gap-3 text-sm">
+            <div className="grid min-w-0 gap-3 text-sm">
               <label className="grid gap-1">
                 <span className="text-muted-foreground">Moved {towards}</span>
                 <Select value={profile} onValueChange={setProfile}>
@@ -70,19 +72,24 @@ export function TransferDialog({ txn, onClose }: { txn: Transaction | null; onCl
                 </Select>
               </label>
               {chosen && (
-                <label className="grid gap-1">
+                <label className="grid min-w-0 gap-1">
                   <span className="text-muted-foreground">The same money in {chosen.profile}</span>
                   <Select value={pick} onValueChange={setPick}>
-                    <SelectTrigger><SelectValue placeholder="Nothing to pair with" /></SelectTrigger>
+                    <SelectTrigger className="w-full min-w-0 *:data-[slot=select-value]:block *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:truncate">
+                      <SelectValue placeholder="Nothing to pair with" />
+                    </SelectTrigger>
                     <SelectContent>
                       {chosen.matches.map((m) => (
                         <SelectItem key={m.transaction_id} value={m.transaction_id}>
-                          {m.date} · {m.description} · {fmtMoneyExact(m.amount)}{m.why.length > 0 && ` · ${m.why.join(', ')}`}
+                          {fmtMoneyExact(m.amount)} · {m.date} · {m.description}
                         </SelectItem>
                       ))}
                       {chosen.same_currency && <SelectItem value={CREATE}>Not there yet: add it to {chosen.profile}</SelectItem>}
                     </SelectContent>
                   </Select>
+                  {!!why?.length && (
+                    <span className="text-xs text-muted-foreground">Why this one: {why.join(' · ')}</span>
+                  )}
                   {!chosen.same_currency && (
                     <span className="text-xs text-muted-foreground">
                       {chosen.profile} uses {chosen.currency}, so its side has to be added there first.
