@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.core.pydantic_compat import model_to_dict
 from app.dashboard import days
-from app.money import transfers
+from app.money import splits, transfers
 from app.security.user_registry import registry
 from app.core.db import get_session
 from app.models import Account, Category, SyncStatus, Transaction, TransactionType
@@ -13,7 +13,7 @@ from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
 from app.repositories.transactions import TransactionRepository
 from app.schemas import (
-    BulkCreateIn, BulkDeleteIn, DismissRecurringIncomeIn, RecurringIncomeSuggestion, TransactionIn, TransactionOut,
+    BulkCreateIn, BulkDeleteIn, DismissRecurringIncomeIn, SplitIn, RecurringIncomeSuggestion, TransactionIn, TransactionOut,
     TransactionTrashOut,
 )
 from app.sync import scheduler
@@ -44,8 +44,11 @@ def _profile() -> str:
     return registry.get_active() or ""
 
 
-def _to_out(txn: Transaction, transfer_profile: Optional[str] = None) -> TransactionOut:
+def _to_out(txn: Transaction, transfer_profile: Optional[str] = None, split: Optional[dict] = None) -> TransactionOut:
+    split = split or {}
     return TransactionOut(
+        split_of=split.get("split_of"), split_part=split.get("part"), split_parts=split.get("parts"),
+        split_total=split.get("total"),
         transaction_id=txn.transaction_id, date=txn.date, description=txn.description, amount=txn.amount,
         transaction_type=txn.transaction_type.value if hasattr(txn.transaction_type, "value") else txn.transaction_type,
         category=txn.category.name, account=txn.account.name, period_key=txn.period_key, notes=txn.notes,
@@ -86,8 +89,9 @@ def list_transactions(
         transaction_type=type, date_from=date_from, date_to=date_to,
         amount_min=amount_min, amount_max=amount_max, search=search,
     )
-    linked = transfers.linked_profiles(session, (t.transaction_id for t in rows))
-    return [_to_out(t, linked.get(t.transaction_id)) for t in rows]
+    ids = [t.transaction_id for t in rows]
+    linked, parts = transfers.linked_profiles(session, ids), splits.info(session, ids)
+    return [_to_out(t, linked.get(t.transaction_id), parts.get(t.transaction_id)) for t in rows]
 
 
 @router.get("/days")
@@ -280,3 +284,27 @@ def delete_transaction(transaction_id: str, session: Session = Depends(get_sessi
         raise HTTPException(404, "Transaction not found")
     session.commit()
     return {"ok": True}
+
+
+@router.post("/{transaction_id}/split", response_model=list[TransactionOut])
+def split_transaction(transaction_id: str, payload: SplitIn, session: Session = Depends(get_session)):
+    """One row into parts with their own categories, adding up to its amount."""
+    try:
+        made = splits.split(session, transaction_id, [(p.category, p.amount) for p in payload.parts])
+    except splits.SplitError as e:
+        raise HTTPException(e.status, str(e))
+    session.commit()
+    parts = splits.info(session, [t.transaction_id for t in made])
+    return [_to_out(t, None, parts.get(t.transaction_id)) for t in made]
+
+
+@router.post("/{transaction_id}/unsplit")
+def unsplit_transaction(transaction_id: str, session: Session = Depends(get_session)):
+    """The original row back as it was; the other parts go to the Trash.
+    Returns the parts it had, for Undo."""
+    try:
+        out = splits.unsplit(session, transaction_id)
+    except splits.SplitError as e:
+        raise HTTPException(e.status, str(e))
+    session.commit()
+    return out

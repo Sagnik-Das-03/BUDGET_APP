@@ -28,6 +28,7 @@ import { TotalsBar } from '@/components/transactions/TotalsBar';
 import { NewRowsTable } from '@/components/transactions/NewRowsTable';
 import { EditTransactionRow, TransactionRow } from '@/components/transactions/TransactionRow';
 import { Pagination } from '@/components/transactions/Pagination';
+import { SplitDialog } from '@/components/transactions/SplitDialog';
 import { MultiSelectFilter } from '@/components/MultiSelectFilter';
 import { AmountFilter, type AmountRange } from '@/components/AmountFilter';
 import { WhenFilter, describeWhen } from '@/components/WhenFilter';
@@ -151,6 +152,16 @@ export function Transactions() {
     },
   });
 
+  // Splitting one row into parts with their own categories; Unsplit puts it back.
+  const [splitting, setSplitting] = useState<Transaction | null>(null);
+  const unsplit = useMutation({
+    mutationFn: (t: Transaction) => api.unsplitTransaction(t.transaction_id),
+    onSuccess: (out, t) => {
+      refresh();
+      offerUndo(`"${t.description}" is one row again`, () => api.splitTransaction(out.transaction_id, out.parts).then(refresh));
+    },
+  });
+
   // Every change here can be taken back for a few seconds from the note at
   // the bottom; deleted rows also wait in the Trash.
   const offerUndo = useUndo();
@@ -234,6 +245,8 @@ export function Transactions() {
     const rows = [...(transactions.data ?? [])];
     rows.sort((a, b) => {
       if (amountSortDir && a.amount !== b.amount) return amountSortDir === 'asc' ? a.amount - b.amount : b.amount - a.amount;
+      // The parts of one split read 1, 2, 3 whichever way the dates go.
+      if (a.split_of && a.split_of === b.split_of) return (a.split_part ?? 0) - (b.split_part ?? 0);
       const cmp = a.date.localeCompare(b.date) || a.transaction_id.localeCompare(b.transaction_id);
       return dateSortDir === 'asc' ? cmp : -cmp;
     });
@@ -738,6 +751,7 @@ const saveView = useMutation({
                   locked={editsLocked} onEdit={() => startEdit(t)} onDelete={() => deleteTxn.mutate(t)}
                   canPair={canPair} onPair={() => setPairing(t)}
                   onUnpair={() => unpair.mutate(t.transaction_id)} unpairing={unpair.isPending}
+                  onSplit={() => setSplitting(t)} onUnsplit={() => unsplit.mutate(t)} unsplitting={unsplit.isPending}
                 />
               )
             ))}
@@ -754,6 +768,7 @@ const saveView = useMutation({
 
       {confirmDialog}
       {canPair && <TransferDialog txn={pairing} onClose={() => setPairing(null)} />}
+      {!readOnly && <SplitDialog txn={splitting} onClose={() => setSplitting(null)} />}
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Pencil } from 'lucide-react';
+import { ArrowLeftRight, Pencil, Scissors } from 'lucide-react';
 import { fmtMoneyExact } from '@/lib/format';
 import { ANY, SYNC_VARIANT, type EditDraft } from '@/lib/transactionRows';
 import type { Category, Transaction } from '@/lib/types';
@@ -10,7 +10,9 @@ import { TableCell, TableRow } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 /** One row of the table as it is shown. The buttons only appear where editing is possible. */
-export function TransactionRow({ t, readOnly, selected, onSelect, locked, onEdit, onDelete, canPair, onPair, onUnpair, unpairing }: {
+export function TransactionRow({
+  t, readOnly, selected, onSelect, locked, onEdit, onDelete, canPair, onPair, onUnpair, unpairing, onSplit, onUnsplit, unsplitting,
+}: {
   t: Transaction;
   readOnly: boolean;
   selected: boolean;
@@ -22,7 +24,11 @@ export function TransactionRow({ t, readOnly, selected, onSelect, locked, onEdit
   onPair: () => void;
   onUnpair: () => void;
   unpairing: boolean;
+  onSplit: () => void;
+  onUnsplit: () => void;
+  unsplitting: boolean;
 }) {
+  const isPart = !!t.split_of;
   return (
     <TableRow data-state={selected ? 'selected' : undefined}>
       {!readOnly && (
@@ -39,6 +45,11 @@ export function TransactionRow({ t, readOnly, selected, onSelect, locked, onEdit
             {t.transaction_type === 'Expense' ? 'to' : 'from'} {t.transfer_profile}
           </div>
         )}
+        {isPart && (
+          <div className="text-xs text-muted-foreground">
+            part {t.split_part} of {t.split_parts} · {fmtMoneyExact(t.split_total)}
+          </div>
+        )}
       </TableCell>
       <TableCell>{t.account}</TableCell>
       <TableCell>{t.transaction_type}</TableCell>
@@ -50,7 +61,17 @@ export function TransactionRow({ t, readOnly, selected, onSelect, locked, onEdit
             <Button variant="outline" size="sm" disabled={locked} onClick={onEdit}>
               <Pencil className="size-4" />
             </Button>
-            {canPair && (t.transfer_profile ? (
+            {isPart ? (
+              <Button variant="outline" size="sm" className="ml-1.5" disabled={locked || unsplitting}
+                title="Unsplit: one row again, with its first category; the other parts go to the Trash"
+                onClick={onUnsplit}>Unsplit</Button>
+            ) : !t.transfer_profile && (
+              <Button variant="outline" size="sm" className="ml-1.5" disabled={locked}
+                title="Split into parts with their own categories" aria-label={`Split ${t.description}`} onClick={onSplit}>
+                <Scissors className="size-4" />
+              </Button>
+            )}
+            {canPair && !isPart && (t.transfer_profile ? (
               <Button variant="outline" size="sm" className="ml-1.5" disabled={locked || unpairing}
                 title={`Not a transfer: puts both sides back as they were, here and in ${t.transfer_profile}`}
                 onClick={onUnpair}>Not a transfer</Button>

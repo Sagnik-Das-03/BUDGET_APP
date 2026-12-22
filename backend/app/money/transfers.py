@@ -20,7 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.db import create_empty_db, session_for
-from app.models import Category, Transaction, TransactionType, TransferDismissal, TransferLink
+from app.models import Category, SplitLink, Transaction, TransactionType, TransferDismissal, TransferLink
 from app.money import currency
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
@@ -93,8 +93,9 @@ def _get(session: Session, transaction_id: str) -> Optional[Transaction]:
 
 
 def _free(session: Session, txn: Optional[Transaction]) -> bool:
-    """Could be one side of a new transfer: there, not one already."""
-    return txn is not None and not txn.category.is_transfer and link_of(session, txn.transaction_id) is None
+    """Could be one side of a new transfer: there, not one already, and not part of a split."""
+    return (txn is not None and not txn.category.is_transfer and link_of(session, txn.transaction_id) is None
+            and session.scalar(select(SplitLink.id).where(SplitLink.transaction_id == txn.transaction_id)) is None)
 
 
 def _window(session: Session, start: date_type, end: date_type) -> list[Transaction]:
@@ -140,7 +141,7 @@ def candidates(session: Session, profile: str, transaction_id: str) -> dict:
     if txn is None:
         raise TransferError(404, "Transaction not found.")
     if not _free(session, txn):
-        raise TransferError(409, "This is already a transfer.")
+        raise TransferError(409, "This is already a transfer, or part of a split.")
     mine = currency.get(session).code
     names = _name_words(profile)
     out = []
@@ -167,7 +168,7 @@ def mark(session: Session, profile: str, transaction_id: str, other_profile: str
     if txn is None:
         raise TransferError(404, "Transaction not found.")
     if not _free(session, txn):
-        raise TransferError(409, "This is already a transfer.")
+        raise TransferError(409, "This is already a transfer, or part of a split.")
     entry = _other(profile, other_profile)
     own_transfer = CategoryRepository(session).ensure_transfer()
     with _open(entry) as other:
@@ -184,7 +185,7 @@ def mark(session: Session, profile: str, transaction_id: str, other_profile: str
         else:
             side = _get(other, other_transaction_id or "")
             if not _free(other, side):
-                raise TransferError(409, f"That transaction in {other_profile} is gone or already a transfer.")
+                raise TransferError(409, f"That transaction in {other_profile} is gone, already a transfer or part of a split.")
             if _kind(side) == _kind(txn):
                 raise TransferError(400, "One side has to be money out, the other money in.")
             other.add(TransferLink(transaction_id=side.transaction_id, other_profile=profile,
