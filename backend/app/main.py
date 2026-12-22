@@ -4,7 +4,6 @@ import re
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Request
-from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -12,7 +11,7 @@ from app.api import (
     account_login, account_view, accounts, appearance, budgets, categories, category_groups, conflicts, dashboard, data_export, docs_live,
     imports, kpis, llm, phone_inbox, phone_queue, recurring, saved_views, savings_goal, schema, sync, training, transactions, users,
 )
-from app.security import lan
+from app.security import one_login
 from app.security.auth import is_admin_profile_active, require_admin_profile, require_auth
 from app.core.config import settings
 from app.core import db
@@ -73,16 +72,59 @@ async def refuse_disabled_features(request: Request, call_next):
     return await call_next(request)
 
 
-@app.middleware("http")
-async def ask_other_devices_for_the_password(request: Request, call_next):
-    """SHARE_ON_WIFI: added last, so it runs first and covers every address."""
-    if settings.share_on_wifi:
-        status = await run_in_threadpool(lan.refusal, request.client.host if request.client else None, request.headers.get("authorization"))
-        if status:
-            return JSONResponse(
-                {"detail": {401: "Unauthorized", 403: "No password set for sharing."}.get(status, "Too many wrong passwords. Try again in 5 minutes.")},
-                status_code=status, headers={"WWW-Authenticate": 'Basic realm="Budget Tracker"'} if status == 401 else None)
-    return await call_next(request)
+class OneLogin:
+    """Other devices log in like this computer does, then each works in its
+    own profile (app/security/one_login.py). Plain ASGI, not
+    BaseHTTPMiddleware: what it sets here is copied into the route threads.
+    Added last, so it runs first and covers every address."""
+
+    def __init__(self, inner):
+        self.inner = inner
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.inner(scope, receive, send)
+        request = Request(scope)
+        if not one_login.begin(request.client.host if request.client else None, request.cookies):
+            return await self.inner(scope, receive, send)
+        if not one_login.allowed(request.method, request.url.path, request.cookies):
+            return await JSONResponse({"detail": "Log in first."}, status_code=401)(scope, receive, send)
+        if settings.read_only_mode:  # the phone has its own per-browser sessions (server.py)
+            return await self.inner(scope, receive, send)
+        profile = one_login.request_profile()
+        db.request_db.set((registry.get_db_file(profile) or "") if profile else "")
+        done = {}
+
+        async def watch(message):
+            if message["type"] == "http.response.start":
+                done["status"] = message["status"]
+            await send(message)
+
+        await self.inner(scope, receive, watch)
+        # What another device changed goes to its profile's Sheet too: only the
+        # profile open here syncs by itself.
+        if profile and request.method not in ("GET", "HEAD") and 200 <= done.get("status", 500) < 300 \
+                and profile != registry.stored_active():
+            profile_sync.sync_soon([profile])
+
+
+app.add_middleware(OneLogin)
+if not settings.read_only_mode:
+    # Who is active: this computer's open profile, or another device's own.
+    # (The phone sets its own, android/app/src/main/python/server.py.)
+    registry.set_active_resolver(
+        lambda: one_login.request_profile() if one_login.other_device() else registry.stored_active())
+
+
+@app.exception_handler(db.NoProfile)
+def _no_profile(request: Request, exc: db.NoProfile):
+    return JSONResponse({"detail": "Open one of your profiles first."}, status_code=403)
+
+
+@app.get("/api/capabilities")
+def capabilities():
+    """What the login screen may know before anyone has logged in."""
+    return {"read_only": settings.read_only_mode, "features": FEATURES}
 
 
 _auth = [Depends(require_auth)]
@@ -126,21 +168,6 @@ def _ensure_defaults() -> None:
 def on_startup() -> None:
     init_db()
     _ensure_defaults()
-
-    # One-time: an existing setup's AUTH_USERNAME/AUTH_PASSWORD in .env
-    # (plaintext) is migrated into the registry's hashed lan_auth entry (see
-    # app/security/user_registry.py's set_lan_auth) the first time it's seen, so
-    # upgrading never silently turns this gate off. Only runs while nothing's
-    # been migrated yet - once set, change it with the `set-lan-password` CLI
-    # command instead. It is what other devices need with SHARE_ON_WIFI
-    # (app/security/lan.py). While AUTH_* stay in .env, require_auth also asks
-    # everyone for those.
-    if settings.auth_enabled and registry.get_lan_auth() is None:
-        registry.set_lan_auth(settings.auth_username, settings.auth_password)
-        logger.warning(
-            "Migrated AUTH_USERNAME/AUTH_PASSWORD from .env into the registry, hashed - "
-            "you can remove them from .env now; use `set-lan-password` to change this going forward."
-        )
 
     # users_registry.yaml was missing ENTIRELY this run (not just missing a
     # few users), so the engine above is bound to a bare, just-created
@@ -201,14 +228,9 @@ _DOCS_FORBIDDEN = """<!doctype html><meta charset="utf-8"><title>Docs</title><li
 
 # Registered after /health and all /api/* routers so nothing above is shadowed.
 if FRONTEND_DIST.is_dir():
-    # On the Android host, the static bundle itself must load WITHOUT the
-    # LAN password - the React app renders its own shadcn password screen
-    # (see frontend/src/lib/lanAuth.ts) instead of the browser's native
-    # Basic Auth prompt, which only appears in response to a 401 on an
-    # already-loaded page. Desktop is unaffected (still gated by _auth when
-    # its own optional AUTH_ENABLED is on) - read_only_mode is always False
-    # there. The actual DATA (every /api/* router above) stays behind
-    # require_auth regardless; only the JS/CSS/HTML shell is exempt.
+    # The page itself loads before any login - its own login screen asks
+    # (app/security/one_login.py lets the shell through, never the /api/ data).
+    # The desktop's optional AUTH_ENABLED still guards it with _auth.
     # These keep their names between versions (/assets has a hash in each), so
     # a browser must ask whether its copy is still the current one.
     _RECHECK = {"Cache-Control": "no-cache"}

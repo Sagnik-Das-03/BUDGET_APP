@@ -73,11 +73,12 @@ edit too. An Android app shows the same dashboard on your phone.
    your spreadsheet ID from **Settings -> Google Sheets sync**, from inside
    your own profile (not `admin`, which has no Settings page). No restart or
    `.env` edit needed - it's saved straight into that profile.
-4. **To open it on other devices** on your Wi-Fi (off by default): in `backend`,
-   run `.venv\Scripts\python.exe -m app.cli set-lan-password --username <name>`,
-   set `SHARE_ON_WIFI=true` in `backend/.env`, and restart. They are asked for
-   that password, then see and can change whatever profile is open here. The
-   address to open shows in the `run.bat` window once the app is ready.
+4. **To open it on other devices** on your Wi-Fi (off by default): set
+   `SHARE_ON_WIFI=true` in `backend/.env` and restart. They log in with their
+   account, each into its own profile; the profile open on this computer stays
+   as it is. An account needs a password of its own for this (not the setup
+   one), and too many wrong tries make a device wait. The address to open
+   shows in the `run.bat` window once the app is ready.
 5. **To have it always running**: double-click `autostart.bat` and choose *on*.
    It then starts hidden whenever you log in to Windows, and starts again by
    itself if it ever stops; why it stopped goes to `backend/data/logs/keeper.log`.

@@ -1,95 +1,179 @@
-"""SHARE_ON_WIFI: other devices need the password, this computer doesn't."""
+"""SHARE_ON_WIFI: other devices log in with their account, each into its own
+profile; this computer is never asked (app/security/one_login.py)."""
 import asyncio
-from base64 import b64encode
+import json
+from datetime import date
 
 import pytest
 
 from app import __main__ as start
 from app import main
+from app.core import db
 from app.core.config import Settings
-from app.security import lan
-from app.security.user_registry import UserRegistry
+from sqlalchemy import select
+
+from app.models import Transaction, TransactionType
+from app.repositories.accounts import AccountRepository
+from app.repositories.categories import CategoryRepository
+from app.repositories.transactions import TransactionRepository
+from app.security import account_session, one_login
+from app.security.user_registry import registry
+
+PHONE, TABLET, HERE = "192.168.0.9", "192.168.0.10", "127.0.0.1"
 
 
 @pytest.fixture
 def shared(tmp_path, monkeypatch):
-    reg = UserRegistry(tmp_path / "registry.yaml")
-    reg.ensure_admin_exists()
-    for module in (lan, start):
-        monkeypatch.setattr(module, "registry", reg)
+    """A registry and databases of their own: nothing touches this install's data."""
+    monkeypatch.setattr(registry, "path", tmp_path / "registry.yaml")
+    monkeypatch.setattr(db, "_db_path_for", lambda name: tmp_path / name)
+    monkeypatch.setattr(account_session, "_SECRET_PATH", tmp_path / "secret")
+    monkeypatch.setattr(account_session, "_secret", None)
     monkeypatch.setattr(main.settings, "share_on_wifi", True)
-    lan._right.clear(), lan._wrong.clear()
-    return reg
+    synced = []
+    monkeypatch.setattr(main.profile_sync, "sync_soon", lambda names=None: synced.append(list(names or [])))
+    for d in (one_login._wrong_device, one_login._wrong_name):
+        d.clear()
+    registry.ensure_admin_exists()
+    for account, password, profiles in (("Asha", "asha-pw", ("Asha-HDFC", "Asha-SBI")), ("Ravi", "ravi-pw", ("Ravi",))):
+        registry.add_account(account, password)
+        for name in profiles:
+            db.create_empty_db(f"{name}.db")
+            with db.session_for(f"{name}.db") as s:
+                CategoryRepository(s).ensure_defaults()
+                AccountRepository(s).ensure_default()
+                TransactionRepository(s).create(
+                    date=date(2026, 12, 1), description=f"{name}'s rent", amount=100, transaction_type=TransactionType.expense,
+                    category=CategoryRepository(s).add("Rent"), account=AccountRepository(s).resolve(None))
+                s.commit()
+            registry.add_user(name, f"{name}.db")
+            registry.set_tenant_account(name, account)
+    registry.set_active("Asha-HDFC")  # open on this computer
+    yield synced
+    with db._other_lock:
+        for engine in db._other_engines.values():
+            engine.dispose()
+        db._other_engines.clear()
 
 
-def basic(username, password):
-    return "Basic " + b64encode(f"{username}:{password}".encode()).decode()
+class Device:
+    """A browser on another device (or this computer), through the real app."""
 
+    def __init__(self, address):
+        self.address, self.cookies = address, {}
 
-def get(path, client, authorization=None):
-    """Through the real app, as if from that address."""
-    sent = []
-    scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "GET", "scheme": "http", "path": path, "raw_path": path.encode(),
-             "query_string": b"", "root_path": "", "client": (client, 5), "server": ("x", 8000),
-             "headers": [(b"authorization", authorization.encode())] if authorization else []}
+    def call(self, method, path, body=None):
+        sent = []
+        headers = [(b"content-type", b"application/json")]
+        if self.cookies:
+            headers.append((b"cookie", "; ".join(f"{k}={v}" for k, v in self.cookies.items()).encode()))
+        raw = json.dumps(body).encode() if body is not None else b""
+        scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": method, "scheme": "http",
+                 "path": path, "raw_path": path.encode(), "query_string": b"", "root_path": "",
+                 "client": (self.address, 5000), "server": ("x", 8000), "headers": headers}
 
-    async def receive():
-        return {"type": "http.request", "body": b"", "more_body": False}
+        async def receive():
+            return {"type": "http.request", "body": raw, "more_body": False}
 
-    async def send(message):
-        sent.append(message)
-    asyncio.run(main.app(scope, receive, send))
-    return sent[0]["status"], dict(sent[0]["headers"])
+        async def send(message):
+            sent.append(message)
+        asyncio.run(main.app(scope, receive, send))
+        status = sent[0]["status"]
+        for name, value in sent[0]["headers"]:
+            if name == b"set-cookie":
+                key, _, rest = value.decode().partition("=")
+                cookie = rest.split(";")[0]
+                if cookie in ("", '""') or "Max-Age=0" in value.decode():
+                    self.cookies.pop(key, None)
+                else:
+                    self.cookies[key] = cookie
+        content = b"".join(m.get("body", b"") for m in sent[1:])
+        try:
+            return status, json.loads(content)
+        except ValueError:
+            return status, content
+
+    def login(self, account, password):
+        return self.call("POST", "/api/account/login", {"username": account, "password": password})[0]
+
+    def open(self, profile, password=None):
+        return self.call("POST", f"/api/users/{profile}/activate", {"password": password})[0]
 
 
 def test_off_unless_asked_for():
     assert Settings(_env_file=None).share_on_wifi is False
 
 
-def test_without_a_password_it_stays_on_this_computer(shared, monkeypatch):
-    assert start.host() == "127.0.0.1" and lan.refusal("192.168.0.9", None) == 403
-    shared.set_lan_auth("home", "right")
+def test_sharing_needs_no_lan_password(shared, monkeypatch):
     assert start.host() == "0.0.0.0"
-    monkeypatch.setattr(main.settings, "share_on_wifi", False)
-    assert start.host() == "127.0.0.1"
-
-
-def test_the_window_shows_the_wifi_address_only_when_it_works(shared, monkeypatch):
     monkeypatch.setattr(start, "wifi_address", lambda: "192.168.0.50")
     port = start.settings.app_port
-    assert "no password yet" in start.addresses(start.host())
-    shared.set_lan_auth("home", "right")
     shown = start.addresses(start.host())
-    assert f"http://192.168.0.50:{port}" in shown and f"http://127.0.0.1:{port}" in shown
+    assert f"http://192.168.0.50:{port}" in shown and "log in with your account" in shown
     monkeypatch.setattr(start, "wifi_address", lambda: None)
     assert "isn't on a network" in start.addresses(start.host())
     monkeypatch.setattr(main.settings, "share_on_wifi", False)
-    assert "sharing is off" in start.addresses(start.host())
+    assert start.host() == "127.0.0.1" and "sharing is off" in start.addresses(start.host())
 
 
-def test_every_address_asks_other_devices(shared):
-    shared.set_lan_auth("home", "right")
-    for path in ("/health", "/", "/openapi.json", "/api/users", "/assets/x.js"):
-        status, headers = get(path, "192.168.0.9")
-        assert status == 401 and headers[b"www-authenticate"].startswith(b"Basic")
-    assert get("/health", "192.168.0.9", basic("home", "right"))[0] == 200
-    assert get("/health", "192.168.0.9", basic("home", "wrong"))[0] == 401
-    assert get("/health", "127.0.0.1")[0] == get("/health", "::1")[0] == 200
+def test_other_devices_see_only_the_login_screen(shared):
+    stranger = Device(PHONE)
+    for path in ("/api/users", "/api/transactions", "/api/sync/config", "/api/phone_inbox", "/openapi.json", "/api/account/Asha/tenants"):
+        assert stranger.call("GET", path) == (401, {"detail": "Log in first."}), path
+    assert stranger.call("POST", "/api/transactions", {})[0] == 401
+    assert stranger.call("GET", "/health")[0] == 200
+    status, capabilities = stranger.call("GET", "/api/capabilities")
+    assert status == 200 and set(capabilities) == {"read_only", "features"}
+    assert {a["username"] for a in stranger.call("GET", "/api/account")[1]} == {"Asha", "Ravi"}
+    # This computer is never asked, and works in the profile open here.
+    assert not one_login.begin(HERE, {}) and not one_login.begin("::1", {}) and registry.get_active() == "Asha-HDFC"
+    assert one_login.begin(PHONE, {}) and registry.get_active() is None
 
 
-def test_a_new_password_ends_the_old_one(shared):
-    shared.set_lan_auth("home", "right")
-    assert lan.refusal("192.168.0.9", basic("home", "right")) is None
-    shared.set_lan_auth("home", "new")
-    assert lan.refusal("192.168.0.9", basic("home", "right")) == 401
-    assert lan.refusal("192.168.0.9", basic("home", "new")) is None
+def test_each_device_works_in_its_own_profile(shared):
+    ravi, asha = Device(PHONE), Device(TABLET)
+    assert ravi.login("Ravi", "ravi-pw") == 200
+    assert ravi.call("GET", "/api/transactions") == (403, {"detail": "Open one of your profiles first."})
+    assert ravi.open("Asha-HDFC") == 403  # not his
+    assert ravi.open("Ravi") == 200
+    assert [t["description"] for t in ravi.call("GET", "/api/transactions")[1]] == ["Ravi's rent"]
+    assert asha.login("Asha", "asha-pw") == 200 and asha.open("Asha-SBI") == 200
+    assert [t["description"] for t in asha.call("GET", "/api/transactions")[1]] == ["Asha-SBI's rent"]
+    assert registry.stored_active() == "Asha-HDFC"  # this computer's profile didn't move
+
+    # What a device adds goes into its own profile, and to that profile's Sheet.
+    status, _ = ravi.call("POST", "/api/transactions", {"date": "2026-12-22", "description": "Chai", "amount": 20,
+                                                       "transaction_type": "Expense", "category": "Food"})
+    assert status == 200 and shared == [["Ravi"]]
+    with db.session_for("Ravi.db") as s:
+        assert {t.description for t in s.scalars(select(Transaction))} == {"Ravi's rent", "Chai"}
+    with db.session_for("Asha-HDFC.db") as s:
+        assert {t.description for t in s.scalars(select(Transaction))} == {"Asha-HDFC's rent"}
+
+    assert ravi.call("POST", "/api/account/logout")[0] == 200
+    assert ravi.call("GET", "/api/transactions")[0] == 401
 
 
-def test_guessing_is_stopped(shared, monkeypatch):
-    shared.set_lan_auth("home", "right")
-    monkeypatch.setattr(shared, "verify_lan_auth", lambda u, p: p == "right")
-    assert {lan.refusal("192.168.0.9", basic("home", str(i))) for i in range(lan.MAX_WRONG)} == {401}
-    assert lan.refusal("192.168.0.9", basic("home", "right")) == 429
-    assert lan.refusal("192.168.0.10", basic("home", "right")) is None
-    for nonsense in ("Basic", "Basic ???", "Bearer x"):
-        assert lan.refusal("192.168.0.11", nonsense) == 401
+def test_open_accounts_and_the_setup_password_let_no_other_device_in(shared):
+    registry.add_account("Guest", None)  # no password yet: open on this computer only
+    registry.add_account("New", "password")  # the one every account gets at setup
+    phone = Device(PHONE)
+    assert phone.login("Guest", "anything") == 403 and phone.login("New", "password") == 403
+    assert phone.open("admin") == 403  # a profile without a password
+    assert Device(HERE).login("Guest", "") == 200
+
+
+def test_guessing_is_stopped(shared):
+    phone, tablet = Device(PHONE), Device(TABLET)
+    assert {phone.login("Asha", str(i)) for i in range(one_login.MAX_PER_DEVICE)} == {403}
+    assert phone.login("Asha", "asha-pw") == 429  # even the right one, for a while
+    assert phone.login("Nobody", "x") == 429
+    assert tablet.login("Asha", "asha-pw") == 200  # another device isn't held back
+    # Many devices guessing one account: that account waits, others don't.
+    for i in range(one_login.MAX_PER_NAME):
+        assert Device(f"192.168.1.{i}").login("Ravi", "wrong") in (403, 429)
+    assert Device("192.168.2.1").login("Ravi", "ravi-pw") == 429
+    assert Device("192.168.2.2").login("Asha", "asha-pw") == 200
+    # This computer never is.
+    assert {Device(HERE).login("Ravi", "wrong") for _ in range(30)} == {403}
+    assert Device(HERE).login("Ravi", "ravi-pw") == 200

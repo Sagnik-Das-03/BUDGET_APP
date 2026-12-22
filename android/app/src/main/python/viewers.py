@@ -395,8 +395,8 @@ def refresh_all() -> None:
 
 def rebuild_all() -> None:
     """Throws away every pulled profile and reads it all from the Sheets
-    again. Only copies are lost: nothing is ever edited here. The Google key,
-    the LAN password and browser logins stay. The Sheet is read FIRST, so
+    again. Only copies are lost: nothing is ever edited here. The Google key and
+    browser logins stay. The Sheet is read FIRST, so
     with no connection this changes nothing and says why."""
     with _refresh_lock:
         _status["busy"] = "rebuild"

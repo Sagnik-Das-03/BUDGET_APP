@@ -1,5 +1,8 @@
+import threading
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
+from typing import Optional
 
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
@@ -39,6 +42,10 @@ def delete_db_file(db_file: str) -> None:
     currently active database first - deleting a file a live engine still
     holds open is asking for trouble on Windows (file locks) even where it
     wouldn't outright fail."""
+    with _other_lock:
+        other = _other_engines.pop(db_file, None)
+    if other is not None:
+        other.dispose()
     path = _db_path_for(db_file)
     for suffix in ("", "-wal", "-shm", "-journal"):
         candidate = path.with_name(path.name + suffix) if suffix else path
@@ -189,9 +196,38 @@ def _ensure_db_file_exists() -> None:
         init_db()
 
 
+# Another device on the Wi-Fi works in its own profile (app/security/one_login.py),
+# not the one open on this computer. Set for the length of its request: None is
+# this computer's open profile, "" a device that hasn't opened a profile yet.
+request_db: ContextVar[Optional[str]] = ContextVar("request_db", default=None)
+_other_engines: dict = {}
+_other_lock = threading.Lock()
+
+
+class NoProfile(Exception):
+    """Another device asked for data before opening one of its profiles."""
+
+
+def _session_factory():
+    db_file = request_db.get()
+    if db_file is None:
+        _ensure_db_file_exists()
+        return SessionLocal
+    if not db_file:
+        raise NoProfile()
+    with _other_lock:
+        other = _other_engines.get(db_file)
+        if other is None or not Path(other.url.database).exists():
+            from app import models  # noqa: F401 - ensures models are registered on Base
+            other = create_engine(f"sqlite:///{_db_path_for(db_file)}", connect_args={"check_same_thread": False})
+            Base.metadata.create_all(bind=other)
+            _add_missing_columns(other)
+            _other_engines[db_file] = other
+    return sessionmaker(bind=other, autoflush=False, expire_on_commit=False)
+
+
 def get_session():
-    _ensure_db_file_exists()
-    session = SessionLocal()
+    session = _session_factory()()
     try:
         yield session
     finally:
@@ -200,8 +236,7 @@ def get_session():
 
 @contextmanager
 def session_scope():
-    _ensure_db_file_exists()
-    session = SessionLocal()
+    session = _session_factory()()
     try:
         yield session
         session.commit()

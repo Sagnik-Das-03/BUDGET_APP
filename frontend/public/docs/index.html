@@ -543,7 +543,7 @@ select.sbtn{padding-right:28px}
       <tr><td data-l="State">Viewer list for the phone</td><td data-l="Stored">Manifest spreadsheet</td><td data-l="Scope">Whole install</td></tr>
       <tr><td data-l="State">Features shown on desktop and phone</td><td data-l="Stored"><code>backend/app/core/features.yaml</code></td><td data-l="Scope">Codebase; one switch per platform</td></tr>
       <tr><td data-l="State">The phone's Google key</td><td data-l="Stored">The app's private storage</td><td data-l="Scope">The phone, encrypted by its keystore</td></tr>
-      <tr><td data-l="State">The phone's LAN password, profiles and data</td><td data-l="Stored">The app's private storage</td><td data-l="Scope">The phone; kept when the app updates</td></tr>
+      <tr><td data-l="State">The phone's profiles and data</td><td data-l="Stored">The app's private storage</td><td data-l="Scope">The phone; kept when the app updates</td></tr>
       <tr><td data-l="State">Transactions queued on the phone</td><td data-l="Stored"><code>data/phone_queue.json</code> in the app's private storage</td><td data-l="Scope">The phone, per account; answered ones are kept for a month</td></tr>
       <tr><td data-l="State">Received from the phone, waiting for a yes</td><td data-l="Stored"><code>data/phone_inbox.json</code></td><td data-l="Scope">Whole install; each account sees its own</td></tr>
       <tr><td data-l="State">The key the phone and desktop share</td><td data-l="Stored"><code>data/.phone_link</code> and the phone app's private storage</td><td data-l="Scope">Encrypted on both; until unlinked</td></tr>
@@ -647,7 +647,7 @@ showTab(location.hash.slice(1),false);
 const esc=s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const AREA={fe:['Frontend','var(--fe)'],api:['API layer','var(--api)'],dom:['Domain','var(--dom)'],st:['Storage & outside','var(--st)'],tool:['Tooling & phone','var(--tool)']};
 const N={
- app:{t:'App shell',p:'frontend/src/App.tsx',a:'fe',col:0,d:'Creates the query cache (10 s stale time, refetch on window focus), wraps the app in the theme and LAN-password gate, and declares every route with its login and admin guards.',tip:'Open App.tsx first to see which page a URL renders.'},
+ app:{t:'App shell',p:'frontend/src/App.tsx',a:'fe',col:0,d:'Creates the query cache (10 s stale time, refetch on window focus), wraps the app in the theme, and declares every route with its login and admin guards.',tip:'Open App.tsx first to see which page a URL renders.'},
  pages:{t:'Pages',p:'frontend/src/pages',a:'fe',col:0,d:'14 screens. Each page owns its own queries and mutations; Transactions and Settings are the largest.',tip:'A bug on one screen almost always starts in that page file.'},
  components:{t:'Components',p:'frontend/src/components',a:'fe',col:0,d:'Widgets shared across pages: sync status, profile switcher, Ask drawer, charts and KPI cards. components/ui is the generated shadcn kit.',tip:'Leave components/ui alone; restyle in the component that uses it.'},
  lib:{t:'API client & types',p:'frontend/src/lib',a:'fe',col:0,d:'api.ts is the only file that calls the backend; types.ts mirrors the Pydantic schemas. Also small hooks for local storage, confirm dialogs, the login gate and LAN auth.',tip:'Change a response shape here and in backend/app/schemas together.'},
@@ -668,7 +668,7 @@ const N={
  google:{t:'Google Sheets',p:'outside the repo',a:'st',col:3,ext:1,d:'Each profile has its own spreadsheet: a hand-editable Transactions tab, a tab for the current month and one per year for the months before it, report tabs and a Config tab. A separate manifest spreadsheet holds the Viewers and Registry Backup tabs for the phone.',tip:'Hand edits in the Transactions tab are merged on the next pull.',files:['Transactions tab','YYYY-MM and YYYY tabs','Report tabs','Config tab','Manifest: Viewers, Registry Backup']},
  models:{t:'Model files',p:'backend/models',a:'st',col:3,d:'LiteRT-LM model files the AI router loads. Large binaries, placed by hand, never committed.',tip:'LITE_LLM_MODELS_DIR in .env can point somewhere else.'},
  tests:{t:'Tests',p:'backend/tests',a:'tool',col:4,d:'429 pytest tests against an in-memory fake of the Google client: sync idempotency, conflicts, compaction, imports, every dashboard calculation, and the phone\'s real server run on this machine.',tip:'python -m pytest -q from backend, using .venv.'},
- tools:{t:'Scripts & CLI',p:'run.bat · cli.py',a:'tool',col:4,d:'run.bat installs, builds and starts everything and opens the browser once the server answers. autostart.bat starts it hidden with Windows and starts it again if it stops (core/keeper.py). sync_android.bat builds the phone app and copies it to Google Drive; install_phone.bat installs it on the phone connected by USB. cli.py runs a sync, sets the LAN password or restores the registry.',tip:'Double-click run.bat for a normal start.'},
+ tools:{t:'Scripts & CLI',p:'run.bat · cli.py',a:'tool',col:4,d:'run.bat installs, builds and starts everything and opens the browser once the server answers. autostart.bat starts it hidden with Windows and starts it again if it stops (core/keeper.py). sync_android.bat builds the phone app and copies it to Google Drive; install_phone.bat installs it on the phone connected by USB. cli.py runs a sync or restores the registry.',tip:'Double-click run.bat for a normal start.'},
  android:{t:'Android host',p:'android/',a:'tool',col:4,d:'A Kotlin app that runs the same backend with Chaquopy in read-only mode. viewers.py pulls each profile\'s Sheet into its own local file; any write to a profile returns 403. Only its own queue can be added to. The app screen starts and stops the server, lists connected devices, and can rebuild everything from the Sheets. Its app/ and static/ folders are copies made by every Gradle build.',tip:'Never edit android/…/python/app by hand; edit backend/app and rebuild. backend/app/core/features.yaml switches features on or off per platform.'}
 };
 const E=[['app','pages'],['pages','components'],['pages','lib'],['components','lib'],['lib','api'],['main','api'],['main','core'],['db','core'],['api','schemas'],['api','repos'],['api','dashboard'],['api','groups'],['groups','db'],['dashboard','groups'],['api','sync'],['api','llm'],['api','imports'],['api','registry'],['repos','db'],['dashboard','repos'],['imports','repos'],['sync','repos'],['sync','sheets'],['llm','models'],['registry','data'],['db','data'],['sheets','google'],['tests','dashboard'],['tests','sync'],['tools','main'],['tools','android'],['android','api']];
@@ -677,8 +677,8 @@ const T={n:'budget_tracker',kids:[
   {n:'src',k:'app',kids:[
    {n:'pages',k:'pages',files:[['Transactions.tsx',1044],['Settings.tsx',964],['Admin.tsx',419],['Dashboard.tsx',392],['Training.tsx',344],['Phone.tsx',291],['Login.tsx',268],['Import.tsx',214],['Compare.tsx',213],['Queue.tsx',194],['Trash.tsx',179],['Recurring.tsx',122],['AccountView.tsx',71],['Conflicts.tsx',58]]},
    {n:'components',k:'components',kids:[
-    {n:'ui',files:[['select.tsx',188],['alert-dialog.tsx',137],['dialog.tsx',129],['table.tsx',114],['sheet.tsx',93],['card.tsx',92],['popover.tsx',87],['toggle-group.tsx',83],['alert.tsx',66],['button.tsx',64],['tooltip.tsx',55],['badge.tsx',48],['toggle.tsx',47],['switch.tsx',33],['checkbox.tsx',30],['progress.tsx',29],['collapsible.tsx',25],['label.tsx',24],['input.tsx',21],['resize-handle.tsx',13]]}],files:[['AskDrawer.tsx',411],['CategoryTable.tsx',308],['SpendingMap.tsx',301],['UserSwitcher.tsx',244],['FormulaBuilder.tsx',194],['SyncStatus.tsx',190],['OverviewCard.tsx',182],['CustomKpisCard.tsx',181],['MonthsChart.tsx',178],['KpiRow.tsx',158],['NavBar.tsx',134],['ProfileTrendChart.tsx',105],['SortableGrid.tsx',105],['CategoryGroupsCard.tsx',103],['LogsDrawer.tsx',102],['PeriodPicker.tsx',100],['WhenFilter.tsx',100],['InsightCard.tsx',94],['SpendingPatternCard.tsx',89],['LanPasswordGate.tsx',86],['TrendChart.tsx',85],['AccountSync.tsx',84],['MultiSelectFilter.tsx',82],['AttentionList.tsx',78],['theme-provider.tsx',74],['ProfileCard.tsx',73],['ResizableChartCard.tsx',71],['PhoneRequestDialog.tsx',70],['ColorSwatchInput.tsx',66],['AmountFilter.tsx',56],['SavingsRateTrendChart.tsx',50],['SaveViewPopover.tsx',42],['TopRightDrawers.tsx',32],['IncomeChart.tsx',30],['RangeToggle.tsx',27],['ChartTypeToggle.tsx',25],['SpendingMapCard.tsx',25],['PhoneRadar.tsx',23],['ModeToggle.tsx',22],['ModelBadge.tsx',17],['SheetLink.tsx',16],['ChangeBar.tsx',15],['PossibleDuplicate.tsx',13],['Version.tsx',7]]},
-   {n:'lib',k:'lib',files:[['types.ts',711],['api.ts',456],['dates.ts',112],['format.ts',87],['useConfirmDialog.tsx',61],['useLocalStorage.ts',45],['useResizableWidth.ts',38],['useZoomGesture.ts',37],['usePhoneInbox.ts',32],['lanAuth.ts',30],['chartTheme.ts',27],['useElapsedSeconds.ts',26],['useLastDuration.ts',25],['loginGate.ts',23],['usePalette.ts',18],['useCapabilities.ts',17],['useIsDark.ts',14],['palette.ts',12],['mask.ts',11],['useTileSensors.ts',11],['profileColors.ts',9],['utils.ts',6]]}],files:[['App.tsx',137],['index.css',119],['main.tsx',30]]}],
+    {n:'ui',files:[['select.tsx',188],['alert-dialog.tsx',137],['dialog.tsx',129],['table.tsx',114],['sheet.tsx',93],['card.tsx',92],['popover.tsx',87],['toggle-group.tsx',83],['alert.tsx',66],['button.tsx',64],['tooltip.tsx',55],['badge.tsx',48],['toggle.tsx',47],['switch.tsx',33],['checkbox.tsx',30],['progress.tsx',29],['collapsible.tsx',25],['label.tsx',24],['input.tsx',21],['resize-handle.tsx',13]]}],files:[['AskDrawer.tsx',411],['CategoryTable.tsx',308],['SpendingMap.tsx',301],['UserSwitcher.tsx',244],['FormulaBuilder.tsx',194],['SyncStatus.tsx',190],['OverviewCard.tsx',182],['CustomKpisCard.tsx',181],['MonthsChart.tsx',178],['KpiRow.tsx',158],['NavBar.tsx',134],['ProfileTrendChart.tsx',105],['SortableGrid.tsx',105],['CategoryGroupsCard.tsx',103],['LogsDrawer.tsx',102],['PeriodPicker.tsx',100],['WhenFilter.tsx',100],['InsightCard.tsx',94],['SpendingPatternCard.tsx',89],['TrendChart.tsx',85],['AccountSync.tsx',84],['MultiSelectFilter.tsx',82],['AttentionList.tsx',78],['theme-provider.tsx',74],['ProfileCard.tsx',73],['ResizableChartCard.tsx',71],['PhoneRequestDialog.tsx',70],['ColorSwatchInput.tsx',66],['AmountFilter.tsx',56],['SavingsRateTrendChart.tsx',50],['SaveViewPopover.tsx',42],['TopRightDrawers.tsx',32],['IncomeChart.tsx',30],['RangeToggle.tsx',27],['ChartTypeToggle.tsx',25],['SpendingMapCard.tsx',25],['PhoneRadar.tsx',23],['ModeToggle.tsx',22],['ModelBadge.tsx',17],['SheetLink.tsx',16],['ChangeBar.tsx',15],['PossibleDuplicate.tsx',13],['Version.tsx',7]]},
+   {n:'lib',k:'lib',files:[['types.ts',711],['api.ts',456],['dates.ts',112],['format.ts',87],['useConfirmDialog.tsx',61],['useLocalStorage.ts',45],['useResizableWidth.ts',38],['useZoomGesture.ts',37],['usePhoneInbox.ts',32],['chartTheme.ts',27],['useElapsedSeconds.ts',26],['useLastDuration.ts',25],['loginGate.ts',23],['usePalette.ts',18],['useCapabilities.ts',17],['useIsDark.ts',14],['palette.ts',12],['mask.ts',11],['useTileSensors.ts',11],['profileColors.ts',9],['utils.ts',6]]}],files:[['App.tsx',137],['index.css',119],['main.tsx',30]]}],
   files:[['package.json',null],['dist/  (build output)',null]]},
  {n:'backend',kids:[
   {n:'app',k:'main',kids:[
@@ -689,7 +689,7 @@ const T={n:'budget_tracker',kids:[
    {n:'repositories',k:'repos',files:[['transactions.py',688],['categories.py',183],['category_groups.py',122,'groups'],['chat.py',76],['accounts.py',64],['kpis.py',54,'groups'],['app_settings.py',50],['budgets.py',49],['sync.py',48],['saved_views.py',47],['savings_goal.py',37]]},
    {n:'dashboard',k:'dashboard',files:[['calculations.py',689],['recurring.py',164],['forecast.py',154],['kpi_formula.py',94],['days.py',91]]},
    {n:'money',k:'db',files:[['currency.py',93],['amounts.py',89],['paise.py',34]]},
-   {n:'security',k:'registry',files:[['user_registry.py',464],['auth.py',93],['credentials_crypto.py',89],['account_session.py',69]]},
+   {n:'security',k:'registry',files:[['user_registry.py',464],['auth.py',93],['credentials_crypto.py',89],['account_session.py',69],['one_login.py',160]]},
    {n:'sync',k:'sync',files:[['reports.py',790],['scheduler.py',530],['engine.py',391],['profiles.py',119],['periods.py',100]]},
    {n:'sheets',k:'sheets',files:[['adapter.py',302],['formatting.py',186],['mapping.py',92],['layout.py',68]]},
    {n:'imports',k:'imports',files:[['csv_parser.py',190],['export_import.py',184,'registry'],['pdf_parser.py',162],['demo_data.py',123,'tools'],['post_parser.py',123]]},
@@ -701,7 +701,7 @@ const T={n:'budget_tracker',kids:[
   files:[['requirements.txt',null],['.env',null]]},
  {n:'android',k:'android',kids:[
   {n:'app/src/main/java/…',files:[['MainActivity.kt  (unlock, start)',null],['ui/HomeScreen.kt  (the app screen)',null],['ServerService.kt  (runs the server, notification)',null],['PyHost.kt  (calls into Python)',null],['KeyVault.kt  (encrypts the Google and link keys)',null],['LinkCrypto.kt  (encryption for the desktop link)',null]]},
-  {n:'app/src/main/python',files:[['server.py',null],['viewers.py',null],['traffic.py',null],['auth_glue.py',null],['link_glue.py',null],['app/  (copy of backend/app)',null],['static/  (copy of frontend/dist)',null]]}]}],
+  {n:'app/src/main/python',files:[['server.py',null],['viewers.py',null],['traffic.py',null],['link_glue.py',null],['app/  (copy of backend/app)',null],['static/  (copy of frontend/dist)',null]]}]}],
  files:[['run.bat',null,'tools'],['autostart.bat',null,'tools'],['sync_android.bat',null,'tools'],['install_phone.bat',null,'tools'],['README.md',null]]};
 
 const owned={};Object.keys(N).forEach(k=>owned[k]=[]);
@@ -788,7 +788,7 @@ select('api',false);
 // ---- Live figures: line counts, endpoints, tables and tests come from /api/docs/repo,
 // re-read every 20 s while this tab is open. Files the server reports that the map
 // doesn't list yet are added to their folder; listed files that are gone are dropped.
-const authH=()=>{let pw=null;try{pw=sessionStorage.getItem('budget_tracker.lanPassword')}catch{}return pw?{Authorization:'Basic '+btoa(':'+pw)}:{}};const clock=()=>new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const authH=()=>({});const clock=()=>new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});
 const LIVE_ROOTS=/^(backend\/app|frontend\/src)(\/|$)/;
 const applyLive=(files,fig)=>{
   const fix=(node,path)=>{
@@ -912,7 +912,7 @@ narrow();show();
 const C={w:'--red',s:'--green',u:'--blue'};
 const S=[
  ['w',['Quick add','or the form'],'Entry in the browser','The user types a row in the add form, or a sentence into Quick add. Quick add reads the amount and day with rules, and takes the category and type from the profile\'s own transactions and learned rules, so it answers at once; only for words none of them knows does the page ask Qwen3 4B for a category, while the rest is already filled in. The result fills a draft row the user still has to save.',['frontend/src/pages/Transactions.tsx','backend/app/llm/quick_add.py'],['Nothing is saved until "Save"','Category guess and autocomplete run as you type']],
- ['w',['POST','/api/transactions'],'Request reaches FastAPI','enforce_read_only lets the write through (it only blocks on Android), require_auth checks the optional LAN password, and Pydantic validates the body: positive amount, type Income or Expense.',['backend/app/main.py','backend/app/security/auth.py','backend/app/schemas/transactions.py: TransactionIn'],['Bulk saves use POST /bulk with up to 200 rows']],
+ ['w',['POST','/api/transactions'],'Request reaches FastAPI','enforce_read_only lets the write through (it only blocks on Android), the one-login gate lets this computer through (other devices need their account), and Pydantic validates the body: positive amount, type Income or Expense.',['backend/app/main.py','backend/app/security/auth.py','backend/app/schemas/transactions.py: TransactionIn'],['Bulk saves use POST /bulk with up to 200 rows']],
  ['w',['create()','pending'],'Repository writes the row','The category and account are created if new, a public id like TXN-2026-000023 is assigned, period_key is derived from the date, content_hash is computed and sync_status is set to pending.',['backend/app/repositories/transactions.py'],['Edits recompute content_hash and go back to pending','Deletes set deleted_at, also pending']],
  ['w',['Active profile','.db'],'Committed to SQLite','The session is bound to whichever profile is active, so the row lands in that profile\'s own file. The response returns at once with sync_status pending, and the table shows a pending badge.',['backend/app/core/db.py: get_session','backend/data/<uuid>.db'],['Amount stored as integer paise']],
  ['s',['Scheduler','tick'],'The next sync cycle starts','APScheduler fires run_once() every interval (45 s by default, per profile). A non-blocking lock means a "Sync now" click during a running cycle returns "already in progress" instead of queuing.',['backend/app/sync/scheduler.py'],['max_instances=1, coalesce=True','Skipped if no spreadsheet or key is configured']],
@@ -931,7 +931,7 @@ const S=[
 const EX0={'Transaction id':'—','Amount':'₹350.00','Category':'Food','sync_status':'not saved yet','content_hash':'—','last_synced_hash':'—','In the Sheet':'—'};
 const EX=[
  ['You type "swiggy lunch 350 yesterday". The model answers only category Food, type Expense, 1 day ago; ₹350 and "swiggy lunch" are taken from your own text. The draft row waits for you to press Save.',{}],
- ['Save sends {"date":"2026-12-16","description":"swiggy lunch","amount":350,"transaction_type":"Expense","category":"Food"}. It passes the read-only check, the LAN password check and validation.',{'sync_status':'sending…'}],
+ ['Save sends {"date":"2026-12-16","description":"swiggy lunch","amount":350,"transaction_type":"Expense","category":"Food"}. It passes the read-only check, the login gate and validation.',{'sync_status':'sending…'}],
  ['The repository gives it the next public id, derives period 2026-12 from the date and hashes the mirrored fields.',{'Transaction id':'TXN-2026-000493','sync_status':'pending','content_hash':'9f3c…e1','last_synced_hash':'(empty)'}],
  ['Committed to the profile\'s file. The amount is stored as the integer 35000 (paise). The response comes back at once and the table shows an amber pending badge.',{'Amount':'₹350.00 (35000 paise)'}],
  ['At 12:00:45 the scheduler fires and takes the sync lock. A "Sync now" click right now would answer "already in progress".',{}],
@@ -1082,7 +1082,7 @@ const F=[
   ['Desktop writes the Viewers and Registry Backup tabs on start and when a profile or password changes','reports.regenerate_viewer_manifest','The phone gets its data from the Sheets, never from the desktop. The two only talk for the queue (next flow).','Viewers tab: Asha-SBI · spreadsheet id · password hash · account Asha'],
   ['Phone\'s refresh loop mirrors the manifest into its own registry, then reads each profile\'s Transactions and Config tabs','viewers.refresh_all','With a real registry on the phone, the desktop’s login, switcher, Admin and Docs work there unchanged.','Every 60 s'],
   ['Rows are pulled into viewer_<name>.db with the same pull() the desktop uses','No push: writes are blocked','Reusing the desktop’s pull means the phone parses rows exactly as the desktop does.','viewer_Asha-SBI.db'],
-  ['A browser on the Wi-Fi enters the LAN password, logs in to an account and gets its own signed cookie','server.py: UserRegistry.set_active_resolver','The active profile is decided per browser, so two devices can look at two profiles at once.','http://192.168.1.20:8000 → LAN password → log in as Asha → Asha-SBI'],
+  ['A browser on the Wi-Fi logs in to an account (no other password) and gets its own signed cookie','one_login.py, server.py: UserRegistry.set_active_resolver','The active profile is decided per browser, so two devices can look at two profiles at once.','http://192.168.1.20:8000 → log in as Asha → Asha-SBI'],
   ['Everything that writes to a profile is refused; only logging in, logging out, switching profile and the queue get through','enforce_read_only middleware','Edit buttons are hidden on the phone, and the server refuses a write even if one is sent.','POST /api/transactions → 403 read-only'],
   ['The app lists each connected device, the profile it has open and any wrong passwords','traffic.TrafficMiddleware','You can see who is using the server, and block a device by its network address, or switch off Share on Wi-Fi so that only the phone itself can connect. The list is kept in memory only; blocks are saved.','Chrome on Windows · 192.168.1.7 · Asha-SBI · Active now'],
   ['Rebuild deletes the phone’s copies and reads every Sheet again','viewers.rebuild_all','For when the phone’s data looks wrong. The Google key stays, encrypted by the phone, and nothing is deleted if Google can’t be reached.','App → Data → Rebuild']]],
@@ -1100,7 +1100,7 @@ const F=[
  ['--blue','Start and stop','What happens when run.bat starts and stops the server',[
   ['run.bat builds the frontend, prepares the venv, starts uvicorn','run.bat','One script sets everything up, so a fresh checkout runs with a double-click.',''],
   ['A hidden poller waits for /health to answer, then opens the browser','Up to 30 tries','The browser opens only once the server is answering, so you never see a connection error page.','http://127.0.0.1:8000 opens once /health returns 200'],
-  ['Startup: init_db, default categories, LAN-password migration, registry recovery if the file was missing','main.on_startup','Startup repairs and upgrades before any request is served.','An older database gets its new columns here'],
+  ['Startup: init_db, default categories, registry recovery if the file was missing','main.on_startup','Startup repairs and upgrades before any request is served.','An older database gets its new columns here'],
   ['The scheduler starts and fires its first cycle at once; the AI models warm up','scheduler.start, llm_router.warm_up','The first sync runs straight away rather than waiting a full interval.','First cycle at start-up, then every 45 s'],
   ['Ctrl+C runs one last sync so pending rows reach the Sheet, then stops the scheduler','main.on_shutdown','A clean stop pushes your last edits so the Sheet is current when you walk away.','3 pending rows pushed, then the server exits'],
   ['Closing the window or a forced kill skips that final sync; the rows stay pending for next time','Nothing is lost','Pending rows are saved in the database, so nothing is lost; they wait for the next start.','Next start-up: the first cycle pushes the 3 rows']]]
@@ -1118,7 +1118,7 @@ const KIND={fk:{c:'var(--ink)',dash:'',label:'Foreign key in the file'},
   code_only:{c:'var(--amber)',dash:'7 5',label:'Declared in code, missing from this file'},
   value:{c:'var(--muted)',dash:'2 5',label:'Matched by value'}};
 let data=null,sel=null,selE=null,loaded=false,view=null,lastKey='',checked='';
-const authH=()=>{let pw=null;try{pw=sessionStorage.getItem('budget_tracker.lanPassword')}catch{}return pw?{Authorization:'Basic '+btoa(':'+pw)}:{}};const clock=()=>new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const authH=()=>({});const clock=()=>new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});
 const pickSel=document.getElementById('sprofile');
 // The links in focus: the picked arrow, or every link of the picked table.
 const focus=()=>data.edges.map((e,i)=>selE!=null?i===selE:(e.from===sel||e.to===sel));
@@ -1128,7 +1128,7 @@ async function load(quiet){
   if(!quiet)meta.textContent='Reading the database…';
   try{
     const r=await fetch('/api/schema'+(view?'?profile='+encodeURIComponent(view):''),{headers:authH()});
-    if(!r.ok){const t=await r.json().catch(()=>({}));throw new Error(r.status===403?'Only the admin profile can read this. Switch back to admin in the app.':r.status===401?'This server needs its LAN password - open the app, sign in, then come back.':(t.detail||'The server answered '+r.status)+'.')}
+    if(!r.ok){const t=await r.json().catch(()=>({}));throw new Error(r.status===403?'Only the admin profile can read this. Switch back to admin in the app.':r.status===401?'Log in first - open the app, sign in, then come back.':(t.detail||'The server answered '+r.status)+'.')}
     const j=await r.json(),key=JSON.stringify(j);checked=clock();
     pickSel.innerHTML=j.profiles.map(n=>`<option value="${esc(n)}"${n===j.profile?' selected':''}>${esc(n)}${n===j.active_profile?' (active)':''}</option>`).join('');
     if(key===lastKey&&data){meta.querySelector('.chk')&&(meta.querySelector('.chk').textContent=checked);return}
@@ -1376,7 +1376,7 @@ run(0);
 // Accounts & profiles: registry -> account -> profile -> database file -> data -> Google Sheet,
 // one column per profile. Read from /api/docs/registry; nothing secret is sent.
 const esc=s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
-const authH=()=>{let pw=null;try{pw=sessionStorage.getItem('budget_tracker.lanPassword')}catch{}return pw?{Authorization:'Basic '+btoa(':'+pw)}:{}};const clock=()=>new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const authH=()=>({});const clock=()=>new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});
 const panel=document.getElementById('tab-reg'),graph=document.getElementById('rgraph'),grid=document.getElementById('rgrid'),
   esvg=document.getElementById('redges'),lsvg=document.getElementById('rlabels'),meta=document.getElementById('rmeta'),det=document.getElementById('rdetail');
 const LAYERS=[['reg','Registry','one file'],['acc','Accounts','who signs in'],['pro','Profiles','separate books'],['db','Database files','one per profile'],['data','Data','inside the file'],['sheet','Google Sheets','two-way sync']];
@@ -1411,7 +1411,7 @@ function build(){
 function nodeHTML(n){
   const row=LAYERS.findIndex(l=>l[0]===n.type)+1,pos=`grid-row:${row};grid-column:${n.col} / span ${n.span||1}`,p=n.p;
   let cls='',body='';
-  if(n.type==='reg'){cls='wide';body=`<b><code>${esc(D.registry_file)}</code></b><span>${plural(D.accounts.filter(a=>!a.deleted).length,'account')} · ${plural(D.profiles.length,'profile')} · active: ${esc(D.active||'none')}</span>${D.lan_password?'<i class="bd">LAN password on</i>':''}${D.secrets.account_session_secret?'<i class="bd">login secret</i>':''}${D.secrets.credentials_key?'<i class="bd">key-encryption key</i>':''}`}
+  if(n.type==='reg'){cls='wide';body=`<b><code>${esc(D.registry_file)}</code></b><span>${plural(D.accounts.filter(a=>!a.deleted).length,'account')} · ${plural(D.profiles.length,'profile')} · active: ${esc(D.active||'none')}</span>${D.other_devices?'<i class="bd">shared on Wi-Fi</i>':''}${D.secrets.account_session_secret?'<i class="bd">login secret</i>':''}${D.secrets.credentials_key?'<i class="bd">key-encryption key</i>':''}`}
   else if(n.type==='acc'){cls=n.span>1?'mid':'';if(!n.acc){cls+=' ghost';body=`<b>No account</b><span>admin and any profile not owned by an Account</span>`}
     else body=`<b>${esc(n.acc.name)}</b><span>${plural(n.span&&D.profiles.filter(x=>x.account===n.acc.name).length,'profile')}</span>${n.acc.has_password?'<i class="bd">password set</i>':'<i class="bd">no password yet</i>'}${n.acc.deleted?'<i class="bd">in trash</i>':''}`;
     if(n.acc?.deleted)cls+=' off'}
@@ -1429,7 +1429,7 @@ function render(){
   // Scroll sideways only when the profiles really don't fit: 170 px per column at the least.
   graph.style.minWidth=(32+118+(nodes.reg.span)*(170+14))+'px';
   const acc=D.accounts.filter(a=>!a.deleted).length;
-  meta.innerHTML=`<span class="livedot"></span>${plural(acc,'account')} · ${plural(D.profiles.length,'profile')} · active profile <b>${esc(D.active||'none')}</b> · LAN password ${D.lan_password?'on':'off'} · checked <span class="chk">${checked}</span>, every 15 s`;
+  meta.innerHTML=`<span class="livedot"></span>${plural(acc,'account')} · ${plural(D.profiles.length,'profile')} · active profile <b>${esc(D.active||'none')}</b> · other devices ${D.other_devices?'log in':'not let in'} · checked <span class="chk">${checked}</span>, every 15 s`;
   if(sel&&!nodes[sel])sel=null;
   if(!sel)sel=D.active&&nodes['pro:'+D.active]?'pro:'+D.active:'reg';
   mark();draw();show();
@@ -1471,7 +1471,7 @@ function title(n){const p=n.p;return n.type==='reg'?D.registry_file:n.type==='ac
 function info(n){
   const p=n.p,yes=b=>b?'yes':'no',profilesOf=a=>D.profiles.filter(x=>x.account===a).map(x=>x.name);
   if(n.type==='reg')return{t:'The one file read before any database opens. It lists every Account and profile, which file each profile uses and which one is active, so the app knows which database to open. Passwords are kept only as salted hashes.',
-    f:[['Accounts',`${D.accounts.filter(a=>!a.deleted).length}${D.accounts.some(a=>a.deleted)?` (+${D.accounts.filter(a=>a.deleted).length} in trash)`:''}`],['Profiles',D.profiles.length],['Active profile',D.active||'none'],['LAN password',D.lan_password?'on: every request needs it':'off'],['data/.account_session_secret',D.secrets.account_session_secret?'present: signs login cookies':'missing'],['data/.credentials_key',D.secrets.credentials_key?'present: decrypts Google keys':'missing']],
+    f:[['Accounts',`${D.accounts.filter(a=>!a.deleted).length}${D.accounts.some(a=>a.deleted)?` (+${D.accounts.filter(a=>a.deleted).length} in trash)`:''}`],['Profiles',D.profiles.length],['Active profile',D.active||'none'],['Other devices',D.other_devices?'can log in with their account':'not let in'],['data/.account_session_secret',D.secrets.account_session_secret?'present: signs login cookies':'missing'],['data/.credentials_key',D.secrets.credentials_key?'present: decrypts Google keys':'missing']],
     eg:`Switching to another profile rewrites <code>active:</code> in this file, then the app opens that profile’s database.`};
   if(n.type==='acc'&&!n.acc)return{t:'Profiles that no Account owns. admin always sits here and manages the others. An older profile can sit here too, guarded by its own password if one is set.',f:[['Profiles',D.profiles.filter(x=>!x.account).map(x=>x.name).join(', ')]],eg:'Opening admin asks for the admin password, not an Account login.'};
   if(n.type==='acc'){const ps=profilesOf(n.acc.name);return{t:'A login. Sign in once and switch between all of its profiles with no further password.',
@@ -1516,7 +1516,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden&&sel)
 async function load(quiet){
   if(!quiet)meta.textContent='Reading the registry…';
   try{
-    const r=await fetch('/api/docs/registry',{headers:authH()});if(!r.ok)throw new Error(r.status===403?'Only the admin profile can read this. Switch back to admin in the app.':r.status===401?'This server needs its LAN password - open the app, sign in, then come back.':'The server answered '+r.status+'.');
+    const r=await fetch('/api/docs/registry',{headers:authH()});if(!r.ok)throw new Error(r.status===403?'Only the admin profile can read this. Switch back to admin in the app.':r.status===401?'Log in first - open the app, sign in, then come back.':'The server answered '+r.status+'.');
     const j=await r.json(),key=JSON.stringify(j);checked=clock();
     if(key===lastKey&&D){const c=meta.querySelector('.chk');if(c)c.textContent=checked;return}
     lastKey=key;D=j;render();

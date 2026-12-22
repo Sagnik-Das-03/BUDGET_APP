@@ -57,14 +57,15 @@ def test_a_device_shows_the_profile_it_has_open(traffic):
     assert traffic.snapshot()[0]["profile"] == ""
 
 
-def test_wrong_passwords_count_guesses_not_retries(traffic):
+def test_wrong_passwords_are_wrong_logins(traffic):
     for _ in range(5):
-        send(traffic, "/api/users", status=401, lan=b"Basic a")
-    send(traffic, "/api/users", status=401, lan=b"Basic b")
-    send(traffic, "/api/users", status=401, lan=None)  # hasn't typed one yet
+        send(traffic, "/api/users", status=401)  # not logged in yet: not a guess
     send(traffic, "/api/account/login", status=403)
+    send(traffic, "/api/account/login", status=404)  # an account that isn't there
+    send(traffic, "/api/users/admin/activate", status=403)
+    send(traffic, "/api/account/login", status=200)
     assert traffic.snapshot()[0]["wrong_passwords"] == 3
-    assert "Basic" not in traffic.traffic_json() and "last_wrong" not in traffic.traffic_json()
+    assert "Basic" not in traffic.traffic_json()
 
 
 def test_the_list_stays_small(traffic):

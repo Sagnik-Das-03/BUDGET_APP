@@ -7,11 +7,10 @@ import type {
   SearchParseResult, SpendConcentration, SpendingPattern, SyncConfig, SyncLogEntry, SyncStatus, Totals, Training, Transaction,
   TrashedTransaction, TrendForRange, UserStats, ViewFilters,
 } from './types';
-import { lanAuthHeader } from './lanAuth';
+import { clearLoginGate } from './loginGate';
 
-// Thrown by request() below - `status` lets a caller (LanPasswordGate, in
-// particular) distinguish a 401 needing the LAN password from any other
-// failure, without re-parsing the message text.
+// Thrown by request() below - `status` lets a caller tell one failure from
+// another without re-parsing the message text.
 export class ApiError extends Error {
   status: number;
   constructor(message: string, status: number) {
@@ -22,7 +21,7 @@ export class ApiError extends Error {
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(path, {
-    headers: { 'Content-Type': 'application/json', ...lanAuthHeader() },
+    headers: { 'Content-Type': 'application/json' },
     ...options,
   });
   if (!res.ok) {
@@ -35,6 +34,11 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
       if (parsed && typeof parsed.detail === 'string') message = parsed.detail;
     } catch {
       // not JSON - fall back to the raw body text as-is
+    }
+    // Another device whose login ran out (backend/app/security/one_login.py): back to the login screen.
+    if (res.status === 401 && message === 'Log in first.' && window.location.pathname !== '/login') {
+      clearLoginGate();
+      window.location.href = '/login';
     }
     throw new ApiError(message, res.status);
   }
@@ -399,6 +403,8 @@ export const api = {
   // ---------- sync ----------
   syncStatus: () => request<SyncStatus>('/api/sync/status'),
   syncConfig: () => request<SyncConfig>('/api/sync/config'),
+  /** What this server offers; open before anyone has logged in. */
+  capabilities: () => request<Pick<SyncConfig, 'read_only' | 'features'>>('/api/capabilities'),
   setSyncInterval: (seconds: number) =>
     request<{ sync_interval_seconds: number }>('/api/sync/interval', { method: 'POST', body: JSON.stringify({ seconds }) }),
   setSpreadsheetId: (spreadsheetId: string) =>
@@ -448,7 +454,7 @@ export const api = {
     const body = new FormData();
     body.append('file', file);
     return request<{ new: number; already: number; inbox: PhoneInbox }>(
-      '/api/phone_inbox/file', { method: 'POST', body, headers: lanAuthHeader() });
+      '/api/phone_inbox/file', { method: 'POST', body, headers: {} });
   },
 
   // ---------- phone queue, on the phone ----------
@@ -466,7 +472,7 @@ export const api = {
   /** Seals the queue for the linked desktop and returns it as a file. */
   queueFile: async (): Promise<{ file: File; queue: PhoneQueue }> => {
     const made = await request<PhoneQueue & { name: string }>('/api/phone_queue/file', { method: 'POST' });
-    const res = await fetch('/api/phone_queue/file', { headers: lanAuthHeader() });
+    const res = await fetch('/api/phone_queue/file');
     if (!res.ok) throw new ApiError('The file could not be made. Try again.', res.status);
     return { file: new File([await res.blob()], made.name, { type: 'application/octet-stream' }), queue: made };
   },

@@ -160,7 +160,7 @@ def test_from_the_phone_to_two_profiles(phone, desk, monkeypatch):
     assert ravi.post("/api/phone_queue", {"profile": "Ravi", "transaction": coffee(description="Ravi's")})[0] == 200
     # Nobody queues into someone else's profile, or without logging in.
     assert ravi.post("/api/phone_queue", {"profile": "Asha-HDFC", "transaction": coffee()})[0] == 404
-    assert Browser(phone.url).post("/api/phone_queue", {"profile": "Ravi", "transaction": coffee()})[0] == 403
+    assert Browser(phone.url).post("/api/phone_queue", {"profile": "Ravi", "transaction": coffee()})[0] == 401
     assert [i["description"] for i in ravi.get("/api/phone_queue")[1]["items"]] == ["Ravi's"]
 
     link(phone, monkeypatch)
@@ -389,7 +389,7 @@ def test_the_phone_remembers_categories(phone):
     assert category("Metro card 1", transaction_type="Income") == (200, {"category": ""})
     assert category("Metr") == category("%%%") == (200, {"category": ""})
     assert category("Metro card", profile="Ravi")[0] == 404
-    assert Browser(phone.url).get("/api/phone_queue/category?profile=Ravi&description=Metro")[0] == 403
+    assert Browser(phone.url).get("/api/phone_queue/category?profile=Ravi&description=Metro")[0] == 401
 
 
 def test_quick_add_lands_in_the_same_queue(phone):

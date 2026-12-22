@@ -105,7 +105,6 @@ fun HomeScreen(
     var connections by remember { mutableStateOf(emptyList<Connection>()) }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     var ip by remember { mutableStateOf<String?>(null) }
-    var changingPassword by remember { mutableStateOf(false) }
     var confirmRebuild by remember { mutableStateOf(false) }
     var link by remember { mutableStateOf<DesktopLink?>(null) }
     var confirmUnlink by remember { mutableStateOf(false) }
@@ -168,8 +167,8 @@ fun HomeScreen(
             text = {
                 Text(
                     "Every browser on that device is refused straight away, until you unblock it here. " +
-                        "If it joins the Wi-Fi with a new address it can try again, so change the LAN password too " +
-                        "if someone knows it who shouldn't.",
+                        "If it joins the Wi-Fi with a new address it can try again, so change your account password " +
+                        "on the desktop too if someone knows it who shouldn't.",
                 )
             },
             confirmButton = {
@@ -246,20 +245,6 @@ fun HomeScreen(
             dismissButton = { TextButton(onClick = { confirmUnlink = false }) { Text("Cancel") } },
         )
     }
-    if (changingPassword) {
-        AlertDialog(
-            onDismissRequest = { changingPassword = false },
-            title = { Text("Change LAN password") },
-            text = {
-                PasswordForm(onSaved = {
-                    changingPassword = false
-                    scope.launch { snackbar.showSnackbar("Password changed. Other devices have to enter the new one.") }
-                })
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { changingPassword = false }) { Text("Cancel") } },
-        )
-    }
     if (confirmRebuild) {
         AlertDialog(
             onDismissRequest = { confirmRebuild = false },
@@ -267,7 +252,7 @@ fun HomeScreen(
             text = {
                 Text(
                     "Deletes every profile stored on this phone and reads it all again from the Sheets. " +
-                        "Nothing in Google Sheets changes, and your Google key and LAN password stay. " +
+                        "Nothing in Google Sheets changes, and your Google key stays. " +
                         "Without a connection, nothing is deleted.",
                 )
             },
@@ -343,7 +328,7 @@ fun HomeScreen(
                 onRefresh = { runData("Up to date with Google Sheets.") { PyHost.refresh() } },
                 onRebuild = { confirmRebuild = true },
             )
-            SecurityCard(status, onChangePassword = { changingPassword = true }, onPickKey = onPickKey)
+            SecurityCard(status, onPickKey = onPickKey)
         }
     }
 }
@@ -437,7 +422,7 @@ private fun WifiSwitch(enabled: Boolean) {
         Column(Modifier.weight(1f)) {
             Text("Share on Wi-Fi", fontWeight = FontWeight.Medium)
             Muted(
-                if (on) "Devices on this Wi-Fi can open it with the LAN password"
+                if (on) "Devices on this Wi-Fi can open it and log in with their account"
                 else "Only this phone can open it. Other devices can't connect",
             )
         }
@@ -710,10 +695,8 @@ private fun ProfileRow(profile: Profile) {
 }
 
 @Composable
-private fun SecurityCard(status: DataStatus?, onChangePassword: () -> Unit, onPickKey: () -> Unit) {
+private fun SecurityCard(status: DataStatus?, onPickKey: () -> Unit) {
     Section("Security") {
-        SettingRow(R.drawable.ic_lock, "LAN password", "Asked once per browser, before logging in", "Change", onChangePassword)
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         val missing = status?.hasKey == false
         SettingRow(
             R.drawable.ic_key, "Google key",
