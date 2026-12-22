@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.money import currency, transfers
+from app.money import balances, currency, transfers
 from app.security.account_session import verify_token
 from app.dashboard import calculations as calc
 from app.core.db import create_empty_db, session_for
@@ -101,6 +101,8 @@ def account_view(range: str = "this_month", account: str = fastapi.Depends(logge
                 **_figures(session, start, end),
                 "top_category": _top_category(session, start, end),
                 "before": _figures(session, *before) if before else None,
+                # What its tracked accounts hold now; None when none is (it records only some of its money).
+                "balance": balances.total_now(session),
             })
             by_month[user["username"]] = {m["period_key"]: m for m in calc.monthly_trend(session)}
             shown = currency.get(session).shown

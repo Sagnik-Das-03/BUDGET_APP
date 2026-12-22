@@ -295,6 +295,39 @@ leaves transfers out of its totals too.
 | `backend/app/api/category_groups.py`, `api/kpis.py` | the routes, including `/api/kpis/values` |
 | `frontend/src/components/CategoryGroupsCard.tsx`, `CustomKpisCard.tsx` | the two Settings sections |
 
+### Account balances
+
+The app records money moving, not what an account holds, so a balance starts
+from you: under **Settings → Balances**, type in what the bank shows for an
+account on a day (a `balance_checks` row: the balance at the end of that day).
+From there the app adds what came in and takes off what went out on that
+account, forwards and backwards in time. Every row counts, transfers and SIP
+included, since that money really left or reached the account.
+
+- An account is tracked only once it has a balance. A profile that records only
+  part of its money (say what you sent and what was spent, but not everything
+  that comes in) would drift, so it just stays untracked and shows no balance.
+  *Stop* forgets an account's balances.
+- Type it in again now and then: the newest balance before a day wins, so it
+  corrects anything not recorded. When one is saved, the app says how far its
+  own figure was off and since when ("₹1,240 less than the app expected since
+  1 November: something wasn't recorded"). The same day again replaces it.
+- The Dashboard's **Balances** card (only when something is tracked) shows each
+  account now, their total, and a line through each month's end for up to a
+  year, from the account's first row. *All profiles* shows each profile's
+  balance now, side by side and not added up, since profiles can keep different
+  currencies.
+
+Balances stay in the profile's database, on the desktop only; the phone doesn't
+show them.
+
+| Where | What it does |
+|---|---|
+| `backend/app/money/balances.py` | balance on a day, saving a balance, the overview |
+| `backend/app/api/balances.py` | `GET`/`POST /api/balances`, `DELETE /api/balances/{account}` |
+| `frontend/src/components/BalancesSettings.tsx` | typing balances in, in Settings |
+| `frontend/src/components/BalancesCard.tsx` | the Dashboard card |
+
 ## Known limits
 
 These describe the desktop app. The phone already tracks the open profile per

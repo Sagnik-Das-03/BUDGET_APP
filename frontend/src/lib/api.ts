@@ -1,5 +1,5 @@
 import type {
-  Account, AccountInfo, AccountViewData, AppUser, AskResponse, Budget, BudgetAlert, BudgetVsActual, Category, CategoryDrilldownNode,
+  Account, AccountInfo, BalanceRecorded, BalancesView, AccountViewData, AppUser, AskResponse, Budget, BudgetAlert, BudgetVsActual, Category, CategoryDrilldownNode,
   CategoryGroup, Forecast, KpiDefinition, SpendingDays, KpiFormat, KpiPreview, KpiValue, RecurringList, KpiVariable,
   CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow, CurrencySetting,
   EssentialSplit, Highlights, ImportCommitResult, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
@@ -106,6 +106,10 @@ export const api = {
     request<SavingsGoalProgress>(`/api/savings_goal/progress${qs({ period_key: periodKey })}`),
 
   // ---------- budgets ----------
+  balances: () => request<BalancesView>('/api/balances'),
+  recordBalance: (account: string, date: string, balance: number) =>
+    request<BalanceRecorded>('/api/balances', { method: 'POST', body: JSON.stringify({ account, date, balance }) }),
+  clearBalance: (account: string) => request<{ removed: number }>(`/api/balances/${encodeURIComponent(account)}`, { method: 'DELETE' }),
   listBudgets: () => request<Budget[]>('/api/budgets'),
   setBudget: (category: string, goal_amount: number) =>
     request('/api/budgets', { method: 'POST', body: JSON.stringify({ category, goal_amount }) }),

@@ -15,6 +15,7 @@ import { IncomeChart } from '../components/IncomeChart';
 import { InsightButton, InsightPanel } from '../components/InsightCard';
 import { SpendingMapCard } from '../components/SpendingMapCard';
 import { SpendingPatternCard } from '../components/SpendingPatternCard';
+import { BalancesCard } from '../components/BalancesCard';
 import { SavingsRateTrendChart } from '../components/SavingsRateTrendChart';
 import { SortableGrid } from '../components/SortableGrid';
 import { ResizableChartCard } from '../components/ResizableChartCard';
@@ -163,6 +164,8 @@ export function Dashboard() {
   });
 
   const forecast = useQuery({ queryKey: ['forecast'], queryFn: api.forecast });
+  // Only where a balance has been typed in: a profile can leave it off.
+  const balances = useQuery({ queryKey: ['balances'], queryFn: api.balances });
 
   const s = summary.data;
   const h = highlights.data;
@@ -372,6 +375,7 @@ export function Dashboard() {
               />
             )),
           },
+          ...(balances.data?.accounts.length ? [{ id: 'balances', node: resizableChart('balances', <BalancesCard revealed={revealed} />), style: chartItemStyle('balances') }] : []),
           { id: 'trend', node: resizableChart('trend', <TrendChart data={trend.data} revealed={revealed} />), style: chartItemStyle('trend') },
           { id: 'income', node: resizableChart('income', <IncomeChart rows={monthlyBreakdown.data} revealed={revealed} />), style: chartItemStyle('income') },
           { id: 'savings-rate-trend', node: resizableChart('savings-rate-trend', <SavingsRateTrendChart rows={monthlyBreakdown.data} revealed={revealed} />), style: chartItemStyle('savings-rate-trend') },

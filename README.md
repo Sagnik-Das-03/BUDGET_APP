@@ -29,6 +29,8 @@ edit too. An Android app shows the same dashboard on your phone.
 - One table for the categories: spent, budget, change and what is usual. Or the
   same as a bar, pie, donut or sunburst chart.
 - Income and savings rate by month, zooming out to three years or all of them.
+- Account balances, once you type in what the bank shows: now, at each month's
+  end, and per profile on *All profiles* ([balances](docs/design.md#account-balances)).
 - Your own figures as formulas, such as `income - savings - investment`
   ([groups and KPIs](docs/design.md#category-groups--custom-kpis)).
 

@@ -64,6 +64,11 @@ export function ProfileCard({ p, color, best, groups }: {
           <Row key={g.key} label={g.name} now={total(p.groups, g.key)} before={before ? total(before.groups, g.key) : undefined} p={p} />
         ))}
         <Row label="Net savings" now={p.net} before={before?.net} p={p} net />
+        {p.balance !== null && p.balance !== undefined && (
+          <div className="flex justify-between border-t pt-2" title="What its tracked accounts hold now">
+            <dt className="text-muted-foreground">Balance now</dt><dd className="font-medium tabular-nums">{fmtMoney(p.balance, p.currency)}</dd>
+          </div>
+        )}
       </dl>
       <p className="mt-auto truncate text-xs text-muted-foreground">
         {p.top_category ? <>Most spent on <span className="text-foreground">{p.top_category.name}</span>, {fmtMoney(p.top_category.total, p.currency)}</> : 'Nothing spent'}

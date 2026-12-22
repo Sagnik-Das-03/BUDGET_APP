@@ -16,6 +16,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { ColorSwatchInput } from '@/components/ColorSwatchInput';
 import { CategoryGroupsCard } from '@/components/CategoryGroupsCard';
 import { CustomKpisCard } from '@/components/CustomKpisCard';
+import { BalancesSettings } from '@/components/BalancesSettings';
 
 // Lets pasting the whole Sheet URL work exactly like pasting the bare ID -
 // the ID is always the path segment right after "/d/". Anything that
@@ -871,6 +872,8 @@ export function Settings() {
         </CardContent>
       </Card>
       </fieldset>
+
+      {!readOnly && <BalancesSettings />}
 
       {!readOnly && <>
       <Card>
