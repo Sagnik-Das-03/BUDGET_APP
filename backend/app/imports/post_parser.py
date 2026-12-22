@@ -119,5 +119,5 @@ def parse_post_pdf(content: bytes) -> ParseResult:
 
     return ParseResult(
         rows=rows, skipped_rows=skipped,
-        detected_columns={"date": 0, "description": 1, "amount": 2},
+        detected_columns={"date": 0, "description": 1, "amount": 2}, kind="pdf:india-post",
     )

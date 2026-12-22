@@ -158,5 +158,5 @@ def parse_pdf(content: bytes) -> ParseResult:
 
     return ParseResult(
         rows=rows, skipped_rows=skipped,
-        detected_columns={"date": 0, "description": 1, "debit": 2, "credit": 3},
+        detected_columns={"date": 0, "description": 1, "debit": 2, "credit": 3}, kind="pdf:indian-bank",
     )

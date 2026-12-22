@@ -26,6 +26,8 @@ export function Import() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [chosenAccount, setAccount] = useState<string | null>(null);
+  const [kind, setKind] = useState('');
+  const [remembered, setRemembered] = useState<string | null>(null);
   const [rowStates, setRowStates] = useState<RowState[] | null>(null);
   const [meta, setMeta] = useState<Pick<ImportPreviewResult, 'skipped_rows'> | null>(null);
   const [result, setResult] = useState<{ created_count: number } | null>(null);
@@ -47,6 +49,10 @@ export function Import() {
     onSuccess: (data) => {
       setResult(null);
       setMeta({ skipped_rows: data.skipped_rows });
+      // The last statement of this kind went into this account: start there.
+      setKind(data.kind);
+      setRemembered(data.account);
+      setAccount(data.account);
       setRowStates(data.rows.map((row) => ({
         row,
         selected: !row.is_duplicate,
@@ -60,7 +66,7 @@ export function Import() {
     mutationFn: (rows: RowState[]) => api.importCommit(rows.map((rs) => ({
       date: rs.row.date, description: rs.row.description, amount: rs.row.amount,
       transaction_type: rs.row.transaction_type, category: rs.category, account,
-    }))),
+    })), kind),
     onSuccess: (data) => {
       setResult({ created_count: data.created_count });
       setRowStates(null);
@@ -145,7 +151,10 @@ export function Import() {
               </CardDescription>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground">Import into account</span>
+              <span className="text-xs text-muted-foreground"
+                title={remembered && account === remembered ? 'Where your last statement of this kind went' : undefined}>
+                Import into account{remembered && account === remembered ? ' (as last time)' : ''}
+              </span>
               <Select value={account} onValueChange={setAccount}>
                 <SelectTrigger size="sm" className="w-[140px]"><SelectValue /></SelectTrigger>
                 <SelectContent>

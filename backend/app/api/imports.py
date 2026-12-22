@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.pydantic_compat import model_to_dict
 from app.core.db import get_session
+from app.imports import memory
 from app.imports.csv_parser import CsvParseError, ParseResult, parse_csv
 from app.imports.pdf_parser import PdfParseError, parse_pdf
 from app.imports.post_parser import PostParseError, parse_post_pdf
@@ -102,8 +103,11 @@ def _stream_preview(result: ParseResult, session: Session):
     unresolved: list[int] = []
     income = CategoryRepository(session).income_category()
     income_name = income.name if income else ""
+    # Last statement's rows, by their words: reference numbers change every time.
+    remembered = memory.categories_by_words(session)
     for row in result.rows:
-        exact = tx_repo.category_for_description(row.description)
+        exact = (tx_repo.category_for_description(row.description)
+                 or remembered.get((row.transaction_type, memory.words(row.description))))
         if row.transaction_type == "Income":
             guesses.append(exact or income_name)
             continue
@@ -140,7 +144,8 @@ def _stream_preview(result: ParseResult, session: Session):
             transaction_type=row.transaction_type, category_guess=category_guess,
             is_duplicate=bool(dupes), duplicate_of=dupes[0].transaction_id if dupes else None,
         ))
-    preview = ImportPreviewOut(rows=out_rows, skipped_rows=result.skipped_rows, detected_columns=result.detected_columns)
+    preview = ImportPreviewOut(rows=out_rows, skipped_rows=result.skipped_rows, detected_columns=result.detected_columns,
+                               kind=result.kind, account=memory.account_for(session, result.kind))
     # default=str (not pydantic's mode="json", which v1 doesn't support)
     # handles the date fields inside `rows` under either pydantic version.
     yield json.dumps({"type": "done", **model_to_dict(preview)}, default=str) + "\n"
@@ -204,5 +209,6 @@ def commit_csv(payload: ImportCommitIn, session: Session = Depends(get_session))
         )
         created_ids.append(txn.transaction_id)
 
+    memory.remember_account(session, payload.kind, payload.rows[0].account)
     session.commit()
     return ImportCommitOut(created_count=len(created_ids), transaction_ids=created_ids)
