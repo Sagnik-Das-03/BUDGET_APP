@@ -77,7 +77,7 @@ export function TransferDialog({ txn, onClose }: { txn: Transaction | null; onCl
                     <SelectContent>
                       {chosen.matches.map((m) => (
                         <SelectItem key={m.transaction_id} value={m.transaction_id}>
-                          {m.date} · {m.description} · {fmtMoneyExact(m.amount)}
+                          {m.date} · {m.description} · {fmtMoneyExact(m.amount)}{m.why.length > 0 && ` · ${m.why.join(', ')}`}
                         </SelectItem>
                       ))}
                       {chosen.same_currency && <SelectItem value={CREATE}>Not there yet: add it to {chosen.profile}</SelectItem>}

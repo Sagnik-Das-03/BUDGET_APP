@@ -258,8 +258,12 @@ never picks it: a row becomes a transfer only when you say so.
   one, or have the missing side added there. Only profiles of the same account
   are offered.
 - **Needs attention** on the Dashboard suggests pairs from the last 45 days: same
-  amount, opposite direction, at most 2 days apart. *Yes* marks both; *No*
-  hides that pair in both profiles. Nothing is marked without an answer.
+  amount, opposite direction, at most 2 days apart. Pairs come first, with the
+  reason shown, when a description says so ("NEFT", "IMPS", "self",
+  "transfer", or the other profile's bank, such as "SBI" for Asha-SBI), or when
+  you said yes to the same two descriptions before (numbers such as
+  references are ignored). *Yes* marks both; *No* hides that pair in both
+  profiles. Nothing is marked without an answer.
 - **Not a transfer** undoes both sides: each gets its old category back, and a
   side that was added for the pairing goes to the Trash. Deleting one side does
   the same for the other. A paired row's category, amount and type can't be

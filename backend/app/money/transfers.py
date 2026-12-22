@@ -5,11 +5,13 @@ which no total counts (app/dashboard/calculations.py).
 
 Only ever on purpose: the app suggests likely pairs (same amount, opposite
 direction, within DAYS days of each other, same currency) and the person says
-yes or no. Profiles of another account are never involved: money sent to
+yes or no. Pairs whose descriptions say so ("NEFT", "self", the other
+profile's bank) or that were said yes to before come first, with the reason. Profiles of another account are never involved: money sent to
 someone else stays spending.
 
 Each side's link (models/transfers.py) lives in its own profile's database, on
 the desktop only; the Sheets just show the Transfer category."""
+import re
 from contextlib import contextmanager
 from datetime import date as date_type, timedelta
 from typing import Iterable, Optional
@@ -28,6 +30,9 @@ from app.security.user_registry import registry
 DAYS = 2  # a bank often books the other side a day or two later
 LOOK_BACK_DAYS = 45  # how far back suggestions look
 MAX_SUGGESTIONS = 10
+# Words a bank or a person writes on money moved between their own accounts.
+TRANSFER_WORDS = ("transfer", "trf", "xfer", "self", "own", "neft", "imps", "rtgs", "sweep")
+_WORD = re.compile(r"[a-z]+")
 
 
 class TransferError(Exception):
@@ -137,16 +142,20 @@ def candidates(session: Session, profile: str, transaction_id: str) -> dict:
     if not _free(session, txn):
         raise TransferError(409, "This is already a transfer.")
     mine = currency.get(session).code
+    names = _name_words(profile)
     out = []
     for entry in other_profiles(profile):
+        name = entry["username"]
         with _open(entry) as other:
             theirs = currency.get(other).code
             same = theirs == mine
-            matches = [t for t in _window(other, txn.date - timedelta(days=DAYS), txn.date + timedelta(days=DAYS))
+            known = _said_yes(session, other, name)
+            matches = [(t, _why(txn, t, names[profile], names.get(name, set()), known, name))
+                       for t in _window(other, txn.date - timedelta(days=DAYS), txn.date + timedelta(days=DAYS))
                        if _kind(t) == _opposite(_kind(txn)) and (not same or abs(t.amount - txn.amount) < 0.005)]
-            matches.sort(key=lambda t: (abs((t.date - txn.date).days), t.date))
-            out.append({"profile": entry["username"], "currency": theirs, "same_currency": same,
-                        "matches": [summary(t) for t in matches]})
+            matches.sort(key=lambda m: (-_score(m[1]), abs((m[0].date - txn.date).days), m[0].date))
+            out.append({"profile": name, "currency": theirs, "same_currency": same,
+                        "matches": [{**summary(t), "why": why} for t, why in matches]})
     return {"transaction": summary(txn), "currency": mine, "profiles": out}
 
 
@@ -252,6 +261,57 @@ def dismiss(session: Session, profile: str, transaction_id: str, other_profile: 
     session.commit()
 
 
+# ---------- why a pair looks like a transfer ----------
+
+def _words(text: str) -> set[str]:
+    return set(_WORD.findall((text or "").lower()))
+
+
+def _plain(text: str) -> str:
+    """A description without its numbers (references, dates), to recognise it next month."""
+    return " ".join(_WORD.findall((text or "").lower()))
+
+
+def _name_words(profile: str) -> dict[str, set[str]]:
+    """The words that tell the account's profiles apart: "sbi" for Asha-SBI,
+    not "asha", which all of them have."""
+    names = [profile] + [e["username"] for e in other_profiles(profile)]
+    words = {n: {w for w in _words(n) if len(w) >= 2} for n in names}
+    shared = set.intersection(*words.values()) if len(words) > 1 else set()
+    return {n: w - shared for n, w in words.items()}
+
+
+def _said_yes(session: Session, other: Session, other_profile: str) -> set[tuple[str, str]]:
+    """Descriptions of pairs already marked between this profile and that one."""
+    own = session.execute(select(Transaction.description, TransferLink.other_transaction_id)
+                          .join(TransferLink, TransferLink.transaction_id == Transaction.transaction_id)
+                          .where(TransferLink.other_profile == other_profile)).all()
+    if not own:
+        return set()
+    theirs = dict(other.execute(select(Transaction.transaction_id, Transaction.description)
+                                .where(Transaction.transaction_id.in_([tid for _d, tid in own]))).all())
+    return {(_plain(d), _plain(theirs[tid])) for d, tid in own if tid in theirs}
+
+
+def _why(a: Transaction, b: Transaction, a_names: set[str], b_names: set[str],
+         known: set[tuple[str, str]], b_profile: str) -> list[str]:
+    """What makes a (in this profile) and b (in b_profile) look like one
+    transfer, beyond amount and date; the strongest first."""
+    why = []
+    if (_plain(a.description), _plain(b.description)) in known:
+        why.append("you said yes to this pair before")
+    if _words(a.description) & b_names or _words(b.description) & a_names:
+        why.append(f"mentions {b_profile}" if _words(a.description) & b_names else "mentions this profile")
+    said = sorted((_words(a.description) | _words(b.description)) & set(TRANSFER_WORDS), key=TRANSFER_WORDS.index)
+    if said:
+        why.append(f'says "{said[0].upper() if said[0] in ("neft", "imps", "rtgs") else said[0]}"')
+    return why
+
+
+def _score(why: list[str]) -> int:
+    return sum(2 if w.startswith("you said yes") else 1 for w in why)
+
+
 def _seen(session: Session, transaction_id: str, other_profile: str, other_transaction_id: str) -> bool:
     return session.scalar(select(TransferDismissal.id).where(
         TransferDismissal.transaction_id == transaction_id, TransferDismissal.other_profile == other_profile,
@@ -269,6 +329,7 @@ def suggestions(session: Session, profile: str, today: Optional[date_type] = Non
     if not mine:
         return []
     code = currency.get(session).code
+    names = _name_words(profile)
     dismissed = {(d.transaction_id, d.other_profile, d.other_transaction_id)
                  for d in session.scalars(select(TransferDismissal))}
     pairs = []
@@ -280,21 +341,23 @@ def suggestions(session: Session, profile: str, today: Optional[date_type] = Non
             dismissed |= {(d.other_transaction_id, name, d.transaction_id)
                           for d in other.scalars(select(TransferDismissal)) if d.other_profile == profile}
             theirs = _window(other, start - timedelta(days=DAYS), today + timedelta(days=DAYS))
+            known = _said_yes(session, other, name)
             for a in mine:
                 for b in theirs:
                     gap = abs((a.date - b.date).days)
                     if (gap <= DAYS and _kind(b) == _opposite(_kind(a)) and abs(a.amount - b.amount) < 0.005
                             and (a.transaction_id, name, b.transaction_id) not in dismissed):
-                        pairs.append((gap, -a.date.toordinal(), a, name, b))
-    pairs.sort(key=lambda p: (p[0], p[1]))
+                        why = _why(a, b, names[profile], names.get(name, set()), known, name)
+                        pairs.append((-_score(why), gap, -a.date.toordinal(), a, name, b, why))
+    # The likeliest first: what the descriptions say, then the closest dates.
+    pairs.sort(key=lambda p: p[:3])
     used_mine, used_theirs, out = set(), set(), []
-    for _gap, _when, a, name, b in pairs:
+    for _score_, _gap, _when, a, name, b, why in pairs:
         if a.transaction_id in used_mine or (name, b.transaction_id) in used_theirs:
             continue
         used_mine.add(a.transaction_id)
         used_theirs.add((name, b.transaction_id))
-        out.append({"transaction": summary(a), "other_profile": name, "other": summary(b)})
-    out.sort(key=lambda s: s["transaction"]["date"], reverse=True)
+        out.append({"transaction": summary(a), "other_profile": name, "other": summary(b), "why": why})
     return out[:MAX_SUGGESTIONS]
 
 

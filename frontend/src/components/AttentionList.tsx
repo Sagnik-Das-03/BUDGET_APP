@@ -64,7 +64,7 @@ export function AttentionList({ alerts = [], forecast, revealed }: {
     })),
     ...(canPair ? suggested.data?.items ?? [] : []).map((s): Row => ({
       id: `transfer-${s.transaction.transaction_id}`, look: 'transfer', to: '/transactions', action: '', ask: s,
-      text: <><b>{s.transaction.description}</b> ({money(s.transaction.amount)}) and <b>{s.other.description}</b> in {s.other_profile} look like one transfer. Count it as moved, not spent and earned?</>,
+      text: <><b>{s.transaction.description}</b> ({money(s.transaction.amount)}) and <b>{s.other.description}</b> in {s.other_profile} look like one transfer{s.why.length > 0 && <span className="text-muted-foreground"> ({s.why.join(', ')})</span>}. Count it as moved, not spent and earned?</>,
     })),
     ...alerts.filter((a) => a.status === 'met').map(alertRow),
   ];

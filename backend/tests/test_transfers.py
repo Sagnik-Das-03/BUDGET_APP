@@ -269,3 +269,28 @@ def test_through_the_app(two, monkeypatch):
     assert here.call("DELETE", f"/api/transfers/{out}")[0] == 200
     assert here.call("DELETE", f"/api/transfers/{out}")[0] == 404
     assert rows("Asha-SBI")["From HDFC"][0] == "Income"
+
+
+def test_what_the_descriptions_say_comes_first(two):
+    add("Asha-HDFC", "Dinner", 5000, OUT, "Food-Order", TODAY)  # same amount and day, nothing more
+    add("Asha-SBI", "Refund", 5000, IN, "Income", TODAY)
+    add("Asha-HDFC", "NEFT/882731/to sbi", 5000, OUT, "Other", TODAY - timedelta(days=1))
+    add("Asha-SBI", "Credit", 5000, IN, "Income", TODAY)
+    found = run("Asha-HDFC", transfers.suggestions, TODAY)
+    assert [(s["transaction"]["description"], s["other"]["description"], s["why"]) for s in found] == [
+        ("NEFT/882731/to sbi", "Refund", ["mentions Asha-SBI", 'says "NEFT"']),  # "asha" is in both names: no hint
+        ("Dinner", "Credit", []),
+    ]
+    one = found[0]["transaction"]["transaction_id"]
+    assert run("Asha-HDFC", transfers.candidates, one)["profiles"][0]["matches"][0]["why"] == ["mentions Asha-SBI", 'says "NEFT"']
+
+
+def test_a_pair_said_yes_to_comes_first_next_time(two):
+    out = add("Asha-HDFC", "Monthly move 0425", 2000, OUT, "Other", TODAY - timedelta(days=30))
+    into = add("Asha-SBI", "Credit ref 77", 2000, IN, "Income", TODAY - timedelta(days=30))
+    run("Asha-HDFC", transfers.mark, out, "Asha-SBI", into)
+    add("Asha-HDFC", "Monthly move 0525", 2000, OUT, "Other", TODAY - timedelta(days=2))
+    add("Asha-SBI", "Gift", 2000, IN, "Income", TODAY - timedelta(days=2))  # closer, but never said yes to
+    add("Asha-SBI", "Credit ref 91", 2000, IN, "Income", TODAY)
+    found = run("Asha-HDFC", transfers.suggestions, TODAY)
+    assert [(s["other"]["description"], s["why"]) for s in found] == [("Credit ref 91", ["you said yes to this pair before"])]

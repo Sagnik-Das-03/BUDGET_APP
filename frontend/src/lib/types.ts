@@ -150,13 +150,15 @@ export interface TransferSide {
 export interface TransferCandidates {
   transaction: TransferSide;
   currency: string;
-  profiles: { profile: string; currency: string; same_currency: boolean; matches: TransferSide[] }[];
+  /** `why`: what makes each match likely, beyond amount and date ("says \"NEFT\""). */
+  profiles: { profile: string; currency: string; same_currency: boolean; matches: (TransferSide & { why: string[] })[] }[];
 }
 
 export interface TransferSuggestion {
   transaction: TransferSide;
   other_profile: string;
   other: TransferSide;
+  why: string[];
 }
 
 export interface TrashedTransaction extends Transaction {
