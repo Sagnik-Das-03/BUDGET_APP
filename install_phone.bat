@@ -17,7 +17,8 @@ echo ============================================
 echo.
 
 set "PACKAGE=com.sd.budgetdashboard"
-set "APK=android\app\build\outputs\apk\debug\app-debug.apk"
+REM The same signed build GitHub releases carry, so either can update the other.
+set "APK=android\app\build\outputs\apk\release\app-release.apk"
 set "ADB="
 if defined ANDROID_HOME if exist "%ANDROID_HOME%\platform-tools\adb.exe" set "ADB=%ANDROID_HOME%\platform-tools\adb.exe"
 if not defined ADB if exist "%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" set "ADB=%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe"
@@ -61,7 +62,7 @@ echo [2/3] Building the app...
 pushd android
 REM --no-daemon: otherwise Gradle may borrow the one VS Code's Java extension
 REM keeps running, whose cut-down Java can't build Android apps (no jlink).
-call .\gradlew.bat assembleDebug --no-daemon
+call .\gradlew.bat assembleRelease --no-daemon
 if errorlevel 1 (
     popd
     echo.
@@ -83,7 +84,8 @@ if errorlevel 1 (
     echo.
     echo ERROR: The phone didn't install it. The app already on it and its data are unchanged.
     echo   USER_RESTRICTED:      allow "Install via USB" in Developer options, and accept on the phone.
-    echo   UPDATE_INCOMPATIBLE:  that app was built on another computer. Don't uninstall it, that erases its data.
+    echo   UPDATE_INCOMPATIBLE:  that app is signed with another key. Don't uninstall it, that erases its data.
+    echo   VERSION_DOWNGRADE:    the phone already has a newer version.
     goto :failed
 )
 

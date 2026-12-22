@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -48,6 +50,24 @@ val gitVersion = providers.exec {
     isIgnoreExitValue = true
 }.standardOutput.asText.map { it.trim().removePrefix("v").replace(Regex("-(\\d+)-g[0-9a-f]+$"), "+$1").ifEmpty { "dev" } }
 
+// Rises with every commit, so each build can replace the one before it (Android
+// refuses a lower or equal number from anywhere but adb).
+val gitCount = providers.exec {
+    workingDir = rootDir
+    commandLine("git", "rev-list", "--count", "HEAD")
+    isIgnoreExitValue = true
+}.standardOutput.asText.map { it.trim().toIntOrNull() ?: 1 }
+
+// The app's signing key, kept outside the repo. An update is only accepted when
+// it is signed with the same key, so it must never be lost or replaced: the
+// folder holds the key and its password and is backed up by hand.
+// BUDGET_SIGNING_DIR points elsewhere; without the folder, debug builds use
+// Android's own debug key and release builds stop with a clear message.
+val signingDir = file(System.getenv("BUDGET_SIGNING_DIR") ?: "${System.getProperty("user.home")}/.budget-tracker-signing")
+val signingProps = signingDir.resolve("signing.properties").takeIf { it.isFile }?.let { f ->
+    Properties().apply { f.inputStream().use { load(it) } }
+}
+
 android {
     namespace = "com.sd.budgetdashboard"
     compileSdk {
@@ -58,17 +78,38 @@ android {
         applicationId = "com.sd.budgetdashboard"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1
+        // -PversionCode, -PupdateUrl and -Pabi are for trying an update on an
+        // emulator (docs/phone.md); a normal build uses none of them.
+        versionCode = providers.gradleProperty("versionCode").map { it.toInt() }.orElse(gitCount).get()
+        buildConfigField(
+            "String", "UPDATE_URL",
+            "\"" + providers.gradleProperty("updateUrl").getOrElse("https://api.github.com/repos/Sagnik-Das-03/BUDGET_APP/releases/latest") + "\"",
+        )
         versionName = gitVersion.get()
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
-            abiFilters += listOf("arm64-v8a")
+            abiFilters += listOf(providers.gradleProperty("abi").getOrElse("arm64-v8a"))
+        }
+    }
+
+    signingConfigs {
+        if (signingProps != null) create("app") {
+            storeFile = signingDir.resolve(signingProps.getProperty("storeFile"))
+            storePassword = signingProps.getProperty("storePassword")
+            keyAlias = signingProps.getProperty("keyAlias")
+            keyPassword = signingProps.getProperty("keyPassword")
         }
     }
 
     buildTypes {
+        // Both with the same key, so a USB install and an update from GitHub can
+        // replace each other without losing the app's data.
+        debug {
+            signingConfigs.findByName("app")?.let { signingConfig = it }
+        }
         release {
+            signingConfig = signingConfigs.findByName("app")
             optimization {
                 enable = false
             }
@@ -112,6 +153,10 @@ val syncBackend by tasks.registering(Sync::class) {
     doFirst { check(!strayKey.exists()) { "Move $strayKey out of the app: it would be packed into the APK unencrypted." } }
     from(repoRoot.resolve("backend/app")) { exclude("cli.py", "**/__pycache__") }
     into("src/main/python/app")
+}
+
+tasks.matching { it.name == "packageRelease" }.configureEach {
+    doFirst { check(signingProps != null) { "No signing key in $signingDir (signing.properties). Restore it from your backup: a new key can't update the app on the phone." } }
 }
 
 tasks.matching { it.name == "preBuild" || (it.name.startsWith("merge") && it.name.endsWith("PythonSources")) }
