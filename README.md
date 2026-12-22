@@ -17,6 +17,7 @@ edit too. An Android app shows the same dashboard on your phone.
 | [First-time setup](#first-time-setup) | [Everyday use](#everyday-use) |
 | [The phone app](docs/phone.md) | [Connecting Google Sheets](backend/docs/service_account_setup.md) |
 | [Design notes and limits](docs/design.md) | [For developers](#for-developers) |
+| [Planned: Google sign-in](docs/plans/google-sign-in.md) | |
 
 ## Features
 
@@ -202,7 +203,7 @@ budget_tracker/
     tests/
   frontend/src/        pages/, components/, lib/ (React, TypeScript, Tailwind)
   android/             the phone app: hosts the same backend and frontend, view-only
-  docs/                phone guide, design notes
+  docs/                phone guide, design notes, plans/ for what isn't built yet
 ```
 
 ### Working on the frontend
