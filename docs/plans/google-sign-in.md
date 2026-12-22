@@ -42,8 +42,16 @@ working, which is why it waits until it is needed.
 - **Signed-in phones add through a queue spreadsheet**, never into the real
   sheets. Phones with the view-only key keep the desktop link, QR and queue
   file, as now.
+- **Two ways to run it, both supported:**
+  - *As it comes* (most people): the installer and releases carry the owner's
+    sign-in client, so nobody else touches Google Cloud. Their data still
+    lives only on their own computer, phone and Drive.
+  - *Fully their own*: Settings > Google > **Use my own Google client** takes
+    a client file they made in their own Cloud project (same steps as below),
+    and nothing of the owner's is involved. They can also build the app from
+    the public code.
 
-## The work: four pull requests, about 4.5-5.5 days
+## The work: four pull requests, about 5-6 days
 
 ### 1. Desktop sign-in and the move (about 2 days)
 
@@ -57,6 +65,9 @@ working, which is why it waits until it is needed.
   viewer manifest is updated, so phones keep working before step 2.
 - Admin can point a second app account at an existing Google sign-in.
 - The service-account route stays for one version, as a way back.
+- Settings > Google > **Use my own Google client**: replaces the built-in
+  client with one the person made themselves (stored encrypted, like the
+  token).
 
 ### 2. View-only key phones find their sheets themselves (about 0.5 day)
 
@@ -104,10 +115,11 @@ These could change the plan:
    owner's PC (their sheets in their own Drive, but their data also in the
    owner's database), or each runs the desktop app, which in practice needs the
    Windows installer first: `run.bat` needs Python and Node installed.
-2. **The client file and a public repository.** The desktop's client file has
-   to travel with the app, but committing it to a public repo gets it flagged,
-   and possibly disabled, as a leaked Google secret. Ship it only inside
-   releases or the installer, or have each person add it once.
+2. ~~The client file and a public repository~~ - decided: the owner's client
+   file is never committed (a public repo gets it flagged, and possibly
+   disabled, as a leaked Google secret). It goes only into the installer and
+   releases; anyone running from source, or not wanting to trust it, uses
+   **Use my own Google client**.
 3. **Signing in from another device.** Google's desktop sign-in returns to
    `127.0.0.1` on the PC, so it fails when the desktop app is open in a
    phone's browser over Wi-Fi. Allow sign-in only on the PC, or use Google's
@@ -158,6 +170,25 @@ page ("what this app can see, and where your data lives"), Google's free brand
 verification so the sign-in screen shows the app's name without warnings, and,
 for the Windows installer, a code-signing certificate (paid) so Windows doesn't
 call it unsafe.
+
+## Roadmap: from "a developer can set it up" to "anyone can"
+
+What someone else has to do today: install Python, Node and Git, run
+`run.bat`, set up `admin` and their account, then the whole Google Cloud
+service-account setup (a robot per computer and per phone, sharing each sheet,
+a manifest sheet, `.env`), then install the phone app. Only a developer gets
+through that. In order:
+
+1. **Windows installer** (about 1.5-2 days, planned separately): one setup
+   file instead of Python, Node, Git and `run.bat`.
+2. **Google sign-in**, this plan, including *Use my own Google client* (about
+   5-6 days): no Google Cloud for anyone but the owner.
+3. **First-run guide and a privacy page** (about 1 day): the app walks a new
+   person through `admin`, their account and their first profile, and says
+   plainly what it can see and where their data lives.
+
+About 8-9 days in all. The phone needs nothing more: it installs once and its
+signed updates come from GitHub.
 
 ## Related
 
