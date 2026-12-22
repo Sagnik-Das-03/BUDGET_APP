@@ -132,6 +132,33 @@ To settle while building:
 9. Trying it for real needs a separate test Google account used with the
    `demo` app account, never a real account's sheets.
 
+## Trust
+
+The goal is an app other people use, and people are rightly wary of handing
+their money data to someone else's app. What earns that trust, most of which
+this design already gives:
+
+- **Their data never passes through the owner.** No server: each person's
+  data is on their own computer and phone and in their own Google Drive.
+  This also answers open question 1 in favour of everyone running their own
+  desktop app, not their accounts living on the owner's PC.
+- **The narrowest permission, stated by Google itself.** The sign-in screen
+  says the app can see only files it creates; nothing else in their Drive or
+  Gmail.
+- **They can leave at any time and keep everything.** Their data is ordinary
+  Google Sheets in their own Drive; one click in their Google account cuts the
+  app off.
+- **Nothing hidden.** The code is public, there is no tracking or analytics,
+  the AI runs on the device, and nothing is sent anywhere but Google Sheets.
+- **Signed releases.** Phone updates are signed with one key and checked
+  against GitHub's checksum (already built).
+
+Still to do before strangers, not only family, use it: a plain-language privacy
+page ("what this app can see, and where your data lives"), Google's free brand
+verification so the sign-in screen shows the app's name without warnings, and,
+for the Windows installer, a code-signing certificate (paid) so Windows doesn't
+call it unsafe.
+
 ## Related
 
 - [The phone app](../phone.md): the view-only key, linking, the queue.
