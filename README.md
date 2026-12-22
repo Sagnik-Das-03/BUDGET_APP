@@ -133,6 +133,9 @@ its configuration.
   with made-up transactions up to today. It skips days that have some, and never
   touches other accounts.
 - Categories, accounts, budgets and the savings goal are in **Settings**.
+  Budgets can start from your history: your typical month of the last 6 full
+  months for each category, rounded up (the median, a month without any counting
+  as zero, for categories with spending in at least 4 of them).
 
 ## For developers
 

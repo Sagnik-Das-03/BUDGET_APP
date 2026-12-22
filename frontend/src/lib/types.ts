@@ -402,6 +402,16 @@ export interface BudgetAlert {
   kind: BudgetKind;
 }
 
+/** A monthly budget for one category from its last few full months. */
+export interface BudgetSuggestion {
+  category: string;
+  suggested: number;
+  typical: number;
+  months_with_spending: number;
+  months: number;
+  current_goal: number | null;
+}
+
 export interface Budget {
   category: string;
   period_key: string | null;

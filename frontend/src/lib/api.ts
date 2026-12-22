@@ -1,6 +1,6 @@
 import type {
   Account, AccountInfo, AccountViewData, AppUser, AskResponse, Budget, BudgetAlert, BudgetVsActual, Category, CategoryDrilldownNode,
-  CategoryGroup, Forecast, KpiDefinition, SpendingDays, KpiFormat, KpiPreview, KpiValue, RecurringList, KpiVariable,
+  BudgetSuggestion, CategoryGroup, Forecast, KpiDefinition, SpendingDays, KpiFormat, KpiPreview, KpiValue, RecurringList, KpiVariable,
   CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow, CurrencySetting,
   EssentialSplit, Highlights, ImportCommitResult, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
   MonthlyBreakdownRow, NearbyPhone, PhoneInbox, PhoneQueue, ProfileSync, QuickAddResult, RecurringIncomeSuggestion, SavedView, SavingsGoalProgress, SavingsStreak,
@@ -107,6 +107,7 @@ export const api = {
 
   // ---------- budgets ----------
   listBudgets: () => request<Budget[]>('/api/budgets'),
+  budgetSuggestions: () => request<BudgetSuggestion[]>('/api/budgets/suggestions'),
   setBudget: (category: string, goal_amount: number) =>
     request('/api/budgets', { method: 'POST', body: JSON.stringify({ category, goal_amount }) }),
   clearBudget: (category: string) => request(`/api/budgets/${encodeURIComponent(category)}`, { method: 'DELETE' }),
