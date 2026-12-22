@@ -12,6 +12,9 @@ import com.sd.budgetdashboard.ui.QuickAddSheet
 import com.sd.budgetdashboard.ui.theme.BudgetDashboardTheme
 import com.sd.budgetdashboard.ui.theme.ThemeChoice
 
+/** Set by the home-screen widget's Income button. */
+const val EXTRA_INCOME = "income"
+
 /** One entry for the queue, over whatever app is open. No server needed, and no fingerprint. */
 class QuickAddActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -22,6 +25,7 @@ class QuickAddActivity : ComponentActivity() {
         setContent {
             BudgetDashboardTheme {
                 QuickAddSheet(
+                    startIncome = intent.getBooleanExtra(EXTRA_INCOME, false),
                     onClose = { finish() },
                     onOpenApp = {
                         // Not into this one's own task, which is kept out of the recent apps.

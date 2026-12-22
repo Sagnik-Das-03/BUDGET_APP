@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_bar">#F21F2124</color>
+    <color name="widget_hint">#FFB5B9BE</color>
+    <color name="widget_income">#FF5B9DE0</color>
+    <color name="widget_income_text">#FF0B0B0B</color>
+</resources>
