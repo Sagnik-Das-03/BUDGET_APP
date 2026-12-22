@@ -36,7 +36,9 @@ edit too. An Android app shows the same dashboard on your phone.
 - Search by words in any order and by amount (`450`, `>500`, `500-1000`), filter,
   sort, save a view. Undo a delete or an edit from the note that follows it,
   or later from the Trash.
-- Import bank statements (CSV and PDF) and compare any two periods.
+- Import bank statements (CSV and PDF) and compare any two periods. The next
+  statement from the same bank starts on the same account, with categories
+  you picked before, even when the reference numbers differ.
 - Bills, subscriptions, SIPs and salary are found by themselves, with price
   changes and what hasn't come yet.
 

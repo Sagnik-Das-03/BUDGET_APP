@@ -22,6 +22,9 @@ class ImportPreviewOut(BaseModel):
     rows: list[ImportRowOut]
     skipped_rows: int
     detected_columns: dict[str, int]
+    kind: str = ""
+    # The account the last statement of this kind went into.
+    account: Optional[str] = None
 
 
 class ImportRowIn(BaseModel):
@@ -49,6 +52,7 @@ class ImportRowIn(BaseModel):
 
 class ImportCommitIn(BaseModel):
     rows: list[ImportRowIn]
+    kind: str = ""  # from the preview, to remember the rows' account for next time
 
 
 class ImportCommitOut(BaseModel):

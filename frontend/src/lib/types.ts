@@ -591,6 +591,10 @@ export interface ImportPreviewResult {
   rows: ImportRowPreview[];
   skipped_rows: number;
   detected_columns: Record<string, number>;
+  /** Which kind of statement (a bank's PDF, or a CSV's headings), to remember its account. */
+  kind: string;
+  /** The account the last statement of this kind went into. */
+  account: string | null;
 }
 
 export interface ImportRowIn {

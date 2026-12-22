@@ -63,6 +63,8 @@ class ParseResult:
     rows: list[ParsedRow]
     skipped_rows: int
     detected_columns: dict[str, int]
+    # Which kind of statement: a bank's PDF layout, or a CSV's headings (imports/memory.py).
+    kind: str = ""
 
 
 def _decode(content: bytes) -> str:
@@ -187,4 +189,5 @@ def parse_csv(content: bytes) -> ParseResult:
             category_guess=_guess_category(description, txn_type),
         ))
 
-    return ParseResult(rows=rows, skipped_rows=skipped, detected_columns=cols)
+    kind = "csv:" + "|".join(c.strip().lower() for c in all_rows[header_idx] if c.strip())
+    return ParseResult(rows=rows, skipped_rows=skipped, detected_columns=cols, kind=kind)

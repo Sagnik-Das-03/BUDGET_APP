@@ -395,15 +395,18 @@ export const api = {
         } else if (event.type === 'progress') {
           onProgress?.(event.processed, event.total);
         } else if (event.type === 'done') {
-          result = { rows: event.rows, skipped_rows: event.skipped_rows, detected_columns: event.detected_columns };
+          result = {
+            rows: event.rows, skipped_rows: event.skipped_rows, detected_columns: event.detected_columns,
+            kind: event.kind ?? '', account: event.account ?? null,
+          };
         }
       }
     }
     if (!result) throw new Error('Import preview ended without a result');
     return result;
   },
-  importCommit: (rows: ImportRowIn[]) =>
-    request<ImportCommitResult>('/api/imports/csv/commit', { method: 'POST', body: JSON.stringify({ rows }) }),
+  importCommit: (rows: ImportRowIn[], kind: string) =>
+    request<ImportCommitResult>('/api/imports/csv/commit', { method: 'POST', body: JSON.stringify({ rows, kind }) }),
 
   // ---------- conflicts ----------
   listConflicts: () => request<ConflictRow[]>('/api/conflicts'),
