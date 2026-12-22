@@ -51,6 +51,8 @@ export interface Category {
   counts_as_expense: boolean;
   is_essential: boolean;
   is_income: boolean;
+  /** The built-in Transfer category: in no total, set only by Mark as transfer. */
+  is_transfer: boolean;
   group_id: number | null;
 }
 
@@ -131,6 +133,32 @@ export interface Transaction {
   sync_status: 'pending' | 'synced' | 'conflict' | 'error';
   created_at: string;
   updated_at: string;
+  /** The other profile, when this is one side of a transfer. */
+  transfer_profile?: string | null;
+}
+
+/** One side of a transfer, as the transfer pages show it. */
+export interface TransferSide {
+  transaction_id: string;
+  date: string;
+  description: string;
+  amount: number;
+  transaction_type: 'Income' | 'Expense';
+  category: string;
+}
+
+export interface TransferCandidates {
+  transaction: TransferSide;
+  currency: string;
+  /** `why`: what makes each match likely, beyond amount and date ("says \"NEFT\""). */
+  profiles: { profile: string; currency: string; same_currency: boolean; matches: (TransferSide & { why: string[] })[] }[];
+}
+
+export interface TransferSuggestion {
+  transaction: TransferSide;
+  other_profile: string;
+  other: TransferSide;
+  why: string[];
 }
 
 export interface TrashedTransaction extends Transaction {
@@ -297,6 +325,9 @@ export interface Totals {
   net: number;
   savings_rate: number;
   groups: GroupTotal[];
+  /** Money moved from and to this account's other profiles: neither income nor spending. */
+  moved_in?: number;
+  moved_out?: number;
 }
 
 export interface CategoryTotal {
@@ -652,6 +683,19 @@ export interface AccountViewData {
   account: string;
   profiles: ProfileOverview[];
   trend: ProfileTrends;
+  /** Money moved between the profiles in the period, largest first. */
+  transfers?: TransferFlow[];
+}
+
+export interface TransferFlow {
+  from: string;
+  to: string;
+  total: number;
+  count: number;
+  /** In the sending profile's currency. */
+  currency: Currency;
+  /** The latest few. */
+  items: { date: string; description: string; amount: number }[];
 }
 
 export interface ProfileSync {
@@ -711,4 +755,4 @@ export interface PhoneQueue {
 
 export type Feature =
   'import' | 'conflicts' | 'compare' | 'trash' | 'settings' | 'sync_logs' | 'ai' | 'admin' | 'docs' |
-  'account_view' | 'phone_inbox' | 'phone_queue' | 'recurring' | 'calendar';
+  'account_view' | 'phone_inbox' | 'phone_queue' | 'recurring' | 'calendar' | 'transfers';

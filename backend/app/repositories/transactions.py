@@ -168,7 +168,8 @@ class TransactionRepository:
         stmt = (
             select(Category.name)
             .join(Transaction, Transaction.category_id == Category.id)
-            .where(Transaction.deleted_at.is_(None), Transaction.description.ilike(description))
+            # A transfer is only ever marked on purpose, never remembered for a new row.
+            .where(Transaction.deleted_at.is_(None), Transaction.description.ilike(description), Category.is_transfer.is_(False))
             .order_by(Transaction.date.desc(), Transaction.id.desc())
             .limit(1)
         )
@@ -185,7 +186,8 @@ class TransactionRepository:
         for past, category in self.session.execute(
             select(Transaction.description, Category.name)
             .join(Category, Transaction.category_id == Category.id)
-            .where(Transaction.deleted_at.is_(None), Transaction.transaction_type == transaction_type)
+            .where(Transaction.deleted_at.is_(None), Transaction.transaction_type == transaction_type,
+                   Category.is_transfer.is_(False))
             .order_by(Transaction.date.desc(), Transaction.id.desc())
         ):
             other = normalize_description(past)
@@ -220,7 +222,8 @@ class TransactionRepository:
             .options(joinedload(Transaction.category))
             .where(Transaction.deleted_at.is_(None))
         )
-        matches = [t for t in self.session.scalars(stmt) if normalize_description(t.description) == base]
+        matches = [t for t in self.session.scalars(stmt)
+                   if normalize_description(t.description) == base and not t.category.is_transfer]
         if len(matches) < RECURRING_RULE_MIN_COUNT:
             return None
 
@@ -255,7 +258,8 @@ class TransactionRepository:
             .where(Transaction.deleted_at.is_(None), Transaction.transaction_type == TransactionType.income)
             .order_by(Transaction.date.desc(), Transaction.id.desc())
         )
-        income = list(self.session.scalars(stmt))
+        # Money moved in from another profile every month isn't a paycheck.
+        income = [t for t in self.session.scalars(stmt) if not t.category.is_transfer]
 
         by_amount: dict[float, list[Transaction]] = {}
         for t in income:

@@ -457,7 +457,7 @@ def waiting_for(account: str) -> dict:
     for owner in {o["username"]: o for _, o in rows if o}.values():
         create_empty_db(owner["db_file"])
         with session_for(owner["db_file"]) as session:
-            profiles[owner["username"]] = [c.name for c in CategoryRepository(session).list()]
+            profiles[owner["username"]] = [c.name for c in CategoryRepository(session).choosable()]
             currencies[owner["username"]] = currency.get(session).shown
             for item in (i for i, o in rows if o and o["username"] == owner["username"]):
                 duplicates[item["id"]] = _already_there(session, item)

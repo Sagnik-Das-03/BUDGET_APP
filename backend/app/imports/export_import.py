@@ -60,7 +60,7 @@ def export_tenant_data(session: Session, tenant_username: str) -> dict[str, Any]
             {
                 "name": c.name, "color_hex": c.color_hex, "is_active": c.is_active,
                 "counts_as_expense": c.counts_as_expense, "is_essential": c.is_essential,
-                "is_income": c.is_income, "group": c.group.key if c.group else None,
+                "is_income": c.is_income, "is_transfer": c.is_transfer, "group": c.group.key if c.group else None,
             }
             for c in categories
         ],
@@ -135,6 +135,8 @@ def import_tenant_data(session: Session, data: dict[str, Any]) -> dict[str, int]
             cat_repo.set_group(cat.id, c["group"])
         if c.get("is_income"):
             cat.is_income = True
+        if c.get("is_transfer"):
+            cat_repo.mark_transfer(cat)
         if not c.get("is_active", True):
             cat_repo.deactivate(cat.id)
 

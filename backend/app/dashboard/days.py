@@ -64,7 +64,8 @@ def by_day(session: Session, year: int, today: Optional[date_type] = None) -> di
     spending = [e for e in entries if e.kind == "bill"]
     bills = bill_ids(entries, min(start, since), end, today, skip)
     first = session.scalar(select(func.min(Transaction.date)).join(Category).where(
-        Transaction.deleted_at.is_(None), Transaction.transaction_type == TransactionType.expense, Category.counts_as_expense.is_(True)))
+        Transaction.deleted_at.is_(None), Transaction.transaction_type == TransactionType.expense, Category.counts_as_expense.is_(True),
+        Category.is_transfer.is_(False)))
 
     days = defaultdict(lambda: {"spent": 0.0, "bills": 0.0, "items": []})
     everyday, everything = defaultdict(float), defaultdict(float)

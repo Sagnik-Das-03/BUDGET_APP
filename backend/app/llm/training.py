@@ -153,7 +153,7 @@ class Trainer:
 
         if not asked:
             raise RuntimeError("the model wrote no usable words. Try again.")
-        by_name = {c.name: c for c in CategoryRepository(session).list()}
+        by_name = {c.name: c for c in CategoryRepository(session).choosable()}
         before = 0
         self.state["step"] = "check"
         for word in asked:
@@ -200,7 +200,7 @@ class Trainer:
     def _pick(self, session: Session) -> list[tuple[Category, list[str]]]:
         """Categories in use, those with the fewest rules first."""
         since = date.today() - timedelta(days=365)
-        active = {c.id: c for c in CategoryRepository(session).list()}
+        active = {c.id: c for c in CategoryRepository(session).choosable()}
         counts = dict(session.execute(select(Transaction.category_id, func.count()).where(
             Transaction.deleted_at.is_(None), Transaction.date >= since).group_by(Transaction.category_id)).all())
         learned = dict(session.execute(select(AiRule.category_id, func.count()).group_by(AiRule.category_id)).all())
@@ -224,7 +224,7 @@ def overview(session: Session, db_file: str) -> dict:
     rounds = list(session.scalars(select(AiRound).order_by(AiRound.id.desc()).limit(30)))[::-1]
     return {
         "state": {**trainer.state_for(db_file), "now": time.time()},
-        "categories": [c.name for c in CategoryRepository(session).list()],
+        "categories": [c.name for c in CategoryRepository(session).choosable()],
         "rules": sorted(rules, key=lambda r: (-r["weight"], r["phrase"])),
         "rounds": [{"id": r.id, "at": r.created_at, "words": r.words, "before": r.before, "after": r.after, "seconds": r.seconds} for r in rounds],
     }

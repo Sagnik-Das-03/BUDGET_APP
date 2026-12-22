@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.money import currency
+from app.money import currency, transfers
 from app.security.account_session import verify_token
 from app.dashboard import calculations as calc
 from app.core.db import create_empty_db, session_for
@@ -91,7 +91,8 @@ def account_view(range: str = "this_month", account: str = fastapi.Depends(logge
     today = date_type.today()
     start, end = calc.resolve_range(range, None, None)
     before = calc.same_days_before(range, start, today) if start else None
-    rows, by_month = [], {}
+    rows, by_month, moved = [], {}, []
+    own = {u["username"] for u in _own(account)}
     for user in _own(account):
         create_empty_db(user["db_file"])  # one saved by an older version may lack newer columns
         with session_for(user["db_file"]) as session:
@@ -102,7 +103,10 @@ def account_view(range: str = "this_month", account: str = fastapi.Depends(logge
                 "before": _figures(session, *before) if before else None,
             })
             by_month[user["username"]] = {m["period_key"]: m for m in calc.monthly_trend(session)}
-    return {"account": account, "profiles": rows, "trend": _trend(by_month, range, today)}
+            shown = currency.get(session).shown
+            moved += [{**f, "currency": shown} for f in transfers.flows(session, user["username"], start, end) if f["to"] in own]
+    return {"account": account, "profiles": rows, "trend": _trend(by_month, range, today),
+            "transfers": sorted(moved, key=lambda f: -f["total"])}
 
 
 @router.get("/sync")

@@ -10,6 +10,7 @@ from app.security.account_session import TOKEN_TTL_SECONDS, verify_token
 from app.core.config import settings
 from app.core.db import create_empty_db, db_file_size, delete_db_file, session_for, switch_active_db
 from app.imports.demo_data import seed_demo_data
+from app.money import transfers
 from app.models import Transaction
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
@@ -279,6 +280,7 @@ def rename_user(username: str, payload: RenameUserIn, account_session: Optional[
         registry.rename_user(username, payload.new_username)
     except ValueError as e:
         raise HTTPException(409, str(e)) from e
+    transfers.profile_renamed(username, payload.new_username)
     publish_viewer_manifest()
     return {"renamed": True, "username": payload.new_username}
 

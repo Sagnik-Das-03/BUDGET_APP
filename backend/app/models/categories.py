@@ -37,6 +37,10 @@ class Category(Base):
     # The category income lands in (imports, the Income row on Settings). A
     # flag, not the name "Income", so the category can be renamed freely.
     is_income: Mapped[bool] = mapped_column(Boolean, default=False)
+    # The built-in Transfer category: money moved between two profiles of the
+    # same account, so neither income, spending nor saving. Every total leaves
+    # it out (app/dashboard/calculations.py's _where). It has no group.
+    is_transfer: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     transactions: Mapped[list["Transaction"]] = relationship(back_populates="category")

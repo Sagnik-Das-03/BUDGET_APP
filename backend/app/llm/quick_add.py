@@ -127,7 +127,7 @@ def from_history(session: Session, description: str) -> tuple[Optional[str], Opt
 def from_names(session: Session, description: str) -> Optional[str]:
     """A category named in the text: "birthday gift" is Gift."""
     said = {stem(w) for w in words(description)}
-    return next((c.name for c in CategoryRepository(session).list() if {stem(w) for w in words(c.name)} <= said), None)
+    return next((c.name for c in CategoryRepository(session).choosable() if {stem(w) for w in words(c.name)} <= said), None)
 
 
 def read(session: Session, text: str, today: date) -> Draft:

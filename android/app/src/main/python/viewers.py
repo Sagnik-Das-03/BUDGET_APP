@@ -142,6 +142,8 @@ def _apply_config(session, rows: list[list[str]]) -> None:
             cat_repo.set_is_essential(cat.id, row[3].strip().upper() == "TRUE")
             if len(row) >= 5 and row[4]:  # older Config tabs have no Group column
                 cat_repo.set_group(cat.id, row[4].strip())
+            if len(row) >= 6 and row[5].strip().upper() == "TRUE":  # money moved between profiles: in no total
+                cat_repo.mark_transfer(cat)
         elif section == "budgets" and len(row) >= 3:
             amount = parse_amount(row[2])
             if amount is None:

@@ -5,6 +5,8 @@ from sqlalchemy.orm import Session
 
 from app.core.pydantic_compat import model_to_dict
 from app.dashboard import days
+from app.money import transfers
+from app.security.user_registry import registry
 from app.core.db import get_session
 from app.models import Account, Category, SyncStatus, Transaction, TransactionType
 from app.repositories.accounts import AccountRepository
@@ -38,14 +40,18 @@ def _clear_synced_rows_from_sheet(transaction_ids: list[str]) -> None:
     clear_sheet_rows(sheets, spreadsheet_id, set(transaction_ids))
 
 
-def _to_out(txn: Transaction) -> TransactionOut:
+def _profile() -> str:
+    return registry.get_active() or ""
+
+
+def _to_out(txn: Transaction, transfer_profile: Optional[str] = None) -> TransactionOut:
     return TransactionOut(
         transaction_id=txn.transaction_id, date=txn.date, description=txn.description, amount=txn.amount,
         transaction_type=txn.transaction_type.value if hasattr(txn.transaction_type, "value") else txn.transaction_type,
         category=txn.category.name, account=txn.account.name, period_key=txn.period_key, notes=txn.notes,
         source=txn.source.value if hasattr(txn.source, "value") else txn.source,
         sync_status=txn.sync_status.value if hasattr(txn.sync_status, "value") else txn.sync_status,
-        created_at=txn.created_at, updated_at=txn.updated_at,
+        created_at=txn.created_at, updated_at=txn.updated_at, transfer_profile=transfer_profile,
     )
 
 
@@ -80,7 +86,8 @@ def list_transactions(
         transaction_type=type, date_from=date_from, date_to=date_to,
         amount_min=amount_min, amount_max=amount_max, search=search,
     )
-    return [_to_out(t) for t in rows]
+    linked = transfers.linked_profiles(session, (t.transaction_id for t in rows))
+    return [_to_out(t, linked.get(t.transaction_id)) for t in rows]
 
 
 @router.get("/days")
@@ -121,6 +128,7 @@ def bulk_create_transactions(payload: BulkCreateIn, session: Session = Depends(g
 
 @router.post("/bulk_delete")
 def bulk_delete_transactions(payload: BulkDeleteIn, session: Session = Depends(get_session)):
+    transfers.before_delete(session, _profile(), payload.transaction_ids)
     count = TransactionRepository(session).bulk_soft_delete(payload.transaction_ids)
     session.commit()
     return {"deleted_count": count}
@@ -243,6 +251,13 @@ def dismiss_recurring_income(payload: DismissRecurringIncomeIn, session: Session
 
 @router.put("/{transaction_id}", response_model=TransactionOut)
 def update_transaction(transaction_id: str, payload: TransactionIn, session: Session = Depends(get_session)):
+    link = transfers.link_of(session, transaction_id)
+    if link is not None:
+        txn = TransactionRepository(session).get_by_transaction_id(transaction_id)
+        if txn is not None and (payload.category != txn.category.name or payload.amount != txn.amount
+                                or payload.transaction_type != txn.transaction_type.value):
+            raise HTTPException(409, f"This is a transfer with {link.other_profile}: choose Not a transfer first "
+                                     "to change its category, amount or type.")
     cat_repo, acct_repo, tx_repo = CategoryRepository(session), AccountRepository(session), TransactionRepository(session)
     category = cat_repo.add(payload.category)
     account = acct_repo.resolve(payload.account)
@@ -259,6 +274,7 @@ def update_transaction(transaction_id: str, payload: TransactionIn, session: Ses
 
 @router.delete("/{transaction_id}")
 def delete_transaction(transaction_id: str, session: Session = Depends(get_session)):
+    transfers.before_delete(session, _profile(), [transaction_id])
     txn = TransactionRepository(session).soft_delete(transaction_id)
     if not txn:
         raise HTTPException(404, "Transaction not found")

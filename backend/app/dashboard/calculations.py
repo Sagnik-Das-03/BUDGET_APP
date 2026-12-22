@@ -14,8 +14,13 @@ from app.core.utils import day_key_for, period_key_for, week_key_for, year_key_f
 from typing import Optional
 
 
+# Money moved between two of an account's profiles is neither income, spending
+# nor saving, so no figure counts it (app/money/transfers.py).
+NOT_TRANSFER = Transaction.category_id.not_in(select(Category.id).where(Category.is_transfer.is_(True)))
+
+
 def _where(stmt, date_from: Optional[date_type] = None, date_to: Optional[date_type] = None):
-    stmt = stmt.where(Transaction.deleted_at.is_(None))
+    stmt = stmt.where(Transaction.deleted_at.is_(None), NOT_TRANSFER)
     if date_from:
         stmt = stmt.where(Transaction.date >= date_from)
     if date_to:
@@ -24,6 +29,20 @@ def _where(stmt, date_from: Optional[date_type] = None, date_to: Optional[date_t
 
 
 MONTH = func.strftime("%Y-%m", Transaction.date)
+
+
+def moved(session: Session, date_from: Optional[date_type] = None, date_to: Optional[date_type] = None) -> dict:
+    """Money moved in from and out to the account's other profiles: shown on
+    its own line, never as income or spending."""
+    stmt = select(Transaction.transaction_type, func.sum(Transaction.amount)).where(
+        Transaction.deleted_at.is_(None), ~NOT_TRANSFER).group_by(Transaction.transaction_type)
+    if date_from:
+        stmt = stmt.where(Transaction.date >= date_from)
+    if date_to:
+        stmt = stmt.where(Transaction.date <= date_to)
+    sums = {kind: total for kind, total in session.execute(stmt)}
+    return {"moved_in": round(sums.get(TransactionType.income) or 0.0, 2),
+            "moved_out": round(sums.get(TransactionType.expense) or 0.0, 2)}
 
 
 @dataclass
@@ -95,6 +114,7 @@ def totals(session: Session, date_from: Optional[date_type] = None, date_to: Opt
         "sip": by_key.get("investment", 0.0), "cash_savings": by_key.get("savings", 0.0),
         "net": round(net, 2), "savings_rate": round(net / income, 4) if income else 0.0,
         "groups": groups,
+        **moved(session, date_from, date_to),
     }
 
 
