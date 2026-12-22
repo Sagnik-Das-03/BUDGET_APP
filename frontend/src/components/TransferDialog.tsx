@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
+import { useUndo } from '../lib/undo';
 import { fmtMoneyExact } from '../lib/format';
 import type { Transaction } from '../lib/types';
 import { Button } from '@/components/ui/button';
@@ -13,6 +14,7 @@ const CREATE = '__create__';
  *  pick the profile, then its matching row, or add the missing side there. */
 export function TransferDialog({ txn, onClose }: { txn: Transaction | null; onClose: () => void }) {
   const qc = useQueryClient();
+  const offerUndo = useUndo();
   const found = useQuery({
     queryKey: ['transfer-candidates', txn?.transaction_id],
     queryFn: () => api.transferCandidates(txn!.transaction_id),
@@ -38,6 +40,8 @@ export function TransferDialog({ txn, onClose }: { txn: Transaction | null; onCl
       ...(pick === CREATE ? { create: true } : { other_transaction_id: pick }),
     }),
     onSuccess: () => {
+      const id = txn!.transaction_id;
+      offerUndo(`Marked as transfer with ${profile}`, () => api.unmarkTransfer(id).then(() => qc.invalidateQueries()));
       onClose();
       // Every total changes; the row's own candidates are gone, not stale.
       qc.removeQueries({ queryKey: ['transfer-candidates'] });

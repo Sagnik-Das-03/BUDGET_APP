@@ -201,32 +201,38 @@ def mark(session: Session, profile: str, transaction_id: str, other_profile: str
     return {"transaction_id": transaction_id, "other_profile": other_profile, "other_transaction_id": other_id}
 
 
-def unmark(session: Session, profile: str, transaction_id: str) -> None:
-    """"Not a transfer": both sides back as they were."""
+def unmark(session: Session, profile: str, transaction_id: str) -> dict:
+    """"Not a transfer": both sides back as they were. Says what the other
+    side was, and whether the pairing had added it, so it can be undone."""
     link = link_of(session, transaction_id)
     txn = _get(session, transaction_id)
     if link is None or txn is None:
         raise TransferError(404, "That isn't a transfer.")
-    _undo_other_side(profile, link)
+    made = _undo_other_side(profile, link)
     _set_category(session, txn, CategoryRepository(session).add(link.previous_category or "Other"))
+    other = {"other_profile": link.other_profile, "other_transaction_id": link.other_transaction_id, "made": made}
     session.delete(link)
     session.commit()
     _sync_soon([link.other_profile])
+    return other
 
 
-def _undo_other_side(profile: str, link: TransferLink) -> None:
+def _undo_other_side(profile: str, link: TransferLink) -> bool:
+    """Puts the other side back; True if the pairing had added it (now in the Trash)."""
     try:
         entry = _other(profile, link.other_profile)
     except TransferError:
-        return  # that profile is gone; only this side is left to put back
+        return False  # that profile is gone; only this side is left to put back
     with _open(entry) as other:
         theirs = link_of(other, link.other_transaction_id)
         side = _get(other, link.other_transaction_id)
+        made = bool(theirs and theirs.created_by_pairing)
         if theirs is not None and side is not None:
             _restore(other, side, theirs)
         elif theirs is not None:
             other.delete(theirs)
         other.commit()
+        return made
 
 
 def before_delete(session: Session, profile: str, transaction_ids: Iterable[str]) -> None:

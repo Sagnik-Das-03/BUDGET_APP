@@ -140,7 +140,8 @@ export const api = {
   markTransfer: (body: { transaction_id: string; other_profile: string; other_transaction_id?: string; create?: boolean }) =>
     request<unknown>('/api/transfers', { method: 'POST', body: JSON.stringify(body) }),
   unmarkTransfer: (transactionId: string) =>
-    request<unknown>(`/api/transfers/${encodeURIComponent(transactionId)}`, { method: 'DELETE' }),
+    request<{ other_profile: string; other_transaction_id: string; made: boolean }>(
+      `/api/transfers/${encodeURIComponent(transactionId)}`, { method: 'DELETE' }),
   dismissTransfer: (body: { transaction_id: string; other_profile: string; other_transaction_id: string }) =>
     request<unknown>('/api/transfers/dismiss', { method: 'POST', body: JSON.stringify(body) }),
   ignoreRecurring: (key: string, ignored: boolean) =>
