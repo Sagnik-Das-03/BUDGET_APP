@@ -1,5 +1,5 @@
 """Keeps the demo account's profiles filled with made-up transactions up to
-today, so their charts have no holes. Double-click load_demo.bat, or from backend/:
+today, so their charts have no holes. Choose it in tools.bat, or from backend/:
 
     python -m scripts.load_demo             add what is missing
     python -m scripts.load_demo --dry-run   only show what would be added

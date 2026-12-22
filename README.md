@@ -79,11 +79,12 @@ edit too. An Android app shows the same dashboard on your phone.
    as it is. An account needs a password of its own for this (not the setup
    one), and too many wrong tries make a device wait. The address to open
    shows in the `run.bat` window once the app is ready.
-5. **To have it always running**: double-click `autostart.bat` and choose *on*.
+5. **To have it always running**: double-click `tools.bat`, choose *1 Start with
+   Windows* and then *on*.
    It then starts hidden whenever you log in to Windows, and starts again by
    itself if it ever stops; why it stopped goes to `backend/data/logs/keeper.log`.
    `run.bat` still works: it rebuilds the website and just opens the app.
-   Choose *off* in `autostart.bat` to stop it and keep it stopped.
+   Choose *off* there to stop it and keep it stopped.
 6. **To stop**: close the console window or press Ctrl+C in it. `run.bat`
    then asks whether to clear `backend/.venv` and `frontend/node_modules` to
    free disk space. Say no to keep the next start quick; say yes and it
@@ -121,7 +122,7 @@ its configuration.
 - **AI training**: open **AI training** and press **Start training**. Each round teaches the
   profile which words mean which category, so that searches, Ask and quick add know
   them at once. The admin can train any profile from the same page.
-- **Demo data**: double-click `load_demo.bat` to fill the `demo` account's profiles
+- **Demo data**: in `tools.bat`, choose *3 Fill demo profiles* to fill the `demo` account's profiles
   with made-up transactions up to today. It skips days that have some, and never
   touches other accounts.
 - Categories, accounts, budgets and the savings goal are in **Settings**.
@@ -175,10 +176,13 @@ files, so they are always current; that is why the tables aren't listed here.
 ```
 budget_tracker/
   run.bat              starts everything: builds the frontend, runs the backend
-  autostart.bat        starts the app hidden with Windows and keeps it running
-  sync_now.bat         one sync from the command line
-  sync_android.bat     builds the phone app and copies it to Google Drive
-  install_phone.bat    builds the phone app and installs it on the phone connected by USB
+  tools.bat            a menu for everything else, each item one script below
+  scripts/
+    autostart.bat      starts the app hidden with Windows and keeps it running
+    sync_now.bat       one sync from the command line
+    load_demo.bat      fills the demo account's profiles
+    install_phone.bat  builds the signed phone app and installs it over USB
+    release_phone.bat  attaches the signed phone app to a tag's GitHub release
   backend/
     app/
       main.py          puts the app together; start here (cli.py: the same from a command line)

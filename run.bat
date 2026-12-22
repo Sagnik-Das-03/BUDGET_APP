@@ -137,12 +137,12 @@ if not exist ".env" (
 if not exist "data" mkdir data
 
 echo.
-REM Already kept running in the background (autostart.bat)? Then the freshly
+REM Already kept running in the background (tools.bat > Start with Windows)? Then the freshly
 REM built website is what it serves from now on: just open it.
 powershell -NoProfile -Command "try { if ((Invoke-WebRequest -Uri 'http://127.0.0.1:8000/health' -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200) { exit 0 } } catch {}; exit 1"
 if not errorlevel 1 (
     echo Budget Tracker is already running in the background - opening it.
-    echo To stop it or change that, use autostart.bat.
+    echo To stop it or change that, use tools.bat > Start with Windows.
     start "" http://127.0.0.1:8000
     call ".venv\Scripts\deactivate.bat" 2>nul
     cd ..

@@ -19,9 +19,9 @@ them. The one thing you can add there is its queue.
    manifest from then on.
 4. Download the new service account's key (a `.json` file) and copy it to the
    phone. You add it in the app in step 6; it's never built into the APK.
-5. Build the APK: `install_phone.bat` from the repo root (also installs it on
-   the phone connected by USB, keeping its data), or `sync_android.bat` (also
-   copies it to Google Drive), or open `android/` in Android Studio, or run
+5. Build the APK: `tools.bat` > *4 Install on the phone*
+   (`scripts\install_phone.bat`, also installs it on the phone connected by
+   USB, keeping its data), or open `android/` in Android Studio, or run
    `.\gradlew.bat assembleRelease --no-daemon` from there. All of them rebuild the frontend
    and copy it and `backend/app/` in first, so the phone is always built from
    the current code. `install_phone.bat` installs the signed release build,
@@ -44,7 +44,8 @@ the phone app's Desktop buttons.
 
 After the first install, the phone updates itself from GitHub: no cable.
 
-- `release_phone.bat`, run on a tagged commit after the tag is pushed, builds
+- `tools.bat` > *5 Publish to GitHub* (`scripts\release_phone.bat`), run on a
+  tagged commit after the tag is pushed, builds
   the signed app and attaches it to that tag's GitHub release as
   `budget-tracker-v<version>-<number>.apk`. The number is the commit count and
   rises with every version.

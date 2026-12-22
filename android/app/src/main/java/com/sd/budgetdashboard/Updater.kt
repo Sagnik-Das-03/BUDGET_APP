@@ -16,7 +16,7 @@ import java.net.URL
 import java.security.MessageDigest
 
 /**
- * Updates from GitHub Releases. release_phone.bat attaches the signed app to
+ * Updates from GitHub Releases. scripts/release_phone.bat attaches the signed app to
  * each tag as budget-tracker-v<version>-<versionCode>.apk; this finds the
  * newest, downloads it and hands it to Android's installer, which shows its
  * own Install screen and accepts it only if it is signed with this app's key.
