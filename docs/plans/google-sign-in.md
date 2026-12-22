@@ -1,0 +1,140 @@
+# Plan: Google sign-in
+
+**Status: planned, not built (December 2026).** Build it when someone other
+than the owner is ready to use the app; until then the service-account setup
+does the same job. Decisions below were agreed with the owner; the open
+questions were not.
+
+## Why
+
+Syncing today needs a Google Cloud service account, a key file, and each
+spreadsheet shared with it by hand
+([Connecting Google Sheets](../../backend/docs/service_account_setup.md)). That
+is fine once, for one technical owner, and too much to ask of family and
+friends. With sign-in, a person presses **Sign in with Google**, picks an
+account, and the app creates and syncs its own spreadsheets.
+
+It changes nothing for someone who already has the service-account setup
+working, which is why it waits until it is needed.
+
+## Decisions
+
+- **Permission:** the desktop asks only for `drive.file`, Google Drive access
+  to the files this app creates. It cannot see anything else in the account.
+- **Move to new sheets.** `drive.file` cannot reach the sheets made by hand
+  before, so the first sign-in creates new ones and copies the data in from the
+  database. The old sheets are left as they are, as a backup.
+- **Everyone's sheets in their own Drive.** One sign-in client, from the
+  owner's Google Cloud project, is used by everybody; each person signs in with
+  their own Google account and their sheets are created there. The owner never
+  sees anyone else's data: there is no server in between.
+- **The app is published "In production"** in Google Cloud. Left in Testing,
+  only listed test users can sign in and Google ends each sign-in after 7 days.
+- **Only `admin` can let two app accounts share one Google account.** Otherwise
+  each app account signs in itself, so no account can put sheets into another
+  person's Drive.
+- **Each phone uses one of two ways**, chosen on the phone:
+  - **View-only key** (the service account, as today): strictly view-only, and
+    only the sheets shared with it. The owner's phone stays on this.
+  - **Sign in with Google**: easy, for family. Google has no "view these
+    sheets only" permission, so this one could technically edit the app's
+    sheets; the phone's code never does.
+- **Signed-in phones add through a queue spreadsheet**, never into the real
+  sheets. Phones with the view-only key keep the desktop link, QR and queue
+  file, as now.
+
+## The work: four pull requests, about 4.5-5.5 days
+
+### 1. Desktop sign-in and the move (about 2 days)
+
+- Settings > Google > **Sign in with Google** (OAuth, Desktop client). The
+  token is stored encrypted, like the service-account key today, one per app
+  account.
+- The first sign-in creates `Budget Tracker / <account> / <profile>`
+  spreadsheets, fills them from the database, and switches the profile over.
+  Old sheets: renamed "(old) ..." and no longer synced.
+- Each new sheet is shared view-only with the phone's service account, and the
+  viewer manifest is updated, so phones keep working before step 2.
+- Admin can point a second app account at an existing Google sign-in.
+- The service-account route stays for one version, as a way back.
+
+### 2. View-only key phones find their sheets themselves (about 0.5 day)
+
+- The desktop tags the sheets it creates (Drive `appProperties`); the phone
+  lists the files shared with its service account that carry the tag.
+- The phone tells the desktop its service account's address when they link,
+  so the desktop knows whom to share new sheets with.
+- Retired: the viewer manifest spreadsheet and `VIEWER_MANIFEST_SPREADSHEET_ID`.
+
+### 3. "Sign in with Google" on the phone (about 1-1.5 days)
+
+- The phone's Google key row becomes a choice: Sign in with Google, or
+  View-only key. Android's own account picker; no typing.
+- Needs an **Android** OAuth client in the same Cloud project, made from the
+  package name `com.sd.budgetdashboard` and the signing key's SHA-1. Every copy
+  of the app is signed with that key, so the same client works for everyone.
+- The phone finds its sheets through the account's `Budget Tracker` folder.
+
+### 4. The queue spreadsheet (about 1 day)
+
+- One `Queue` sheet per app account. A signed-in phone appends a row per item,
+  with the profile it is for and an id.
+- The desktop reads it on every sync and shows the items in Needs attention.
+  Accepting writes the transaction into the real sheet and marks the row done;
+  skipping marks it skipped. The phone clears its own list from those marks.
+- Works over any network, with no desktop link.
+
+## Setting it up in Google Cloud (owner, once, about 15 minutes, free)
+
+1. In the Cloud project, enable the **Google Sheets API** and the **Google
+   Drive API**.
+2. Google Auth Platform > Get started: app name *Budget Tracker*, a support
+   and contact email (shown to everyone who signs in, so a separate address is
+   a good idea), audience **External**.
+3. Data access: add the `drive.file` scope.
+4. Audience: **Publish app**.
+5. Clients: create a **Desktop app** client and download its file. For step 3
+   of the work, also an **Android** client.
+
+## Open questions
+
+These could change the plan:
+
+1. **Who runs the desktop for family?** Either their accounts live on the
+   owner's PC (their sheets in their own Drive, but their data also in the
+   owner's database), or each runs the desktop app, which in practice needs the
+   Windows installer first: `run.bat` needs Python and Node installed.
+2. **The client file and a public repository.** The desktop's client file has
+   to travel with the app, but committing it to a public repo gets it flagged,
+   and possibly disabled, as a leaked Google secret. Ship it only inside
+   releases or the installer, or have each person add it once.
+3. **Signing in from another device.** Google's desktop sign-in returns to
+   `127.0.0.1` on the PC, so it fails when the desktop app is open in a
+   phone's browser over Wi-Fi. Allow sign-in only on the PC, or use Google's
+   "enter a code on another device" sign-in, which allows `drive.file`.
+4. **Can the Android client read the desktop client's files?** Both are in the
+   same Cloud project, which Google's documentation suggests is enough. Check
+   before building step 3; if not, the desktop also shares each sheet with the
+   person's own Google account.
+
+To settle while building:
+
+5. Renamed profile: rename its sheet. Deleted profile: keep the sheet, stop
+   syncing it.
+6. Queue sheet: ids make accepting twice harmless; two phones adding at once
+   must both land; done rows are cleaned up after a while; an offline phone
+   keeps items and uploads them later.
+7. When a sign-in stops working (access removed, or about 6 months unused),
+   sync pauses with a clear "Sign in again", rather than failing quietly.
+8. Google's request limits are per project, shared by everyone using the
+   client: plenty for family use, but phones should read all their sheets in
+   one batch request, not one per sheet.
+9. Trying it for real needs a separate test Google account used with the
+   `demo` app account, never a real account's sheets.
+
+## Related
+
+- [The phone app](../phone.md): the view-only key, linking, the queue.
+- [Design notes](../design.md#where-data-goes): how sync works today.
+- A proper Windows installer (planned separately) is likely needed first if
+  family members run the desktop themselves (open question 1).
