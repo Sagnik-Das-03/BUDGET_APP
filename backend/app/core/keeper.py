@@ -1,5 +1,5 @@
 """Keeps the desktop app running in the background, started at login by
-autostart.bat. It runs `python -m app` and starts it again if it stops,
+scripts/autostart.bat (tools.bat > Start with Windows). It runs `python -m app` and starts it again if it stops,
 unless it was stopped on purpose. Every start and stop is written to
 data/logs/keeper.log, and what the app itself prints to data/logs/app.log, so
 a stop that came from nowhere leaves a trace.

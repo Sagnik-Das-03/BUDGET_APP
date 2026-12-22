@@ -1,4 +1,4 @@
-"""The background keeper (autostart.bat): the real app in its own folder,
+"""The background keeper (scripts/autostart.bat): the real app in its own folder,
 stopped from outside, comes back by itself; stopped on purpose, it stays off."""
 import os
 import re

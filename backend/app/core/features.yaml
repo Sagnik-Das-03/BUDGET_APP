@@ -2,7 +2,7 @@
 # desktop and the phone both read this file, and only this file differs them.
 #
 # Flip a value, then restart the desktop app, or rebuild the phone app
-# (sync_android.bat).
+# (tools.bat > Install on the phone).
 #
 #   desktop, android   true or false, both required
 #   routes             server addresses that exist only for this feature, refused

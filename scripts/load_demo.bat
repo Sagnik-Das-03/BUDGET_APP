@@ -9,7 +9,7 @@ if not errorlevel 1 (
 )
 
 setlocal
-cd /d "%~dp0backend"
+cd /d "%~dp0..\backend"
 
 echo ============================================
 echo  Budget Tracker - fill the demo profiles

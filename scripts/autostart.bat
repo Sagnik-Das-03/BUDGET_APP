@@ -9,7 +9,7 @@ if not errorlevel 1 (
 )
 
 setlocal
-cd /d "%~dp0"
+cd /d "%~dp0.."
 
 echo ============================================
 echo  Budget Tracker - start with Windows
@@ -20,9 +20,9 @@ echo starts again by itself if it ever stops. Open it at http://127.0.0.1:8000
 echo as usual. Why it stopped is written to backend\data\logs\keeper.log.
 echo.
 
-set "BT_ROOT=%~dp0"
-set "PYW=%~dp0backend\.venv\Scripts\pythonw.exe"
-set "PY=%~dp0backend\.venv\Scripts\python.exe"
+set "BT_ROOT=%CD%\"
+set "PYW=%CD%\backend\.venv\Scripts\pythonw.exe"
+set "PY=%CD%\backend\.venv\Scripts\python.exe"
 REM BT_STARTUP_DIR is only for testing this script somewhere harmless.
 set "STARTUP=%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup"
 if defined BT_STARTUP_DIR set "STARTUP=%BT_STARTUP_DIR%"

@@ -9,7 +9,7 @@ if not errorlevel 1 (
 )
 
 setlocal
-cd /d "%~dp0"
+cd /d "%~dp0.."
 
 echo ============================================
 echo  Budget Tracker - install on the connected phone
