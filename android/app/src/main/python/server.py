@@ -6,19 +6,14 @@ read, BEFORE importing anything from app.*, then just serves it. Nothing in
 app/ itself contains an "if Android" branch - this file is the only
 Android-specific code in the whole request path.
 
-The LAN password stays real HTTP Basic Auth on the wire (app/security/auth.py's
-require_auth, via auth_glue.check_password below) - only how the frontend
-COLLECTS it changes (a shadcn password field instead of the browser's
-native prompt - see frontend/src/lib/lanAuth.ts). The frontend builds the
-same Authorization: Basic header itself and attaches it to every request.
+Every browser, this phone's own app included, logs in with its account (or a
+profile's own password) before it sees anything: app/security/one_login.py,
+the same gate the desktop puts in front of other devices.
 
 Where things live: bundled code sits next to this file. Everything written at
 runtime goes to the app's private storage (env_setup.py's BUDGET_TRACKER_HOME),
 which survives app updates:
 
-    auth_config.json             the LAN password's salted hash (see
-                                  auth_glue.py) - set from the app's Security
-                                  card, never over HTTP.
     data/                        users_registry.yaml, the local mirror of the
                                   manifest sheet (see viewers.py) - who can
                                   log in here, refreshed automatically, never
@@ -37,47 +32,24 @@ import env_setup  # noqa: F401 - side effect: sets env vars app.* reads, see its
 
 import os
 import threading
-from contextvars import ContextVar
 from typing import Optional
 
-import auth_glue
 import traffic
 import viewers
-from app.security.account_session import TOKEN_TTL_SECONDS, create_token, verify_token
-from app.security.auth import set_password_provider
+from app.security import one_login
+from app.security.account_session import TOKEN_TTL_SECONDS, verify_token
 from app.core.features import FEATURES
 from app.phone_link import host as phone_host
 from app.security.user_registry import ADMIN_USERNAME, registry
-
-set_password_provider(auth_glue.check_password)
 
 if "ANDROID_DATA" in os.environ:
     import link_glue
     link_glue.install()
 
-# Which profile THIS browser is logged into: a signed token (the cookie can't
-# be forged to skip a password), copied off each request by _ProfileCookie.
-PROFILE_COOKIE = "profile_session"
-# Usernames can't contain ".", so an account's own login token - signed with
-# the same key - can never pass for the profile of the same name.
-_TOKEN_PREFIX = "profile."
-_request_profile: ContextVar[Optional[str]] = ContextVar("request_profile", default=None)
-
-
-def _profile_in(token: Optional[str]) -> Optional[str]:
-    value = verify_token(token)
-    if not value or not value.startswith(_TOKEN_PREFIX):
-        return None
-    name = value[len(_TOKEN_PREFIX):]
-    return name if registry.exists(name) else None
-
-
-def _current_profile() -> Optional[str]:
-    return _profile_in(_request_profile.get())
-
-
-# From here on every "who is active" in app/ means "in this browser".
-registry.set_active_resolver(_current_profile)
+# Which profile THIS browser is logged into: a signed cookie, read for each
+# request by app.main's OneLogin. From here on every "who is active" in app/
+# means "in this browser".
+registry.set_active_resolver(one_login.request_profile)
 
 REFRESH_INTERVAL_SECONDS = 60
 
@@ -91,24 +63,6 @@ def _background_refresh_loop(stopped: threading.Event) -> None:
         stopped.wait(REFRESH_INTERVAL_SECONDS)
 
 
-def _cookie_token(scope) -> Optional[str]:
-    from starlette.requests import Request
-    return Request(scope).cookies.get(PROFILE_COOKIE)
-
-
-class _ProfileCookie:
-    """Plain ASGI, not BaseHTTPMiddleware: a ContextVar set here is copied
-    into the routes' worker threads."""
-
-    def __init__(self, app):
-        self.app = app
-
-    async def __call__(self, scope, receive, send):
-        if scope["type"] == "http":
-            _request_profile.set(_cookie_token(scope))
-        await self.app(scope, receive, send)
-
-
 def _install_session_routes(app) -> None:
     """Replaces the two desktop routes that act on the whole install
     (switching profile, logging out) with per-browser ones; every other
@@ -116,21 +70,17 @@ def _install_session_routes(app) -> None:
     activate_user. Spliced in at the FRONT of app.routes so they win over
     the originals and the catch-all SPA route.
 
-    dependencies=[Depends(require_auth)] is required here explicitly - a
-    fresh APIRouter knows nothing of the LAN password gate the other routers
-    get in app.main."""
+    The login gate (app.main's OneLogin) covers these like any other route."""
     import fastapi
-    from fastapi import Depends
 
     from app.api.account_login import ACCOUNT_COOKIE
     from app.api.users import ActivateIn, UserOut, _to_out
-    from app.security.auth import require_auth
 
-    router = fastapi.APIRouter(dependencies=[Depends(require_auth)])
+    router = fastapi.APIRouter()
 
     @router.post("/api/users/{username}/activate", response_model=UserOut)
     def _activate(
-        username: str, response: fastapi.Response, payload: ActivateIn = ActivateIn(),
+        username: str, request: fastapi.Request, response: fastapi.Response, payload: ActivateIn = ActivateIn(),
         account_session: Optional[str] = fastapi.Cookie(default=None),
     ):
         user = registry.get_user(username)
@@ -143,10 +93,20 @@ def _install_session_routes(app) -> None:
         if user.get("account"):
             if verify_token(account_session) != user["account"]:
                 raise fastapi.HTTPException(403, f"Log in to account {user['account']!r} first")
-        elif not registry.verify_password(username, payload.password or ""):
-            raise fastapi.HTTPException(403, "Incorrect password")
+        else:
+            host = request.client.host if request.client else None
+            if not one_login.fit_for_other_devices(user.get("password_hash"), payload.password or ""):
+                raise fastapi.HTTPException(403, "Set your own password for this profile in the main app first.")
+            try:
+                one_login.check(host, username)
+            except one_login.TooManyTries:
+                raise fastapi.HTTPException(429, one_login.TOO_MANY) from None
+            if not registry.verify_password(username, payload.password or ""):
+                one_login.wrong(host, username)
+                raise fastapi.HTTPException(403, "Incorrect password")
+            one_login.right(host)
         response.set_cookie(
-            PROFILE_COOKIE, create_token(_TOKEN_PREFIX + username),
+            one_login.PROFILE_COOKIE, one_login.profile_token(username),
             httponly=True, samesite="lax", max_age=TOKEN_TTL_SECONDS,
         )
         return _to_out(user, username)
@@ -154,7 +114,7 @@ def _install_session_routes(app) -> None:
     @router.post("/api/account/logout")
     def _logout(response: fastapi.Response):
         response.delete_cookie(ACCOUNT_COOKIE)
-        response.delete_cookie(PROFILE_COOKIE)
+        response.delete_cookie(one_login.PROFILE_COOKIE)
         return {"logged_out": True}
 
     app.routes[0:0] = router.routes
@@ -178,6 +138,11 @@ def _install_session_override(app) -> None:
     app.dependency_overrides[get_session] = _per_browser_session
 
 
+def _profile_of(scope) -> Optional[str]:
+    from starlette.requests import Request
+    return one_login.profile_in(Request(scope).cookies.get(one_login.PROFILE_COOKIE))
+
+
 _app = None
 _server = None
 
@@ -191,9 +156,8 @@ def build_app():
 
     _install_session_routes(app)
     _install_session_override(app)
-    app.add_middleware(_ProfileCookie)
     # Last added is outermost.
-    app.add_middleware(traffic.TrafficMiddleware, profile_of=lambda scope: _profile_in(_cookie_token(scope)))
+    app.add_middleware(traffic.TrafficMiddleware, profile_of=_profile_of)
     _app = app
     return app
 

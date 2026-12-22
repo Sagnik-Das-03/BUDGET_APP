@@ -96,15 +96,19 @@ class UserRegistry:
 
     def set_active_resolver(self, fn: Optional[Callable[[], Optional[str]]]) -> None:
         """Lets a host decide who is active per REQUEST instead of per
-        install. The Android host serves several browsers at once, each
-        logged into its own profile, so it answers from that browser's cookie
-        (android/app/src/main/python/server.py); every route that asks "who
-        is active" then works there unchanged. Never set on desktop."""
+        install. Several browsers can be logged in at once, each into its own
+        profile, so a host answers from that browser's cookie (the phone:
+        android/app/src/main/python/server.py; the desktop, for other devices:
+        app/main.py); every route that asks "who is active" works unchanged."""
         self._active_resolver = fn
 
     def get_active(self) -> Optional[str]:
         if self._active_resolver is not None:
             return self._active_resolver()
+        return self.stored_active()
+
+    def stored_active(self) -> Optional[str]:
+        """The profile open on this computer, whoever is asking."""
         return self._load().get("active")
 
     def get_db_file(self, username: str) -> Optional[str]:
@@ -409,37 +413,6 @@ class UserRegistry:
                 self._save(data)
                 return
         raise ValueError(f"User {username!r} not found")
-
-    # ---------- LAN auth (HTTP Basic gate on the whole app) ----------
-    # Separate from both accounts and tenants - this isn't "who's data am I
-    # looking at", it's "is this request even allowed to talk to the server
-    # at all" (see app/security/lan.py). Used to live as plaintext
-    # AUTH_USERNAME/AUTH_PASSWORD in .env, compared directly - moved here,
-    # hashed, for the same reason every other credential in this file is:
-    # a stray `cat .env`/screenshot/backup shouldn't hand over a working
-    # password. AUTH_USERNAME/AUTH_PASSWORD in .env are now consulted only
-    # once, to migrate an existing setup automatically (see app/main.py's
-    # on_startup) - set/change it from here on with the `set-lan-password`
-    # CLI command instead.
-
-    def get_lan_auth(self) -> Optional[dict]:
-        return self._load().get("lan_auth")
-
-    def set_lan_auth(self, username: str, password: str) -> None:
-        data = self._load()
-        data["lan_auth"] = {"username": username, "password_hash": _hash_password(password)}
-        self._save(data)
-
-    def clear_lan_auth(self) -> None:
-        data = self._load()
-        data.pop("lan_auth", None)
-        self._save(data)
-
-    def verify_lan_auth(self, username: str, password: str) -> bool:
-        auth = self.get_lan_auth()
-        if not auth:
-            return False
-        return hmac.compare_digest(username, auth["username"]) and _verify_password(password, auth["password_hash"])
 
     def ensure_admin_exists(self) -> bool:
         """First-run bootstrap: if the registry doesn't exist yet, a brand

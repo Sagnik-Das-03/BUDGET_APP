@@ -4,7 +4,7 @@
 # it here: the build refuses to pack it into the APK (see build.gradle.kts).
 /src/main/python/dashboard_credentials.json
 
-# Per-install state - the LAN password's salted hash (auth_glue.py), the
+# Per-install state - an old version's LAN password file (no longer read), the
 # registry mirrored from the manifest sheet (viewers.py), and every
 # profile's own SQLite file. None of this is source - it's all rebuilt
 # automatically from the sheets.

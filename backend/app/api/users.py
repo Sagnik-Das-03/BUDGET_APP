@@ -1,11 +1,12 @@
 import uuid
 from typing import Optional
 
-from fastapi import APIRouter, Body, Cookie, HTTPException
+from fastapi import APIRouter, Body, Cookie, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
-from app.security.account_session import verify_token
+from app.security import one_login
+from app.security.account_session import TOKEN_TTL_SECONDS, verify_token
 from app.core.config import settings
 from app.core.db import create_empty_db, db_file_size, delete_db_file, session_for, switch_active_db
 from app.imports.demo_data import seed_demo_data
@@ -183,12 +184,13 @@ def create_user(payload: CreateUserIn):
 
 @router.post("/{username}/activate", response_model=UserOut)
 def activate_user(
-    username: str, payload: ActivateIn = ActivateIn(),
+    username: str, request: Request, response: Response, payload: ActivateIn = ActivateIn(),
     account_session: Optional[str] = Cookie(default=None),
 ):
     db_file = registry.get_db_file(username)
     if not db_file:
         raise HTTPException(404, f"User {username!r} not found")
+    host = request.client.host if request.client else None
 
     # A tenant that belongs to an Account is gated by that account's own
     # login (see app/security/account_session.py) instead of a per-tenant password -
@@ -201,8 +203,26 @@ def activate_user(
     if owning_account:
         if verify_token(account_session) != owning_account:
             raise HTTPException(403, f"Log in to account {owning_account!r} first")
-    elif not registry.verify_password(username, payload.password or ""):
-        raise HTTPException(403, "Incorrect password")
+    else:
+        if one_login.other_device() and not one_login.fit_for_other_devices(
+                (registry.get_user(username) or {}).get("password_hash"), payload.password or ""):
+            raise HTTPException(403, "Set your own password for this profile on the computer first.")
+        try:
+            one_login.check(host, username)
+        except one_login.TooManyTries:
+            raise HTTPException(429, one_login.TOO_MANY) from None
+        if not registry.verify_password(username, payload.password or ""):
+            one_login.wrong(host, username)
+            raise HTTPException(403, "Incorrect password")
+        one_login.right(host)
+    if one_login.other_device():
+        # Another device opens it for itself; this computer's open profile stays.
+        response.set_cookie(one_login.PROFILE_COOKIE, one_login.profile_token(username),
+                            httponly=True, samesite="lax", max_age=TOKEN_TTL_SECONDS)
+        return UserOut(
+            username=username, is_active=True, db_size_bytes=db_file_size(db_file),
+            has_password=registry.has_password(username), account=owning_account,
+        )
     # Registry updated BEFORE switching the live engine: switch_active_db()
     # triggers scheduler.reload_for_active_user(), which reads
     # registry.get_active() to decide things like the legacy-spreadsheet-id

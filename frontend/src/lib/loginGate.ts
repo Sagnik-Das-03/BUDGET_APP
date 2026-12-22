@@ -14,6 +14,14 @@ export function hasPassedLoginGate(): boolean {
   }
 }
 
+export function clearLoginGate(): void {
+  try {
+    sessionStorage.removeItem(KEY);
+  } catch {
+    // see markLoginGatePassed
+  }
+}
+
 export function markLoginGatePassed(): void {
   try {
     sessionStorage.setItem(KEY, '1');

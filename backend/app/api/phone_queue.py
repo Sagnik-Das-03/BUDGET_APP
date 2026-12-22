@@ -16,7 +16,7 @@ from app.phone_link.wire import Refused
 from app.schemas import TransactionIn
 
 router = APIRouter(prefix="/api/phone_queue", tags=["phone queue"])
-# Without the LAN password: the desktop proves itself by the key it was linked
+# Without a login: the desktop proves itself by the key it was linked
 # with, and everything else is refused (see phone_link/host.py).
 link_router = APIRouter(tags=["phone queue"])
 

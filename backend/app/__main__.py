@@ -7,21 +7,14 @@ from typing import Optional
 import uvicorn
 
 from app.core.config import settings
-from app.security.user_registry import registry
 
 logger = logging.getLogger("budget_tracker.start")
 
 
 def host() -> str:
-    """Every address if SHARE_ON_WIFI is on and has a password, else only this
-    computer."""
-    if not settings.share_on_wifi:
-        return "127.0.0.1"
-    if not registry.get_lan_auth():
-        logger.warning("SHARE_ON_WIFI is on, but there is no password for it, so the app is open on this computer only. "
-                       "Set one: python -m app.cli set-lan-password --username <name>")
-        return "127.0.0.1"
-    return "0.0.0.0"
+    """Every address if SHARE_ON_WIFI is on, else only this computer. Other
+    devices log in with their account (app/security/one_login.py)."""
+    return "0.0.0.0" if settings.share_on_wifi else "127.0.0.1"
 
 
 def wifi_address() -> Optional[str]:
@@ -39,10 +32,8 @@ def addresses(chosen: str) -> str:
     lines = [f"This computer:  http://127.0.0.1:{settings.app_port}"]
     if chosen == "0.0.0.0":
         address = wifi_address()
-        lines.append(f"Other devices:  http://{address}:{settings.app_port}  (same Wi-Fi, asks for the password)" if address
+        lines.append(f"Other devices:  http://{address}:{settings.app_port}  (same Wi-Fi, log in with your account)" if address
                      else "Other devices:  not now, this computer isn't on a network")
-    elif settings.share_on_wifi:
-        lines.append("Other devices:  no, sharing has no password yet (python -m app.cli set-lan-password --username <name>)")
     else:
         lines.append("Other devices:  no, Wi-Fi sharing is off (SHARE_ON_WIFI in backend\\.env)")
     bar = "=" * 60

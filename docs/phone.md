@@ -26,16 +26,16 @@ them. The one thing you can add there is its queue.
    and copy it and `backend/app/` in first, so the phone is always built from
    the current code.
 6. Install it if you haven't yet, unlock it (biometric/
-   PIN), set a LAN password, add the key under Security > Google key (then
-   delete the file from the phone), start the server, then visit `http://<phone's
-   LAN IP>:8000` (shown with a Copy button) from any device on the same
-   network, entering the LAN password you set and then logging in to the
-   same account as on the desktop. Onboarded profiles show up automatically
+   PIN), add the key under Security > Google key (then delete the file from
+   the phone), start the server, then visit `http://<phone's LAN IP>:8000`
+   (shown with a Copy button) from any device on the same network and log in
+   to the same account as on the desktop. That's the only password: there's
+   no separate one for the Wi-Fi. Onboarded profiles show up automatically
    within a minute.
 
 To try the phone's version without a phone (made-up data, no Google account):
 `python tests/android_host.py 8123 <an empty folder>` from `backend`, then open
-`http://127.0.0.1:8123` (LAN password `lan`, account `Asha` / `asha-pw`,
+`http://127.0.0.1:8123` (account `Asha` / `asha-pw`,
 admin `admin-pw`). Type `on`, `yes` or `off` and Enter in its window to press
 the phone app's Desktop buttons.
 
@@ -56,12 +56,12 @@ which has its own Stop button), and:
   *Clear history* empties it. *Block* refuses a device by its network
   address until you unblock it, even after a restart.
 - *Refresh* reads the Sheets now; *Rebuild* deletes every profile stored on
-  the phone and reads it all again. The Google key and LAN password stay,
+  the phone and reads it all again. The Google key stays,
   and nothing is deleted if Google can't be reached.
 - *Theme* (the icon at the top) - System, Light or Dark for this screen. It
   follows the phone until you pick one. The dashboard has the same three
   choices, top right, kept per browser.
-- *Security* - change the LAN password, add or replace the Google key. The
+- *Security* - add or replace the Google key. The
   key is encrypted by the phone's keystore (`KeyVault.kt`).
 
 ## Queue on the phone, accept on the desktop
@@ -219,16 +219,12 @@ branch inside the application code itself:
   refreshes every viewer every 60s; Sheets API calls are rate-limited
   process-wide in `app/sheets/adapter.py` regardless of how many viewers are
   refreshing.
-- **A LAN password, set from the app itself, fails closed.** `app/security/auth.py`'s
-  existing Basic Auth gate (`require_auth`, already applied to every route)
-  gained `set_password_provider()` - a verify-function hook Android registers
-  at startup (`android/app/src/main/python/auth_glue.py`, a salted PBKDF2
-  hash set from the app's Security card, never over HTTP) so a
-  password change takes effect immediately, no restart. Unlike the desktop's
-  own optional, off-by-default static auth (untouched, still works exactly
-  as before when no provider is registered), this one refuses every request
-  with a 503 until a password has been set - it's reachable by anything on
-  the LAN, not just localhost.
+- **One login, no LAN password.** Every browser, the phone's own app
+  included, logs in with its account (or a profile's own password) before
+  any `/api/` call gets through: `app/security/one_login.py`, the same gate
+  the desktop puts in front of other devices. An account or profile without
+  a password of its own, or with the setup password, isn't let in. Wrong
+  passwords are limited: 10 per device in 5 minutes, 20 per account in 15.
 - **Onboarding stays a desktop-only action.** The phone has no "add viewer"
   capability at all. `app/sync/reports.py`'s `regenerate_viewer_manifest()`
   publishes every registered profile's name, spreadsheet id, account and

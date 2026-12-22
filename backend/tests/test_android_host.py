@@ -1,6 +1,5 @@
-"""The phone's real server, over HTTP: logins are per browser, can't be
-forged, and nothing but a login gets past read-only."""
-import base64
+"""The phone's real server, over HTTP: nothing before a login, logins are per
+browser, can't be forged, and nothing but a login gets past read-only."""
 import json
 import socket
 import subprocess
@@ -14,18 +13,17 @@ from pathlib import Path
 import pytest
 
 from app import main
-from tests.android_host import LAN_PASSWORD, ROOT
+from tests.android_host import ROOT
 
 pytestmark = pytest.mark.skipif(not (ROOT / "android").is_dir(), reason="no Android project in this checkout")
 
 
 class Browser:
-    def __init__(self, base: str, lan_password: str = LAN_PASSWORD):
+    def __init__(self, base: str):
         self.base = base
         self.jar = CookieJar()
         self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
-        self.headers = {"Content-Type": "application/json",
-                        "Authorization": "Basic " + base64.b64encode(f":{lan_password}".encode()).decode()}
+        self.headers = {"Content-Type": "application/json"}
 
     def call(self, method: str, path: str, body=None, cookie: str = ""):
         data = json.dumps(body).encode() if body is not None else None
@@ -80,17 +78,20 @@ def base(tmp_path_factory):
         log.close()
 
 
-def test_lan_password_still_guards_everything(base):
-    stranger = Browser(base, lan_password="wrong")
-    assert stranger.get("/api/account")[0] == 401
-    assert stranger.post("/api/users/Ravi/activate")[0] == 401
-    assert stranger.post("/api/account/login", {"username": "Asha", "password": "asha-pw"})[0] == 401
-    assert stranger.post("/api/account/logout")[0] == 401
+def test_nothing_before_a_login(base):
+    """No LAN password: the login is the only door, the phone's own app included."""
+    stranger = Browser(base)
+    for path in ("/api/users", "/api/transactions", "/api/dashboard/summary?range=all", "/api/sync/config",
+                 "/api/phone_queue", "/openapi.json"):
+        assert stranger.get(path)[0] == 401, path
+    assert stranger.get("/api/capabilities")[1]["read_only"] is True
+    assert stranger.post("/api/account/logout")[0] == 200
+    assert stranger.post("/api/users/admin/activate", {"password": "wrong"})[0] == 403
 
 
 def test_account_login_opens_its_own_profiles_only(base):
     b = Browser(base)
-    assert b.get("/api/dashboard/summary?range=all")[0] == 403  # nobody by default
+    assert b.get("/api/dashboard/summary?range=all")[0] == 401  # nobody by default
     assert [a["username"] for a in b.get("/api/account")[1]] == ["Asha", "Ravi"]
     assert b.post("/api/account/login", {"username": "Asha", "password": "nope"})[0] == 403
     assert b.post("/api/users/Asha-HDFC/activate")[0] == 403
@@ -119,21 +120,21 @@ def test_two_browsers_keep_their_own_profile(base):
 
 @pytest.mark.parametrize("cookie", ["viewer=Ravi", "profile_session=Ravi", "profile_session=profile.Ravi:9999999999:00"])
 def test_forged_cookies_open_nothing(base, cookie):
-    assert Browser(base).get("/api/transactions", cookie=cookie)[0] == 403
+    assert Browser(base).get("/api/transactions", cookie=cookie)[0] == 401
 
 
 def test_an_account_token_is_not_a_profile_token(base):
     b = Browser(base)
     b.post("/api/account/login", {"username": "Ravi", "password": "ravi-pw"})
     token = b.cookie("account_session")
-    assert Browser(base).get("/api/transactions", cookie=f"profile_session={token}")[0] == 403
+    assert Browser(base).get("/api/transactions", cookie=f"profile_session={token}")[0] == 401
 
 
 def test_logging_out_closes_the_profile(base):
     b = Browser(base)
     b.log_in("Ravi", "ravi-pw", "Ravi")
     assert b.post("/api/account/logout")[0] == 200
-    assert b.get("/api/transactions")[0] == 403
+    assert b.get("/api/transactions")[0] == 401
 
 
 def test_admin_and_docs_need_the_admin_password(base):
@@ -150,7 +151,7 @@ def test_admin_and_docs_need_the_admin_password(base):
     assert (stats["total_users"], stats["users_with_password"]) == (4, 4)
     assert b.get("/api/schema?profile=Ravi")[1]["profile"] == "Ravi"
     status, graph = b.get("/api/docs/registry")
-    assert status == 200 and graph["active"] == "admin" and graph["lan_password"] is True
+    assert status == 200 and graph["active"] == "admin" and graph["other_devices"] is True
 
 
 def test_hashes_never_leave_the_phone(base):
@@ -187,8 +188,9 @@ def test_every_page_request_works_on_the_phone(base):
 
 def test_features_file_reaches_the_phone(base):
     b = Browser(base)
-    features = b.get("/api/sync/config")[1]["features"]
+    features = b.get("/api/capabilities")[1]["features"]
     assert features["recurring"] is True and features["ai"] is False
+    b.log_in("Ravi", "ravi-pw", "Ravi")  # a stranger only hears "log in first"
     status, body = b.get("/api/llm/status")
     assert status == 404 and "features.yaml" in body["detail"]
 
@@ -243,7 +245,7 @@ import json, os, sys, threading, time, urllib.request
 sys.path[:0] = [r"{root}/backend", r"{root}/android/app/src/main/python"]
 os.environ.update(BUDGET_TRACKER_HOME=r"{home}", READ_ONLY_MODE="true", VIEWER_MANIFEST_SPREADSHEET_ID="manifest")
 sys.dont_write_bytecode = True
-import auth_glue, server, viewers
+import server, viewers
 from tests.android_host import FakeSheets, tabs
 def status(): return json.loads(viewers.status_json())
 
@@ -272,10 +274,8 @@ assert [p["transactions"] for p in status()["profiles"]] == counts
 fake.get_rows = real
 stray = viewers.BASE_DIR / "data" / "viewer_Gone.db"; stray.write_bytes(b"x")
 fake.data[("s3", "Transactions")] = fake.data[("s3", "Transactions")][:4]
-auth_glue.set_password("keep-me")
 viewers.rebuild_all()
 assert not stray.exists() and [p["transactions"] for p in status()["profiles"]] == [59, 59, 3]
-assert auth_glue.check_password("keep-me")
 
 # "Share on Wi-Fi" decides who can connect at all.
 real_start, listened = server.start_server, []

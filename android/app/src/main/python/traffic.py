@@ -5,7 +5,7 @@ hours, not a log of anyone's browsing - so paths aren't recorded, only counts.
 Blocked devices are the exception: that list is a file, so a block outlives a
 restart. It goes by network address, which every browser on a device shares. A
 router can hand a device a new address later, so it's a way to turn someone
-away, not a replacement for changing the LAN password.
+away, not a replacement for a good account password.
 """
 import ipaddress
 import json
@@ -95,8 +95,7 @@ def clear_history() -> None:
         _devices.clear()
 
 
-def record(ip: str, user_agent: str, profile: Optional[str] = None,
-           wrong_lan_password: Optional[bytes] = None, wrong_login: bool = False) -> None:
+def record(ip: str, user_agent: str, profile: Optional[str] = None, wrong_login: bool = False) -> None:
     """`profile` is None when the request says nothing about who is logged in."""
     now = time.time()
     with _lock:
@@ -105,17 +104,11 @@ def record(ip: str, user_agent: str, profile: Optional[str] = None,
         if device is None:
             if len(_devices) >= MAX_DEVICES:
                 del _devices[min(_devices, key=lambda k: _devices[k]["last_seen"])]
-            device = _devices[key] = {"first_seen": now, "requests": 0, "wrong_passwords": 0, "profile": "",
-                                      "last_wrong": None}
+            device = _devices[key] = {"first_seen": now, "requests": 0, "wrong_passwords": 0, "profile": ""}
         device["last_seen"] = now
         device["requests"] += 1
-        # A page sends the same wrong LAN password with every request it makes,
-        # so a repeat isn't another guess. Only its hash is kept.
-        wrong = hash(wrong_lan_password) if wrong_lan_password else None
-        if wrong_login or (wrong is not None and wrong != device["last_wrong"]):
+        if wrong_login:
             device["wrong_passwords"] += 1
-        if wrong is not None:
-            device["last_wrong"] = wrong
         if profile is not None:
             device["profile"] = profile
 
@@ -127,7 +120,7 @@ def snapshot() -> list[dict]:
         rows = [
             {"ip": ip, "device": device, "loopback": _is_loopback(ip), "blocked": ip in blocked,
              "active": ip not in blocked and now - d["last_seen"] < ACTIVE_SECONDS,
-             **{k: v for k, v in d.items() if k != "last_wrong"}}
+             **d}
             for (ip, device), d in _devices.items()
         ]
         # Still listed after the history is cleared, or it couldn't be undone.
@@ -172,14 +165,12 @@ class TrafficMiddleware:
         try:
             await self.app(scope, receive, watch)
         finally:
-            headers = dict(scope["headers"])
             path = scope["path"]
             is_api = path.startswith("/api/")
-            # /api/account/me also answers 401 for "not logged in yet".
-            refused = is_api and status == 401 and path != "/api/account/me"
             record(
                 ip, agent,
                 profile=(self.profile_of(scope) or "") if is_api and status < 400 else None,
-                wrong_lan_password=headers.get(b"authorization") if refused else None,
-                wrong_login=status == 403 and path in ("/api/account/login", "/api/users/admin/activate"),
+                # A wrong account or profile password (a missing account answers 404).
+                wrong_login=status in (403, 404) and (path == "/api/account/login" or
+                                                      (path.startswith("/api/users/") and path.endswith("/activate"))),
             )

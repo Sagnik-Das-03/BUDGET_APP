@@ -38,9 +38,9 @@ class Settings(BaseSettings):
     auth_username: str = ""
     auth_password: str = ""
     app_port: int = 8000
-    # Lets other devices on the same Wi-Fi open the desktop app. They are asked
-    # for the password from `set-lan-password`; without one it stays off. See
-    # app/__main__.py and app/security/lan.py.
+    # Lets other devices on the same Wi-Fi open the desktop app. They log in
+    # with their account, each into its own profile. See app/__main__.py and
+    # app/security/one_login.py.
     share_on_wifi: bool = False
     # Directory holding .litertlm model files for local AI features (see app/llm/).
     # Empty = default to backend/models.

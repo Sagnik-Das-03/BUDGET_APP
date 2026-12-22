@@ -11,10 +11,11 @@ import uuid
 from typing import Optional
 
 import fastapi
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from app.money import currency
+from app.security import one_login
 from app.security.account_session import TOKEN_TTL_SECONDS, create_token, verify_token
 from app.api.users import _require_admin
 from app.core.db import create_empty_db, db_file_size, delete_db_file, session_for
@@ -220,11 +221,22 @@ def permanently_delete_account(username: str, admin_password: Optional[str] = fa
 
 
 @router.post("/login", response_model=AccountOut)
-def login(payload: AccountLoginIn, response: Response):
+def login(payload: AccountLoginIn, request: Request, response: Response):
+    host = request.client.host if request.client else None
+    try:
+        one_login.check(host, payload.username)
+    except one_login.TooManyTries:
+        raise HTTPException(429, one_login.TOO_MANY) from None
     if not registry.account_exists(payload.username):
+        one_login.wrong(host, payload.username)
         raise HTTPException(404, f"Account {payload.username!r} not found")
+    if one_login.other_device() and not one_login.fit_for_other_devices(
+            (registry.get_account(payload.username) or {}).get("password_hash"), payload.password):
+        raise HTTPException(403, "Set your own password for this account on the computer first.")
     if not registry.verify_account_password(payload.username, payload.password):
+        one_login.wrong(host, payload.username)
         raise HTTPException(403, "Incorrect password")
+    one_login.right(host)
     token = create_token(payload.username)
     # Not Secure=True - this app is served over plain http:// on localhost/
     # LAN by default (see docs/phone.md), and Secure would silently stop the
@@ -236,6 +248,7 @@ def login(payload: AccountLoginIn, response: Response):
 @router.post("/logout")
 def logout(response: Response):
     response.delete_cookie(ACCOUNT_COOKIE)
+    response.delete_cookie(one_login.PROFILE_COOKIE)
     return {"logged_out": True}
 
 

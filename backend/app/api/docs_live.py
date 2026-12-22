@@ -18,7 +18,7 @@ from fastapi.routing import APIRoute
 from sqlalchemy import func, inspect, select
 
 from app import models
-from app.security.auth import has_password_provider
+from app.security import one_login
 from app.core.config import BASE_DIR, settings
 from app.core.db import Base, _db_path_for, db_file_size, session_for
 from app.repositories.app_settings import (
@@ -117,7 +117,7 @@ def registry_graph():
     return {
         "registry_file": "data/users_registry.yaml",
         "active": active,
-        "lan_password": has_password_provider() or bool(registry.get_lan_auth()),
+        "other_devices": one_login.applies(),  # they log in with their account (app/security/one_login.py)
         "secrets": {
             "credentials_key": (data_dir / ".credentials_key").exists(),
             "account_session_secret": (data_dir / ".account_session_secret").exists(),

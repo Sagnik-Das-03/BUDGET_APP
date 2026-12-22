@@ -14,7 +14,6 @@ from datetime import date, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-LAN_PASSWORD = "lan"
 MANIFEST = "manifest"
 
 
@@ -93,13 +92,11 @@ def main(port: int, home: str) -> None:
     # backend/app first: the phone's folder holds its own (possibly older) copy.
     sys.path[:0] = [str(ROOT / "backend"), str(ROOT / "android" / "app" / "src" / "main" / "python")]
     sys.dont_write_bytecode = True  # the phone folder is bundled as-is
-    import auth_glue
     import server
     import viewers
     fake = FakeSheets(tabs())
     viewers._google_key = "fake"
     viewers._sheets_client = lambda: fake
-    auth_glue.set_password(LAN_PASSWORD)
     viewers.refresh_all()
     threading.Thread(target=_phone_screen, daemon=True).start()
     server.start_server(host="127.0.0.1", port=port)

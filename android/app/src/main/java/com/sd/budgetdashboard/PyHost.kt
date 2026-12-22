@@ -63,9 +63,9 @@ object PyHost {
     private fun module(name: String): PyObject = Python.getInstance().getModule(name)
 
     /**
-     * Earlier versions kept the LAN password, and a plain copy of the Google
-     * key, in a folder Chaquopy wipes when an updated app first starts Python.
-     * Rescue both before that happens; the key goes straight into the vault.
+     * Earlier versions kept a plain copy of the Google key in a folder
+     * Chaquopy wipes when an updated app first starts Python. Rescue it
+     * before that happens, straight into the vault.
      */
     private fun adoptOldFiles(context: Context) {
         val old = File(context.filesDir, "chaquopy/AssetFinder/app")
@@ -75,22 +75,11 @@ object PyHost {
                 if (!KeyVault.exists(context, KeyVault.GOOGLE)) KeyVault.save(context, KeyVault.GOOGLE, key.readText())
                 key.delete()
             }
-            val password = File(old, "auth_config.json")
-            val target = File(context.filesDir, "budget/auth_config.json")
-            if (password.exists() && !target.exists()) {
-                target.parentFile?.mkdirs()
-                password.copyTo(target)
-            }
         } catch (e: Exception) {
             Log.e("PyHost", "Couldn't carry over the previous version's files", e)
         }
     }
 
-    fun isPasswordSet(): Boolean = module("auth_glue").callAttr("is_password_set").toBoolean()
-
-    fun setPassword(password: String) {
-        module("auth_glue").callAttr("set_password", password)
-    }
 
     /** Checks the file first: a wrong one throws and leaves the stored key alone. */
     fun setGoogleKey(context: Context, text: String) {

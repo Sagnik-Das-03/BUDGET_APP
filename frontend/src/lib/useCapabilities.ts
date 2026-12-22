@@ -5,11 +5,10 @@ import type { Feature } from './types';
 // One frontend build serves both the desktop app and the phone's read-only
 // server (android/app/src/main/python/server.py). This is the single source
 // of truth for what the one we're talking to offers: `readOnly` for editing,
-// `has(feature)` for everything switched in backend/app/core/features.yaml. Read
-// off the ['syncConfig'] request LanPasswordGate already made, so it costs
-// nothing and is loaded before any page renders.
+// `has(feature)` for everything switched in backend/app/core/features.yaml.
+// /api/capabilities answers before a login too, so the login screen can ask.
 export function useCapabilities() {
-  const config = useQuery({ queryKey: ['syncConfig'], queryFn: api.syncConfig });
+  const config = useQuery({ queryKey: ['capabilities'], queryFn: api.capabilities, staleTime: Infinity });
   return {
     readOnly: config.data?.read_only ?? false,
     has: (feature: Feature) => config.data?.features[feature] ?? false,

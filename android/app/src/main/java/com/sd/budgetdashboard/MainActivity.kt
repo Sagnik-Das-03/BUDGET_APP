@@ -26,7 +26,6 @@ import com.sd.budgetdashboard.ui.DashboardScreen
 import com.sd.budgetdashboard.ui.HomeScreen
 import com.sd.budgetdashboard.ui.LoadingScreen
 import com.sd.budgetdashboard.ui.LockScreen
-import com.sd.budgetdashboard.ui.SetPasswordScreen
 import com.sd.budgetdashboard.ui.theme.BudgetDashboardTheme
 import com.sd.budgetdashboard.ui.theme.ThemeChoice
 import kotlinx.coroutines.Dispatchers
@@ -40,11 +39,10 @@ class MainActivity : FragmentActivity() {
     // banking-app-style re-prompt, not just a one-time gate at process start.
     private var unlocked by mutableStateOf(false)
 
-    // Null while Python loads, which takes a moment on a cold start. The LAN
-    // password is separate from the lock above: that guards this screen, the
-    // password guards the server every other device talks to, which refuses
-    // everything until one is set - so it's asked for before anything else.
-    private var passwordSet by mutableStateOf<Boolean?>(null)
+    // False while Python loads, which takes a moment on a cold start. The lock
+    // above guards this screen; browsers, this phone's own included, log in
+    // with their account (app/security/one_login.py).
+    private var ready by mutableStateOf(false)
     private var loadError by mutableStateOf<String?>(null)
     private var message by mutableStateOf<String?>(null)
 
@@ -81,10 +79,8 @@ class MainActivity : FragmentActivity() {
 
         lifecycleScope.launch {
             try {
-                passwordSet = withContext(Dispatchers.IO) {
-                    PyHost.start(this@MainActivity)
-                    PyHost.isPasswordSet()
-                }
+                withContext(Dispatchers.IO) { PyHost.start(this@MainActivity) }
+                ready = true
             } catch (e: Exception) {
                 Log.e("MainActivity", "Python failed to start", e)
                 loadError = e.userMessage()
@@ -104,8 +100,7 @@ class MainActivity : FragmentActivity() {
             BudgetDashboardTheme(dark) {
                 when {
                     !unlocked -> LockScreen(onUnlock = { authenticate() })
-                    passwordSet == null -> LoadingScreen(loadError)
-                    passwordSet == false -> SetPasswordScreen(onSaved = { passwordSet = true })
+                    !ready -> LoadingScreen(loadError)
                     dashboardOpen -> DashboardScreen(dashboard, dark, onHome = { dashboardOpen = false })
                     else -> HomeScreen(
                         message = message,
