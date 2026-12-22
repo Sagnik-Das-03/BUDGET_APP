@@ -1,10 +1,12 @@
 from datetime import date as date_type
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.dashboard import calculations as calc
 from app.dashboard import forecast as forecasting
+from app.dashboard import unusual as unusual_spending
 from app.core.db import get_session
 from app.core.utils import period_key_for
 from typing import Optional
@@ -122,3 +124,22 @@ def budget_alerts(period_key: Optional[str] = None, threshold: float = 0.9, sess
 def forecast(session: Session = Depends(get_session)):
     """Where the current month is heading; `ready` is false without two full months to learn from."""
     return forecasting.month_end(session)
+
+
+@router.get("/unusual")
+def unusual(session: Session = Depends(get_session)):
+    """This month's spending far above what that merchant (or category) usually costs."""
+    start, end = calc.range_this_month(date_type.today())
+    return {"items": unusual_spending.unusual(session, start, end)}
+
+
+class UnusualDismissIn(BaseModel):
+    transaction_id: str = Field(min_length=1, max_length=32)
+
+
+@router.post("/unusual/dismiss")
+def dismiss_unusual(payload: UnusualDismissIn, session: Session = Depends(get_session)):
+    """"Fine": that one isn't shown again."""
+    unusual_spending.dismiss(session, payload.transaction_id)
+    session.commit()
+    return {"dismissed": True}

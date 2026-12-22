@@ -295,6 +295,29 @@ leaves transfers out of its totals too.
 | `backend/app/api/category_groups.py`, `api/kpis.py` | the routes, including `/api/kpis/values` |
 | `frontend/src/components/CategoryGroupsCard.tsx`, `CustomKpisCard.tsx` | the two Settings sections |
 
+### Unusual spending
+
+*Needs attention* on the Dashboard lists up to 5 of this month's expenses that
+cost far more than usual, the biggest jump first. A row is compared with earlier
+rows of the same merchant: the same words in the description, so
+`UPI/4471/ZOMATO LTD` and `UPI/9921/ZOMATO LTD` are one merchant, as in the
+import's memory. It is flagged at 2.5× the merchant's usual amount. Without 3
+earlier rows of that merchant it is compared with its category instead, at 3×,
+since a category holds all kinds of amounts. "Usual" is the median of the last
+365 days, so one big earlier bill doesn't raise it. It also has to be at least
+300 more than usual, so ₹20 tea that became ₹200 isn't news.
+
+Only spending counts: income, transfers and set-aside categories (SIP, Savings)
+are left out. *See it* opens that day in Transactions. *Fine* hides that row for
+good (the setting `unusual_dismissed`, the last 200). It is a plain rule, not the
+AI, so it is quick enough for every Dashboard load.
+
+| Where | What it does |
+|---|---|
+| `backend/app/dashboard/unusual.py` | the rule and Fine |
+| `backend/app/api/dashboard.py` | `GET /api/dashboard/unusual`, `POST /api/dashboard/unusual/dismiss` |
+| `frontend/src/components/AttentionList.tsx` | the rows in Needs attention |
+
 ## Known limits
 
 These describe the desktop app. The phone already tracks the open profile per
