@@ -96,6 +96,14 @@ Helpers along the way:
   fingerprint, so it shows only those accounts' profile and category names,
   never amounts, and can only add to the queue. A locked phone has to be
   unlocked first.
+- **One line is enough.** Quick add opens on a single box: type `chai 20`,
+  `uber 245 yesterday`, `+5000 freelance` or `rent 15k 1/12` and it fills in
+  the amount (the last number; `+` is income, `k` is thousand), the date
+  (today, yesterday, a weekday or d/m) and the description. The fields below
+  show what it read and can still be changed. Enter adds it.
+- **A home-screen widget**: long-press the home screen, *Widgets*, *Budget
+  Tracker*, *Quick add*. Tap the bar for an expense or *+ Income* for income;
+  Quick add opens with the keyboard up. Like the tile it shows no data.
 - **Possible duplicates are marked** on the desktop: same type and amount, two
   days apart at most, in the same profile. It's a warning; you can still accept.
 - **An evening reminder** on the phone, between 8 and 9 pm, if something hasn't been

@@ -74,6 +74,7 @@ import com.sd.budgetdashboard.R
 import com.sd.budgetdashboard.dayLabel
 import com.sd.budgetdashboard.dayOf
 import com.sd.budgetdashboard.formatDay
+import com.sd.budgetdashboard.readLine
 import com.sd.budgetdashboard.userMessage
 import java.util.Calendar
 import kotlinx.coroutines.Dispatchers
@@ -82,7 +83,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun QuickAddSheet(onClose: () -> Unit, onOpenApp: () -> Unit, onSaved: () -> Unit) {
+fun QuickAddSheet(onClose: () -> Unit, onOpenApp: () -> Unit, onSaved: () -> Unit, startIncome: Boolean = false) {
     val context = LocalContext.current
     val accounts = remember { QuickAdd.accounts(context) }
     val still = remember { MutableInteractionSource() }
@@ -100,7 +101,7 @@ fun QuickAddSheet(onClose: () -> Unit, onOpenApp: () -> Unit, onSaved: () -> Uni
                 Modifier.verticalScroll(rememberScrollState()).padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (accounts.isEmpty()) NotSetUp(onOpenApp) else Form(accounts, onSaved)
+                if (accounts.isEmpty()) NotSetUp(onOpenApp) else Form(accounts, onSaved, startIncome)
             }
         }
     }
@@ -119,7 +120,7 @@ private fun Title(text: String) =
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Form(accounts: List<String>, onSaved: () -> Unit) {
+private fun Form(accounts: List<String>, onSaved: () -> Unit, startIncome: Boolean) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
@@ -130,7 +131,10 @@ private fun Form(accounts: List<String>, onSaved: () -> Unit) {
     var saving by remember { mutableStateOf(false) }
     var amount by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
-    var income by rememberSaveable { mutableStateOf(false) }
+    var income by rememberSaveable { mutableStateOf(startIncome) }
+    // "chai 20 yesterday": fills the fields below, which can still be changed.
+    var line by rememberSaveable { mutableStateOf("") }
+    var dayFromLine by rememberSaveable { mutableStateOf(false) }
     var chosenProfile by rememberSaveable { mutableStateOf<String?>(null) }
     var chosenCategory by rememberSaveable { mutableStateOf<String?>(null) }
     val today = remember { dayOf(Calendar.getInstance()) }
@@ -218,6 +222,28 @@ private fun Form(accounts: List<String>, onSaved: () -> Unit) {
             Text(dayLabel(day, today))
         }
     }
+    TextField(
+        value = line,
+        onValueChange = { typed ->
+            line = typed.take(300)
+            val read = readLine(line, today)
+            description = read.description
+            amount = read.amount ?: ""
+            read.income?.let { income = it }
+            if (read.day != null) {
+                day = read.day
+                dayFromLine = true
+            } else if (dayFromLine) {
+                day = today
+                dayFromLine = false
+            }
+        },
+        placeholder = { Text("chai 20 · uber 245 yesterday") }, singleLine = true,
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { save() }),
+        shape = FieldShape, colors = fieldColors(),
+        modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "One line" },
+    )
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         listOf("Expense", "Income").forEachIndexed { i, label ->
             SegmentedButton(
@@ -249,7 +275,7 @@ private fun Form(accounts: List<String>, onSaved: () -> Unit) {
         textStyle = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
         shape = FieldShape, colors = fieldColors(),
-        modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Amount" },
+        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Amount" },
     )
     TextField(
         value = description, onValueChange = { description = it.take(255) },

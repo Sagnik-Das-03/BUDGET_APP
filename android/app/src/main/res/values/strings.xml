@@ -1,4 +1,10 @@
 <resources>
     <string name="app_name">Budget Tracker</string>
     <string name="quick_add_tile">Add expense</string>
+    <string name="widget_hint">chai 20 · uber 245 yesterday</string>
+    <string name="widget_income">+ Income</string>
+    <string name="widget_add_expense">Add an expense</string>
+    <string name="widget_add_income">Add income</string>
+    <string name="widget_label">Quick add</string>
+    <string name="widget_description">Type one line, like chai 20, and it\'s in your queue</string>
 </resources>
