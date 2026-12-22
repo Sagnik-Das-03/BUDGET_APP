@@ -133,6 +133,9 @@ def format_transactions_header(sheets: GoogleSheetsService, spreadsheet_id: str)
     sheets.clear_conditional_formats(spreadsheet_id, sheet_id)
 
 
+CHART_ROWS = 20  # a 360-pixel chart covers about 18 rows
+
+
 def _rewrite_tab(sheets: GoogleSheetsService, spreadsheet_id: str, tab_name: str, grid: list[list],
                   header_rows0: list[tuple[int, int]], currency_ranges: list[tuple[int, int, int, int]],
                   chart_specs: list[dict], money: str = "") -> int:
@@ -147,8 +150,10 @@ def _rewrite_tab(sheets: GoogleSheetsService, spreadsheet_id: str, tab_name: str
     sheets.batch_format(spreadsheet_id, [
         *({"deleteEmbeddedObject": {"objectId": i}} for i in sheets.get_chart_ids(spreadsheet_id, sheet_id)),
         formatting.clear_format_request(sheet_id),
-        # Room for a chart next to the rows as well.
-        formatting.resize_request(sheet_id, max(len(grid) + 5, 40), max(16, *(len(row) for row in grid))),
+        # Room for each chart as well, wherever it sits: Google refuses a chart
+        # anchored below the last row, so a short tab with one far down failed.
+        formatting.resize_request(sheet_id, max(len(grid) + 5, 40, *(s["anchor_row0"] + CHART_ROWS for s in chart_specs)),
+                                  max(16, *(len(row) for row in grid))),
     ])
     sheets.clear_and_write(spreadsheet_id, tab_name, grid)
 

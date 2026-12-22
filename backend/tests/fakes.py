@@ -19,6 +19,7 @@ class FakeGoogleSheetsService:
         self.charts: dict[int, list[int]] = {}
         self._next_chart_id = 1
         self.conditional_formats: dict[int, int] = {}
+        self.row_counts: dict[int, int] = {}  # set by a resize, as on Google
         self.spreadsheets: dict[str, str] = {}
         self.shares: list[tuple] = []
 
@@ -90,8 +91,15 @@ class FakeGoogleSheetsService:
 
     def batch_format(self, spreadsheet_id: str, requests: list[dict]) -> None:
         for req in requests:
+            grid = req.get("updateSheetProperties", {}).get("properties", {})
+            if "rowCount" in grid.get("gridProperties", {}):
+                self.row_counts[grid["sheetId"]] = grid["gridProperties"]["rowCount"]
             if "addChart" in req:
-                sheet_id = req["addChart"]["chart"]["spec"].get("_sheet_id")
+                # Google refuses the whole batch for a chart below the tab's last row.
+                cell = req["addChart"]["chart"]["position"]["overlayPosition"]["anchorCell"]
+                rows = self.row_counts.get(cell["sheetId"])
+                if rows is not None and cell["rowIndex"] >= rows:
+                    raise ValueError(f"GridCoordinate.rowIndex[{cell['rowIndex']}] is after last row in grid[{rows - 1}]")
             if "deleteEmbeddedObject" in req:
                 obj_id = req["deleteEmbeddedObject"]["objectId"]
                 for sid, ids in self.charts.items():

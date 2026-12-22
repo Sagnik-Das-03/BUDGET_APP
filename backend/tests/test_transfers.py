@@ -311,3 +311,18 @@ def test_flows_count_each_transfer_once(two):
         assert [f["total"] for f in transfers.flows(s, "Asha-HDFC", TODAY - timedelta(days=2), TODAY)] == [100]
     with db.session_for("Asha-SBI.db") as s:
         assert [(f["to"], f["total"]) for f in transfers.flows(s, "Asha-SBI")] == [("Asha-HDFC", 50)]
+
+
+def test_a_short_dashboard_tab_has_room_for_its_charts(session):
+    """Transfers left a profile with one month of income and spending, so its
+    Dashboard tab came out shorter than where the budget chart sits."""
+    from app.repositories.budgets import BudgetRepository
+    from app.sync.reports import regenerate_dashboard
+    cats = CategoryRepository(session)
+    TransactionRepository(session).create(date=date.today(), description="Misc", amount=5000, transaction_type=OUT,
+                                          category=cats.add("Other"), account=AccountRepository(session).resolve(None))
+    BudgetRepository(session).set_goal(cats.add("Other"), 4000)
+    session.commit()
+    sheets = FakeGoogleSheetsService()
+    regenerate_dashboard(session, sheets, "sheet")  # raised like Google before
+    assert sheets.row_counts[sheets.sheets["Dashboard"]] >= 49 + 18
