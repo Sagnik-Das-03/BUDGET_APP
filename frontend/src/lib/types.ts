@@ -704,6 +704,9 @@ export interface PhoneQueue {
   link: { desktop: string; nearby: boolean; seconds_left: number };
   profiles: { name: string; currency: Currency; categories: { name: string; is_income: boolean }[]; accounts: string[] }[];
   items: (QueuedTransaction & { state: QueueState; created_at: number })[];
+  /** Repeating payments due by today and not paid yet (backend/app/phone_link/entry.py). */
+  due: { profile: string; key: string; description: string; amount: number; category: string;
+    transaction_type: 'Income' | 'Expense'; day: number }[];
 }
 
 export type Feature =

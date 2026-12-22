@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.api.account_view import logged_in_account
 from app.core.config import BASE_DIR
@@ -30,12 +30,19 @@ class SearchIn(BaseModel):
     on: bool
 
 
+class DueIn(BaseModel):
+    profile: str
+    key: str = Field(max_length=400)
+    add: bool
+
+
 def _view(account: str) -> dict:
     queue.settle_filed(account, entry.already_there)
     link = host.status()
     return {
         "link": {"desktop": link["desktop"], "nearby": link["nearby"], "seconds_left": link["seconds_left"]},
         "profiles": entry.profiles(account),
+        "due": entry.due(account),
         "items": [{"id": i["id"], "profile": i["profile"], "state": i["state"], "created_at": i["created_at"],
                    **i["transaction"]} for i in queue.items_for(account)],
     }
@@ -68,6 +75,18 @@ def add(payload: QueueIn, account: str = Depends(logged_in_account)):
         raise HTTPException(409, str(e)) from e
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
+    return _view(account)
+
+
+@router.post("/due")
+def answer_due(payload: DueIn, account: str = Depends(logged_in_account)):
+    """A repeating payment that is due: queue it, or not this month."""
+    try:
+        entry.answer_due(account, payload.profile, payload.key, payload.add)
+    except LookupError as e:
+        raise HTTPException(409, str(e)) from e
+    except OverflowError as e:
+        raise HTTPException(409, str(e)) from e
     return _view(account)
 
 

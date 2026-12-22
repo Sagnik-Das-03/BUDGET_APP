@@ -82,6 +82,11 @@ before adding anything.
 
 Helpers along the way:
 
+- **Due now** lists what usually goes out or comes in by now and isn't in this
+  month yet: rent, salary, bills (found the same way as the desktop's
+  *Recurring* page). *Add* queues it dated today with its usual amount and
+  category; *✕* hides it until next month. Anything marked "doesn't repeat" on
+  the desktop stays out.
 - **The category fills itself in** from what that profile filed the same
   description under before. Choosing one yourself always wins.
 - **Quick add** skips the dashboard: an *Add expense* tile in the phone's quick

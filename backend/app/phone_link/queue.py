@@ -25,6 +25,22 @@ _file = JsonFile(BASE_DIR / "data" / "phone_queue.json", {"items": []})
 _lock = threading.Lock()
 
 
+_skipped = JsonFile(BASE_DIR / "data" / "phone_queue_skipped.json", {})
+
+
+def skipped(account: str, month: str) -> set[str]:
+    """Repeating payments answered "not this month", as profile|series."""
+    return set(_skipped.read().get(account, {}).get(month, []))
+
+
+def skip(account: str, month: str, what: str) -> None:
+    with _lock:
+        data = _skipped.read()
+        # Only this month counts: earlier answers are forgotten.
+        data[account] = {month: sorted(set(data.get(account, {}).get(month, [])) | {what})}
+        _skipped.write(data)
+
+
 def _save(items: list[dict]) -> None:
     old = time.time() - KEEP_ANSWERED_SECONDS
     _file.write({"items": [i for i in items if i["state"] in OPEN or i["answered_at"] > old]})

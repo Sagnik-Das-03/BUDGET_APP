@@ -457,6 +457,8 @@ export const api = {
   queueSend: () => request<PhoneQueue>('/api/phone_queue/send', { method: 'POST' }),
   queueSearch: (on: boolean) => request<PhoneQueue>('/api/phone_queue/search', { method: 'POST', body: JSON.stringify({ on }) }),
   queueRemove: (id: string) => request<PhoneQueue>(`/api/phone_queue/${id}/remove`, { method: 'POST' }),
+  queueDue: (profile: string, key: string, add: boolean) =>
+    request<PhoneQueue>('/api/phone_queue/due', { method: 'POST', body: JSON.stringify({ profile, key, add }) }),
   /** Seals the queue for the linked desktop and returns it as a file. */
   queueFile: async (): Promise<{ file: File; queue: PhoneQueue }> => {
     const made = await request<PhoneQueue & { name: string }>('/api/phone_queue/file', { method: 'POST' });
