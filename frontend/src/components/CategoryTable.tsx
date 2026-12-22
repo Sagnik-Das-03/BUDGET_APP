@@ -80,6 +80,12 @@ export function CategoryTable({ tree, budgets, split, range, dateBounds, shownDa
   const hasBudget = rows.some((r) => r.budget), hasChange = rows.some((r) => r.change), hasUsual = rows.some((r) => r.usual);
   const widest = Math.max(1, ...rows.map((r) => Math.max(r.spent, r.budget?.goal ?? 0)));
   const changed = spending.reduce((sum, r) => sum + (r.change?.delta_abs ?? 0), 0);
+  // Why: the categories that moved most the same way as the total, and the
+  // biggest one that went the other way.
+  const movers = spending.filter((r) => Math.abs(r.change?.delta_abs ?? 0) >= 0.5)
+    .sort((a, b) => Math.abs(b.change!.delta_abs) - Math.abs(a.change!.delta_abs));
+  const drivers = Math.abs(changed) < 0.5 ? [] : movers.filter((r) => Math.sign(r.change!.delta_abs) === Math.sign(changed)).slice(0, 3);
+  const against = Math.abs(changed) < 0.5 ? undefined : movers.find((r) => Math.sign(r.change!.delta_abs) === -Math.sign(changed));
 
   const option = useMemo<EChartsOption>(() => {
     const written = amountsFor(revealed);
@@ -133,6 +139,8 @@ export function CategoryTable({ tree, budgets, split, range, dateBounds, shownDa
   }, [tree, view, t, revealed]);
 
   const toggle = (name: string) => setOpen(name === open ? null : name);
+  /** Opens one category in the table, from the sentence above it. */
+  const show = (name: string) => { setView('table'); setOpen(name); };
   function pressed(p: { name?: string; treePathInfo?: { name: string }[] }) {
     const name = p.treePathInfo && p.treePathInfo.length > 1 ? p.treePathInfo[1].name : p.name;
     if (name) toggle(name);
@@ -249,7 +257,14 @@ export function CategoryTable({ tree, budgets, split, range, dateBounds, shownDa
         </div>
         {hasChange && (
           <p className="text-sm text-muted-foreground">
-            {Math.abs(changed) < 0.5 ? 'As much spent as' : <><span className="font-semibold text-foreground">{money(Math.abs(changed))} {changed > 0 ? 'more' : 'less'}</span> spent than</>} in the same days of {THAN[range]}.
+            {Math.abs(changed) < 0.5 ? 'As much spent as' : <><span className="font-semibold text-foreground">{money(Math.abs(changed))} {changed > 0 ? 'more' : 'less'}</span> spent than</>} in the same days of {THAN[range]}
+            {drivers.length > 0 && <>, mostly {drivers.map((r, i) => (
+              <Fragment key={r.name}>
+                {i > 0 && (i === drivers.length - 1 ? ' and ' : ', ')}
+                <Mover name={r.name} delta={r.change!.delta_abs} revealed={revealed} onOpen={() => show(r.name)} />
+              </Fragment>
+            ))}</>}.
+            {against && <> <Mover name={against.name} delta={against.change!.delta_abs} revealed={revealed} onOpen={() => show(against.name)} /> went the other way.</>}
           </p>
         )}
       </CardHeader>
@@ -304,5 +319,15 @@ export function CategoryTable({ tree, budgets, split, range, dateBounds, shownDa
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/** A category in the sentence on what changed: its name opens it below. */
+function Mover({ name, delta, revealed, onOpen }: { name: string; delta: number; revealed: boolean; onOpen: () => void }) {
+  return (
+    <span className="whitespace-nowrap">
+      <button type="button" onClick={onOpen} className="text-foreground underline decoration-dotted underline-offset-2">{name}</button>{' '}
+      <span className={delta > 0 ? 'text-destructive' : 'text-emerald-700 dark:text-emerald-400'}>({revealed ? fmtMoneySigned(delta) : MASK})</span>
+    </span>
   );
 }
