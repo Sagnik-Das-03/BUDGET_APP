@@ -160,10 +160,14 @@ def test_mark_and_undo(two):
         run("Asha-HDFC", transfers.mark, out, "Asha-SBI", into)
     assert e.value.status == 409
 
-    run("Asha-SBI", transfers.unmark, into)  # from either side
+    undo = run("Asha-SBI", transfers.unmark, into)  # from either side
+    assert undo == {"other_profile": "Asha-HDFC", "other_transaction_id": out, "made": False}
     assert rows("Asha-HDFC")["To SBI"][0] == "Shopping" and rows("Asha-SBI")["From HDFC"][0] == "Income"
     with db.session_for("Asha-HDFC.db") as s:
         assert transfers.linked_profiles(s, [out]) == {}
+    # Undo: the same two rows pair up again.
+    run("Asha-SBI", transfers.mark, into, undo["other_profile"], undo["other_transaction_id"])
+    assert rows("Asha-HDFC")["To SBI"][0] == rows("Asha-SBI")["From HDFC"][0] == "Transfer"
 
 
 def test_the_missing_side_is_made_and_undone(two):
@@ -171,10 +175,13 @@ def test_the_missing_side_is_made_and_undone(two):
     run("Asha-HDFC", transfers.mark, out, "Asha-SBI", create=True)
     made = rows("Asha-SBI")["Transfer from Asha-HDFC"]
     assert made == ("Transfer", 2500, IN)
-    run("Asha-HDFC", transfers.unmark, out)
+    assert run("Asha-HDFC", transfers.unmark, out)["made"] is True
     assert "Transfer from Asha-HDFC" not in rows("Asha-SBI")
     assert "Transfer from Asha-HDFC" in rows("Asha-SBI", deleted=True)  # in the Trash, not gone
     assert rows("Asha-HDFC")["To SBI"][0] == "Other"
+    # Undo: a side the pairing had added is added afresh.
+    run("Asha-HDFC", transfers.mark, out, "Asha-SBI", create=True)
+    assert rows("Asha-SBI")["Transfer from Asha-HDFC"] == ("Transfer", 2500, IN)
 
 
 def test_deleting_one_side_puts_the_other_back(two):

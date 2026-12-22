@@ -10,6 +10,7 @@ import { monthSpan, yearBounds } from '../lib/dates';
 import { fmtMoney, fmtMoneyExact } from '../lib/format';
 import { useLocalStorage } from '../lib/useLocalStorage';
 import { useConfirmDialog } from '../lib/useConfirmDialog';
+import { useUndo } from '../lib/undo';
 import type { Category, RecurringIncomeSuggestion, SavedView, Transaction, ViewFilters } from '../lib/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -69,6 +70,13 @@ interface EditDraft {
   category: string;
   account: string;
 }
+function toUpdate(draft: EditDraft) {
+  return {
+    date: draft.date, description: draft.description, amount: parseFloat(draft.amount),
+    transaction_type: draft.transaction_type, category: draft.category, account: draft.account || null,
+  };
+}
+
 function draftFromTransaction(t: Transaction): EditDraft {
   return {
     date: t.date, description: t.description, amount: String(t.amount),
@@ -230,35 +238,51 @@ export function Transactions() {
   const [pairing, setPairing] = useState<Transaction | null>(null);
   const unpair = useMutation({
     mutationFn: (id: string) => api.unmarkTransfer(id),
-    onSuccess: () => queryClient.invalidateQueries(),
+    onSuccess: (other, id) => {
+      queryClient.invalidateQueries();
+      offerUndo(`Not a transfer with ${other.other_profile} any more`, () => api.markTransfer({
+        transaction_id: id, other_profile: other.other_profile,
+        // A side the pairing had added went to the Trash: a fresh one is added.
+        ...(other.made ? { create: true } : { other_transaction_id: other.other_transaction_id }),
+      }).then(() => queryClient.invalidateQueries()));
+    },
   });
 
+  // Every change here can be taken back for a few seconds from the note at
+  // the bottom; deleted rows also wait in the Trash.
+  const offerUndo = useUndo();
+  const refresh = () => queryClient.invalidateQueries();
   const deleteTxn = useMutation({
-    mutationFn: (id: string) => api.deleteTransaction(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['transactions'] }),
+    mutationFn: (t: Transaction) => api.deleteTransaction(t.transaction_id),
+    onSuccess: (_r, t) => {
+      refresh();
+      offerUndo(`Deleted "${t.description}"`, () => api.restoreTransaction(t.transaction_id).then(refresh));
+    },
   });
 
   const bulkDelete = useMutation({
     mutationFn: (ids: string[]) => api.bulkDeleteTransactions(ids),
-    onSuccess: () => {
+    onSuccess: (_r, ids) => {
       setSelected(new Set());
-      queryClient.invalidateQueries({ queryKey: ['transactions'] });
+      refresh();
+      offerUndo(`Deleted ${ids.length} transaction${ids.length === 1 ? '' : 's'}`, () => api.bulkRestoreTransactions(ids).then(refresh));
     },
   });
 
+  const [editing, setEditing] = useState<Transaction | null>(null);  // as it was, for Undo
   const updateTxn = useMutation({
-    mutationFn: ({ id, draft }: { id: string; draft: EditDraft }) => api.updateTransaction(id, {
-      date: draft.date, description: draft.description, amount: parseFloat(draft.amount),
-      transaction_type: draft.transaction_type, category: draft.category, account: draft.account || null,
-    }),
-    onSuccess: () => {
+    mutationFn: ({ id, draft }: { id: string; draft: EditDraft }) => api.updateTransaction(id, toUpdate(draft)),
+    onSuccess: (_r, { id }) => {
+      const before = editing;
       setEditingId(null);
       setEditDraft(null);
-      queryClient.invalidateQueries({ queryKey: ['transactions'] });
+      refresh();
+      if (before) offerUndo(`Changed "${before.description}"`, () => api.updateTransaction(id, toUpdate(draftFromTransaction(before))).then(refresh));
     },
   });
 
   function startEdit(t: Transaction) {
+    setEditing(t);
     setEditingId(t.transaction_id);
     setEditDraft(draftFromTransaction(t));
   }
@@ -771,7 +795,7 @@ const saveView = useMutation({
             size="sm"
             disabled={editsLocked || bulkDelete.isPending}
             onClick={async () => {
-              if (await confirm(`Delete ${selected.size} selected transaction${selected.size === 1 ? '' : 's'}? This cannot be undone from the UI.`)) {
+              if (await confirm(`Delete ${selected.size} selected transaction${selected.size === 1 ? '' : 's'}? They go to the Trash.`)) {
                 bulkDelete.mutate(Array.from(selected));
               }
             }}
@@ -1026,18 +1050,15 @@ const saveView = useMutation({
                         </Button>
                         {canPair && (t.transfer_profile ? (
                           <Button variant="outline" size="sm" className="ml-1.5" disabled={editsLocked || unpair.isPending}
-                            title={`Not a transfer: puts both sides back as they were`} onClick={async () => {
-                              if (await confirm(`Not a transfer? Both sides go back to how they were, here and in ${t.transfer_profile}.`)) unpair.mutate(t.transaction_id);
-                            }}>Not a transfer</Button>
+                            title={`Not a transfer: puts both sides back as they were, here and in ${t.transfer_profile}`}
+                            onClick={() => unpair.mutate(t.transaction_id)}>Not a transfer</Button>
                         ) : (
                           <Button variant="outline" size="sm" className="ml-1.5" disabled={editsLocked}
                             title="Mark as transfer" aria-label={`Mark ${t.description} as a transfer`} onClick={() => setPairing(t)}>
                             <ArrowLeftRight className="size-4" />
                           </Button>
                         ))}
-                        <Button variant="destructive" size="sm" className="ml-1.5" disabled={editsLocked} onClick={async () => {
-                          if (await confirm('Delete this transaction?')) deleteTxn.mutate(t.transaction_id);
-                        }}>Delete</Button>
+                        <Button variant="destructive" size="sm" className="ml-1.5" disabled={editsLocked} onClick={() => deleteTxn.mutate(t)}>Delete</Button>
                       </TableCell>
                     </>
                   )}

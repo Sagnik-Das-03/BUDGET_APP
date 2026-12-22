@@ -34,7 +34,8 @@ edit too. An Android app shows the same dashboard on your phone.
 
 **Transactions**
 - Search by words in any order and by amount (`450`, `>500`, `500-1000`), filter,
-  sort, save a view, undo from the Trash.
+  sort, save a view. Undo a delete or an edit from the note that follows it,
+  or later from the Trash.
 - Import bank statements (CSV and PDF) and compare any two periods.
 - Bills, subscriptions, SIPs and salary are found by themselves, with price
   changes and what hasn't come yet.

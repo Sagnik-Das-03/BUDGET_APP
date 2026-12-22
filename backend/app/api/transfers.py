@@ -59,8 +59,8 @@ def mark(payload: MarkIn, session: Session = Depends(get_session)):
 
 @router.delete("/{transaction_id}")
 def unmark(transaction_id: str, session: Session = Depends(get_session)):
-    _run(transfers.unmark, session, _profile(), transaction_id)
-    return {"ok": True}
+    # What the other side was, so that the app can offer to undo it.
+    return _run(transfers.unmark, session, _profile(), transaction_id)
 
 
 @router.post("/dismiss")

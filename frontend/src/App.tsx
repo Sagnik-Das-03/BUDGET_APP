@@ -14,6 +14,7 @@ import { Settings } from './pages/Settings';
 import { Admin } from './pages/Admin';
 import { Login } from './pages/Login';
 import { AccountView } from './pages/AccountView';
+import { UndoProvider } from './lib/undo';
 import { Phone } from './pages/Phone';
 import { Queue } from './pages/Queue';
 import { PhoneRequestDialog } from './components/PhoneRequestDialog';
@@ -131,7 +132,9 @@ function AppShell() {
 export function App() {
   return (
     <BrowserRouter>
-      <AppShell />
+      <UndoProvider>
+        <AppShell />
+      </UndoProvider>
     </BrowserRouter>
   );
 }
