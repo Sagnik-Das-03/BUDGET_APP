@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Check, FileUp, Search, Smartphone, X } from 'lucide-react';
+import { Check, FileUp, QrCode, Search, Smartphone, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { fmtMoneyExact } from '../lib/format';
 import type { NearbyPhone, PhoneInbox } from '../lib/types';
@@ -125,6 +125,7 @@ function LinkPhone({ data }: { data: PhoneInbox }) {
   const [address, setAddress] = useState('');
   const [byAddress, setByAddress] = useState(false);
   const [message, setMessage] = useState('');
+  const [qr, setQr] = useState(false);
   const run = useRef(0); // only the latest search counts; leaving the page ends it
   useEffect(() => () => { run.current++; }, []);
 
@@ -164,12 +165,16 @@ function LinkPhone({ data }: { data: PhoneInbox }) {
           <div className="min-w-0 flex-1 basis-60">
             <div className="font-semibold">Link your phone</div>
             <p className="text-sm text-muted-foreground">
-              In the Budget Tracker app on the phone, start the server and tap "Link a desktop". Then look for it here. You only do this once.
+              Scan a QR code with the phone: works on any Wi-Fi, or none. Or, on a Wi-Fi where they can see each other, start the
+              server in the phone app, tap "Link a desktop" and look for it here. You only do this once.
             </p>
           </div>
-          {looking
-            ? <Button variant="outline" onClick={() => { run.current++; setLooking(false); }}>Stop</Button>
-            : <Button disabled={byAddress && !address.trim()} onClick={look}><Search className="size-4" /> Look for phone</Button>}
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => setQr(true)}><QrCode className="size-4" /> Link with a QR code</Button>
+            {looking
+              ? <Button variant="outline" onClick={() => { run.current++; setLooking(false); }}>Stop</Button>
+              : <Button variant="outline" disabled={byAddress && !address.trim()} onClick={look}><Search className="size-4" /> Look for phone</Button>}
+          </div>
         </div>
         {phones.length > 0 && (
           <div className="flex flex-wrap gap-3">
@@ -196,7 +201,80 @@ function LinkPhone({ data }: { data: PhoneInbox }) {
         )}
       </CardContent>
       {data.linking && <CompareNumbers linking={data.linking} onEnd={(m) => { setPhones([]); setMessage(m); }} />}
+      {qr && <QrLink onEnd={(m) => { setQr(false); setMessage(m); }} />}
     </Card>
+  );
+}
+
+/** The desktop shows a secret, the phone scans it: no network needed. */
+function QrLink({ onEnd }: { onEnd: (message: string) => void }) {
+  const queryClient = useQueryClient();
+  const [shown, setShown] = useState<{ code: string; svg: string; until: number } | null>(null);
+  const [left, setLeft] = useState(0);
+  const [error, setError] = useState('');
+
+  async function show() {
+    setError('');
+    try {
+      const made = await api.phoneLinkQr();
+      const QR = await import('qrcode');
+      const svg = await QR.toString(made.text, { type: 'svg', margin: 2, errorCorrectionLevel: 'M' });
+      setShown({ code: made.code, svg, until: Date.now() + made.seconds * 1000 });
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  useEffect(() => { show(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!shown) return;
+    const tick = () => setLeft(Math.max(0, Math.round((shown.until - Date.now()) / 1000)));
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [shown]);
+
+  const confirm = useMutation({
+    mutationFn: () => api.phoneLinkQrConfirm(shown!.code),
+    onSuccess: (d) => { queryClient.setQueryData(['phoneInbox'], d); onEnd(''); },
+    onError: (e: Error) => setError(e.message),
+  });
+
+  async function cancel() {
+    queryClient.setQueryData(['phoneInbox'], await api.phoneLinkCancel());
+    onEnd('');
+  }
+
+  const expired = shown !== null && left === 0;
+  return (
+    <Dialog open>
+      <DialogContent className="sm:max-w-sm" showCloseButton={false}>
+        <DialogTitle className="text-center">Scan this with the phone</DialogTitle>
+        <DialogDescription className="text-center">
+          In the Budget Tracker app on the phone, tap "Scan QR code" under Desktop.
+        </DialogDescription>
+        {/* Dark on white whatever the theme: that's what scanners read best. */}
+        <div className="mx-auto flex size-60 items-center justify-center rounded-lg bg-white p-2">
+          {shown && !expired
+            ? <div className="size-full [&>svg]:size-full" role="img" aria-label="QR code to link the phone" dangerouslySetInnerHTML={{ __html: shown.svg }} />
+            : <span className="text-center text-sm text-neutral-600">{expired ? 'This code has expired.' : 'Making a code…'}</span>}
+        </div>
+        {shown && !expired && (
+          <>
+            <div className="text-center font-mono text-3xl font-semibold tracking-widest">{shown.code.slice(0, 3)} {shown.code.slice(3)}</div>
+            <p className="text-center text-sm text-muted-foreground">
+              Press Linked when the phone shows this number. Only for {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')} more: anyone who sees the code could link instead.
+            </p>
+          </>
+        )}
+        {error && <p className="text-center text-sm text-destructive">{error}</p>}
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="outline" onClick={cancel}>Cancel</Button>
+          {expired
+            ? <Button onClick={show}>New code</Button>
+            : <Button disabled={!shown || confirm.isPending} onClick={() => confirm.mutate()}>Linked</Button>}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 

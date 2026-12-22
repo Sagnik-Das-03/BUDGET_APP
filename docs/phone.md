@@ -70,9 +70,15 @@ Note down a transaction on the phone's *Queue* page, for any profile of your
 account. When both are on the same Wi-Fi, send it to the desktop, which asks
 before adding anything.
 
-1. **Link them, once.** In the phone app start the server and tap *Link a
-   desktop*. On the desktop open *Phone* and press *Look for phone*, pick it,
-   and check that both show the same 6-digit number.
+1. **Link them, once.** On the desktop open *Phone* and press *Link with a QR
+   code*; in the phone app tap *Scan QR code* under Desktop. Both show a
+   6-digit number: if it's the same, press *Linked* on the desktop. No network
+   needed, so it works on a Wi-Fi that keeps devices apart (then send the queue
+   as a file, below). The code is only shown for 5 minutes: anyone who sees it
+   could link instead.
+   Or, on a Wi-Fi where they can see each other: start the server in the phone
+   app and tap *Link a desktop*, press *Look for phone* on the desktop, pick it,
+   and check both show the same number.
 2. **Later on**, press *Look for desktop* on the phone (app or Queue page) and
    *Look for phone* on the desktop. Once they're connected, tap *Send*.
 3. The desktop shows what arrived, from all profiles of the logged-in account:

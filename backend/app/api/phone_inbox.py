@@ -96,6 +96,22 @@ def link_confirm(account: str = Depends(logged_in_account)):
     return _view(account)
 
 
+@router.post("/link/qr")
+def link_qr(account: str = Depends(logged_in_account)):
+    """`text` goes in the QR code; `code` is the number the phone will show."""
+    return _try(desktop.start_qr)
+
+
+class CodeIn(BaseModel):
+    code: str = Field(max_length=12)
+
+
+@router.post("/link/qr/confirm")
+def link_qr_confirm(payload: CodeIn, account: str = Depends(logged_in_account)):
+    _try(desktop.finish_qr, payload.code)
+    return _view(account)
+
+
 @router.post("/link/cancel")
 def link_cancel(account: str = Depends(logged_in_account)):
     desktop.cancel_linking()

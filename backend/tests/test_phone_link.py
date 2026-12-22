@@ -683,3 +683,67 @@ def test_a_filed_one_closes_when_it_arrives_in_its_profile(pair, desk, monkeypat
     desktop.decide("Asha", [(item["id"], True, None)])  # the phone sees it on its next read of the Sheet
     queue.settle_filed("Asha", entry.already_there)
     assert queue.items_for("Asha")[0]["state"] == "added"
+
+
+# ---------- linking by QR code ----------
+
+def qr_linked(pair, monkeypatch):
+    """The desktop shows a code, the phone scans it: nothing crosses the Wi-Fi."""
+    monkeypatch.setattr(desktop, "_post", lambda *a: pytest.fail("used the Wi-Fi"))
+    host.switch_off()
+    shown = desktop.start_qr()
+    seen = host.link_from_qr(shown["text"])
+    assert seen["code"] == shown["code"] and seen["desktop"] == wire.clean_name(socket.gethostname())
+    assert desktop.status()["phone"] == "" and desktop.status()["linking"] is None  # not before the person says so
+    desktop.finish_qr(shown["code"])
+    return desktop._read_link()
+
+
+def test_linking_by_qr_code_needs_no_wifi(pair, monkeypatch):
+    link = qr_linked(pair, monkeypatch)
+    assert (link["name"], link["host"]) == ("Phone", "")
+    assert host.status()["desktop"] and link["keys"].id == host._current()["keys"].id
+    # The queue as a file works straight away, and tells the desktop the phone's name.
+    monkeypatch.setattr(host, "_name", lambda: "Pixel 9")
+    queue.add("Asha", "Asha-HDFC", "s1", coffee())
+    assert desktop.import_file(host.queue_file("Asha"))["new"] == 1
+    assert desktop._read_link()["name"] == "Pixel 9" and desktop.status()["phone"] == "Pixel 9"
+    assert pair == []
+
+
+def test_a_qr_linked_phone_is_found_on_the_wifi_later(pair, monkeypatch):
+    link = qr_linked(pair, monkeypatch)
+    monkeypatch.setattr(desktop, "_post", lambda _h, _p, m: json.loads(json.dumps(host.handle(json.loads(json.dumps(m))))))
+    monkeypatch.setattr(desktop, "_look", lambda keys=None, address="": {LOCAL: {"name": "", "port": 1}} if keys else {})
+    host.switch_on()
+    queue.add("Asha", "Asha-HDFC", "s1", coffee())
+    queue.send("Asha")
+    desktop._call(link)
+    assert desktop.waiting_for("Asha")["items"] and desktop._read_link()["host"] == LOCAL
+
+
+def test_qr_code_rules(pair, monkeypatch):
+    for bad in ("", "hello", "BTLINK1:short:x", "BTLINK1:" + "A" * 400, None):
+        with pytest.raises(ValueError):
+            host.link_from_qr_json(bad)
+    first = desktop.start_qr()
+    second = desktop.start_qr()  # a new code: the first one no longer links
+    host.link_from_qr(first["text"])
+    assert host.status()["desktop"]
+    with pytest.raises(ValueError):
+        host.link_from_qr(second["text"])  # the phone is linked already
+    with pytest.raises(ValueError):
+        desktop.finish_qr(first["code"])  # the numbers differ, so the person wouldn't say yes
+    desktop._pairing["until"] = 0
+    with pytest.raises(ValueError):
+        desktop.finish_qr(second["code"])  # too late
+    with pytest.raises(ValueError):
+        desktop.finish_linking()  # nor does it count as a Wi-Fi link
+    third = desktop.start_qr()
+    desktop.finish_qr(third["code"])
+    with pytest.raises(ValueError):
+        desktop.start_qr()  # linked: unlink first
+    # Unlinking a phone the desktop never saw on the Wi-Fi doesn't try to call it.
+    monkeypatch.setattr(desktop, "_post", lambda *a: pytest.fail("called nobody"))
+    desktop.unlink()
+    assert desktop.status()["phone"] == ""

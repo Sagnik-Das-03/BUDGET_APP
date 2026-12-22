@@ -6,6 +6,7 @@ import json
 import re
 import secrets
 from typing import Optional
+from urllib.parse import quote, unquote
 
 PORT = 8000  # the phone's web server (TCP), and its discovery answers (UDP)
 APP = "budget-tracker-link-1"
@@ -124,6 +125,37 @@ class Keys:
             return json.loads(bytes(crypto.open(self._make(way), nonce, data, f"{APP}:{answers}".encode())))
         except Exception:
             raise Refused("sealed with another key") from None
+
+
+# ---------- linking by QR code ----------
+# The desktop shows the secret as a QR code and the phone scans it: no network
+# needed, so it works on a Wi-Fi that keeps devices apart. Anyone who sees the
+# code while it's shown could link instead, so it's only shown for a few minutes.
+
+QR_PREFIX = "BTLINK1:"
+QR_SECONDS = 300
+
+
+def qr_keys(secret: bytes) -> "Keys":
+    return Keys(hmac.new(b"budget-tracker-qr-link-1", secret, hashlib.sha256).digest())
+
+
+def qr_text(secret: bytes, name: str) -> str:
+    return f"{QR_PREFIX}{base64.urlsafe_b64encode(secret).decode().rstrip('=')}:{quote(clean_name(name))}"
+
+
+def read_qr(text) -> tuple[bytes, str]:
+    """The secret and the desktop's name."""
+    if not isinstance(text, str) or not text.startswith(QR_PREFIX) or len(text) > 300:
+        raise Refused("not a link code")
+    secret, _, name = text[len(QR_PREFIX):].partition(":")
+    try:
+        raw = base64.urlsafe_b64decode(secret + "=" * (-len(secret) % 4))
+    except ValueError:
+        raise Refused("not a link code") from None
+    if len(raw) != 32:
+        raise Refused("not a link code")
+    return raw, clean_name(unquote(name))
 
 
 TO_PHONE, TO_DESKTOP = "to phone", "to desktop"

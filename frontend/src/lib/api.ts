@@ -439,6 +439,10 @@ export const api = {
     request<PhoneInbox>('/api/phone_inbox/link/start', { method: 'POST', body: JSON.stringify({ address }) }),
   phoneLinkConfirm: () => request<PhoneInbox>('/api/phone_inbox/link/confirm', { method: 'POST' }),
   phoneLinkCancel: () => request<PhoneInbox>('/api/phone_inbox/link/cancel', { method: 'POST' }),
+  /** A code for the phone to scan: `text` goes in the QR code, `code` is the number the phone will show. */
+  phoneLinkQr: () => request<{ text: string; code: string; seconds: number }>('/api/phone_inbox/link/qr', { method: 'POST' }),
+  phoneLinkQrConfirm: (code: string) =>
+    request<PhoneInbox>('/api/phone_inbox/link/qr/confirm', { method: 'POST', body: JSON.stringify({ code }) }),
   phoneUnlink: () => request<PhoneInbox>('/api/phone_inbox/unlink', { method: 'POST' }),
   phoneImportFile: (file: File) => {
     const body = new FormData();
