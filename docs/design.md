@@ -295,6 +295,37 @@ leaves transfers out of its totals too.
 | `backend/app/api/category_groups.py`, `api/kpis.py` | the routes, including `/api/kpis/values` |
 | `frontend/src/components/CategoryGroupsCard.tsx`, `CustomKpisCard.tsx` | the two Settings sections |
 
+### Split transactions
+
+One bill can hold more than one kind of spending: ₹3,200 at DMart as ₹2,000
+Groceries, ₹700 Household and ₹500 Snacks. **Split** (✂ on a row in
+Transactions) shares the amount out over 2 to 10 parts, each with its own
+category. The first part takes whatever the others leave until you type its
+amount, and the dialog says when the parts add up. A transfer can't be split, and
+a part can't be a Transfer or be marked as one.
+
+- The original row becomes the first part; the others are new rows with the
+  same date, description, account, type and notes. So every total, chart, budget,
+  the Sheet and the phone count them like any other rows, with nothing new to
+  learn. Under the category each part shows *part 1 of 3 · ₹3,200*.
+- **Unsplit** (on any part) puts the original row back with its old category,
+  at what the parts still there add up to, and sends the other parts to the
+  Trash. A deleted part keeps its place, so Undo or the Trash brings it back
+  into the split.
+- The import's duplicate check still matches the original amount, so the same
+  statement line isn't imported again after a split.
+- Split, Unsplit and deleting a part can each be undone from the note at the
+  bottom.
+
+Each part's link (`split_links`: the original row, its amount and its category)
+is kept in the profile's own database, on the desktop only.
+
+| Where | What it does |
+|---|---|
+| `backend/app/money/splits.py` | split, unsplit, the part numbers |
+| `backend/app/api/transactions.py` | `POST /api/transactions/{id}/split` and `/unsplit` |
+| `frontend/src/components/transactions/SplitDialog.tsx` | the Split dialog |
+
 ## Known limits
 
 These describe the desktop app. The phone already tracks the open profile per
