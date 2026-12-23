@@ -99,7 +99,9 @@ edit too. An Android app shows the same dashboard on your phone.
 5. **To have it always running**: double-click `tools.bat`, choose *1 Start with
    Windows* and then *on*.
    It then starts hidden whenever you log in to Windows, and starts again by
-   itself if it ever stops; why it stopped goes to `backend/data/logs/keeper.log`.
+   itself if it ever stops. Why it stopped goes to
+   `backend/data/logs/keeper-<day>.log`, and what the app prints to
+   `app-<day>.log`, one file a day, kept for 30 days.
    `run.bat` still works: it rebuilds the website and just opens the app.
    Choose *off* there to stop it and keep it stopped.
 6. **To stop**: close the console window or press Ctrl+C in it. `run.bat`

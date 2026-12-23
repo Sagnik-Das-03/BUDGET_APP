@@ -44,7 +44,12 @@ def test_it_comes_back_by_itself_and_stops_on_purpose(tmp_path):
     from app.core.keeper import hidden
     # Started the way login starts it: no window, no console to close.
     keeper = subprocess.Popen(hidden([sys.executable, "-m", "app.core.keeper"]), cwd=BACKEND, env=env)
-    log = tmp_path / "data" / "logs" / "keeper.log"
+    logs = tmp_path / "data" / "logs"
+
+    class log:  # today's keeper file, read across midnight too
+        @staticmethod
+        def read_text():
+            return "".join(f.read_text() for f in sorted(logs.glob("keeper-*.log")))
     try:
         assert wait_for(lambda: answers(port), 90), "the app never started"
         # A second keeper leaves the first one alone.
@@ -56,7 +61,8 @@ def test_it_comes_back_by_itself_and_stops_on_purpose(tmp_path):
         assert wait_for(lambda: answers(port), 90), "it didn't come back"
         text = log.read_text()
         assert "stopped by itself" in text and re.findall(r"app started \(pid (\d+)\)", text)[-1] != first
-        assert (tmp_path / "data" / "logs" / "app.log").read_text().count("starting =====") == 2
+        app_log = "".join(f.read_text(encoding="utf-8") for f in sorted(logs.glob("app-*.log")))
+        assert app_log.count("starting =====") == 2 and "Application startup complete" in app_log
 
         status = subprocess.run([sys.executable, "-m", "app.core.keeper", "status"], cwd=BACKEND, env=env,
                                 capture_output=True, text=True, timeout=30).stdout
@@ -96,3 +102,20 @@ def test_started_the_old_way_it_starts_again_without_a_window(tmp_path, monkeypa
 def test_start_with_windows_never_uses_pythonw():
     text = (BACKEND.parent / "scripts" / "autostart.bat").read_text().lower()
     assert "pythonw" not in text and "conhost" in text and "--headless" in text
+
+
+def test_logs_are_one_file_a_day_kept_for_30_days(tmp_path, monkeypatch):
+    from datetime import date, timedelta
+    from app.core import keeper
+    monkeypatch.setattr(keeper, "LOGS", tmp_path)
+    today = date.today()
+    keeper.note("hello")
+    assert "hello" in (tmp_path / f"keeper-{today:%Y-%m-%d}.log").read_text()
+
+    for days in (0, 30, 31, 400):
+        (tmp_path / f"app-{today - timedelta(days=days):%Y-%m-%d}.log").write_text("x")
+    (tmp_path / "app.log").write_text("from before")  # not a day file: left alone
+    keeper.prune(today)
+    left = sorted(f.name for f in tmp_path.iterdir())
+    assert left == sorted(["app.log", f"keeper-{today:%Y-%m-%d}.log",
+                           f"app-{today:%Y-%m-%d}.log", f"app-{today - timedelta(days=30):%Y-%m-%d}.log"])

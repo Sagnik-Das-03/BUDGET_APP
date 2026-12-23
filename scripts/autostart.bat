@@ -17,7 +17,7 @@ echo ============================================
 echo.
 echo When it's on, the app starts hidden each time you log in to Windows, and
 echo starts again by itself if it ever stops. Open it at http://127.0.0.1:8000
-echo as usual. Why it stopped is written to backend\data\logs\keeper.log.
+echo as usual. Why it stopped is written to backend\data\logs, one file a day.
 echo.
 
 set "BT_ROOT=%CD%\"
