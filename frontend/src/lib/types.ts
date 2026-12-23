@@ -742,6 +742,8 @@ export interface ProfileOverview extends ProfileFigures {
   name: string;
   /** Set on the Admin page: Salary, Savings, and the like. */
   tags: string[];
+  /** The colour picked for it (lib/profileColors.ts); null for the next free one. */
+  color_slot: number | null;
   currency: Currency;
   top_category: { name: string; total: number } | null;
   /** The same days of the previous period. */

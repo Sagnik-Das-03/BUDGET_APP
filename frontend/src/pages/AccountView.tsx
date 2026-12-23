@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
-import { profileColors } from '../lib/profileColors';
+import { colorsFor } from '../lib/profileColors';
 import type { ProfileOverview, RangeKey } from '../lib/types';
 import { useCapabilities } from '../lib/useCapabilities';
 import { AccountSync } from '../components/AccountSync';
@@ -40,12 +40,13 @@ function usedMoves(profiles: ProfileOverview[]) {
 
 export function AccountView() {
   const { readOnly, has } = useCapabilities();
-  const colors = profileColors(useIsDark());
+  const isDark = useIsDark();
   const [range, setRange] = useState<RangeKey>('this_month');
   const view = useQuery({
     queryKey: ['accountView', range], queryFn: () => api.accountView(range), retry: false, placeholderData: keepPreviousData,
   });
   const profiles = view.data?.profiles ?? [];
+  const colorOf = colorsFor(profiles, isDark);
   const best = savesMost(profiles);
   const groups = usedGroups(profiles);
   const moves = usedMoves(profiles);
@@ -67,7 +68,7 @@ export function AccountView() {
         <div className="flex flex-col gap-4">
           {profiles.length === 0 && <Card><CardContent className="text-sm text-muted-foreground">This account has no profiles yet.</CardContent></Card>}
           <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))] gap-4">
-            {profiles.map((p, i) => <ProfileCard key={p.name} p={p} color={colors[i]} best={p.name === best} groups={groups} moves={moves} />)}
+            {profiles.map((p) => <ProfileCard key={p.name} p={p} color={colorOf(p.name)} canPick={!readOnly} best={p.name === best} groups={groups} moves={moves} />)}
           </div>
           {profiles.length === 1 && <p className="text-sm text-muted-foreground">With a second profile in this account, the two are compared here.</p>}
           {profiles.length > 0 && <ProfileTrendChart trend={view.data.trend} profiles={profiles} />}
