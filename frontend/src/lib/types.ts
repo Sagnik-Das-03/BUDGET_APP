@@ -136,6 +136,37 @@ export interface BalanceRecorded {
   since: string | null;
 }
 
+/** Spending at one merchant (the words of its descriptions) in a period. */
+export interface Merchant {
+  /** What its rows are grouped by: the words of their descriptions. */
+  key: string;
+  merchant: string;
+  total: number;
+  visits: number;
+  average: number;
+  share: number;
+  category: string;
+  last: string;
+}
+
+export interface SplitPart {
+  category: string;
+  amount: number;
+}
+
+/** This month's spending far above what that merchant (or category) usually costs. */
+export interface UnusualSpend {
+  transaction_id: string;
+  date: string;
+  description: string;
+  category: string;
+  amount: number;
+  usual: number;
+  multiple: number;
+  compared_with: 'merchant' | 'category';
+  seen: number;
+}
+
 export interface Transaction {
   transaction_id: string;
   date: string;
@@ -152,6 +183,11 @@ export interface Transaction {
   updated_at: string;
   /** The other profile, when this is one side of a transfer. */
   transfer_profile?: string | null;
+  /** When this is part of a split: the original row, which part, how many, and their total. */
+  split_of?: string | null;
+  split_part?: number | null;
+  split_parts?: number | null;
+  split_total?: number | null;
 }
 
 /** One side of a transfer, as the transfer pages show it. */
@@ -417,6 +453,16 @@ export interface BudgetAlert {
   pct: number;
   status: 'warning' | 'critical' | 'met';
   kind: BudgetKind;
+}
+
+/** A monthly budget for one category from its last few full months. */
+export interface BudgetSuggestion {
+  category: string;
+  suggested: number;
+  typical: number;
+  months_with_spending: number;
+  months: number;
+  current_goal: number | null;
 }
 
 export interface Budget {

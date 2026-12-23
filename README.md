@@ -25,12 +25,18 @@ edit too. An Android app shows the same dashboard on your phone.
 - What is left this month after savings, where the income went, and what needs
   attention: budgets, bills not paid yet.
 - A forecast for the end of the month, with how close it usually is.
+- Unusual spending in *Needs attention*: "Blinkit cost ₹2,687 on December 21,
+  about 4× its usual ₹678" ([how](docs/design.md#unusual-spending)).
 - Every day from green to red in a calendar that zooms from a year to a week.
 - One table for the categories: spent, budget, change and what is usual. Or the
   same as a bar, pie, donut or sunburst chart.
+- Why this month is different: "₹8,000 less spent than in the same days of last
+  month, mostly Shopping, Transport and Food-Order", each name opening its rows.
 - Income and savings rate by month, zooming out to three years or all of them.
 - Account balances, once you type in what the bank shows: now, at each month's
   end, and per profile on *All profiles* ([balances](docs/design.md#account-balances)).
+- Merchants: where the money goes, by money or by visits, with the average and
+  share. "UPI/4471/ZOMATO LTD" and "UPI/9921/ZOMATO LTD" count as one merchant.
 - Your own figures as formulas, such as `income - savings - investment`
   ([groups and KPIs](docs/design.md#category-groups--custom-kpis)).
 
@@ -50,6 +56,8 @@ edit too. An Android app shows the same dashboard on your phone.
 - Money moved between two of your profiles can be marked as a transfer: it shows
   as moved out of one and into the other, not as spending and income
   ([transfers](docs/design.md#transfers-between-profiles)).
+- One transaction can be split into parts with their own categories, and put
+  back as one ([split transactions](docs/design.md#split-transactions)).
 - Two-way Google Sheets sync per profile, with report tabs: one for
   the current month, one per year for the months before it, and summaries.
 - `admin` only manages accounts and has no money data of its own.
@@ -135,6 +143,9 @@ its configuration.
   with made-up transactions up to today. It skips days that have some, and never
   touches other accounts.
 - Categories, accounts, budgets and the savings goal are in **Settings**.
+  Budgets can start from your history: your typical month of the last 6 full
+  months for each category, rounded up (the median, a month without any counting
+  as zero, for categories with spending in at least 4 of them).
 
 ## For developers
 

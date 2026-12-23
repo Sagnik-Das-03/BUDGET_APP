@@ -40,6 +40,7 @@ export function Settings() {
   const config = useQuery({ queryKey: ['syncConfig'], queryFn: api.syncConfig });
   const savingsGoal = useQuery({ queryKey: ['savingsGoal'], queryFn: api.getSavingsGoal });
   const budgets = useQuery({ queryKey: ['budgets'], queryFn: api.listBudgets });
+  const suggestions = useQuery({ queryKey: ['budgetSuggestions'], queryFn: api.budgetSuggestions });
   const categories = useQuery({ queryKey: ['categories'], queryFn: api.listCategories });
   const accounts = useQuery({ queryKey: ['accounts'], queryFn: api.listAccounts });
   const palette = useQuery({ queryKey: ['chartPalette'], queryFn: api.getPalette });
@@ -300,6 +301,9 @@ export function Settings() {
 
   const goalByCategory: Record<string, number> = {};
   budgets.data?.filter((b) => !b.period_key).forEach((b) => { goalByCategory[b.category] = b.goal_amount; });
+  const suggestedFor = new Map((suggestions.data ?? []).map((s) => [s.category, s] as const));
+  // Categories the history has a figure for, with no goal and nothing typed in yet.
+  const emptyWithSuggestion = [...suggestedFor.keys()].filter((c) => !goalByCategory[c] && !budgetInputs[c]);
 
   return (
     <div className="flex flex-col gap-8">
@@ -668,14 +672,28 @@ export function Settings() {
         <CardHeader>
           <CardTitle>Budgets</CardTitle>
           <CardDescription>Set a recurring monthly goal per category. The Dashboard warns you when a category crosses 90% of its goal for the current month.</CardDescription>
+          {suggestedFor.size > 0 && (
+            <div className="flex flex-wrap items-center gap-2 pt-1 text-sm text-muted-foreground">
+              <span>"From your history" is your typical month of the last {suggestions.data?.[0]?.months ?? 6}, rounded up.</span>
+              {emptyWithSuggestion.length > 0 && (
+                <Button size="sm" variant="outline" onClick={() => setBudgetInputs((old) => ({
+                  ...old, ...Object.fromEntries(emptyWithSuggestion.map((c) => [c, String(suggestedFor.get(c)!.suggested)])),
+                }))}>Fill the {emptyWithSuggestion.length} without a goal</Button>
+              )}
+            </div>
+          )}
         </CardHeader>
         <CardContent className="px-0">
           <Table>
             <TableHeader>
-              <TableRow><TableHead className="pl-6">Category</TableHead><TableHead className="text-right">Monthly Goal</TableHead><TableHead className="pr-6"></TableHead></TableRow>
+              <TableRow>
+                <TableHead className="pl-6">Category</TableHead>
+                {suggestedFor.size > 0 && <TableHead className="text-right">From your history</TableHead>}
+                <TableHead className="text-right">Monthly Goal</TableHead><TableHead className="pr-6"></TableHead>
+              </TableRow>
             </TableHeader>
             <TableBody>
-              {categories.data?.filter((c) => !c.is_income).map((c) => {
+              {categories.data?.filter((c) => !c.is_income && !c.is_transfer).map((c) => {
                 const goal = goalByCategory[c.name];
                 const inputValue = budgetInputs[c.name] ?? (goal ? String(goal) : '');
                 return (
@@ -683,6 +701,17 @@ export function Settings() {
                     <TableCell className="pl-6">
                       <span className="mr-1.5 inline-block size-2.5 rounded-full align-middle ring-1 ring-border" style={{ background: c.color_hex }} /> {c.name}
                     </TableCell>
+                    {suggestedFor.size > 0 && (
+                      <TableCell className="text-right text-sm text-muted-foreground">
+                        {suggestedFor.has(c.name) ? (
+                          <button type="button" className="tabular-nums underline decoration-dotted underline-offset-2 hover:text-foreground"
+                            title={`Typical month ${fmtMoney(suggestedFor.get(c.name)!.typical)}, with spending in ${suggestedFor.get(c.name)!.months_with_spending} of the last ${suggestedFor.get(c.name)!.months}. Click to use it, then Save.`}
+                            onClick={() => setBudgetInputs({ ...budgetInputs, [c.name]: String(suggestedFor.get(c.name)!.suggested) })}>
+                            {fmtMoney(suggestedFor.get(c.name)!.suggested)}
+                          </button>
+                        ) : '–'}
+                      </TableCell>
+                    )}
                     <TableCell className="text-right">
                       <Input type="number" step="0.01" min="0" className="ml-auto w-28 text-right"
                         placeholder="No goal" value={inputValue}
@@ -882,8 +911,9 @@ export function Settings() {
           <CardDescription>
             A backup independent of Google Sheets sync - categories, accounts, budgets, savings goal and
             transactions, as a plain JSON file you keep yourself. Never includes your spreadsheet id or
-            Sheets credentials. Importing skips any transaction already present (matched by its own ID),
-            so re-importing the same file twice is safe.
+            Sheets credentials. Importing skips any transaction already present (by its ID for this
+            profile's own backup, by date, amount and description for another profile's), so
+            re-importing the same file twice is safe.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap items-center gap-2.5">

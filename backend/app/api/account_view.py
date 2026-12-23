@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.money import balances, currency, transfers
 from app.security.account_session import verify_token
 from app.dashboard import calculations as calc
-from app.core.db import create_empty_db, session_for
+from app.core.db import session_for
 from app.models import Category
 from app.sync import profiles
 from app.security.user_registry import registry
@@ -94,7 +94,6 @@ def account_view(range: str = "this_month", account: str = fastapi.Depends(logge
     rows, by_month, moved = [], {}, []
     own = {u["username"] for u in _own(account)}
     for user in _own(account):
-        create_empty_db(user["db_file"])  # one saved by an older version may lack newer columns
         with session_for(user["db_file"]) as session:
             rows.append({
                 "name": user["username"], "currency": currency.get(session).shown,

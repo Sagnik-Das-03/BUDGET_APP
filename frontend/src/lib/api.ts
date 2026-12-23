@@ -1,11 +1,11 @@
 import type {
   Account, AccountInfo, BalanceRecorded, BalancesView, AccountViewData, AppUser, AskResponse, Budget, BudgetAlert, BudgetVsActual, Category, CategoryDrilldownNode,
-  CategoryGroup, Forecast, KpiDefinition, SpendingDays, KpiFormat, KpiPreview, KpiValue, RecurringList, KpiVariable,
+  BudgetSuggestion, CategoryGroup, Forecast, KpiDefinition, SpendingDays, KpiFormat, KpiPreview, KpiValue, Merchant, RecurringList, KpiVariable,
   CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow, CurrencySetting,
   EssentialSplit, Highlights, ImportCommitResult, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
   MonthlyBreakdownRow, NearbyPhone, PhoneInbox, PhoneQueue, ProfileSync, QuickAddResult, RecurringIncomeSuggestion, SavedView, SavingsGoalProgress, SavingsStreak,
-  SearchParseResult, SpendConcentration, SpendingPattern, SyncConfig, SyncLogEntry, SyncStatus, Totals, Training, Transaction,
-  TransferCandidates, TransferSuggestion, TrashedTransaction, TrendForRange, UserStats, ViewFilters,
+  SearchParseResult, SplitPart, SpendConcentration, SpendingPattern, SyncConfig, SyncLogEntry, SyncStatus, Totals, Training, Transaction,
+  TransferCandidates, TransferSuggestion, TrashedTransaction, UnusualSpend, TrendForRange, UserStats, ViewFilters,
 } from './types';
 import { clearLoginGate } from './loginGate';
 
@@ -88,6 +88,8 @@ export const api = {
     request<CategoryTrend[]>(`/api/dashboard/category_trends${qs({ range, type, ...dateBounds })}`),
   categoryVolatility: (months = 6) =>
     request<CategoryVolatility[]>(`/api/dashboard/category_volatility${qs({ months })}`),
+  merchants: (range: string, by: 'money' | 'visits', dateBounds?: DateBounds) =>
+    request<{ items: Merchant[]; merchants: number; spent: number }>(`/api/dashboard/merchants${qs({ range, by, ...dateBounds })}`),
   spendingPattern: (range: string, dateBounds?: DateBounds) =>
     request<SpendingPattern>(`/api/dashboard/spending_pattern${qs({ range, ...dateBounds })}`),
   essentialSplit: (range: string, dateBounds?: DateBounds) =>
@@ -111,6 +113,7 @@ export const api = {
     request<BalanceRecorded>('/api/balances', { method: 'POST', body: JSON.stringify({ account, date, balance }) }),
   clearBalance: (account: string) => request<{ removed: number }>(`/api/balances/${encodeURIComponent(account)}`, { method: 'DELETE' }),
   listBudgets: () => request<Budget[]>('/api/budgets'),
+  budgetSuggestions: () => request<BudgetSuggestion[]>('/api/budgets/suggestions'),
   setBudget: (category: string, goal_amount: number) =>
     request('/api/budgets', { method: 'POST', body: JSON.stringify({ category, goal_amount }) }),
   clearBudget: (category: string) => request(`/api/budgets/${encodeURIComponent(category)}`, { method: 'DELETE' }),
@@ -138,6 +141,9 @@ export const api = {
   kpiVariables: () => request<KpiVariable[]>('/api/kpis/variables'),
   kpiValues: (params: Record<string, QueryValue>) => request<KpiValue[]>(`/api/kpis/values${qs(params)}`),
   recurring: () => request<RecurringList>('/api/recurring'),
+  unusual: () => request<{ items: UnusualSpend[] }>('/api/dashboard/unusual'),
+  dismissUnusual: (transaction_id: string) =>
+    request<unknown>('/api/dashboard/unusual/dismiss', { method: 'POST', body: JSON.stringify({ transaction_id }) }),
   transferSuggestions: () => request<{ items: TransferSuggestion[] }>('/api/transfers/suggestions'),
   transferCandidates: (transactionId: string) =>
     request<TransferCandidates>(`/api/transfers/candidates/${encodeURIComponent(transactionId)}`),
@@ -186,6 +192,10 @@ export const api = {
 
   // ---------- trash ----------
   listTrash: () => request<TrashedTransaction[]>('/api/transactions/trash'),
+  splitTransaction: (id: string, parts: SplitPart[]) =>
+    request<Transaction[]>(`/api/transactions/${encodeURIComponent(id)}/split`, { method: 'POST', body: JSON.stringify({ parts }) }),
+  unsplitTransaction: (id: string) =>
+    request<{ transaction_id: string; parts: SplitPart[] }>(`/api/transactions/${encodeURIComponent(id)}/unsplit`, { method: 'POST' }),
   restoreTransaction: (id: string) => request<Transaction>(`/api/transactions/${id}/restore`, { method: 'POST' }),
   bulkRestoreTransactions: (transaction_ids: string[]) =>
     request<{ restored_count: number }>('/api/transactions/bulk_restore', { method: 'POST', body: JSON.stringify({ transaction_ids }) }),

@@ -332,6 +332,62 @@ nothing else could bring them back.
 | `frontend/src/components/BalancesSettings.tsx` | typing balances in, in Settings |
 | `frontend/src/components/BalancesCard.tsx` | the Dashboard card |
 
+### Split transactions
+
+One bill can hold more than one kind of spending: ₹3,200 at DMart as ₹2,000
+Groceries, ₹700 Household and ₹500 Snacks. **Split** (✂ on a row in
+Transactions) shares the amount out over 2 to 10 parts, each with its own
+category. The first part takes whatever the others leave until you type its
+amount, and the dialog says when the parts add up. A transfer can't be split, and
+a part can't be a Transfer or be marked as one.
+
+- The original row becomes the first part; the others are new rows with the
+  same date, description, account, type and notes. So every total, chart, budget,
+  the Sheet and the phone count them like any other rows, with nothing new to
+  learn. Under the category each part shows *part 1 of 3 · ₹3,200*.
+- **Unsplit** (on any part) puts the original row back with its old category,
+  at what the parts still there add up to, and sends the other parts to the
+  Trash. A deleted part keeps its place, so Undo or the Trash brings it back
+  into the split.
+- The import's duplicate check still matches the original amount, so the same
+  statement line isn't imported again after a split.
+- Split, Unsplit and deleting a part can each be undone from the note at the
+  bottom.
+
+Each part's link (`split_links`: the original row, its amount and its category)
+is kept in the profile's own database, on the desktop only.
+
+| Where | What it does |
+|---|---|
+| `backend/app/money/splits.py` | split, unsplit, the part numbers |
+| `backend/app/api/transactions.py` | `POST /api/transactions/{id}/split` and `/unsplit` |
+| `frontend/src/components/transactions/SplitDialog.tsx` | the Split dialog |
+
+### Unusual spending
+
+*Needs attention* on the Dashboard lists up to 5 of this month's expenses that
+cost far more than usual, the biggest jump first. A row is compared with earlier
+rows of the same merchant: the same words in the description, so
+`UPI/4471/ZOMATO LTD` and `UPI/9921/ZOMATO LTD` are one merchant, as in the
+import's memory. It is flagged at 2.5× the merchant's usual amount. Without 3
+earlier rows of that merchant it is compared with its category instead, at 3×,
+since a category holds all kinds of amounts. "Usual" is the median of the last
+365 days, so one big earlier bill doesn't raise it. It also has to be more than
+usual by at least 1% of a typical month's spending (the median month of that
+year), so ₹20 tea that became ₹200 isn't news. A share rather than a fixed sum,
+since profiles can keep other currencies.
+
+Only spending counts: income, transfers and set-aside categories (SIP, Savings)
+are left out. *See it* opens that day in Transactions. *Fine* hides that row for
+good (the setting `unusual_dismissed`, the last 200). It is a plain rule, not the
+AI, so it is quick enough for every Dashboard load.
+
+| Where | What it does |
+|---|---|
+| `backend/app/dashboard/unusual.py` | the rule and Fine |
+| `backend/app/api/dashboard.py` | `GET /api/dashboard/unusual`, `POST /api/dashboard/unusual/dismiss` |
+| `frontend/src/components/AttentionList.tsx` | the rows in Needs attention |
+
 ## Known limits
 
 These describe the desktop app. The phone already tracks the open profile per

@@ -73,6 +73,14 @@ class TransactionRepository:
     def all_transaction_ids(self) -> list[str]:
         return list(self.session.scalars(select(Transaction.transaction_id)))
 
+    def next_id(self, year: int) -> str:
+        """The year's highest TXN-YYYY-NNNNNN plus one. The numbers are
+        zero-padded, so the largest id is the largest number: one indexed
+        lookup instead of reading every id for each new row."""
+        top = self.session.scalar(select(func.max(Transaction.transaction_id)).where(
+            Transaction.transaction_id.op("GLOB")(f"TXN-{year:04d}-" + "[0-9]" * 6)))
+        return next_transaction_id([top] if top else [], year)
+
     def list_pending_sync(self) -> list[Transaction]:
         """Deliberately does NOT filter out deleted_at rows - a soft-deleted
         transaction still needs its deletion pushed to Sheets (mapping.to_row
@@ -314,7 +322,12 @@ class TransactionRepository:
             Transaction.deleted_at.is_(None),
         )
         candidates = list(self.session.scalars(stmt))
-        return [t for t in candidates if abs(t.amount - amount) < 0.01]
+        # A row split into parts still matches the amount on the bank's statement.
+        from app.models.splits import SplitLink
+        before = dict(self.session.execute(select(SplitLink.transaction_id, SplitLink.original_amount).where(
+            SplitLink.transaction_id.in_([t.transaction_id for t in candidates]),
+            SplitLink.split_of == SplitLink.transaction_id)).all()) if candidates else {}
+        return [t for t in candidates if abs(before.get(t.transaction_id, t.amount) - amount) < 0.01]
 
     # ---------- app-side writes (source="app") ----------
 
@@ -331,7 +344,7 @@ class TransactionRepository:
         source: TransactionSource = TransactionSource.app,
         transaction_id: Optional[str] = None,
     ) -> Transaction:
-        tid = transaction_id or next_transaction_id(self.all_transaction_ids(), date.year)
+        tid = transaction_id or self.next_id(date.year)
         h = content_hash(
             date=date, description=description, amount=amount, transaction_type=transaction_type.value
             if isinstance(transaction_type, TransactionType) else transaction_type,

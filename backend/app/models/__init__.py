@@ -9,6 +9,7 @@ from app.models.sync import SyncMeta, SyncLog
 from app.models.ai import ChatThread, ChatMessage, AskCorrection, AiRule, AiRound
 from app.models.transfers import TransferLink, TransferDismissal
 from app.models.balances import BalanceCheck
+from app.models.splits import SplitLink
 
 __all__ = [
     "TransactionType", "TransactionSource", "SyncStatus", "LogLevel",
@@ -18,5 +19,5 @@ __all__ = [
     "AppSetting", "SavedView",
     "SyncMeta", "SyncLog",
     "ChatThread", "ChatMessage", "AskCorrection", "AiRule", "AiRound",
-    "TransferLink", "TransferDismissal", "BalanceCheck",
+    "TransferLink", "TransferDismissal", "BalanceCheck", "SplitLink",
 ]

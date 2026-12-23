@@ -47,6 +47,21 @@ class TransactionOut(FromAttributes):
     updated_at: datetime
     # The other profile, when this is one side of a transfer.
     transfer_profile: Optional[str] = None
+    # When this is part of a split: the original row's id, which part, how
+    # many parts there are now and what they add up to.
+    split_of: Optional[str] = None
+    split_part: Optional[int] = None
+    split_parts: Optional[int] = None
+    split_total: Optional[float] = None
+
+
+class SplitPartIn(BaseModel):
+    category: str = Field(min_length=1, max_length=64)
+    amount: float = Field(gt=0)
+
+
+class SplitIn(BaseModel):
+    parts: list[SplitPartIn] = list_field(min_len=2, max_len=10)
 
 
 class TransactionTrashOut(TransactionOut):

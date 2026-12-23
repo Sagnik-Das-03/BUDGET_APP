@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { ArrowLeftRight, CircleCheck, CircleHelp, OctagonAlert, TriangleAlert } from 'lucide-react';
+import { ArrowLeftRight, CircleCheck, CircleHelp, OctagonAlert, TrendingUp, TriangleAlert } from 'lucide-react';
 import { api } from '../lib/api';
-import type { BudgetAlert, Forecast, TransferSuggestion } from '../lib/types';
+import type { BudgetAlert, Forecast, TransferSuggestion, UnusualSpend } from '../lib/types';
 import { fmtMoney } from '../lib/format';
 import { MASK } from '../lib/mask';
 import { useCapabilities } from '../lib/useCapabilities';
@@ -17,10 +17,12 @@ const LOOK = {
   unpaid: { Icon: CircleHelp, cls: 'text-amber-600 dark:text-amber-400' },
   met: { Icon: CircleCheck, cls: 'text-emerald-700 dark:text-emerald-400' },
   transfer: { Icon: ArrowLeftRight, cls: 'text-muted-foreground' },
+  unusual: { Icon: TrendingUp, cls: 'text-amber-600 dark:text-amber-400' },
 };
 
-/** A row links somewhere, or (a transfer suggestion) asks yes or no. */
-interface Row { id: string; look: keyof typeof LOOK; text: ReactNode; to: string; action: string; ask?: TransferSuggestion }
+/** A row links somewhere, or (a transfer suggestion) asks yes or no. An unusual
+ *  amount can also be waved off with Fine. */
+interface Row { id: string; look: keyof typeof LOOK; text: ReactNode; to: string; action: string; ask?: TransferSuggestion; fine?: UnusualSpend }
 
 /** What needs a look this month, worst first. Not there when nothing does. */
 export function AttentionList({ alerts = [], forecast, revealed }: {
@@ -45,7 +47,13 @@ export function AttentionList({ alerts = [], forecast, revealed }: {
         () => api.unmarkTransfer(s.transaction.transaction_id).then(() => qc.invalidateQueries()));
     },
   });
+  const unusual = useQuery({ queryKey: ['unusual'], queryFn: api.unusual });
+  const fine = useMutation({
+    mutationFn: (u: UnusualSpend) => api.dismissUnusual(u.transaction_id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['unusual'] }),
+  });
   const money = (v: number) => (revealed ? fmtMoney(v) : MASK);
+  const day = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
   const heading = forecast?.ready ? forecast.over_budget : [];
   const budget = { to: '/settings', action: readOnly ? 'Budgets' : 'Edit budget' };
 
@@ -68,6 +76,13 @@ export function AttentionList({ alerts = [], forecast, revealed }: {
       id: `unpaid-${r.key}`, look: 'unpaid', to: '/recurring', action: 'Recurring',
       text: <><b>{r.name}</b> hasn't been paid when it usually is, last on {new Date(`${r.last_date}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}</>,
     })),
+    ...(unusual.data?.items ?? []).map((u): Row => ({
+      id: `unusual-${u.transaction_id}`, look: 'unusual', to: `/transactions?from=${u.date}&to=${u.date}`, action: 'See it',
+      fine: readOnly ? undefined : u,
+      text: u.compared_with === 'merchant'
+        ? <><b>{u.description}</b> cost {money(u.amount)} on {day(u.date)}, about {u.multiple}× its usual {money(u.usual)}</>
+        : <><b>{u.description}</b> cost {money(u.amount)} on {day(u.date)}, about {u.multiple}× a usual {u.category} spend of {money(u.usual)}</>,
+    })),
     ...(canPair ? suggested.data?.items ?? [] : []).map((s): Row => ({
       id: `transfer-${s.transaction.transaction_id}`, look: 'transfer', to: '/transactions', action: '', ask: s,
       text: <><b>{s.transaction.description}</b> ({money(s.transaction.amount)}) and <b>{s.other.description}</b> in {s.other_profile} look like one transfer{s.why.length > 0 && <span className="text-muted-foreground"> ({s.why.join(', ')})</span>}. Count it as moved, not spent and earned?</>,
@@ -80,7 +95,7 @@ export function AttentionList({ alerts = [], forecast, revealed }: {
     <Card className="mb-4 gap-0 px-5 py-1.5" role="region" aria-label="Needs attention this month">
       <h2 className="pt-2 text-xs text-muted-foreground">Needs attention this month</h2>
       <ul className="divide-y text-sm">
-        {(all ? rows : rows.slice(0, SHOWN)).map(({ id, look, text, to, action, ask }) => {
+        {(all ? rows : rows.slice(0, SHOWN)).map(({ id, look, text, to, action, ask, fine: unusualRow }) => {
           const { Icon, cls } = LOOK[look];
           return (
             <li key={id} className="flex items-center gap-3 py-2.5">
@@ -94,7 +109,13 @@ export function AttentionList({ alerts = [], forecast, revealed }: {
                     className="underline underline-offset-2">No</button>
                 </span>
               ) : (
-                <Link to={to} className="shrink-0 text-xs font-medium underline underline-offset-2">{action}</Link>
+                <span className="flex shrink-0 gap-3 text-xs font-medium">
+                  <Link to={to} className="underline underline-offset-2">{action}</Link>
+                  {unusualRow && (
+                    <button type="button" disabled={fine.isPending} onClick={() => fine.mutate(unusualRow)}
+                      title="It was expected: don't show it again" className="underline underline-offset-2">Fine</button>
+                  )}
+                </span>
               )}
             </li>
           );
