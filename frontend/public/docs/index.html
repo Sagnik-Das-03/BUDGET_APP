@@ -692,7 +692,7 @@ const T={n:'budget_tracker',kids:[
    {n:'security',k:'registry',files:[['user_registry.py',464],['auth.py',93],['credentials_crypto.py',89],['account_session.py',69],['one_login.py',160]]},
    {n:'sync',k:'sync',files:[['reports.py',790],['scheduler.py',530],['engine.py',391],['profiles.py',119],['periods.py',100]]},
    {n:'sheets',k:'sheets',files:[['adapter.py',302],['formatting.py',186],['mapping.py',92],['layout.py',68]]},
-   {n:'imports',k:'imports',files:[['csv_parser.py',190],['export_import.py',184,'registry'],['pdf_parser.py',162],['demo_data.py',123,'tools'],['post_parser.py',123]]},
+   {n:'imports',k:'imports',files:[['statements/generic_csv.py',148],['export_import.py',184,'registry'],['statements/indian_bank.py',144],['demo_data.py',123,'tools'],['statements/india_post.py',103],['statements/common.py',89],['statements/__init__.py',36]]},
    {n:'llm',k:'llm',files:[['ask.py',374],['search.py',333],['router.py',230],['training.py',230],['quick_add.py',149],['rules.py',121],['config.py',49],['common.py',28]]},
    {n:'phone_link',k:'sync',files:[['desktop.py',447],['host.py',259],['wire.py',151],['queue.py',80],['entry.py',46],['store.py',19]]}],files:[['main.py',214],['cli.py',199,'tools']]},
   {n:'tests',k:'tests',files:[['17 test_*.py files',null],['fakes.py  (fake Google client)',null],['conftest.py',null]]},
@@ -1066,11 +1066,11 @@ const F=[
   ['Moving a category to another group in Settings moves every past transaction with it','PUT /api/categories/{id}/group; no recategorizing','Transactions point at categories, and categories point at groups, so moving one category regroups its whole history.','Move “LIC” from Expense to Insurance → past LIC payments now count under Insurance'],
   ['Groups and KPIs are written to the Config tab; the phone rebuilds both from it','reports.regenerate_config_tab, viewers._apply_config','The phone’s Settings page is view-only; it shows this same setup, read from the Sheet.','Config tab rows: group Insurance · category LIC → insurance']]],
  ['--amber','Import from CSV or bank PDF','Preview first, commit only what the user keeps',[
-  ['File uploaded to the preview endpoint','POST /api/imports/csv/preview or /pdf/preview','Nothing is saved at this point. The server only reads the file and returns rows to review.','An SBI statement PDF, 3 pages'],
-  ['Parser finds date, description, amount and type columns or statement lines','imports/csv_parser.py, pdf_parser.py, post_parser.py','Each parser maps the bank’s columns or lines onto the app’s fields.','Date | Narration | Withdrawal | Deposit → date, description, amount, type'],
+  ['File uploaded to the preview endpoint','POST /api/imports/preview','Nothing is saved at this point. The server only reads the file and returns rows to review.','An Indian Bank statement PDF, 3 pages'],
+  ['Parser finds date, description, amount and type columns or statement lines','imports/statements/: generic_csv.py, indian_bank.py, india_post.py','The file type picks the readers to try; each maps the bank’s columns or lines onto the app’s fields.','Date | Narration | Withdrawal | Deposit → date, description, amount, type'],
   ['Each row gets a category guess and a duplicate check (same date, type and amount)','TransactionRepository.find_duplicates','The guess uses the same categoriser as the add form. Matching date, type and amount is treated as a likely duplicate.','16 Dec · ₹350 · Expense already exists → flagged as a duplicate'],
   ['User edits categories and unticks duplicates in the preview table','pages/Import.tsx','You stay in control: anything unticked is never created.','Untick 2 duplicates, change 1 category to Travel'],
-  ['Commit creates the rows as pending; the next cycle pushes them','POST /api/imports/csv/commit','Imported rows are ordinary pending rows from here on.','40 rows created as pending → pushed on the next cycle']]],
+  ['Commit creates the rows as pending; the next cycle pushes them','POST /api/imports/commit','Imported rows are ordinary pending rows from here on.','40 rows created as pending → pushed on the next cycle']]],
  ['--amber','Ask, AI search and insights','The model phrases; Python computes',[
   ['Ask: Qwen3 4B extracts category, type, range and intent as schema-checked JSON','query_parse task','The model only turns the question into a structured query. It does no arithmetic.','"how much on food last month?" → category Food, type Expense, range last month, intent total'],
   ['The figure and the matching rows are computed in Python from SQLite','llm/ask.py','The figure comes from a normal database query, so it is exact.','23 Food expenses in Nov 2026 → ₹6,420'],

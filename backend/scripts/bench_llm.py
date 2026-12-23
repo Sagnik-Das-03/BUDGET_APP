@@ -39,7 +39,7 @@ CATEGORIES = [
 ]
 
 # (description, expected category) - two per category, phrased like real
-# transaction descriptions (see app/imports/csv_parser.py's CATEGORY_RULES
+# transaction descriptions (see app/imports/statements/common.py's CATEGORY_RULES
 # for the same flavor of merchant names this app actually sees).
 CATEGORIZE_CASES: list[tuple[str, str]] = [
     ("Salary credited for September", "Income"),
