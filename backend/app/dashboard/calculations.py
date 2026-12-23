@@ -536,6 +536,43 @@ def category_volatility(session: Session, months: int = 6, min_months: int = 3) 
     return results
 
 
+def _tidy_up(amount: float) -> float:
+    """Up to a round figure: 37 -> 40, 612 -> 650, 4,120 -> 4,200, 23,100 -> 23,500."""
+    step = 10 if amount < 100 else 50 if amount < 1000 else 100 if amount < 10000 else 500
+    return float(-(-amount // step) * step)
+
+
+def budget_suggestions(session: Session, months: int = 6, min_months: int = 4,
+                       today: Optional[date_type] = None) -> list[dict]:
+    """A monthly budget per spending category from its own history: the median
+    month of the last `months` full months, a month without any counting as
+    zero, rounded up to a tidy figure. Only for categories with spending in at
+    least `min_months` of them, so the median is a month that really happened
+    and a one-off doesn't become a budget."""
+    this_month_start = period_start(period_key_for(today or date_type.today()))
+    keys, start = [], this_month_start
+    for _ in range(months):
+        start = period_start(period_key_for(start - timedelta(days=1)))
+        keys.append(period_key_for(start))
+    per_cat: dict[str, dict[str, float]] = {}
+    for s in _sums(session, start, this_month_start - timedelta(days=1), per=MONTH):
+        if s.spending:
+            per_cat.setdefault(s.category.name, {})[s.key] = s.total
+    goals = BudgetRepository(session).for_period(period_key_for(this_month_start))
+    out = []
+    for name, by_month in per_cat.items():
+        if len([v for v in by_month.values() if v > 0]) < min_months:
+            continue
+        values = sorted(by_month.get(k, 0.0) for k in keys)
+        mid = len(values) // 2
+        typical = values[mid] if len(values) % 2 else (values[mid - 1] + values[mid]) / 2
+        out.append({"category": name, "suggested": _tidy_up(typical), "typical": round(typical, 2),
+                    "months_with_spending": len([v for v in by_month.values() if v > 0]), "months": months,
+                    "current_goal": goals.get(name)})
+    out.sort(key=lambda r: -r["suggested"])
+    return out
+
+
 _DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 

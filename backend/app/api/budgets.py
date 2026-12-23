@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from typing import Optional
 
 from app.core.db import get_session
+from app.dashboard import calculations as calc
 from app.repositories.budgets import BudgetRepository
 from app.repositories.categories import CategoryRepository
 from app.schemas import BudgetIn
@@ -14,6 +15,12 @@ router = APIRouter(prefix="/api/budgets", tags=["budgets"])
 def list_budgets(session: Session = Depends(get_session)):
     budgets = BudgetRepository(session).list()
     return [{"category": b.category.name, "period_key": b.period_key, "goal_amount": b.goal_amount} for b in budgets]
+
+
+@router.get("/suggestions")
+def budget_suggestions(session: Session = Depends(get_session)):
+    """A monthly budget per spending category from its last 6 full months."""
+    return calc.budget_suggestions(session)
 
 
 @router.post("")
