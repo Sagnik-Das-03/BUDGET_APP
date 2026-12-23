@@ -5,7 +5,7 @@ import type {
   EssentialSplit, Highlights, ImportCommitResult, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
   MonthlyBreakdownRow, NearbyPhone, PhoneInbox, PhoneQueue, ProfileSync, QuickAddResult, RecurringIncomeSuggestion, SavedView, SavingsGoalProgress, SavingsStreak,
   SearchParseResult, SplitPart, SpendConcentration, SpendingPattern, SyncConfig, SyncLogEntry, SyncStatus, Totals, Training, Transaction,
-  TransferCandidates, TransferSuggestion, TrashedTransaction, TrendForRange, UserStats, ViewFilters,
+  TransferCandidates, TransferSuggestion, TrashedTransaction, UnusualSpend, TrendForRange, UserStats, ViewFilters,
 } from './types';
 import { clearLoginGate } from './loginGate';
 
@@ -134,6 +134,9 @@ export const api = {
   kpiVariables: () => request<KpiVariable[]>('/api/kpis/variables'),
   kpiValues: (params: Record<string, QueryValue>) => request<KpiValue[]>(`/api/kpis/values${qs(params)}`),
   recurring: () => request<RecurringList>('/api/recurring'),
+  unusual: () => request<{ items: UnusualSpend[] }>('/api/dashboard/unusual'),
+  dismissUnusual: (transaction_id: string) =>
+    request<unknown>('/api/dashboard/unusual/dismiss', { method: 'POST', body: JSON.stringify({ transaction_id }) }),
   transferSuggestions: () => request<{ items: TransferSuggestion[] }>('/api/transfers/suggestions'),
   transferCandidates: (transactionId: string) =>
     request<TransferCandidates>(`/api/transfers/candidates/${encodeURIComponent(transactionId)}`),
