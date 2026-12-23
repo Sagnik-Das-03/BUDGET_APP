@@ -11,6 +11,7 @@ class ImportRowOut(BaseModel):
     row_key: str
     date: date_type
     description: str
+    short_description: str = ""
     amount: float
     transaction_type: str
     category_guess: str

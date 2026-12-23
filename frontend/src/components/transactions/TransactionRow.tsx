@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { TableCell, TableRow } from '@/components/ui/table';
+import { ShortDescription } from '../ShortDescription';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 /** One row of the table as it is shown. The buttons only appear where editing is possible. */
@@ -37,7 +38,7 @@ export function TransactionRow({
         </TableCell>
       )}
       <TableCell className={`whitespace-nowrap ${readOnly ? 'pl-6' : ''}`}>{t.date}</TableCell>
-      <TableCell className="max-w-[380px] whitespace-normal break-words">{t.description}</TableCell>
+      <TableCell className="max-w-[380px] whitespace-normal break-words"><ShortDescription full={t.description} short={t.short_description} /></TableCell>
       <TableCell>
         {t.category}
         {t.transfer_profile && (

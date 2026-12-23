@@ -13,6 +13,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Progress } from '@/components/ui/progress';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { ShortDescription } from '../components/ShortDescription';
 
 interface RowState {
   row: ImportRowPreview;
@@ -184,7 +185,7 @@ export function Import() {
                         <Checkbox checked={rs.selected} onCheckedChange={(v) => toggleRow(rs.row.row_key, v === true)} />
                       </TableCell>
                       <TableCell className="whitespace-nowrap">{rs.row.date}</TableCell>
-                      <TableCell className="max-w-[360px] truncate" title={rs.row.description}>{rs.row.description}</TableCell>
+                      <TableCell className="max-w-[360px] truncate" title={rs.row.description}><ShortDescription full={rs.row.description} short={rs.row.short_description} /></TableCell>
                       <TableCell className="text-right tabular-nums">{fmtMoney(rs.row.amount)}</TableCell>
                       <TableCell>
                         <Badge variant={rs.row.transaction_type === 'Income' ? 'secondary' : 'outline'}>{rs.row.transaction_type}</Badge>

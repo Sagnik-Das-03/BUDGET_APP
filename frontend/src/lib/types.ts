@@ -171,6 +171,8 @@ export interface Transaction {
   transaction_id: string;
   date: string;
   description: string;
+  /** The bank's narration shortened for lists; "" when it can't be (app/core/descriptions.py). */
+  short_description?: string;
   amount: number;
   transaction_type: 'Income' | 'Expense';
   category: string;
@@ -643,6 +645,8 @@ export interface ImportRowPreview {
   row_key: string;
   date: string;
   description: string;
+  /** The bank's narration shortened for lists; "" when it can't be (app/core/descriptions.py). */
+  short_description?: string;
   amount: number;
   transaction_type: 'Income' | 'Expense';
   category_guess: string;
