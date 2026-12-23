@@ -41,7 +41,9 @@ def test_it_comes_back_by_itself_and_stops_on_purpose(tmp_path):
     port = free_port()
     env = {**os.environ, "BUDGET_TRACKER_HOME": str(tmp_path), "APP_PORT": str(port), "SHARE_ON_WIFI": "false",
            "LITE_LLM_MODELS_DIR": str(tmp_path), "GOOGLE_SERVICE_ACCOUNT_KEY_PATH": "", "VIEWER_MANIFEST_SPREADSHEET_ID": ""}
-    keeper = subprocess.Popen([sys.executable, "-m", "app.core.keeper"], cwd=BACKEND, env=env)
+    from app.core.keeper import hidden
+    # Started the way login starts it: no window, no console to close.
+    keeper = subprocess.Popen(hidden([sys.executable, "-m", "app.core.keeper"]), cwd=BACKEND, env=env)
     log = tmp_path / "data" / "logs" / "keeper.log"
     try:
         assert wait_for(lambda: answers(port), 90), "the app never started"
@@ -69,3 +71,28 @@ def test_it_comes_back_by_itself_and_stops_on_purpose(tmp_path):
     finally:
         if keeper.poll() is None:
             subprocess.run(["taskkill", "/T", "/F", "/PID", str(keeper.pid)], capture_output=True)
+
+
+def test_started_the_old_way_it_starts_again_without_a_window(tmp_path, monkeypatch):
+    """A shortcut made before this runs the venv's pythonw.exe, which on Python
+    3.13.0 opens a terminal window that kills the app when closed."""
+    from app.core import keeper
+    scripts = tmp_path / "Scripts"
+    scripts.mkdir()
+    (scripts / "python.exe").write_bytes(b"")
+    monkeypatch.setattr(sys, "executable", str(scripts / "pythonw.exe"))
+    monkeypatch.setattr(keeper, "PID", tmp_path / ".keeper_pid")
+    started = []
+    monkeypatch.setattr(keeper.subprocess, "Popen", lambda command, **kw: started.append((command, kw)))
+
+    assert keeper.keep() == 0
+    (command, kw), = started
+    assert command[0].lower().endswith(r"system32\conhost.exe") and command[1] == "--headless"
+    assert command[2:] == [str(scripts / "python.exe"), "-m", "app.core.keeper"]
+    assert kw["creationflags"] == subprocess.CREATE_NO_WINDOW
+    assert not keeper.PID.exists()
+
+
+def test_start_with_windows_never_uses_pythonw():
+    text = (BACKEND.parent / "scripts" / "autostart.bat").read_text().lower()
+    assert "pythonw" not in text and "conhost" in text and "--headless" in text

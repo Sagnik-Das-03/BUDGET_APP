@@ -32,6 +32,21 @@ RAN_LONG_ENOUGH = 600
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
+# The venv's pythonw.exe (Python 3.13.0) starts a console python.exe, and
+# Windows 11 shows that console as a terminal window: closing it killed the
+# keeper and the app with no trace. So everything here runs the console
+# python.exe with no window at all.
+def console_python() -> str:
+    exe = Path(sys.executable)
+    console = exe.with_name("python.exe")
+    return str(console if exe.name.lower() == "pythonw.exe" and console.exists() else exe)
+
+
+def hidden(command: list) -> list:
+    """A console program with no window and no console anyone can close."""
+    return [str(Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "conhost.exe"), "--headless", *command]
+
+
 def note(text: str) -> None:
     LOGS.mkdir(parents=True, exist_ok=True)
     with open(LOGS / "keeper.log", "a", encoding="utf-8") as f:
@@ -89,6 +104,11 @@ def _stop(child: subprocess.Popen) -> None:
 
 
 def keep() -> int:
+    if os.name == "nt" and Path(sys.executable).name.lower() == "pythonw.exe":
+        # Started the old way (a Start with Windows shortcut made before this):
+        # start again without a window, and let this one end.
+        subprocess.Popen(hidden([console_python(), "-m", "app.core.keeper"]), cwd=BACKEND, creationflags=NO_WINDOW)
+        return 0
     if running_keeper():
         return 0  # already kept by another one
     STOP.unlink(missing_ok=True)
@@ -106,7 +126,7 @@ def keep() -> int:
                 log.write(f"\n===== {datetime.now():%Y-%m-%d %H:%M:%S} starting =====\n")
                 log.flush()
                 started = time.monotonic()
-                child = subprocess.Popen([sys.executable, "-m", "app"], cwd=BACKEND, stdout=log,
+                child = subprocess.Popen([console_python(), "-m", "app"], cwd=BACKEND, stdout=log,
                                          stderr=subprocess.STDOUT, creationflags=NO_WINDOW)
                 note(f"app started (pid {child.pid})")
                 while child.poll() is None and not STOP.exists():

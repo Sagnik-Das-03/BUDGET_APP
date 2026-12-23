@@ -21,8 +21,11 @@ echo as usual. Why it stopped is written to backend\data\logs\keeper.log.
 echo.
 
 set "BT_ROOT=%CD%\"
-set "PYW=%CD%\backend\.venv\Scripts\pythonw.exe"
 set "PY=%CD%\backend\.venv\Scripts\python.exe"
+REM It runs the venv's console python.exe under "conhost --headless": no window
+REM to close by mistake (the venv's windowless Python opens one on Python 3.13.0,
+REM and closing it stopped the app).
+set "CONHOST=%SystemRoot%\System32\conhost.exe"
 REM BT_STARTUP_DIR is only for testing this script somewhere harmless.
 set "STARTUP=%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup"
 if defined BT_STARTUP_DIR set "STARTUP=%BT_STARTUP_DIR%"
@@ -46,7 +49,7 @@ echo Use: autostart.bat on ^| off ^| status
 goto :failed
 
 :on
-if not exist "%PYW%" (
+if not exist "%PY%" (
     echo ERROR: backend\.venv isn't set up yet. Run run.bat once first.
     goto :failed
 )
@@ -56,8 +59,8 @@ if not exist "frontend\dist\index.html" (
 )
 powershell -NoProfile -Command ^
     "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:LINK);" ^
-    "$s.TargetPath = $env:PYW; $s.Arguments = '-m app.core.keeper';" ^
-    "$s.WorkingDirectory = (Split-Path (Split-Path (Split-Path $env:PYW)));" ^
+    "$s.TargetPath = $env:CONHOST; $s.Arguments = ('--headless \"{0}\" -m app.core.keeper' -f $env:PY);" ^
+    "$s.WorkingDirectory = (Join-Path $env:BT_ROOT 'backend');" ^
     "$s.Description = 'Keeps Budget Tracker running'; $s.Save()"
 if not exist "%LINK%" (
     echo ERROR: couldn't add it to the Startup folder.
@@ -66,7 +69,7 @@ if not exist "%LINK%" (
 echo On: it starts with Windows from now on.
 REM And now, unless it's already running (then it's left alone).
 REM Fully on its own, so it outlives this window.
-powershell -NoProfile -Command "Start-Process -FilePath $env:PYW -ArgumentList '-m','app.core.keeper' -WorkingDirectory (Join-Path $env:BT_ROOT 'backend') -WindowStyle Hidden"
+powershell -NoProfile -Command "Start-Process -FilePath $env:CONHOST -ArgumentList ('--headless \"{0}\" -m app.core.keeper' -f $env:PY) -WorkingDirectory (Join-Path $env:BT_ROOT 'backend') -WindowStyle Hidden"
 echo Starting it in the background now...
 goto :status
 
