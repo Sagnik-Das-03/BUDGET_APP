@@ -1,7 +1,21 @@
 import os
+import sys
+import tempfile
 from pathlib import Path
 
 from app.core.pydantic_compat import PYDANTIC_V2, BaseSettings, SettingsConfigDict
+
+# Tests never reach this install's data or its Google sheets. Under pytest the
+# app gets a fresh, empty home: not the real registry or databases, and no
+# backend/.env (which names the real sheets and the key that can write them).
+# A test once published its throwaway registry to the real manifest, and the
+# phone lost every profile.
+UNDER_TEST = "pytest" in sys.modules
+if UNDER_TEST:
+    import atexit
+    import shutil
+    os.environ["BUDGET_TRACKER_HOME"] = tempfile.mkdtemp(prefix="budget-tests-")
+    atexit.register(shutil.rmtree, os.environ["BUDGET_TRACKER_HOME"], ignore_errors=True)
 
 # Overridable so the Android host (see android/app/src/main/python/server.py)
 # can point this at Chaquopy's app-private storage instead of a sibling of
@@ -75,3 +89,6 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+if UNDER_TEST:  # not even from the shell's own environment
+    settings.viewer_manifest_spreadsheet_id = ""
+    settings.google_service_account_key_path = ""

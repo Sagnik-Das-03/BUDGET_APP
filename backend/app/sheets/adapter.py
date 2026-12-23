@@ -13,7 +13,7 @@ from google_auth_httplib2 import AuthorizedHttp
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
-from app.core.config import settings
+from app.core.config import UNDER_TEST, settings
 from app.security.credentials_crypto import read_service_account_text
 
 SCOPES = [
@@ -113,6 +113,8 @@ class SheetInfo:
 
 class GoogleSheetsService:
     def __init__(self, credentials_path: str = "", *, key_text: Optional[str] = None):
+        if UNDER_TEST:
+            raise RuntimeError("Tests never reach Google: use tests.fakes.FakeGoogleSheetsService")
         # key_text: a host that keeps the key somewhere other than a file (the
         # Android app, encrypted by the phone's keystore) passes it directly.
         #
