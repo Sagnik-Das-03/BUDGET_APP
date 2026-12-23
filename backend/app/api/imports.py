@@ -9,9 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.pydantic_compat import model_to_dict
 from app.core.db import get_session
 from app.imports import memory
-from app.imports.csv_parser import CsvParseError, ParseResult, parse_csv
-from app.imports.pdf_parser import PdfParseError, parse_pdf, parse_txt
-from app.imports.post_parser import PostParseError, parse_post_pdf
+from app.imports.statements import ParseResult, StatementError, read_statement
 from app.llm.router import llm_router
 from app.models import TransactionSource, TransactionType
 from app.repositories.accounts import AccountRepository
@@ -34,7 +32,7 @@ LLM_CATEGORIZE_BATCH_SIZE = 20
 
 def _llm_categorize_batch(descriptions: list[str], categories: list[str]) -> Optional[list[Optional[str]]]:
     """Best-effort batched categorization for descriptions the regex rules in
-    csv_parser.py couldn't confidently place (fell back to "Other") and that
+    statements/common.py couldn't confidently place (fell back to "Other") and that
     don't already match a prior transaction's category either. Returns None
     (caller keeps each row's existing "Other" guess) if the model is
     unavailable or the call fails outright - a missed AI guess during import
@@ -95,7 +93,7 @@ def _stream_preview(result: ParseResult, session: Session):
     # Three tiers, cheapest/most-confident first:
     #   1. A prior transaction with this exact description already tells us
     #      its real category - more reliable than any guess, and free.
-    #   2. The regex rules in csv_parser.py found a confident match (anything
+    #   2. The regex rules in statements/common.py found a confident match (anything
     #      but the "Other" catch-all, which just means no rule fired).
     #   3. Neither - batched through the local LLM, since a wrong "Other"
     #      default is worth spending real time to improve during import.
@@ -151,59 +149,23 @@ def _stream_preview(result: ParseResult, session: Session):
     yield json.dumps({"type": "done", **model_to_dict(preview)}, default=str) + "\n"
 
 
-@router.post("/csv/preview")
-def preview_csv(file: UploadFile = File(...), session: Session = Depends(get_session)):
+@router.post("/preview")
+def preview(file: UploadFile = File(...), session: Session = Depends(get_session)):
     # Sync def, not async - FastAPI runs this in its threadpool instead of
     # the event loop (`file.file.read()` is UploadFile's underlying sync file
     # object; `await file.read()` isn't available outside an async def).
     content = file.file.read()
     if len(content) > MAX_UPLOAD_BYTES:
         raise HTTPException(400, "File too large (max 5 MB)")
-
     try:
-        result = parse_csv(content)
-    except CsvParseError as exc:
-        raise HTTPException(400, str(exc))
-
-    return StreamingResponse(_stream_preview(result, session), media_type="application/x-ndjson")
-
-
-@router.post("/pdf/preview")
-def preview_pdf(file: UploadFile = File(...), session: Session = Depends(get_session)):
-    content = file.file.read()
-    if len(content) > MAX_UPLOAD_BYTES:
-        raise HTTPException(400, "File too large (max 5 MB)")
-
-    # Each PDF parser is scoped to one bank's statement layout and raises
-    # when it can't find any dated transaction rows in what it extracted -
-    # tried in turn rather than sniffing the format up front, so adding a
-    # third bank later is just one more except clause, not a new detector.
-    try:
-        result = parse_pdf(content)
-    except PdfParseError:
-        try:
-            result = parse_post_pdf(content)
-        except PostParseError as exc:
-            raise HTTPException(400, str(exc))
-
-    return StreamingResponse(_stream_preview(result, session), media_type="application/x-ndjson")
-
-
-@router.post("/txt/preview")
-def preview_txt(file: UploadFile = File(...), session: Session = Depends(get_session)):
-    """Indian Bank's statement as a .txt download (see pdf_parser.parse_txt)."""
-    content = file.file.read()
-    if len(content) > MAX_UPLOAD_BYTES:
-        raise HTTPException(400, "File too large (max 5 MB)")
-    try:
-        result = parse_txt(content)
-    except PdfParseError as exc:
+        result = read_statement(file.filename or "", content)
+    except StatementError as exc:
         raise HTTPException(400, str(exc))
     return StreamingResponse(_stream_preview(result, session), media_type="application/x-ndjson")
 
 
-@router.post("/csv/commit", response_model=ImportCommitOut)
-def commit_csv(payload: ImportCommitIn, session: Session = Depends(get_session)):
+@router.post("/commit", response_model=ImportCommitOut)
+def commit_rows(payload: ImportCommitIn, session: Session = Depends(get_session)):
     if not payload.rows:
         raise HTTPException(400, "No rows to import")
 

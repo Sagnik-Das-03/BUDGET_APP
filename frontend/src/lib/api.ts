@@ -375,9 +375,8 @@ export const api = {
   ): Promise<ImportPreviewResult> => {
     const formData = new FormData();
     formData.append('file', file);
-    const ext = file.name.toLowerCase().split('.').pop();
-    const kind = ext === 'pdf' || ext === 'txt' ? ext : 'csv';
-    const res = await fetch(`/api/imports/${kind}/preview`, { method: 'POST', body: formData });
+    // The server picks the reader from the file name.
+    const res = await fetch('/api/imports/preview', { method: 'POST', body: formData });
     if (!res.ok) {
       const body = await res.text();
       let message = body;
@@ -421,7 +420,7 @@ export const api = {
     return result;
   },
   importCommit: (rows: ImportRowIn[], kind: string) =>
-    request<ImportCommitResult>('/api/imports/csv/commit', { method: 'POST', body: JSON.stringify({ rows, kind }) }),
+    request<ImportCommitResult>('/api/imports/commit', { method: 'POST', body: JSON.stringify({ rows, kind }) }),
 
   // ---------- conflicts ----------
   listConflicts: () => request<ConflictRow[]>('/api/conflicts'),

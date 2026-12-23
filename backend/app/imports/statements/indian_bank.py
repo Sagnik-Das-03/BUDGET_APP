@@ -1,4 +1,5 @@
-"""Parses an Indian Bank "Account Statement" PDF into candidate transactions.
+"""Reads an Indian Bank "Account Statement": the PDF's text, or the .txt
+download, which is the same rows lined up with spaces.
 
 Built against a real exported statement: a tabular Date / Transaction Details /
 Debits / Credits / Balance layout with NO drawn grid lines (so pdfplumber's own
@@ -8,18 +9,18 @@ break) before the next dated row begins, and a repeated table header plus an
 "Ending Balance" / "Total" footer on every page that must be recognized and
 skipped rather than swallowed into the previous row's description.
 
-Reuses csv_parser's ParsedRow/ParseResult shape and category-guessing rules
-rather than duplicating them, so a PDF-sourced row gets identical treatment
-(exact-match lookup, regex rules, LLM fallback) to a CSV-sourced one in
-app/api/imports.py's shared preview/commit pipeline.
 """
 
-import io
 import re
 from datetime import date as date_type, datetime
 from typing import Optional
 
-from app.imports.csv_parser import ParseResult, ParsedRow, _clean_description, _guess_category
+from app.imports.statements.common import ParseResult, ParsedRow, StatementError, clean_description, make_row
+
+NAME = "Indian Bank"
+# One kind for the PDF and the .txt: the same bank account, so the import
+# memory (its account, the categories picked) is shared, not learned twice.
+KIND = "pdf:indian-bank"
 
 # "18 Jun 2026 <rest of the first line>" - the ONLY place a date appears is at
 # the start of a transaction's first line; every wrapped continuation line
@@ -50,10 +51,6 @@ _FOOTER_RE = re.compile(r"^(Ending Balance|Total\s+INR)", re.IGNORECASE)
 _AMOUNT_RE = re.compile(r"[\d,]+\.\d{2}")
 
 
-class PdfParseError(Exception):
-    pass
-
-
 def _parse_cell_amount(cell: str) -> Optional[float]:
     if cell.strip() == "-":
         return None
@@ -61,38 +58,7 @@ def _parse_cell_amount(cell: str) -> Optional[float]:
     return float(m.group(0).replace(",", "")) if m else None
 
 
-def _extract_text(content: bytes) -> str:
-    import pdfplumber  # heavy import (pulls in pypdfium2/Pillow) - deferred to actual use
-
-    try:
-        with pdfplumber.open(io.BytesIO(content)) as pdf:
-            return "\n".join(page.extract_text() or "" for page in pdf.pages)
-    except Exception as exc:
-        raise PdfParseError(f"Could not read this PDF: {exc}") from exc
-
-
-def parse_pdf(content: bytes) -> ParseResult:
-    return parse_statement_text(_extract_text(content), kind="pdf:indian-bank", what="PDF")
-
-
-def parse_txt(content: bytes) -> ParseResult:
-    """Indian Bank's "Account Statement" as a .txt download: the same rows as
-    the PDF's text, with the columns lined up by spaces instead."""
-    for encoding in ("utf-8-sig", "cp1252"):
-        try:
-            text = content.decode(encoding)
-            break
-        except UnicodeDecodeError:
-            continue
-    else:
-        text = content.decode("utf-8", errors="replace")
-    # The PDF's kind on purpose: the same bank account, so the import memory
-    # (its account, the categories picked) is shared, not learned twice.
-    return parse_statement_text(text, kind="pdf:indian-bank", what="text file")
-
-
-def parse_statement_text(text: str, kind: str, what: str) -> ParseResult:
-    """An Indian Bank statement's lines, however they were read."""
+def read(text: str) -> ParseResult:
 
     rows: list[ParsedRow] = []
     skipped = 0
@@ -111,18 +77,14 @@ def parse_statement_text(text: str, kind: str, what: str) -> ParseResult:
         nonlocal n, skipped
         if pending_date is None:
             return
-        description = _clean_description("".join(pending_desc_parts))
+        description = clean_description("".join(pending_desc_parts))
         debit = _parse_cell_amount(pending_debit_cell) if pending_debit_cell is not None else None
         credit = _parse_cell_amount(pending_credit_cell) if pending_credit_cell is not None else None
         amount, txn_type = (debit, "Expense") if debit is not None else (credit, "Income")
         if not description or amount is None or amount <= 0:
             skipped += 1
             return
-        rows.append(ParsedRow(
-            row_key=f"pdf-row-{n}", date=pending_date, description=description,
-            amount=round(amount, 2), transaction_type=txn_type,
-            category_guess=_guess_category(description, txn_type),
-        ))
+        rows.append(make_row(n, "pdf-row", pending_date, description, amount, txn_type))
         n += 1
 
     for raw_line in text.split("\n"):
@@ -171,12 +133,12 @@ def parse_statement_text(text: str, kind: str, what: str) -> ParseResult:
     flush()
 
     if not rows and not skipped:
-        raise PdfParseError(
-            f"Could not find any dated transaction rows in this {what}. "
+        raise StatementError(
+            "Could not find any dated transaction rows in this file. "
             "This statement format isn't recognized yet."
         )
 
     return ParseResult(
         rows=rows, skipped_rows=skipped,
-        detected_columns={"date": 0, "description": 1, "debit": 2, "credit": 3}, kind=kind,
+        detected_columns={"date": 0, "description": 1, "debit": 2, "credit": 3}, kind=KIND,
     )

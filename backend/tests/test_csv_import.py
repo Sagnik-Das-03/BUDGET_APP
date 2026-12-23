@@ -1,6 +1,10 @@
 import pytest
 
-from app.imports.csv_parser import CsvParseError, parse_csv
+from app.imports.statements import StatementError, read_statement
+
+
+def parse_csv(content: bytes):
+    return read_statement("statement.csv", content)
 
 # Mirrors the real-world shape this parser was built against: an SBI email
 # statement with an 18-row account/branch preamble before the real header,
@@ -70,7 +74,7 @@ def test_dates_parsed_as_dd_mm_yyyy():
 
 
 def test_raises_when_no_header_found():
-    with pytest.raises(CsvParseError):
+    with pytest.raises(StatementError):
         parse_csv(b"just,some,random,text\nwith,no,transaction,columns\n")
 
 

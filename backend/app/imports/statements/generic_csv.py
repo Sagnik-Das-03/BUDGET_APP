@@ -14,9 +14,12 @@ regexes also cover.
 import csv
 import io
 import re
-from dataclasses import dataclass
 from datetime import date as date_type, datetime
 from typing import Optional
+
+from app.imports.statements.common import ParseResult, ParsedRow, StatementError, clean_description, make_row
+
+NAME = "a CSV with Date, Description and Debit/Credit (or Amount) columns"
 
 DATE_FORMATS = ["%d/%m/%Y", "%d-%m-%Y", "%Y-%m-%d", "%m/%d/%Y"]
 
@@ -25,56 +28,6 @@ DESC_HEADER_RE = re.compile(r"descri|detail|narration|particular", re.IGNORECASE
 DEBIT_HEADER_RE = re.compile(r"debit|withdrawal|wdl", re.IGNORECASE)
 CREDIT_HEADER_RE = re.compile(r"credit|deposit", re.IGNORECASE)
 AMOUNT_HEADER_RE = re.compile(r"^amount$", re.IGNORECASE)
-
-# (pattern, category name) - matched against Expense-type descriptions only;
-# Income-type rows get no guess here (see _guess_category) - the import API
-# puts them in whichever category is flagged as income. Category names
-# match app.repositories.categories.DEFAULT_CATEGORIES; unmatched rows default
-# to "Other" rather than inventing new category names the user didn't create.
-CATEGORY_RULES: list[tuple[re.Pattern, str]] = [
-    (re.compile(r"upi\s*lite", re.IGNORECASE), "Savings"),
-    (re.compile(r"groww invest|\bsip\b|achdr", re.IGNORECASE), "SIP"),
-    (re.compile(r"zomato", re.IGNORECASE), "Food-Order"),
-    (re.compile(r"blinkit|swiggy instamart|zepto", re.IGNORECASE), "Quick-Commerce"),
-    (re.compile(r"flipkart|amazon|myntra", re.IGNORECASE), "Shopping"),
-    (re.compile(r"\brent\b", re.IGNORECASE), "RENT"),
-    (re.compile(r"makemytrip|redbus|irctc|\buber\b|\bola\b", re.IGNORECASE), "Transport"),
-    (re.compile(r"netflix|udemy|zee ente|openai|spotify|playstore|google.*mandat", re.IGNORECASE), "Subscriptions"),
-    (re.compile(r"electricity|broadband|\bdth\b|gas bill|water bill", re.IGNORECASE), "Utilities"),
-]
-
-
-class CsvParseError(Exception):
-    pass
-
-
-@dataclass
-class ParsedRow:
-    row_key: str
-    date: date_type
-    description: str
-    amount: float
-    transaction_type: str  # "Income" | "Expense"
-    category_guess: str
-
-
-@dataclass
-class ParseResult:
-    rows: list[ParsedRow]
-    skipped_rows: int
-    detected_columns: dict[str, int]
-    # Which kind of statement: a bank's PDF layout, or a CSV's headings (imports/memory.py).
-    kind: str = ""
-
-
-def _decode(content: bytes) -> str:
-    for enc in ("utf-8-sig", "cp1252", "latin-1"):
-        try:
-            return content.decode(enc)
-        except UnicodeDecodeError:
-            continue
-    return content.decode("utf-8", errors="replace")
-
 
 def _try_parse_date(value: str, formats: list[str] = DATE_FORMATS) -> Optional[date_type]:
     value = value.strip()
@@ -111,21 +64,6 @@ def _money(cell: str) -> Optional[float]:
     return value if value > 0 else None
 
 
-def _clean_description(raw: str) -> str:
-    return re.sub(r"\s+", " ", raw).strip()
-
-
-def _guess_category(description: str, transaction_type: str) -> str:
-    """"" for an Income row: the parser can't know the profile's income
-    category (it's a flag, renameable), so app/api/imports.py fills it in."""
-    if transaction_type == "Income":
-        return ""
-    for pattern, label in CATEGORY_RULES:
-        if pattern.search(description):
-            return label
-    return "Other"
-
-
 def _find_header(rows: list[list[str]]) -> tuple[int, dict[str, int]]:
     for i, row in enumerate(rows):
         cols: dict[str, int] = {}
@@ -146,17 +84,16 @@ def _find_header(rows: list[list[str]]) -> tuple[int, dict[str, int]]:
         has_amount_cols = ("debit" in cols and "credit" in cols) or "amount" in cols
         if "date" in cols and "description" in cols and has_amount_cols:
             return i, cols
-    raise CsvParseError(
+    raise StatementError(
         "Could not find a header row with Date/Description and Debit+Credit (or Amount) "
         "columns. This CSV format isn't recognized yet."
     )
 
 
-def parse_csv(content: bytes) -> ParseResult:
-    text = _decode(content)
+def read(text: str) -> ParseResult:
     all_rows = list(csv.reader(io.StringIO(text)))
     if not all_rows:
-        raise CsvParseError("The file is empty.")
+        raise StatementError("The file is empty.")
 
     header_idx, cols = _find_header(all_rows)
     formats = _date_format([
@@ -178,7 +115,7 @@ def parse_csv(content: bytes) -> ParseResult:
             break
 
         desc_idx = cols["description"]
-        description = _clean_description(row[desc_idx]) if desc_idx < len(row) else ""
+        description = clean_description(row[desc_idx]) if desc_idx < len(row) else ""
 
         amount: Optional[float] = None
         txn_type: Optional[str] = None
@@ -205,14 +142,7 @@ def parse_csv(content: bytes) -> ParseResult:
             skipped += 1
             continue
 
-        rows.append(ParsedRow(
-            row_key=f"row-{n}",
-            date=parsed_date,
-            description=description,
-            amount=round(amount, 2),
-            transaction_type=txn_type,
-            category_guess=_guess_category(description, txn_type),
-        ))
+        rows.append(make_row(n, "row", parsed_date, description, amount, txn_type))
 
     kind = "csv:" + "|".join(c.strip().lower() for c in all_rows[header_idx] if c.strip())
     return ParseResult(rows=rows, skipped_rows=skipped, detected_columns=cols, kind=kind)

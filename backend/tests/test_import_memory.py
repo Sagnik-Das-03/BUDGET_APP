@@ -3,9 +3,9 @@ it went into and the category each kind of description ended up in."""
 import json
 from datetime import date
 
-from app.api.imports import _stream_preview, commit_csv
+from app.api.imports import _stream_preview, commit_rows
 from app.imports import memory
-from app.imports.csv_parser import parse_csv
+from app.imports.statements import read_statement
 from app.models import TransactionType
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
@@ -25,7 +25,7 @@ OTHER_BANK = b"""Txn Date,Description,Debit,Credit
 
 
 def preview(session, content):
-    *_, done = (json.loads(line) for line in _stream_preview(parse_csv(content), session))
+    *_, done = (json.loads(line) for line in _stream_preview(read_statement("statement.csv", content), session))
     assert done["type"] == "done"
     return done
 
@@ -46,7 +46,7 @@ def test_the_next_statement_starts_where_the_last_one_ended(session):
     rows = [{"date": r["date"], "description": r["description"], "amount": r["amount"],
              "transaction_type": r["transaction_type"], "account": "HDFC Savings",
              "category": "Food-Order" if "ZOMATO" in r["description"] else "Other"} for r in first["rows"]]
-    commit_csv(ImportCommitIn(rows=rows, kind=first["kind"]), session)
+    commit_rows(ImportCommitIn(rows=rows, kind=first["kind"]), session)
 
     nxt = preview(session, HDFC_NEXT)
     assert nxt["account"] == "HDFC Savings"  # remembered for this kind of statement
@@ -80,3 +80,20 @@ def test_the_latest_category_wins_and_channel_words_alone_are_not_remembered(ses
     add(date(2026, 12, 4), "NEFT/884213", "RENT")  # who it went to isn't in it
     session.commit()
     assert memory.categories_by_words(session) == {("Expense", "upi zomato ltd"): "Snacks"}
+
+
+def test_the_preview_route_picks_the_reader_from_the_file_name(session):
+    import io
+
+    import pytest
+    from fastapi import HTTPException, UploadFile
+    from fastapi.responses import StreamingResponse
+
+    from app.api.imports import preview as preview_route
+
+    upload = lambda name, content: UploadFile(file=io.BytesIO(content), filename=name)
+    assert isinstance(preview_route(upload("hdfc.csv", HDFC), session), StreamingResponse)
+    # The same bytes named .txt go to the Indian Bank reader, which finds no dated rows.
+    with pytest.raises(HTTPException) as err:
+        preview_route(upload("hdfc.txt", HDFC), session)
+    assert err.value.status_code == 400 and "dated transaction rows" in err.value.detail

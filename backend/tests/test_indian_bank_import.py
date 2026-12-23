@@ -1,6 +1,6 @@
 import pytest
 
-from app.imports import pdf_parser
+from app.imports.statements import StatementError, indian_bank, read_statement
 
 # Mirrors the real-world shape this parser was built against: an Indian Bank
 # statement with no drawn table gridlines, a narration that wraps across
@@ -27,34 +27,33 @@ STATEMENT_TEXT = "\n".join([
 ])
 
 
-def _parse(monkeypatch) -> pdf_parser.ParseResult:
-    monkeypatch.setattr(pdf_parser, "_extract_text", lambda content: STATEMENT_TEXT)
-    return pdf_parser.parse_pdf(b"irrelevant-bytes")
+def _parse():
+    return indian_bank.read(STATEMENT_TEXT)
 
 
-def test_parses_all_four_transactions(monkeypatch):
-    result = _parse(monkeypatch)
+def test_parses_all_four_transactions():
+    result = _parse()
     assert len(result.rows) == 4
     assert result.skipped_rows == 0
 
 
-def test_debit_credit_cells_map_to_expense_income(monkeypatch):
-    result = _parse(monkeypatch)
+def test_debit_credit_cells_map_to_expense_income():
+    result = _parse()
     income = [r for r in result.rows if r.transaction_type == "Income"]
     expense = [r for r in result.rows if r.transaction_type == "Expense"]
     assert len(income) == 1 and income[0].amount == 1000.00
     assert len(expense) == 3
 
 
-def test_description_wraps_across_lines_without_date(monkeypatch):
-    result = _parse(monkeypatch)
+def test_description_wraps_across_lines_without_date():
+    result = _parse()
     merchant = next(r for r in result.rows if "MERCHANT NAME" in r.description.upper())
     assert "CONTINUED ON NEXT LINE" in merchant.description.upper()
     assert "\n" not in merchant.description
 
 
-def test_description_continues_across_page_break(monkeypatch):
-    result = _parse(monkeypatch)
+def test_description_continues_across_page_break():
+    result = _parse()
     # "CONTINUED AFTER PAGE BREAK" sits between the page footer and the next
     # dated line, so it's still part of the PREVIOUS (merchant) transaction's
     # narration, not dropped and not attached to the ATM transaction that
@@ -63,20 +62,20 @@ def test_description_continues_across_page_break(monkeypatch):
     assert "CONTINUED AFTER PAGE BREAK" in merchant.description.upper()
 
 
-def test_embedded_hyphen_in_narration_not_mistaken_for_empty_cell(monkeypatch):
-    result = _parse(monkeypatch)
+def test_embedded_hyphen_in_narration_not_mistaken_for_empty_cell():
+    result = _parse()
     atm = next(r for r in result.rows if "TRAN DATE" in r.description.upper())
     assert "-(MMDD)0604TRAN TIME" in atm.description
     assert atm.amount == 5000.00
 
 
-def test_dates_parsed_as_dd_mon_yyyy(monkeypatch):
-    result = _parse(monkeypatch)
+def test_dates_parsed_as_dd_mon_yyyy():
+    result = _parse()
     assert result.rows[0].date.isoformat() == "2026-06-01"
 
 
-def test_header_and_footer_lines_are_not_transactions(monkeypatch):
-    result = _parse(monkeypatch)
+def test_header_and_footer_lines_are_not_transactions():
+    result = _parse()
     joined = " ".join(r.description for r in result.rows).upper()
     assert "ENDING BALANCE" not in joined
     assert "TOTAL INR" not in joined
@@ -107,7 +106,7 @@ TXT_STATEMENT = "\n".join([
 
 
 def test_txt_statement_reads_like_the_pdf():
-    result = pdf_parser.parse_txt(TXT_STATEMENT)
+    result = read_statement("AccountStatement.txt", TXT_STATEMENT)
     assert [(r.date.isoformat(), r.amount, r.transaction_type) for r in result.rows] == [
         ("2026-06-01", 2500.00, "Income"), ("2026-06-03", 400.00, "Expense"), ("2026-06-12", 7.50, "Income")]
     assert "Payment from friend" in result.rows[0].description and result.skipped_rows == 0
@@ -117,5 +116,16 @@ def test_txt_statement_reads_like_the_pdf():
 
 
 def test_a_txt_that_isnt_a_statement_says_so():
-    with pytest.raises(pdf_parser.PdfParseError, match="text file"):
-        pdf_parser.parse_txt(b"just some notes\nnothing dated here\n")
+    with pytest.raises(StatementError, match="Could not find any dated transaction rows"):
+        read_statement("notes.txt", b"just some notes\nnothing dated here\n")
+
+
+def test_a_pdf_is_tried_against_each_bank_in_turn(monkeypatch):
+    from app.imports import statements
+    from tests.test_india_post_import import STATEMENT_TEXT as POST_TEXT
+
+    monkeypatch.setattr(statements, "READERS", {**statements.READERS, "pdf": ("PDF", lambda c: c.decode(), [indian_bank, statements.india_post])})
+    assert read_statement("a.PDF", STATEMENT_TEXT.encode()).kind == "pdf:indian-bank"
+    assert read_statement("b.pdf", POST_TEXT.encode()).kind == "pdf:india-post"
+    with pytest.raises(StatementError, match="Indian Bank or India Post"):
+        read_statement("c.pdf", b"a menu, not a statement")

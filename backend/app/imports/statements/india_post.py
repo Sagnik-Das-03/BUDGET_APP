@@ -2,7 +2,7 @@
 account statement PDF into candidate transactions.
 
 This statement has no drawn table gridlines either (pdfplumber's table
-detection finds nothing, same as the Indian Bank format in pdf_parser.py),
+detection finds nothing, same as the Indian Bank format in indian_bank.py),
 but its text doesn't extract in reading order at all: each row's "Dr."/"Cr."
 marker, its (possibly two-line-wrapped) remarks, and its "date date amount
 balance" line interleave in a fixed but non-visual order, e.g.
@@ -21,16 +21,15 @@ the date/amount line out of that block wherever it falls, and treats every
 other line in the block - in its original order - as a fragment of the
 remarks, however many sides of the date/amount line it's split across.
 
-Reuses csv_parser's ParsedRow/ParseResult shape and category-guessing rules
-rather than duplicating them, same as pdf_parser.py.
 """
 
-import io
 import re
 from datetime import date as date_type, datetime
 from typing import Optional
 
-from app.imports.csv_parser import ParseResult, ParsedRow, _clean_description, _guess_category
+from app.imports.statements.common import ParseResult, ParsedRow, StatementError, clean_description, make_row
+
+NAME = "India Post"
 
 _TYPE_LINE_RE = re.compile(r"^(Dr|Cr)\.$")
 
@@ -43,22 +42,7 @@ _DATE_AMOUNT_RE = re.compile(
 )
 
 
-class PostParseError(Exception):
-    pass
-
-
-def _extract_text(content: bytes) -> str:
-    import pdfplumber  # heavy import (pulls in pypdfium2/Pillow) - deferred to actual use
-
-    try:
-        with pdfplumber.open(io.BytesIO(content)) as pdf:
-            return "\n".join(page.extract_text() or "" for page in pdf.pages)
-    except Exception as exc:
-        raise PostParseError(f"Could not read this PDF: {exc}") from exc
-
-
-def parse_post_pdf(content: bytes) -> ParseResult:
-    text = _extract_text(content)
+def read(text: str) -> ParseResult:
     lines = [line.strip() for line in text.split("\n") if line.strip()]
 
     # One block per transaction: everything from a "Dr."/"Cr." marker up to
@@ -99,21 +83,17 @@ def parse_post_pdf(content: bytes) -> ParseResult:
             else:
                 desc_parts.append(line)
 
-        description = _clean_description(" ".join(desc_parts))
+        description = clean_description(" ".join(desc_parts))
         txn_type = "Expense" if type_code == "Dr" else "Income"
         if date_val is None or amount is None or amount <= 0 or not description:
             skipped += 1
             continue
-        rows.append(ParsedRow(
-            row_key=f"post-row-{n}", date=date_val, description=description,
-            amount=round(amount, 2), transaction_type=txn_type,
-            category_guess=_guess_category(description, txn_type),
-        ))
+        rows.append(make_row(n, "post-row", date_val, description, amount, txn_type))
         n += 1
 
     if not rows and not skipped:
-        raise PostParseError(
-            "Could not find any dated transaction rows in this PDF. "
+        raise StatementError(
+            "Could not find any dated transaction rows in this file. "
             "This statement format isn't recognized yet."
         )
 
