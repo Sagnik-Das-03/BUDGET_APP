@@ -66,3 +66,17 @@ def test_a_transfer_or_a_removed_account_is_not_remembered(session):
     session.commit()
     assert memory.categories_by_words(session) == {}
     assert memory.account_for(session, "csv:x") is None
+
+
+def test_the_latest_category_wins_and_channel_words_alone_are_not_remembered(session):
+    AccountRepository(session).ensure_default()
+    cats = CategoryRepository(session)
+    cats.ensure_defaults()
+    add = lambda day, description, category: TransactionRepository(session).create(  # noqa: E731
+        date=day, description=description, amount=100, transaction_type=TransactionType.expense,
+        category=cats.add(category), account=AccountRepository(session).resolve(None))
+    add(date(2026, 11, 3), "UPI/1/ZOMATO LTD", "Food-Order")
+    add(date(2026, 12, 3), "UPI/2/ZOMATO LTD", "Snacks")  # recategorised later: this one wins
+    add(date(2026, 12, 4), "NEFT/884213", "RENT")  # who it went to isn't in it
+    session.commit()
+    assert memory.categories_by_words(session) == {("Expense", "upi zomato ltd"): "Snacks"}
