@@ -11,7 +11,7 @@ from app.security.credentials_crypto import CREDENTIALS_DIR, encrypt_text, read_
 from app.core.db import get_session
 from app.repositories.sync import SyncRepository
 from app.repositories.transactions import TransactionRepository
-from app.sync import scheduler
+from app.sync import profiles as profile_sync, scheduler
 from app.security.user_registry import registry
 
 router = APIRouter(prefix="/api/sync", tags=["sync"])
@@ -37,10 +37,24 @@ class CredentialsIn(BaseModel):
     credentials_json: str = Field(min_length=1, max_length=20_000)
 
 
+# A browser tab or another device in a profile that isn't the one open on this
+# computer: its own sync (app/sync/profiles.py), never the scheduled one.
+_NOT_OPEN_HERE = "Open this profile from the switcher first: it isn't the one this computer is syncing."
+
+
+def _other_profile_status() -> dict:
+    user = registry.get_user(registry.get_active() or "")
+    row = profile_sync.status([user])[0] if user else {"state": "not_configured", "error": "", "synced_at": None}
+    return {**scheduler._NEVER_SYNCED, "state": {"queued": "syncing"}.get(row["state"], row["state"]),
+            "last_error": row["error"] or None, "transactions_synced_at": row["synced_at"],
+            "last_synced_at": row["synced_at"]}
+
+
 @router.get("/status")
 def status(session: Session = Depends(get_session)):
     waiting, conflicts = TransactionRepository(session).count_waiting()
-    out = {**scheduler.get_status(), "waiting": waiting, "conflicts": conflicts}
+    live = scheduler.get_status() if scheduler.open_here() else _other_profile_status()
+    out = {**live, "waiting": waiting, "conflicts": conflicts}
     # The scheduler only knows about syncs since the app started or the profile was opened.
     out["transactions_synced_at"] = (
         out["transactions_synced_at"] or SyncRepository(session).transactions_synced_at(scheduler.get_spreadsheet_id()))
@@ -145,6 +159,9 @@ def set_interval(payload: IntervalIn):
 
 @router.post("/now")
 def sync_now():
+    if not scheduler.open_here():
+        profile_sync.sync_soon([registry.get_active()])
+        return {"queued": True}
     return scheduler.run_once()
 
 
@@ -162,6 +179,8 @@ def compact_sheet_now():
     """Cleans up blank rows and re-sorts the Transactions tab by date
     (newest first) immediately, without waiting for the next scheduled
     sync - this normally already happens as part of every sync cycle."""
+    if not scheduler.open_here():
+        return {"error": _NOT_OPEN_HERE}
     return scheduler.run_compact_and_sort_once()
 
 
@@ -179,6 +198,8 @@ def reorder_tabs_now():
     """Re-sorts the dated tabs' left-to-right order immediately, without
     waiting for the next scheduled sync - this normally already happens as
     part of every sync cycle."""
+    if not scheduler.open_here():
+        return {"error": _NOT_OPEN_HERE}
     return scheduler.run_reorder_tabs_once()
 
 

@@ -110,7 +110,7 @@ def sync_others() -> None:
 
 def status(profiles: list[dict]) -> list[dict]:
     """For registry entries: where each one's sync is."""
-    open_profile, out = registry.get_active(), []
+    open_profile, out = registry.stored_active(), []  # the one the scheduled sync covers
     for user in profiles:
         name = user["username"]
         with session_for(user["db_file"]) as session:
@@ -136,7 +136,7 @@ def status(profiles: list[dict]) -> list[dict]:
 
 
 def sync_all(profiles: list[dict]) -> None:
-    open_profile = registry.get_active()
+    open_profile = registry.stored_active()
     due = [p["name"] for p in status(profiles) if p["state"] != "not_configured"]
     sync_soon(n for n in due if n != open_profile)
     if open_profile in due:
