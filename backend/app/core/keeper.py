@@ -1,8 +1,9 @@
 """Keeps the desktop app running in the background, started at login by
 scripts/autostart.bat (tools.bat > Start with Windows). It runs `python -m app` and starts it again if it stops,
 unless it was stopped on purpose. Every start and stop is written to
-data/logs/keeper.log, and what the app itself prints to data/logs/app.log, so
-a stop that came from nowhere leaves a trace.
+data/logs/keeper-<day>.log, and what the app itself prints to
+data/logs/app-<day>.log (one file per day, kept for 30 days), so a stop that
+came from nowhere leaves a trace.
 
     python -m app.core.keeper           keep it running (what login starts)
     python -m app.core.keeper stop      stop both, until the next login or `on`
@@ -12,8 +13,9 @@ import os
 import socket
 import subprocess
 import sys
+import threading
 import time
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Optional
 
@@ -23,7 +25,7 @@ BACKEND = Path(__file__).resolve().parents[2]
 LOGS = BASE_DIR / "data" / "logs"
 STOP = BASE_DIR / "data" / ".stop_app"   # "stop on purpose"
 PID = BASE_DIR / "data" / ".keeper_pid"
-LOG_LIMIT = 5_000_000
+KEEP_DAYS = 30
 CHECK_EVERY = 2
 # Waits after a stop: longer while it keeps failing at once, so a broken
 # start doesn't spin, back to short once it has run a while.
@@ -47,10 +49,39 @@ def hidden(command: list) -> list:
     return [str(Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "conhost.exe"), "--headless", *command]
 
 
-def note(text: str) -> None:
+def log_file(name: str, day: Optional[date] = None) -> Path:
+    """Today's file of one log: logs/<name>-2026-12-23.log."""
+    return LOGS / f"{name}-{day or date.today():%Y-%m-%d}.log"
+
+
+def write(name: str, text: str) -> None:
+    """Appends to today's file, so a log that runs past midnight moves on to the
+    next day's file by itself."""
     LOGS.mkdir(parents=True, exist_ok=True)
-    with open(LOGS / "keeper.log", "a", encoding="utf-8") as f:
-        f.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} {text}\n")
+    with open(log_file(name), "a", encoding="utf-8") as f:
+        f.write(text)
+
+
+def prune(today: Optional[date] = None) -> None:
+    """Deletes the day files older than KEEP_DAYS."""
+    oldest = (today or date.today()) - timedelta(days=KEEP_DAYS)
+    for f in LOGS.glob("*-????-??-??.log"):
+        try:
+            day = datetime.strptime(f.stem[-10:], "%Y-%m-%d").date()
+        except ValueError:
+            continue
+        if day < oldest:
+            f.unlink(missing_ok=True)
+
+
+def note(text: str) -> None:
+    write("keeper", f"{datetime.now():%Y-%m-%d %H:%M:%S} {text}\n")
+
+
+def _copy(output) -> None:
+    """What the app prints, line by line into today's app log."""
+    for line in iter(output.readline, b""):
+        write("app", line.decode("utf-8", "replace").replace("\r\n", "\n"))
 
 
 def answering(port: int) -> bool:
@@ -81,14 +112,6 @@ def running_keeper() -> Optional[int]:
     return pid if pid != os.getpid() and _alive(pid) else None
 
 
-def _log_file():
-    LOGS.mkdir(parents=True, exist_ok=True)
-    log = LOGS / "app.log"
-    if log.exists() and log.stat().st_size > LOG_LIMIT:
-        log.replace(LOGS / "app.log.1")
-    return open(log, "a", encoding="utf-8")
-
-
 def _stop(child: subprocess.Popen) -> None:
     if os.name == "nt":
         # The venv's python.exe is a small launcher with the real Python under
@@ -115,6 +138,7 @@ def keep() -> int:
     PID.parent.mkdir(parents=True, exist_ok=True)
     PID.write_text(str(os.getpid()))
     note(f"keeper started (pid {os.getpid()})")
+    prune()
     failures = 0
     try:
         while not STOP.exists():
@@ -122,24 +146,27 @@ def keep() -> int:
                 # Started some other way (run.bat): leave it, look again later.
                 time.sleep(30)
                 continue
-            with _log_file() as log:
-                log.write(f"\n===== {datetime.now():%Y-%m-%d %H:%M:%S} starting =====\n")
-                log.flush()
-                started = time.monotonic()
-                child = subprocess.Popen([console_python(), "-m", "app"], cwd=BACKEND, stdout=log,
-                                         stderr=subprocess.STDOUT, creationflags=NO_WINDOW)
-                note(f"app started (pid {child.pid})")
-                while child.poll() is None and not STOP.exists():
-                    time.sleep(CHECK_EVERY)
-                if child.poll() is None:
-                    _stop(child)
-                    note("app stopped on purpose")
-                    break
+            prune()
+            write("app", f"\n===== {datetime.now():%Y-%m-%d %H:%M:%S} starting =====\n")
+            started = time.monotonic()
+            child = subprocess.Popen([console_python(), "-m", "app"], cwd=BACKEND, stdout=subprocess.PIPE,
+                                     stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+            copier = threading.Thread(target=_copy, args=(child.stdout,), daemon=True)
+            copier.start()
+            note(f"app started (pid {child.pid})")
+            while child.poll() is None and not STOP.exists():
+                time.sleep(CHECK_EVERY)
+            if child.poll() is None:
+                _stop(child)
+                copier.join(5)
+                note("app stopped on purpose")
+                break
+            copier.join(5)
             ran = time.monotonic() - started
             failures = 0 if ran > RAN_LONG_ENOUGH else failures + 1
             wait = WAITS[min(failures, len(WAITS)) - 1] if failures else WAITS[0]
             note(f"app stopped by itself after {ran:.0f} s, exit code {child.returncode}: "
-                 f"see logs/app.log; starting again in {wait} s")
+                 f"see logs/{log_file('app').name}; starting again in {wait} s")
             end = time.monotonic() + wait
             while time.monotonic() < end and not STOP.exists():
                 time.sleep(1)
@@ -161,7 +188,7 @@ def stop() -> int:
             print("Stopped.")
             return 0
         time.sleep(1)
-    print("It didn't stop within 30 seconds: see data/logs/keeper.log.")
+    print(f"It didn't stop within 30 seconds: see data/logs/{log_file('keeper').name}.")
     return 1
 
 
@@ -169,9 +196,10 @@ def status() -> int:
     pid, port = running_keeper(), settings.app_port
     print(f"Background keeper: {'running (pid %d)' % pid if pid else 'not running'}")
     print(f"App on port {port}: {'answering' if answering(port) else 'not answering'}")
-    log = LOGS / "keeper.log"
-    if log.exists():
-        print("Last entries in data/logs/keeper.log:")
+    days = sorted(LOGS.glob("keeper-????-??-??.log"))
+    if days:
+        log = days[-1]
+        print(f"Last entries in data/logs/{log.name}:")
         for line in log.read_text(encoding="utf-8").splitlines()[-5:]:
             print("  " + line)
     return 0
