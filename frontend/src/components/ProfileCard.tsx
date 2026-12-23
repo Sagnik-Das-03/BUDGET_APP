@@ -1,9 +1,4 @@
-import { Check, TrendingDown, TrendingUp } from 'lucide-react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { api } from '../lib/api';
-import { profileColors } from '../lib/profileColors';
-import { useIsDark } from '@/lib/useIsDark';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { TrendingDown, TrendingUp } from 'lucide-react';
 import { fmtMoney, fmtPct } from '../lib/format';
 import type { ProfileOverview } from '../lib/types';
 import { Badge } from '@/components/ui/badge';
@@ -38,45 +33,14 @@ function Row({ label, now, before, p, upIsBad = false, net = false }: {
   );
 }
 
-/** The profile's dot; a button that picks its colour where editing is allowed. */
-function ColorDot({ p, color, canPick }: { p: ProfileOverview; color?: string; canPick: boolean }) {
-  const palette = profileColors(useIsDark());
-  const queryClient = useQueryClient();
-  const pick = useMutation({
-    mutationFn: (slot: number | null) => api.setProfileColor(p.name, slot),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['accountView'] }),
-  });
-  const dot = <span className="block size-2.5 shrink-0 rounded-full bg-muted-foreground" style={color ? { backgroundColor: color } : undefined} aria-hidden />;
-  if (!canPick) return dot;
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button type="button" className="-m-1.5 rounded-full p-1.5 hover:bg-muted" title={`Colour of ${p.name}`} aria-label={`Colour of ${p.name}`}>{dot}</button>
-      </PopoverTrigger>
-      <PopoverContent className="w-auto p-2" align="start">
-        <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label={`Colour of ${p.name}`}>
-          {palette.map((c, slot) => (
-            <button key={c} type="button" role="radio" aria-checked={p.color_slot === slot} aria-label={`Colour ${slot + 1}`}
-              disabled={pick.isPending} onClick={() => pick.mutate(slot)}
-              className="grid size-7 place-items-center rounded-full ring-offset-2 ring-offset-popover hover:ring-2 hover:ring-ring"
-              style={{ backgroundColor: c }}>
-              {p.color_slot === slot && <Check className="size-3.5 text-white" />}
-            </button>
-          ))}
-        </div>
-        <button type="button" disabled={pick.isPending || p.color_slot === null} onClick={() => pick.mutate(null)}
-          className="mt-2 w-full rounded px-2 py-1 text-left text-xs text-muted-foreground hover:bg-muted disabled:opacity-50">
-          Automatic (next free colour)
-        </button>
-        <p className="mt-1 max-w-[176px] px-2 text-[11px] text-muted-foreground">A colour another profile wears swaps with it.</p>
-      </PopoverContent>
-    </Popover>
-  );
+/** The profile's dot, in the colour picked for it in Settings > My profiles. */
+function ColorDot({ color }: { color?: string }) {
+  return <span className="block size-2.5 shrink-0 rounded-full bg-muted-foreground" style={color ? { backgroundColor: color } : undefined} aria-hidden />;
 }
 
 /** One profile's own figures. `groups`: the rows every card has, so that they line up. */
-export function ProfileCard({ p, color, canPick = false, best, groups, moves }: {
-  p: ProfileOverview; color?: string; canPick?: boolean; best: boolean; groups: { key: string; name: string }[];
+export function ProfileCard({ p, color, best, groups, moves }: {
+  p: ProfileOverview; color?: string; best: boolean; groups: { key: string; name: string }[];
   /** Whether any card has money moved in or out, so that the rows line up. */
   moves: { in: boolean; out: boolean };
 }) {
@@ -91,7 +55,7 @@ export function ProfileCard({ p, color, canPick = false, best, groups, moves }: 
     <Card className="gap-3 px-5 py-4" role="group" aria-label={p.name}>
       <div>
         <div className="flex items-center gap-2">
-          <ColorDot p={p} color={color} canPick={canPick} />
+          <ColorDot color={color} />
           <h2 className="min-w-0 flex-1 truncate text-sm font-semibold" title={p.name}>{p.name}</h2>
           {best && <Badge variant="secondary">Saves most</Badge>}
         </div>

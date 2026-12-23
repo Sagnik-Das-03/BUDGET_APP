@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { HexColorPicker } from 'react-colorful';
 import { cn } from '@/lib/utils';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -10,6 +10,8 @@ interface Props {
   title?: string;
   size?: 'sm' | 'md';
   className?: string;
+  /** Below the hex field, e.g. a "back to automatic" button. */
+  footer?: ReactNode;
 }
 
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
@@ -18,7 +20,7 @@ const HEX_RE = /^#[0-9a-fA-F]{6}$/;
  * saturation/hue picker + a hex field) instead of the browser's native <input
  * type="color">, which on Windows opens the OS's own classic color dialog - a
  * jarring, unstyleable, decades-old UI that breaks out of the page entirely. */
-export function ColorSwatchInput({ value, onChange, title, size = 'md', className }: Props) {
+export function ColorSwatchInput({ value, onChange, title, size = 'md', className, footer }: Props) {
   const [open, setOpen] = useState(false);
   const [hexInput, setHexInput] = useState(value);
 
@@ -60,6 +62,7 @@ export function ColorSwatchInput({ value, onChange, title, size = 'md', classNam
             spellCheck={false}
           />
         </div>
+        {footer}
       </PopoverContent>
     </Popover>
   );

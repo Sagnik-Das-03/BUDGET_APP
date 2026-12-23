@@ -18,6 +18,8 @@ export interface AppUser {
 export interface AccountTenant {
   username: string;
   is_active: boolean;
+  color?: string | null;
+  color_slot?: number | null;
 }
 
 export interface AccountInfo {
@@ -746,6 +748,8 @@ export interface ProfileOverview extends ProfileFigures {
   tags: string[];
   /** The colour picked for it (lib/profileColors.ts); null for the next free one. */
   color_slot: number | null;
+  /** Picked in Settings > My profiles, "#RRGGBB"; null: automatic. */
+  color?: string | null;
   currency: Currency;
   top_category: { name: string; total: number } | null;
   /** The same days of the previous period. */

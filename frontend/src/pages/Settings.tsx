@@ -17,6 +17,9 @@ import { ColorSwatchInput } from '@/components/ColorSwatchInput';
 import { CategoryGroupsCard } from '@/components/CategoryGroupsCard';
 import { CustomKpisCard } from '@/components/CustomKpisCard';
 import { BalancesSettings } from '@/components/BalancesSettings';
+import { ProfileColorPicker } from '@/components/ProfileColorPicker';
+import { colorsFor } from '../lib/profileColors';
+import { useIsDark } from '@/lib/useIsDark';
 
 // Lets pasting the whole Sheet URL work exactly like pasting the bare ID -
 // the ID is always the path segment right after "/d/". Anything that
@@ -56,6 +59,11 @@ export function Settings() {
   const accountMe = useQuery({
     queryKey: ['accountMe'], queryFn: () => api.accountMe(), retry: false, enabled: !!activeUser?.account,
   });
+  const isDark = useIsDark();
+  // In All profiles' order (by name), so an automatic colour here is the one shown there.
+  const profileColor = colorsFor(
+    [...(accountMe.data?.tenants ?? [])].sort((a, b) => a.username.localeCompare(b.username, undefined, { sensitivity: 'base' }))
+      .map((t) => ({ name: t.username, color: t.color, color_slot: t.color_slot })), isDark);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newAccountPassword, setNewAccountPassword] = useState('');
   const setPassword = useMutation({
@@ -396,8 +404,8 @@ export function Settings() {
           <CardHeader>
             <CardTitle>My profiles ({activeUser.account})</CardTitle>
             <CardDescription>
-              Every profile under your account, and this one's own tags - organizational labels only, shown
-              in the switcher.
+              Every profile under your account with its colour on All profiles and in the charts, and this
+              one's own tags - organizational labels only, shown in the switcher.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
@@ -428,7 +436,8 @@ export function Settings() {
                       </Button>
                     </div>
                   ) : (
-                    <span className="flex items-center gap-1.5 text-sm font-medium">
+                    <span className="flex items-center gap-2 text-sm font-medium">
+                      <ProfileColorPicker profile={t.username} picked={t.color} shown={profileColor(t.username)} />
                       {t.username}
                       {t.is_active && <Badge variant="secondary">active</Badge>}
                     </span>

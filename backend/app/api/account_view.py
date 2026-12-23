@@ -115,7 +115,7 @@ def account_view(range: str = "this_month", account: str = fastapi.Depends(logge
     for user in _own(account):
         with session_for(user["db_file"]) as session:
             rows.append({
-                "name": user["username"], "tags": user.get("tags", []), "color_slot": user.get("color_slot"),
+                "name": user["username"], "tags": user.get("tags", []), "color_slot": user.get("color_slot"), "color": user.get("color"),
                 "currency": currency.get(session).shown,
                 **_figures(session, start, end),
                 "top_category": _top_category(session, start, end),
@@ -130,28 +130,19 @@ def account_view(range: str = "this_month", account: str = fastapi.Depends(logge
             "transfers": sorted(moved, key=lambda f: -f["total"])}
 
 
-COLOR_SLOTS = 8  # frontend/src/lib/profileColors.ts: the checked palette's length
-
-
 class ColorIn(BaseModel):
     profile: str
-    slot: Optional[int] = Field(default=None, ge=0, lt=COLOR_SLOTS)
+    color: Optional[str] = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")  # None: automatic
 
 
 @router.put("/color")
 def set_color(payload: ColorIn, account: str = fastapi.Depends(logged_in_account)):
-    """One of the account's own profiles takes a colour. A colour another of
-    them wears is swapped, so no two look alike."""
-    own = {u["username"]: u for u in _own(account)}
-    if payload.profile not in own:
+    """One of the account's own profiles takes its colour (Settings > My
+    profiles). Kept in the profile list, and in its backup on Sheets."""
+    if payload.profile not in {u["username"] for u in _own(account)}:
         raise HTTPException(404, "Not one of this account's profiles.")
-    changes: dict[str, Optional[int]] = {payload.profile: payload.slot}
-    if payload.slot is not None:
-        for name, u in own.items():
-            if name != payload.profile and u.get("color_slot") == payload.slot:
-                changes[name] = own[payload.profile].get("color_slot")
-    registry.set_color_slots(changes)
-    return {"changed": sorted(changes)}
+    registry.set_color(payload.profile, payload.color)
+    return {"profile": payload.profile, "color": payload.color.upper() if payload.color else None}
 
 
 @router.get("/sync")

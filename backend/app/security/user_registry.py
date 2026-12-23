@@ -258,21 +258,20 @@ class UserRegistry:
         self._save(data)
 
     @_writes
-    def set_color_slots(self, slots: dict[str, Optional[int]]) -> None:
-        """Which of the charts' colours each profile wears (an index into the
-        frontend's palette, so it has a light and a dark step); None for the
-        next free one in order. Several at once, so a swap is one write."""
+    def set_color(self, username: str, color: Optional[str]) -> None:
+        """The profile's own colour on cards and charts, "#RRGGBB"; None for
+        an automatic one. Replaces a palette place picked before (color_slot)."""
         data = self._load()
-        users = {u["username"]: u for u in data["users"]}
-        missing = [n for n in slots if n not in users]
-        if missing:
-            raise ValueError(f"User {missing[0]!r} not found")
-        for name, slot in slots.items():
-            if slot is None:
-                users[name].pop("color_slot", None)
-            else:
-                users[name]["color_slot"] = int(slot)
-        self._save(data)
+        for u in data["users"]:
+            if u["username"] == username:
+                u.pop("color_slot", None)
+                if color:
+                    u["color"] = color.upper()
+                else:
+                    u.pop("color", None)
+                self._save(data)
+                return
+        raise ValueError(f"User {username!r} not found")
 
     @_writes
     def set_tags(self, username: str, tags: list[str]) -> None:

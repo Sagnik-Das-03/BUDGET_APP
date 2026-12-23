@@ -68,7 +68,7 @@ export function AccountView() {
         <div className="flex flex-col gap-4">
           {profiles.length === 0 && <Card><CardContent className="text-sm text-muted-foreground">This account has no profiles yet.</CardContent></Card>}
           <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))] gap-4">
-            {profiles.map((p) => <ProfileCard key={p.name} p={p} color={colorOf(p.name)} canPick={!readOnly} best={p.name === best} groups={groups} moves={moves} />)}
+            {profiles.map((p) => <ProfileCard key={p.name} p={p} color={colorOf(p.name)} best={p.name === best} groups={groups} moves={moves} />)}
           </div>
           {profiles.length === 1 && <p className="text-sm text-muted-foreground">With a second profile in this account, the two are compared here.</p>}
           {profiles.length > 0 && <ProfileTrendChart trend={view.data.trend} profiles={profiles} />}

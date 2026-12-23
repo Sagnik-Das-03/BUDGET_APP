@@ -68,6 +68,8 @@ class TenantCreatedOut(BaseModel):
 class TenantOut(BaseModel):
     username: str
     is_active: bool
+    color: Optional[str] = None  # picked in Settings > My profiles; None: automatic
+    color_slot: Optional[int] = None  # a palette place picked before v1.32
 
 
 class AccountOut(BaseModel):
@@ -80,7 +82,8 @@ def _account_out(username: str) -> AccountOut:
     active = registry.get_active()
     account = registry.get_account(username)
     tenants = [
-        TenantOut(username=u["username"], is_active=u["username"] == active)
+        TenantOut(username=u["username"], is_active=u["username"] == active, color=u.get("color"),
+                  color_slot=u.get("color_slot"))
         for u in registry.tenants_for_account(username)
     ]
     return AccountOut(username=username, has_password=bool(account and account.get("password_hash")), tenants=tenants)
