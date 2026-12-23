@@ -27,6 +27,7 @@ import { useLocalStorage } from '../lib/useLocalStorage';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cloneElement, isValidElement, type ReactNode } from 'react';
+import { setNumbersShown, useNumbersShown } from '../lib/numbers';
 
 const LISTED = 50; // transactions per category
 
@@ -52,7 +53,8 @@ export function Dashboard() {
   // Deliberately NOT persisted - the whole point is that numbers start
   // masked every time the dashboard is opened (e.g. screen-sharing, or
   // someone glancing at your phone), not just once per device.
-  const [revealed, setRevealed] = useState(false);
+  // The same switch as the eye in the top bar: every page at once.
+  const revealed = useNumbersShown();
   const [range, setRangeRaw] = useState<RangeKey>('this_month');
   const [selectedMonth, setSelectedMonthRaw] = useState<string | null>(null);
   const [selectedYear, setSelectedYearRaw] = useState<string | null>(null);
@@ -335,7 +337,7 @@ export function Dashboard() {
           </Select>
         )}
         {has('ai') && <InsightButton range={effectiveRange} dateBounds={effectiveBounds} label={categoryLabel} />}
-        <Button variant="outline" size="sm" className="gap-1.5 text-xs" onClick={() => setRevealed(!revealed)}>
+        <Button variant="outline" size="sm" className="gap-1.5 text-xs" onClick={() => setNumbersShown(!revealed)}>
           {revealed ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
           {revealed ? 'Hide numbers' : 'Show numbers'}
         </Button>

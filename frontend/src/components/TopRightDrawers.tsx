@@ -1,4 +1,5 @@
-import { ScrollText, Sparkles } from 'lucide-react';
+import { Eye, EyeOff, ScrollText, Sparkles } from 'lucide-react';
+import { setNumbersShown, useNumbersShown } from '@/lib/numbers';
 import { useCapabilities } from '@/lib/useCapabilities';
 import { AskDrawer } from './AskDrawer';
 import { LogsDrawer } from './LogsDrawer';
@@ -8,10 +9,22 @@ import { Button } from '@/components/ui/button';
 // Fixed to the viewport, rendered once outside <Routes> in App.tsx, so these
 // stay reachable (and Ask's own state stays alive) no matter which left-nav
 // tab is currently showing.
+/** Shows or hides amounts on every page; remembered on this device. */
+function NumbersToggle() {
+  const shown = useNumbersShown();
+  const label = shown ? 'Hide numbers' : 'Show numbers';
+  return (
+    <Button variant="outline" size="icon" aria-label={label} title={label} aria-pressed={shown} onClick={() => setNumbersShown(!shown)}>
+      {shown ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+    </Button>
+  );
+}
+
 export function TopRightDrawers() {
   const { has } = useCapabilities();
   return (
     <div className="fixed right-4 top-2.5 z-40 flex md:right-6 md:top-4 items-center gap-2">
+      <NumbersToggle />
       <ModeToggle />
       {has('ai') && <AskDrawer
         trigger={
