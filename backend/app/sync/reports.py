@@ -5,6 +5,7 @@ Called at the end of every sync cycle that actually changed something, so these
 views can never drift from the canonical Transactions tab."""
 import hashlib
 import json
+import re
 from datetime import date as date_type
 from functools import partial
 from typing import Callable, Optional
@@ -647,10 +648,10 @@ def regenerate_registry_backup(sheets: GoogleSheetsService, manifest_spreadsheet
     Called from the same trigger points as regenerate_viewer_manifest()
     (see app/sync/scheduler.py's publish_viewer_manifest())."""
     grid: list[list] = []
-    header_rows0 = [(len(grid), 4)]
-    grid.append(["Username", "DB File", "Password Hash", "Spreadsheet ID"])
+    header_rows0 = [(len(grid), 5)]
+    grid.append(["Username", "DB File", "Password Hash", "Spreadsheet ID", "Color"])
     for u in registry.list_users():
-        grid.append([u["username"], u["db_file"], u.get("password_hash", ""), u.get("spreadsheet_id", "")])
+        grid.append([u["username"], u["db_file"], u.get("password_hash", ""), u.get("spreadsheet_id", ""), u.get("color", "")])
     _rewrite_tab(sheets, manifest_spreadsheet_id, "Registry Backup", grid, header_rows0, [], [])
 
 
@@ -683,6 +684,8 @@ def restore_registry_from_backup(sheets: GoogleSheetsService, manifest_spreadshe
             entry["password_hash"] = row[2]
         if len(row) >= 4 and row[3]:
             entry["spreadsheet_id"] = row[3]
+        if len(row) >= 5 and re.fullmatch(r"#[0-9A-Fa-f]{6}", row[4] or ""):
+            entry["color"] = row[4].upper()
         registry.restore_entry(entry)
         restored.append(username)
     return restored

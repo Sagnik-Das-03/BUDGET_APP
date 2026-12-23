@@ -359,19 +359,35 @@ def test_all_profiles_counts_money_moved_in_and_out(two):
     assert (series["Asha-SBI"]["net"][month], series["Asha-SBI"]["savings_rate"][month]) == (2000, 0.6667)
 
 
-def test_a_profile_picks_its_colour_and_a_taken_one_swaps(two):
+def test_a_profile_keeps_the_colour_picked_in_settings(two, monkeypatch):
     from fastapi import HTTPException
 
+    from app.api.account_login import _account_out
     from app.api.account_view import ColorIn, account_view, set_color
-    slots = lambda: {p["name"]: p["color_slot"] for p in account_view(range="all_time", account="Asha")["profiles"]}
-    assert slots() == {"Asha-HDFC": None, "Asha-SBI": None}  # the next free one, in order
-    set_color(ColorIn(profile="Asha-HDFC", slot=3), account="Asha")
-    set_color(ColorIn(profile="Asha-SBI", slot=5), account="Asha")
-    set_color(ColorIn(profile="Asha-SBI", slot=3), account="Asha")  # taken: the two swap
-    assert slots() == {"Asha-HDFC": 5, "Asha-SBI": 3}
-    set_color(ColorIn(profile="Asha-SBI", slot=None), account="Asha")
-    assert slots()["Asha-SBI"] is None
+    from app.sync import reports
+    colors = lambda: {p["name"]: p["color"] for p in account_view(range="all_time", account="Asha")["profiles"]}
+    assert colors() == {"Asha-HDFC": None, "Asha-SBI": None}  # automatic
+    registry.set_color("Asha-SBI", None)
+    assert set_color(ColorIn(profile="Asha-HDFC", color="#12ab9f"), account="Asha")["color"] == "#12AB9F"
+    assert colors() == {"Asha-HDFC": "#12AB9F", "Asha-SBI": None}
+    assert {t.username: t.color for t in _account_out("Asha").tenants}["Asha-HDFC"] == "#12AB9F"  # Settings reads it
+
+    # Kept in the profile list's backup, and back after a restore.
+    written = {}
+    monkeypatch.setattr(reports, "_rewrite_tab", lambda sheets, sid, tab, grid, *a: written.update({tab: grid}))
+    reports.regenerate_registry_backup(None, "manifest")
+    grid = written["Registry Backup"]
+    assert grid[0][4] == "Color" and [r[4] for r in grid if r[0] == "Asha-HDFC"] == ["#12AB9F"]
+
+    class Backup:
+        def get_rows(self, sid, tab):
+            return grid + [["Lost", "lost.db", "", "", "#00AA11"]]
+    assert reports.restore_registry_from_backup(Backup(), "manifest") == ["Lost"]
+    assert registry.get_user("Lost")["color"] == "#00AA11"
+
+    set_color(ColorIn(profile="Asha-HDFC", color=None), account="Asha")
+    assert colors()["Asha-HDFC"] is None
     with pytest.raises(HTTPException):  # another account's profile
-        set_color(ColorIn(profile="Ravi", slot=1), account="Asha")
-    with pytest.raises(Exception):  # not one of the palette's colours
-        ColorIn(profile="Asha-SBI", slot=8)
+        set_color(ColorIn(profile="Ravi", color="#000000"), account="Asha")
+    with pytest.raises(Exception):  # not a colour
+        ColorIn(profile="Asha-SBI", color="red")

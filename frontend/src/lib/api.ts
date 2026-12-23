@@ -461,8 +461,8 @@ export const api = {
   // ---------- the whole account ----------
   accountView: (range: string) => request<AccountViewData>(`/api/account_view${qs({ range })}`),
   accountSync: () => request<ProfileSync[]>('/api/account_view/sync'),
-  setProfileColor: (profile: string, slot: number | null) =>
-    request<{ changed: string[] }>('/api/account_view/color', { method: 'PUT', body: JSON.stringify({ profile, slot }) }),
+  setProfileColor: (profile: string, color: string | null) =>
+    request<{ profile: string; color: string | null }>('/api/account_view/color', { method: 'PUT', body: JSON.stringify({ profile, color }) }),
   accountSyncNow: () => request<ProfileSync[]>('/api/account_view/sync', { method: 'POST' }),
 
   // ---------- phone queue, on the desktop ----------
