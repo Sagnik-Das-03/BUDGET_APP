@@ -121,6 +121,8 @@ export interface Account {
 
 /** Spending at one merchant (the words of its descriptions) in a period. */
 export interface Merchant {
+  /** What its rows are grouped by: the words of their descriptions. */
+  key: string;
   merchant: string;
   total: number;
   visits: number;

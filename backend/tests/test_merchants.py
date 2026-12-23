@@ -41,3 +41,12 @@ def test_a_long_description_is_shown_by_its_words(session):
     seed(session)
     zomato = next(i for i in merchants(session, D1, D2)["items"] if i["visits"] == 3)
     assert zomato["merchant"] == "Zomato Ltd Hdfc"  # no reference, channel or repeats
+
+
+def test_upi_and_card_payments_to_one_place_are_one_merchant(session):
+    add(session, date(2026, 12, 2), "UPI/4471/ZOMATO", 300)
+    add(session, date(2026, 12, 3), "ZOMATO", 200)  # by card: no channel words
+    session.commit()
+    [zomato] = merchants(session, D1, D2)["items"]
+    assert (zomato["merchant"], zomato["visits"], zomato["total"]) == ("Zomato", 2, 500)
+

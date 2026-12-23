@@ -32,7 +32,9 @@ def merchants(session: Session, date_from: Optional[date_type], date_to: Optiona
                                                    "categories": Counter(), "last": None})
     spent = 0.0
     for r in rows:
-        key = words(r.description) or r.description.strip().lower()
+        # Without channel words and repeats, so "UPI/123/ZOMATO" and a card's "ZOMATO" are one.
+        key = " ".join(dict.fromkeys(w for w in words(r.description).split() if w not in CHANNEL)) \
+            or r.description.strip().lower()
         g = groups[key]
         g["total"] += r.amount
         g["visits"] += 1
@@ -43,13 +45,10 @@ def merchants(session: Session, date_from: Optional[date_type], date_to: Optiona
 
     def name(key: str, g: dict) -> str:
         common = g["names"].most_common(1)[0][0]
-        if len(g["names"]) == 1 and len(common) <= SHORT:
-            return common
-        kept = list(dict.fromkeys(w for w in key.split() if w not in CHANNEL))
-        return " ".join(kept).title() or common
+        return common if len(g["names"]) == 1 and len(common) <= SHORT else key.title()
 
     items = [{
-        "merchant": name(key, g), "total": round(g["total"], 2), "visits": g["visits"],
+        "key": key, "merchant": name(key, g), "total": round(g["total"], 2), "visits": g["visits"],
         "average": round(g["total"] / g["visits"], 2), "share": round(g["total"] / spent, 4) if spent else 0.0,
         "category": g["categories"].most_common(1)[0][0], "last": g["last"].isoformat(),
     } for key, g in groups.items()]

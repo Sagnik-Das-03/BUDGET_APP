@@ -52,7 +52,7 @@ export function MerchantsCard({ range, dateBounds, revealed }: { range: string; 
             </thead>
             <tbody className="divide-y">
               {items.map((i) => (
-                <tr key={`${i.merchant}-${i.category}`} title={`Mostly ${i.category}, last on ${i.last}`}>
+                <tr key={i.key} title={`Mostly ${i.category}, last on ${i.last}`}>
                   <td className="max-w-[220px] truncate py-2 pr-2">
                     {i.merchant}
                     <span className="ml-1.5 text-xs text-muted-foreground">{i.category}</span>
