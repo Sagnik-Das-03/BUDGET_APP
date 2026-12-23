@@ -5,6 +5,8 @@ import { api } from '../lib/api';
 import { useCapabilities } from '../lib/useCapabilities';
 import { SheetLink } from './SheetLink';
 import { NewTabLink } from './NewTabLink';
+import { useProfileColors } from '../lib/useProfileColors';
+import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -112,6 +114,8 @@ export function UserSwitcher() {
   }
 
   const activeTenant = users.data?.find((u) => u.is_active);
+  const { colorOf, active: activeColor } = useProfileColors();
+  const tint = (color?: string) => (color ? ({ '--profile': color } as React.CSSProperties) : undefined);
   const standaloneTenants = (users.data ?? []).filter((u) => !u.account);
 
   return (
@@ -119,7 +123,9 @@ export function UserSwitcher() {
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left text-xs hover:bg-accent/50"
+          className={cn('flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left text-xs hover:bg-accent/50',
+            activeColor && 'profile-tint-card')}
+          style={tint(activeColor)}
         >
           <UserIcon className="size-3.5 shrink-0 text-muted-foreground" />
           <span className="min-w-0 flex-1">
@@ -163,7 +169,7 @@ export function UserSwitcher() {
                           accountMe.data!.tenants.map((t) => {
                             const sheet = sheets.data?.find((s) => s.name === t.username)?.spreadsheet_id;
                             return (
-                              <div key={t.username} className="flex items-center gap-1">
+                              <div key={t.username} className="profile-tint-row flex items-center gap-1 rounded" style={tint(colorOf(t.username))}>
                                 <button
                                   type="button"
                                   disabled={busy}
