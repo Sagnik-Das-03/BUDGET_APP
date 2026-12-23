@@ -12,6 +12,7 @@ import { useCapabilities } from '@/lib/useCapabilities';
 import { usePhoneInbox } from '@/lib/usePhoneInbox';
 import { SyncStatusWidget } from './SyncStatus';
 import { UserSwitcher } from './UserSwitcher';
+import { useProfileColors } from '../lib/useProfileColors';
 import { Version } from '@/components/Version'
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
@@ -63,7 +64,7 @@ function NavContent({ onNavigate }: { onNavigate?: () => void }) {
               cn(
                 'flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors',
                 isActive
-                  ? 'bg-accent text-accent-foreground'
+                  ? 'nav-active bg-accent text-accent-foreground'
                   : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
               )
             }
@@ -109,6 +110,9 @@ const BRAND = (
 // the same content as a drawer (a 240px sidebar leaves a phone no room).
 export function NavBar() {
   const [open, setOpen] = useState(false);
+  // The open profile's colour, washed into the sidebar (index.css .profile-tint).
+  const tint = useProfileColors().active;
+  const tinted = tint ? { className: 'profile-tint', style: { '--profile': tint } as React.CSSProperties } : { className: '', style: undefined };
 
   return (
     <>
@@ -117,7 +121,7 @@ export function NavBar() {
           <SheetTrigger asChild>
             <Button variant="ghost" size="icon" aria-label="Open menu"><Menu className="size-5" /></Button>
           </SheetTrigger>
-          <SheetContent side="left" className="w-64 gap-0 bg-card p-0">
+          <SheetContent side="left" className={cn('w-64 gap-0 bg-card p-0', tinted.className)} style={tinted.style}>
             <SheetTitle className="flex items-center gap-2 px-5 py-4 text-[15px] font-semibold">{BRAND}</SheetTitle>
             <SheetDescription className="sr-only">Pages and profile switcher</SheetDescription>
             <NavContent onNavigate={() => setOpen(false)} />
@@ -125,7 +129,8 @@ export function NavBar() {
         </Sheet>
         {BRAND}
       </header>
-      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r bg-card/80 backdrop-blur supports-backdrop-filter:bg-card/60 md:flex">
+      <aside className={cn('sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r bg-card/80 backdrop-blur supports-backdrop-filter:bg-card/60 md:flex', tinted.className)}
+        style={tinted.style}>
         <div className="flex items-center gap-2 px-5 py-4 text-[15px] font-semibold">{BRAND}</div>
         <NavContent />
       </aside>

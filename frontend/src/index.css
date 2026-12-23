@@ -117,3 +117,22 @@
   from { transform: translateX(-100%); }
   to { transform: translateX(100%); }
 }
+
+/* The open profile's colour (--profile, Settings > My profiles) washed into
+   the sidebar, its switcher card and the switcher's rows. Mixed with
+   transparency over the theme's own surfaces, so text contrast is unchanged. */
+.profile-tint {
+  background-image: linear-gradient(180deg, color-mix(in oklab, var(--profile) 18%, transparent) 0%, transparent 65%);
+}
+.profile-tint .nav-active {
+  background-color: color-mix(in oklab, var(--profile) 24%, var(--accent));
+}
+.profile-tint-card {
+  background-image: linear-gradient(135deg, color-mix(in oklab, var(--profile) 28%, transparent), transparent 75%);
+  border-color: color-mix(in oklab, var(--profile) 55%, var(--border));
+  box-shadow: inset 3px 0 0 var(--profile);
+}
+.profile-tint-row {
+  background-image: linear-gradient(90deg, color-mix(in oklab, var(--profile) 20%, transparent), transparent 85%);
+  box-shadow: inset 2px 0 0 var(--profile);
+}
