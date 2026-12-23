@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from typing import Iterable, Optional
 
 from app.core.config import BASE_DIR
-from app.core.db import create_empty_db, session_for
+from app.core.db import session_for
 from app.phone_link.store import JsonFile
 from app.repositories.app_settings import CREDENTIALS_PATH_KEY, SPREADSHEET_ID_KEY, AppSettingRepository
 from app.repositories.sync import SyncRepository
@@ -88,7 +88,6 @@ def status(profiles: list[dict]) -> list[dict]:
     open_profile, out = registry.get_active(), []
     for user in profiles:
         name = user["username"]
-        create_empty_db(user["db_file"])
         with session_for(user["db_file"]) as session:
             settings = AppSettingRepository(session)
             spreadsheet_id = settings.get(SPREADSHEET_ID_KEY) or user.get("spreadsheet_id")

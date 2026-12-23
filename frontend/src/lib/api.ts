@@ -4,8 +4,8 @@ import type {
   CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow, CurrencySetting,
   EssentialSplit, Highlights, ImportCommitResult, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
   MonthlyBreakdownRow, NearbyPhone, PhoneInbox, PhoneQueue, ProfileSync, QuickAddResult, RecurringIncomeSuggestion, SavedView, SavingsGoalProgress, SavingsStreak,
-  SearchParseResult, SpendConcentration, SpendingPattern, SyncConfig, SyncLogEntry, SyncStatus, Totals, Training, Transaction,
-  TransferCandidates, TransferSuggestion, TrashedTransaction, TrendForRange, UserStats, ViewFilters,
+  SearchParseResult, SplitPart, SpendConcentration, SpendingPattern, SyncConfig, SyncLogEntry, SyncStatus, Totals, Training, Transaction,
+  TransferCandidates, TransferSuggestion, TrashedTransaction, UnusualSpend, TrendForRange, UserStats, ViewFilters,
 } from './types';
 import { clearLoginGate } from './loginGate';
 
@@ -135,6 +135,9 @@ export const api = {
   kpiVariables: () => request<KpiVariable[]>('/api/kpis/variables'),
   kpiValues: (params: Record<string, QueryValue>) => request<KpiValue[]>(`/api/kpis/values${qs(params)}`),
   recurring: () => request<RecurringList>('/api/recurring'),
+  unusual: () => request<{ items: UnusualSpend[] }>('/api/dashboard/unusual'),
+  dismissUnusual: (transaction_id: string) =>
+    request<unknown>('/api/dashboard/unusual/dismiss', { method: 'POST', body: JSON.stringify({ transaction_id }) }),
   transferSuggestions: () => request<{ items: TransferSuggestion[] }>('/api/transfers/suggestions'),
   transferCandidates: (transactionId: string) =>
     request<TransferCandidates>(`/api/transfers/candidates/${encodeURIComponent(transactionId)}`),
@@ -183,6 +186,10 @@ export const api = {
 
   // ---------- trash ----------
   listTrash: () => request<TrashedTransaction[]>('/api/transactions/trash'),
+  splitTransaction: (id: string, parts: SplitPart[]) =>
+    request<Transaction[]>(`/api/transactions/${encodeURIComponent(id)}/split`, { method: 'POST', body: JSON.stringify({ parts }) }),
+  unsplitTransaction: (id: string) =>
+    request<{ transaction_id: string; parts: SplitPart[] }>(`/api/transactions/${encodeURIComponent(id)}/unsplit`, { method: 'POST' }),
   restoreTransaction: (id: string) => request<Transaction>(`/api/transactions/${id}/restore`, { method: 'POST' }),
   bulkRestoreTransactions: (transaction_ids: string[]) =>
     request<{ restored_count: number }>('/api/transactions/bulk_restore', { method: 'POST', body: JSON.stringify({ transaction_ids }) }),

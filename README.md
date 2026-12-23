@@ -25,9 +25,13 @@ edit too. An Android app shows the same dashboard on your phone.
 - What is left this month after savings, where the income went, and what needs
   attention: budgets, bills not paid yet.
 - A forecast for the end of the month, with how close it usually is.
+- Unusual spending in *Needs attention*: "Blinkit cost ₹2,687 on December 21,
+  about 4× its usual ₹678" ([how](docs/design.md#unusual-spending)).
 - Every day from green to red in a calendar that zooms from a year to a week.
 - One table for the categories: spent, budget, change and what is usual. Or the
   same as a bar, pie, donut or sunburst chart.
+- Why this month is different: "₹8,000 less spent than in the same days of last
+  month, mostly Shopping, Transport and Food-Order", each name opening its rows.
 - Income and savings rate by month, zooming out to three years or all of them.
 - Your own figures as formulas, such as `income - savings - investment`
   ([groups and KPIs](docs/design.md#category-groups--custom-kpis)).
@@ -48,6 +52,8 @@ edit too. An Android app shows the same dashboard on your phone.
 - Money moved between two of your profiles can be marked as a transfer: it shows
   as moved out of one and into the other, not as spending and income
   ([transfers](docs/design.md#transfers-between-profiles)).
+- One transaction can be split into parts with their own categories, and put
+  back as one ([split transactions](docs/design.md#split-transactions)).
 - Two-way Google Sheets sync per profile, with report tabs: one for
   the current month, one per year for the months before it, and summaries.
 - `admin` only manages accounts and has no money data of its own.
