@@ -4,6 +4,8 @@ export interface AppUser {
   db_size_bytes: number;
   has_password: boolean;
   tags: string[];
+  // Opening a profile on this computer: this tab's own token (lib/tabProfile.ts).
+  tab_token?: string | null;
   // Set when this tenant belongs to an Account (see lib/api.ts's account*
   // methods) - gated by that account's own login instead of its own
   // (now-unused) per-tenant password. Absent for admin and any other

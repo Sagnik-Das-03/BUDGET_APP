@@ -86,14 +86,20 @@ class OneLogin:
         if scope["type"] != "http":
             return await self.inner(scope, receive, send)
         request = Request(scope)
-        if not one_login.begin(request.client.host if request.client else None, request.cookies):
-            return await self.inner(scope, receive, send)
-        if not one_login.allowed(request.method, request.url.path, request.cookies):
-            return await JSONResponse({"detail": "Log in first."}, status_code=401)(scope, receive, send)
-        if settings.read_only_mode:  # the phone has its own per-browser sessions (server.py)
-            return await self.inner(scope, receive, send)
-        profile = one_login.request_profile()
-        db.request_db.set((registry.get_db_file(profile) or "") if profile else "")
+        if not one_login.begin(request.client.host if request.client else None, request.cookies, request.headers):
+            # This computer: a tab that opened another profile than the one
+            # open here works in that one, like another device.
+            profile = one_login.tab_profile()
+            if not profile or profile == registry.stored_active():
+                return await self.inner(scope, receive, send)
+            db.request_db.set(registry.get_db_file(profile) or "")
+        else:
+            if not one_login.allowed(request.method, request.url.path, request.cookies):
+                return await JSONResponse({"detail": "Log in first."}, status_code=401)(scope, receive, send)
+            if settings.read_only_mode:  # the phone has its own per-browser sessions (server.py)
+                return await self.inner(scope, receive, send)
+            profile = one_login.request_profile()
+            db.request_db.set((registry.get_db_file(profile) or "") if profile else "")
         done = {}
 
         async def watch(message):
@@ -111,10 +117,11 @@ class OneLogin:
 
 app.add_middleware(OneLogin)
 if not settings.read_only_mode:
-    # Who is active: this computer's open profile, or another device's own.
+    # Who is active: this tab's, this computer's open profile, or another device's own.
     # (The phone sets its own, android/app/src/main/python/server.py.)
     registry.set_active_resolver(
-        lambda: one_login.request_profile() if one_login.other_device() else registry.stored_active())
+        lambda: one_login.request_profile() if one_login.other_device()
+        else one_login.tab_profile() or registry.stored_active())
 
 
 @app.exception_handler(db.NoProfile)

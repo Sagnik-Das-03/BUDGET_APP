@@ -8,6 +8,7 @@ import type {
   TransferCandidates, TransferSuggestion, TrashedTransaction, UnusualSpend, TrendForRange, UserStats, ViewFilters,
 } from './types';
 import { clearLoginGate } from './loginGate';
+import { setTabToken } from './tabProfile';
 
 // Thrown by request() below - `status` lets a caller tell one failure from
 // another without re-parsing the message text.
@@ -265,10 +266,13 @@ export const api = {
         seed_demo_data: opts.seedDemoData ?? false, admin_password: opts.adminPassword || null,
       }),
     }),
-  activateUser: (username: string, password?: string) =>
-    request<AppUser>(`/api/users/${encodeURIComponent(username)}/activate`, {
+  activateUser: async (username: string, password?: string) => {
+    const user = await request<AppUser>(`/api/users/${encodeURIComponent(username)}/activate`, {
       method: 'POST', body: JSON.stringify({ password: password || null }),
-    }),
+    });
+    if (user.tab_token) setTabToken(user.tab_token); // this tab stays here, whatever others open
+    return user;
+  },
   deleteUser: (username: string, adminPassword?: string) =>
     request<{ deleted: boolean }>(`/api/users/${encodeURIComponent(username)}`, {
       method: 'DELETE', body: JSON.stringify({ admin_password: adminPassword || null }),

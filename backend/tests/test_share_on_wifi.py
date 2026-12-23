@@ -60,11 +60,12 @@ class Device:
     """A browser on another device (or this computer), through the real app."""
 
     def __init__(self, address):
-        self.address, self.cookies = address, {}
+        self.address, self.cookies, self.headers = address, {}, {}
 
     def call(self, method, path, body=None):
         sent = []
         headers = [(b"content-type", b"application/json")]
+        headers += [(k.encode(), v.encode()) for k, v in self.headers.items()]
         if self.cookies:
             headers.append((b"cookie", "; ".join(f"{k}={v}" for k, v in self.cookies.items()).encode()))
         raw = json.dumps(body).encode() if body is not None else b""
@@ -209,3 +210,51 @@ def test_the_page_never_serves_files_outside_the_build(shared):
     for path in ("/../../backend/requirements.txt", "/" + secret.resolve().as_posix()):
         status, body = Device(PHONE).call("GET", path)
         assert status == 200 and b"fastapi" not in body and b"<html" in body.lower(), path
+
+
+def test_each_tab_on_this_computer_keeps_its_own_profile(shared, monkeypatch):
+    """Opening a profile in one tab moved every other tab there on its next refetch."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from app.api import users
+    monkeypatch.setattr(db, "engine", db.engine)
+    monkeypatch.setattr(db, "SessionLocal", db.SessionLocal)
+    engines = []
+
+    def switch(db_file):  # the real one also reloads the sync scheduler
+        engines.append(create_engine(f"sqlite:///{db._db_path_for(db_file)}", connect_args={"check_same_thread": False}))
+        db.engine, db.SessionLocal = engines[-1], sessionmaker(bind=engines[-1], expire_on_commit=False)
+    monkeypatch.setattr(users, "switch_active_db", switch)
+    rent = lambda tab: [t["description"] for t in tab.call("GET", "/api/transactions")[1]]
+
+    one, two = Device(HERE), Device(HERE)
+    assert one.login("Asha", "asha-pw") == 200
+    two.cookies = dict(one.cookies)  # the same browser
+    status, opened = one.call("POST", "/api/users/Asha-SBI/activate", {})
+    assert status == 200 and opened["tab_token"]
+    one.headers["x-profile-token"] = opened["tab_token"]
+    _, fresh = two.call("GET", "/api/users/tab")  # a new tab pins itself to what it shows
+    assert fresh["profile"] == "Asha-SBI"
+
+    status, opened = two.call("POST", "/api/users/Asha-HDFC/activate", {})
+    two.headers["x-profile-token"] = opened["tab_token"]
+    assert registry.stored_active() == "Asha-HDFC"
+    assert rent(one) == ["Asha-SBI's rent"] and rent(two) == ["Asha-HDFC's rent"]
+    assert [u["username"] for u in one.call("GET", "/api/users")[1] if u["is_active"]] == ["Asha-SBI"]
+
+    # What tab one adds lands in its profile, and goes to that profile's Sheet.
+    status, _ = one.call("POST", "/api/transactions", {"date": "2026-12-22", "description": "Chai", "amount": 20,
+                                                      "transaction_type": "Expense", "category": "Food"})
+    assert status == 200 and shared == [["Asha-SBI"]]
+    with db.session_for("Asha-SBI.db") as s:
+        assert {t.description for t in s.scalars(select(Transaction))} == {"Asha-SBI's rent", "Chai"}
+
+    # A token that doesn't check out is ignored: the tab follows this computer.
+    one.headers["x-profile-token"] = "Asha-SBI:9999999999:forged"
+    assert rent(one) == ["Asha-HDFC's rent"]
+    # Another device can't use the header: it still has to log in.
+    stranger = Device(PHONE)
+    stranger.headers["x-profile-token"] = opened["tab_token"]
+    assert stranger.call("GET", "/api/transactions")[0] == 401
+    for engine in engines:
+        engine.dispose()
