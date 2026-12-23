@@ -27,8 +27,16 @@ function isApi(input: RequestInfo | URL): boolean {
   return url.origin === window.location.origin && url.pathname.startsWith('/api/');
 }
 
+const OPEN_PARAM = 'open';
+
+/** A link that opens the app in a new tab, in that profile. */
+export function openInNewTabUrl(profile: string): string {
+  return `/?${OPEN_PARAM}=${encodeURIComponent(profile)}`;
+}
+
 /** Adds this tab's token to every /api/ call, then pins a fresh tab to the
- *  profile it shows now. Call once, before the app renders. */
+ *  profile it shows now, or to the one its link asked for (openInNewTabUrl).
+ *  Call once, before the app renders. */
 export async function startTabProfile(): Promise<void> {
   const fetchNow = window.fetch.bind(window);
   window.fetch = (input, init) => {
@@ -38,6 +46,23 @@ export async function startTabProfile(): Promise<void> {
     headers.set(HEADER, token);
     return fetchNow(input, { ...init, headers });
   };
+  const url = new URL(window.location.href);
+  const wanted = url.searchParams.get(OPEN_PARAM);
+  if (wanted) {
+    url.searchParams.delete(OPEN_PARAM);
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    try {
+      const res = await fetchNow(`/api/users/${encodeURIComponent(wanted)}/activate`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+      });
+      if (res.ok) {
+        setTabToken((await res.json()).tab_token);
+        return;
+      }
+    } catch {
+      // fall through: the tab shows the profile open here, the switcher can open it
+    }
+  }
   if (tabToken()) return;
   try {
     const res = await fetchNow('/api/users/tab');

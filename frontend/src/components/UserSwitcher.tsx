@@ -4,6 +4,7 @@ import { Check, ChevronsUpDown, LogOut, User as UserIcon } from 'lucide-react';
 import { api } from '../lib/api';
 import { useCapabilities } from '../lib/useCapabilities';
 import { SheetLink } from './SheetLink';
+import { NewTabLink } from './NewTabLink';
 import { useProfileColors } from '../lib/useProfileColors';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
@@ -178,6 +179,7 @@ export function UserSwitcher() {
                                   <span className="truncate">{t.username}</span>
                                   {t.is_active && <Check className="size-3 shrink-0 text-muted-foreground" />}
                                 </button>
+                                {!t.is_active && <NewTabLink profile={t.username} />}
                                 {sheet && <SheetLink id={sheet} profile={t.username} />}
                               </div>
                             );
