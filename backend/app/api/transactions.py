@@ -8,6 +8,7 @@ from app.dashboard import days
 from app.money import splits, transfers
 from app.security.user_registry import registry
 from app.core.db import get_session
+from app.core.descriptions import short as short_description
 from app.models import Account, Category, SyncStatus, Transaction, TransactionType
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
@@ -46,7 +47,9 @@ def _profile() -> str:
 
 def _to_out(txn: Transaction, transfer_profile: Optional[str] = None, split: Optional[dict] = None) -> TransactionOut:
     split = split or {}
+    kind = txn.transaction_type.value if hasattr(txn.transaction_type, "value") else txn.transaction_type
     return TransactionOut(
+        short_description=short_description(txn.description or "", kind),
         split_of=split.get("split_of"), split_part=split.get("part"), split_parts=split.get("parts"),
         split_total=split.get("total"),
         transaction_id=txn.transaction_id, date=txn.date, description=txn.description, amount=txn.amount,

@@ -35,6 +35,8 @@ class TransactionOut(FromAttributes):
     transaction_id: str
     date: date_type
     description: str
+    # The bank's narration shortened ("UPI to Ravi Kumar"); "" when it can't be.
+    short_description: str = ""
     amount: float
     transaction_type: str
     category: str

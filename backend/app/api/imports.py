@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.pydantic_compat import model_to_dict
 from app.core.db import get_session
+from app.core.descriptions import short as short_description
 from app.imports import memory
 from app.imports.statements import ParseResult, StatementError, read_statement
 from app.llm.router import llm_router
@@ -139,6 +140,7 @@ def _stream_preview(result: ParseResult, session: Session):
         dupes = tx_repo.find_duplicates(date=row.date, amount=row.amount, transaction_type=row.transaction_type)
         out_rows.append(ImportRowOut(
             row_key=row.row_key, date=row.date, description=row.description, amount=row.amount,
+            short_description=short_description(row.description, row.transaction_type),
             transaction_type=row.transaction_type, category_guess=category_guess,
             is_duplicate=bool(dupes), duplicate_of=dupes[0].transaction_id if dupes else None,
         ))
