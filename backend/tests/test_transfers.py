@@ -346,8 +346,10 @@ def test_all_profiles_counts_money_moved_in_and_out(two):
     add("Asha-SBI", "Groceries", 1000, OUT, "Shopping", day)
     run("Asha-HDFC", transfers.mark, out, "Asha-SBI", into)
 
+    registry.set_tags("Asha-SBI", ["Savings"])
     view = account_view(range="all_time", account="Asha")
     cards = {p["name"]: p for p in view["profiles"]}
+    assert (cards["Asha-SBI"]["tags"], cards["Asha-HDFC"]["tags"]) == (["Savings"], [])
     figures = lambda p: (p["income"], p["expenses"], p["moved_in"], p["moved_out"], p["net"], p["savings_rate"])
     assert figures(cards["Asha-HDFC"]) == (10000, 2000, 0, 3000, 5000, 0.5)
     assert figures(cards["Asha-SBI"]) == (0, 1000, 3000, 0, 2000, 0.6667)  # no income, still a share saved
