@@ -129,7 +129,6 @@ def test_only_the_admin_trains_another_profile(profile, monkeypatch, active, ask
     def same(_):
         yield profile
     monkeypatch.setattr(api, "session_for", same)
-    monkeypatch.setattr(api, "create_empty_db", lambda _: None)
     monkeypatch.setattr(api.registry, "get_active", lambda: active)
     monkeypatch.setattr(api.registry, "get_db_file", lambda name: f"{name}.db")
     if opens:

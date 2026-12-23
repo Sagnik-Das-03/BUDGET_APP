@@ -17,6 +17,9 @@ from app.repositories.app_settings import AppSettingRepository
 
 ACCOUNT_KEY = "import_account:"
 _WORD = re.compile(r"[a-z]{2,}")
+# How the money moved, not who it went to: "NEFT/884213" says nothing about
+# whether it was rent or a loan, so words like these alone aren't remembered.
+CHANNEL = frozenset({"upi", "neft", "imps", "rtgs", "dr", "cr", "txn", "ref", "to", "by", "from", "payment", "transfer"})
 
 
 def words(description: str) -> str:
@@ -49,6 +52,6 @@ def categories_by_words(session: Session) -> dict[tuple[str, str], str]:
         .order_by(Transaction.date.desc(), Transaction.id.desc())
     ):
         key = words(description)
-        if len(key) >= 3:
+        if any(w not in CHANNEL for w in key.split()):
             out.setdefault((kind.value if hasattr(kind, "value") else str(kind), key), category)
     return out
