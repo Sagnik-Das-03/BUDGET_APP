@@ -99,20 +99,20 @@ export function Import() {
     <>
       <h1 className="text-2xl font-bold tracking-tight">Import Transactions</h1>
       <p className="mb-5 mt-1 text-sm text-muted-foreground">
-        Upload a bank statement CSV or PDF. Nothing is saved until you review the preview below and confirm.
+        Upload a bank statement: CSV, PDF or TXT. Nothing is saved until you review the preview below and confirm.
         {has('phone_inbox') && <> A queue file from your phone goes on the <Link to="/phone" className="underline underline-offset-2">Phone</Link> page instead.</>}
       </p>
 
       <Card className="mb-5">
         <CardHeader>
           <CardTitle className="text-sm font-semibold">1. Choose a file</CardTitle>
-          <CardDescription>CSV: works with split Debit/Credit columns or a single signed Amount column - most Indian bank exports included. PDF: Indian Bank and India Post account statements.</CardDescription>
+          <CardDescription>CSV: works with split Debit/Credit columns or a single signed Amount column - most Indian bank exports included. PDF: Indian Bank and India Post account statements. TXT: Indian Bank's text download.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap items-center gap-3">
           <input
             ref={fileInputRef}
             type="file"
-            accept=".csv,text/csv,.pdf,application/pdf"
+            accept=".csv,text/csv,.pdf,application/pdf,.txt,text/plain"
             onChange={onFileChange}
             className="text-sm file:mr-3 file:rounded-md file:border file:border-input file:bg-transparent file:px-3 file:py-1.5 file:text-sm file:font-medium file:hover:bg-accent"
           />

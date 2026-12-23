@@ -375,7 +375,8 @@ export const api = {
   ): Promise<ImportPreviewResult> => {
     const formData = new FormData();
     formData.append('file', file);
-    const kind = file.name.toLowerCase().endsWith('.pdf') ? 'pdf' : 'csv';
+    const ext = file.name.toLowerCase().split('.').pop();
+    const kind = ext === 'pdf' || ext === 'txt' ? ext : 'csv';
     const res = await fetch(`/api/imports/${kind}/preview`, { method: 'POST', body: formData });
     if (!res.ok) {
       const body = await res.text();
