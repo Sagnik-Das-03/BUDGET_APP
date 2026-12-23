@@ -125,10 +125,36 @@ def _is_rate_limited(text: str) -> bool:
     return any(marker.lower() in text.lower() for marker in _RATE_LIMIT_MARKERS)
 
 
+def open_here() -> bool:
+    """Whether whoever asks works in the profile open on this computer: the
+    one the cached settings above and the scheduled sync are for. A browser
+    tab or another device in another profile has its settings in its own
+    database, and must never change these: they would point the open
+    profile's sync at another profile's Sheet."""
+    return registry.get_active() == registry.stored_active()
+
+
+def _settings() -> dict:
+    """The asking profile's sync settings: the cache for the open one, its
+    own database for any other."""
+    if open_here():
+        return {"interval": _current_interval, "sort": _current_sort_descending, "tab_sort": _current_tab_sort_descending,
+                "spreadsheet_id": _current_spreadsheet_id, "credentials_path": _current_credentials_path}
+    with session_scope() as session:
+        repo = AppSettingRepository(session)
+        interval, sheet = repo.get(SYNC_INTERVAL_KEY), repo.get(SPREADSHEET_ID_KEY)
+        sort, tab_sort = repo.get(SHEET_SORT_DIRECTION_KEY), repo.get(PERIOD_TAB_SORT_DIRECTION_KEY)
+        key = repo.get(CREDENTIALS_PATH_KEY)
+    user = registry.get_user(registry.get_active() or "") or {}
+    return {"interval": max(int(interval), MIN_INTERVAL_SECONDS) if interval else settings.sync_interval_seconds,
+            "sort": sort != "asc", "tab_sort": tab_sort != "asc",
+            "spreadsheet_id": sheet or user.get("spreadsheet_id") or "", "credentials_path": key or ""}
+
+
 def credentials_path_or_default() -> Optional[str]:
     """The active user's own key file if they've uploaded one, else the
     shared default from .env - None if neither exists."""
-    return usable_key(_current_credentials_path)
+    return usable_key(_settings()["credentials_path"])
 
 
 def usable_key(own: Optional[str]) -> Optional[str]:
@@ -140,7 +166,7 @@ def usable_key(own: Optional[str]) -> Optional[str]:
 
 
 def has_own_credentials() -> bool:
-    return bool(_current_credentials_path)
+    return bool(_settings()["credentials_path"])
 
 
 def is_credentials_configured() -> bool:
@@ -230,7 +256,7 @@ def sync_profile(username: str) -> Optional[str]:
         return None
     with _sync_lock:
         _open_profile_waiting.clear()
-        if registry.get_active() == username:
+        if registry.stored_active() == username:
             return None  # the regular sync's job
         try:
             with session_for(user["db_file"]) as session:
@@ -243,7 +269,7 @@ def sync_profile(username: str) -> Optional[str]:
                     session, GoogleSheetsService(path), spreadsheet_id,
                     sort_descending=repo.get(SHEET_SORT_DIRECTION_KEY) != "asc",
                     tab_sort_descending=repo.get(PERIOD_TAB_SORT_DIRECTION_KEY) != "asc",
-                    give_way=lambda: _open_profile_waiting.is_set() or registry.get_active() == username,
+                    give_way=lambda: _open_profile_waiting.is_set() or registry.stored_active() == username,
                 )
                 session.commit()
                 if summary["errors"]:
@@ -296,7 +322,7 @@ def run_reorder_tabs_once() -> dict:
 
 
 def get_interval() -> int:
-    return _current_interval
+    return _settings()["interval"]
 
 
 def set_interval(seconds: int) -> int:
@@ -307,6 +333,8 @@ def set_interval(seconds: int) -> int:
     seconds = max(int(seconds), MIN_INTERVAL_SECONDS)
     with session_scope() as session:
         AppSettingRepository(session).set(SYNC_INTERVAL_KEY, str(seconds))
+    if not open_here():
+        return seconds  # that profile's own; the scheduled sync is the open one's
     _current_interval = seconds
     if _scheduler is not None:
         _scheduler.reschedule_job("sync_cycle", trigger="interval", seconds=seconds)
@@ -315,7 +343,7 @@ def set_interval(seconds: int) -> int:
 
 
 def get_sort_descending() -> bool:
-    return _current_sort_descending
+    return _settings()["sort"]
 
 
 def set_sort_descending(descending: bool) -> bool:
@@ -325,13 +353,14 @@ def set_sort_descending(descending: bool) -> bool:
     global _current_sort_descending
     with session_scope() as session:
         AppSettingRepository(session).set(SHEET_SORT_DIRECTION_KEY, "desc" if descending else "asc")
-    _current_sort_descending = descending
+    if open_here():
+        _current_sort_descending = descending
     logger.info("Sheet sort direction changed to %s", "descending (newest first)" if descending else "ascending (oldest first)")
     return descending
 
 
 def get_tab_sort_descending() -> bool:
-    return _current_tab_sort_descending
+    return _settings()["tab_sort"]
 
 
 def set_tab_sort_descending(descending: bool) -> bool:
@@ -341,13 +370,14 @@ def set_tab_sort_descending(descending: bool) -> bool:
     global _current_tab_sort_descending
     with session_scope() as session:
         AppSettingRepository(session).set(PERIOD_TAB_SORT_DIRECTION_KEY, "desc" if descending else "asc")
-    _current_tab_sort_descending = descending
+    if open_here():
+        _current_tab_sort_descending = descending
     logger.info("Period tab order changed to %s", "descending (newest first)" if descending else "ascending (oldest first)")
     return descending
 
 
 def get_spreadsheet_id() -> str:
-    return _current_spreadsheet_id
+    return _settings()["spreadsheet_id"]
 
 
 def set_spreadsheet_id(spreadsheet_id: str) -> str:
@@ -362,8 +392,9 @@ def set_spreadsheet_id(spreadsheet_id: str) -> str:
             repo.set(SPREADSHEET_ID_KEY, spreadsheet_id)
         else:
             repo.clear(SPREADSHEET_ID_KEY)
-    _current_spreadsheet_id = spreadsheet_id
-    _start_fresh_status()
+    if open_here():
+        _current_spreadsheet_id = spreadsheet_id
+        _start_fresh_status()
     logger.info("Spreadsheet id %s for the active user", "set" if spreadsheet_id else "cleared")
 
     active = registry.get_active()
@@ -412,7 +443,7 @@ def _migrate_legacy_spreadsheet_id(session) -> None:
     its local data against someone else's real Google Sheet."""
     from app.core.db import DEFAULT_USERNAME
     from app.security.user_registry import registry
-    if registry.get_active() != DEFAULT_USERNAME or not settings.google_spreadsheet_id:
+    if registry.stored_active() != DEFAULT_USERNAME or not settings.google_spreadsheet_id:
         return
     repo = AppSettingRepository(session)
     if repo.get(SPREADSHEET_ID_KEY) is None:
@@ -421,7 +452,7 @@ def _migrate_legacy_spreadsheet_id(session) -> None:
 
 
 def get_credentials_path() -> str:
-    return _current_credentials_path
+    return _settings()["credentials_path"]
 
 
 def set_credentials_path(path: str) -> None:
@@ -432,8 +463,9 @@ def set_credentials_path(path: str) -> None:
     global _current_credentials_path
     with session_scope() as session:
         AppSettingRepository(session).set(CREDENTIALS_PATH_KEY, path)
-    _current_credentials_path = path
-    _start_fresh_status()
+    if open_here():
+        _current_credentials_path = path
+        _start_fresh_status()
     logger.info("Own credentials set for the active user")
 
 
@@ -444,8 +476,9 @@ def clear_credentials_path() -> None:
     global _current_credentials_path
     with session_scope() as session:
         AppSettingRepository(session).clear(CREDENTIALS_PATH_KEY)
-    _current_credentials_path = ""
-    _start_fresh_status()
+    if open_here():
+        _current_credentials_path = ""
+        _start_fresh_status()
     logger.info("Reverted the active user to the shared default credentials")
 
 
@@ -461,7 +494,7 @@ def _recover_spreadsheet_id_from_registry(session) -> Optional[str]:
     into app_settings so this recovery only ever has to happen once per
     profile, is a one-line gap-closer we might as well have.
     """
-    active = registry.get_active()
+    active = registry.stored_active()
     if not active:
         return None
     user = registry.get_user(active)
@@ -479,15 +512,21 @@ def _recover_spreadsheet_id_from_registry(session) -> Optional[str]:
 def _load_settings_for_active_user() -> None:
     global _current_interval, _current_sort_descending, _current_tab_sort_descending
     global _current_spreadsheet_id, _current_credentials_path, _settings_engine
-    with session_scope() as session:
-        source = session.get_bind()
-        _migrate_legacy_spreadsheet_id(session)
-        repo = AppSettingRepository(session)
-        interval_override = repo.get(SYNC_INTERVAL_KEY)
-        sort_override = repo.get(SHEET_SORT_DIRECTION_KEY)
-        tab_sort_override = repo.get(PERIOD_TAB_SORT_DIRECTION_KEY)
-        spreadsheet_id = repo.get(SPREADSHEET_ID_KEY) or _recover_spreadsheet_id_from_registry(session)
-        credentials_path = repo.get(CREDENTIALS_PATH_KEY)
+    # Always the open profile's own database: a tab that still shows another
+    # profile can be the one that opened this one.
+    outside = db.request_db.set(None)
+    try:
+        with session_scope() as session:
+            source = session.get_bind()
+            _migrate_legacy_spreadsheet_id(session)
+            repo = AppSettingRepository(session)
+            interval_override = repo.get(SYNC_INTERVAL_KEY)
+            sort_override = repo.get(SHEET_SORT_DIRECTION_KEY)
+            tab_sort_override = repo.get(PERIOD_TAB_SORT_DIRECTION_KEY)
+            spreadsheet_id = repo.get(SPREADSHEET_ID_KEY) or _recover_spreadsheet_id_from_registry(session)
+            credentials_path = repo.get(CREDENTIALS_PATH_KEY)
+    finally:
+        db.request_db.reset(outside)
     _current_interval = max(int(interval_override), MIN_INTERVAL_SECONDS) if interval_override else settings.sync_interval_seconds
     _current_sort_descending = sort_override != "asc"
     _current_tab_sort_descending = tab_sort_override != "asc"

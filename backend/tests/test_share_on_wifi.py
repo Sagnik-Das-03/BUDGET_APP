@@ -50,6 +50,7 @@ def shared(tmp_path, monkeypatch):
             registry.set_tenant_account(name, account)
     registry.set_active("Asha-HDFC")  # open on this computer
     yield synced
+    one_login.begin(HERE, {})  # a test that called begin() itself leaves this thread looking like a phone
     with db._other_lock:
         for engine in db._other_engines.values():
             engine.dispose()
@@ -212,8 +213,9 @@ def test_the_page_never_serves_files_outside_the_build(shared):
         assert status == 200 and b"fastapi" not in body and b"<html" in body.lower(), path
 
 
-def test_each_tab_on_this_computer_keeps_its_own_profile(shared, monkeypatch):
-    """Opening a profile in one tab moved every other tab there on its next refetch."""
+@pytest.fixture
+def tabs(shared, monkeypatch):
+    """Opening a profile here switches the database, not the real sync scheduler."""
     from sqlalchemy import create_engine
     from sqlalchemy.orm import sessionmaker
     from app.api import users
@@ -221,15 +223,22 @@ def test_each_tab_on_this_computer_keeps_its_own_profile(shared, monkeypatch):
     monkeypatch.setattr(db, "SessionLocal", db.SessionLocal)
     engines = []
 
-    def switch(db_file):  # the real one also reloads the sync scheduler
+    def switch(db_file):
         engines.append(create_engine(f"sqlite:///{db._db_path_for(db_file)}", connect_args={"check_same_thread": False}))
         db.engine, db.SessionLocal = engines[-1], sessionmaker(bind=engines[-1], expire_on_commit=False)
     monkeypatch.setattr(users, "switch_active_db", switch)
-    rent = lambda tab: [t["description"] for t in tab.call("GET", "/api/transactions")[1]]
-
     one, two = Device(HERE), Device(HERE)
     assert one.login("Asha", "asha-pw") == 200
     two.cookies = dict(one.cookies)  # the same browser
+    yield one, two
+    for engine in engines:
+        engine.dispose()
+
+
+def test_each_tab_on_this_computer_keeps_its_own_profile(shared, tabs):
+    """Opening a profile in one tab moved every other tab there on its next refetch."""
+    rent = lambda tab: [t["description"] for t in tab.call("GET", "/api/transactions")[1]]
+    one, two = tabs
     status, opened = one.call("POST", "/api/users/Asha-SBI/activate", {})
     assert status == 200 and opened["tab_token"]
     one.headers["x-profile-token"] = opened["tab_token"]
@@ -256,5 +265,40 @@ def test_each_tab_on_this_computer_keeps_its_own_profile(shared, monkeypatch):
     stranger = Device(PHONE)
     stranger.headers["x-profile-token"] = opened["tab_token"]
     assert stranger.call("GET", "/api/transactions")[0] == 401
-    for engine in engines:
-        engine.dispose()
+
+
+def test_a_tab_in_another_profile_syncs_that_profile(shared, tabs, monkeypatch):
+    """Its sync status, Sync now and Settings were the open profile's: setting a
+    Sheet there pointed this computer's sync at the other profile's Sheet."""
+    from app.sync import scheduler
+    for name in ("_current_spreadsheet_id", "_current_credentials_path", "_current_interval", "_status",
+                 "_settings_engine", "_generation"):
+        monkeypatch.setattr(scheduler, name, getattr(scheduler, name))
+    monkeypatch.setattr(scheduler, "publish_viewer_manifest", lambda: None)
+    one, two = tabs
+    one.headers["x-profile-token"] = one.call("POST", "/api/users/Asha-SBI/activate", {})[1]["tab_token"]
+    two.headers["x-profile-token"] = two.call("POST", "/api/users/Asha-HDFC/activate", {})[1]["tab_token"]
+    scheduler._current_spreadsheet_id = "hdfc-sheet"  # what the open profile's sync uses
+    scheduler._status = {**scheduler._NEVER_SYNCED, "state": "idle", "last_synced_at": "2026-12-23T10:00:00+00:00"}
+
+    assert two.call("GET", "/api/sync/status")[1]["state"] == "idle"
+    assert one.call("GET", "/api/sync/status")[1]["state"] == "not_configured"  # Asha-SBI has no Sheet
+
+    assert one.call("POST", "/api/sync/spreadsheet_id", {"spreadsheet_id": "sbi-sheet"})[0] == 200
+    assert scheduler._current_spreadsheet_id == "hdfc-sheet"  # this computer's sync didn't move
+    assert one.call("GET", "/api/sync/config")[1]["google_spreadsheet_id"] == "sbi-sheet"
+    assert two.call("GET", "/api/sync/config")[1]["google_spreadsheet_id"] == "hdfc-sheet"
+    assert one.call("POST", "/api/sync/interval", {"seconds": 120})[0] == 200
+    assert two.call("GET", "/api/sync/config")[1]["sync_interval_seconds"] != 120
+
+    assert one.call("POST", "/api/sync/now")[1] == {"queued": True} and shared[-1] == ["Asha-SBI"]
+    assert "error" in one.call("POST", "/api/sync/compact")[1]
+
+    # A tab still in Asha-SBI that opens a profile: the scheduler reloads from
+    # the profile now open, not from the tab's old one.
+    outside = db.request_db.set("Asha-SBI.db")
+    try:
+        scheduler._load_settings_for_active_user()
+    finally:
+        db.request_db.reset(outside)
+    assert scheduler._current_spreadsheet_id == "" and scheduler._settings_engine is db.engine
