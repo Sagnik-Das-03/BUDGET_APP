@@ -28,6 +28,8 @@ edit too. An Android app shows the same dashboard on your phone.
 - Every day from green to red in a calendar that zooms from a year to a week.
 - One table for the categories: spent, budget, change and what is usual. Or the
   same as a bar, pie, donut or sunburst chart.
+- Why this month is different: "₹8,000 less spent than in the same days of last
+  month, mostly Shopping, Transport and Food-Order", each name opening its rows.
 - Income and savings rate by month, zooming out to three years or all of them.
 - Your own figures as formulas, such as `income - savings - investment`
   ([groups and KPIs](docs/design.md#category-groups--custom-kpis)).
