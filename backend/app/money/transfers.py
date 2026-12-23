@@ -19,7 +19,7 @@ from typing import Iterable, Optional
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
-from app.core.db import create_empty_db, session_for
+from app.core.db import session_for
 from app.models import Category, SplitLink, Transaction, TransactionType, TransferDismissal, TransferLink
 from app.money import currency
 from app.repositories.accounts import AccountRepository
@@ -61,7 +61,6 @@ def _other(profile: str, other_profile: str) -> dict:
 
 @contextmanager
 def _open(entry: dict):
-    create_empty_db(entry["db_file"])
     with session_for(entry["db_file"]) as session:
         CategoryRepository(session).ensure_transfer()
         yield session

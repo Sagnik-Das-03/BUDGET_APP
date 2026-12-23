@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from app.money import currency
 from app.security import one_login
 from app.security.account_session import TOKEN_TTL_SECONDS, create_token, verify_token
-from app.api.users import _require_admin
+from app.api.users import _require_admin, typed_password_ok
 from app.core.db import create_empty_db, db_file_size, delete_db_file, session_for
 from app.imports.demo_data import seed_demo_data
 from app.repositories.accounts import AccountRepository
@@ -264,8 +264,9 @@ def me(account_session: Optional[str] = fastapi.Cookie(default=None)):
 def set_password(username: str, payload: AccountSetPasswordIn):
     if not registry.account_exists(username):
         raise HTTPException(404, f"Account {username!r} not found")
-    if not registry.verify_account_password(username, payload.old_password or ""):
-        raise HTTPException(403, "Incorrect current password")
+    old = payload.old_password or ""
+    typed_password_ok(username, (registry.get_account(username) or {}).get("password_hash"), old,
+                      lambda: registry.verify_account_password(username, old), wrong="Incorrect current password")
     registry.set_account_password(username, payload.new_password)
     # Every tenant this account owns is published to Android's manifest
     # using THIS password now (see app/sync/reports.py's

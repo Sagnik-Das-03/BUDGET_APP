@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.api.llm import category_for
 from app.security.auth import is_admin_profile_active
-from app.core.db import create_empty_db, session_for
+from app.core.db import session_for
 from app.llm.router import llm_router
 from app.llm.rules import Rules
 from app.llm.training import MAX_ROUNDS, overview, trainer
@@ -33,7 +33,6 @@ def open_profile(profile: Optional[str] = None):
         raise HTTPException(403, "Only the admin can train another profile")
     if not db_file or name == ADMIN_USERNAME:
         raise HTTPException(409, "Choose a profile")
-    create_empty_db(db_file)  # one saved by an older version has no tables for this
     with session_for(db_file) as session:
         yield Profile(db_file, session)
 

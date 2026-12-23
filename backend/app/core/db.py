@@ -1,3 +1,4 @@
+import os
 import threading
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -103,11 +104,32 @@ def _add_missing_columns(target=None) -> None:
                 conn.execute(text(f'ALTER TABLE "{table.name}" ADD COLUMN "{column.name}" {col_type}{default_clause}'))
 
 
-def init_db() -> None:
+_migrated: set[tuple[str, int]] = set()
+_migrate_lock = threading.Lock()
+
+
+def _migrate(target) -> None:
+    """Brings one SQLite file up to the current schema: missing tables, then
+    missing columns. Every way of opening a profile's file comes through
+    here - the open profile, another device's, a one-off session_for(), the
+    phone's quick add - so none can skip it. A file saved by an older version
+    otherwise fails on the first query ("no such column: categories.
+    is_transfer" in the phone's quick add). Once per file per process; a file
+    replaced by another one (a new inode) is checked again."""
     from app import models  # noqa: F401 - ensures models are registered on Base
 
-    Base.metadata.create_all(bind=engine)
-    _add_missing_columns()
+    path = target.url.database
+    with _migrate_lock:
+        if path and os.path.exists(path) and (path, os.stat(path).st_ino) in _migrated:
+            return
+        Base.metadata.create_all(bind=target)
+        _add_missing_columns(target)
+        if path and os.path.exists(path):
+            _migrated.add((path, os.stat(path).st_ino))
+
+
+def init_db() -> None:
+    _migrate(engine)
 
 
 def switch_active_db(db_file: str) -> None:
@@ -151,13 +173,10 @@ def create_empty_db(db_file: str) -> None:
     init_db), and a file saved by an older version of the app otherwise
     crashed on the first query touching a newer column (a real incident:
     "no such column: categories.group_id" after category groups shipped)."""
-    from app import models  # noqa: F401 - ensures models are registered on Base
-
     path = _db_path_for(db_file)
     tmp_engine = create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False})
     try:
-        Base.metadata.create_all(bind=tmp_engine)
-        _add_missing_columns(tmp_engine)
+        _migrate(tmp_engine)
     finally:
         tmp_engine.dispose()
 
@@ -172,11 +191,14 @@ def session_for(db_file: str):
     exactly what this is used for (admin: create/inspect/delete a user)."""
     path = _db_path_for(db_file)
     tmp_engine = create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False})
-    session = sessionmaker(bind=tmp_engine, autoflush=False, expire_on_commit=False)()
+    session = None
     try:
+        _migrate(tmp_engine)
+        session = sessionmaker(bind=tmp_engine, autoflush=False, expire_on_commit=False)()
         yield session
     finally:
-        session.close()
+        if session is not None:
+            session.close()
         tmp_engine.dispose()
 
 
@@ -218,11 +240,9 @@ def _session_factory():
     with _other_lock:
         other = _other_engines.get(db_file)
         if other is None or not Path(other.url.database).exists():
-            from app import models  # noqa: F401 - ensures models are registered on Base
             other = create_engine(f"sqlite:///{_db_path_for(db_file)}", connect_args={"check_same_thread": False})
-            Base.metadata.create_all(bind=other)
-            _add_missing_columns(other)
             _other_engines[db_file] = other
+    _migrate(other)
     return sessionmaker(bind=other, autoflush=False, expire_on_commit=False)
 
 

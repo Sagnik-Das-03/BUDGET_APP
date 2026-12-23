@@ -82,7 +82,8 @@ function isoWeekValue(input: Date): string {
 }
 
 export function thisWeekValue(): string {
-  return isoWeekValue(new Date());
+  // From the local date: in UTC an Indian Monday before 05:30 is still last week.
+  return isoWeekValue(new Date(`${todayValue()}T00:00:00Z`));
 }
 
 /** Shift a "YYYY-Www" value by `delta` whole weeks, recomputing the ISO week

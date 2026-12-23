@@ -879,8 +879,9 @@ export function Settings() {
           <CardDescription>
             A backup independent of Google Sheets sync - categories, accounts, budgets, savings goal and
             transactions, as a plain JSON file you keep yourself. Never includes your spreadsheet id or
-            Sheets credentials. Importing skips any transaction already present (matched by its own ID),
-            so re-importing the same file twice is safe.
+            Sheets credentials. Importing skips any transaction already present (by its ID for this
+            profile's own backup, by date, amount and description for another profile's), so
+            re-importing the same file twice is safe.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap items-center gap-2.5">
