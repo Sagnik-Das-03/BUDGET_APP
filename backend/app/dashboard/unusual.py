@@ -25,7 +25,10 @@ LOOK_BACK_DAYS = 365
 MIN_SEEN = 3          # earlier rows needed before anything counts as usual
 MERCHANT_MULTIPLE = 2.5
 CATEGORY_MULTIPLE = 3.0
-MIN_GAP = 300.0       # and at least this much above usual, so small change isn't news
+# And at least this share of a typical month's spending above usual, so ₹20 tea
+# that became ₹200 isn't news. A share rather than a sum: profiles can keep
+# other currencies, where 300 would be far too much (or too little).
+MIN_GAP_SHARE = 0.01
 LIMIT = 5
 DISMISSED_KEY = "unusual_dismissed"
 KEEP_DISMISSED = 200
@@ -55,10 +58,13 @@ def dismiss(session: Session, transaction_id: str) -> None:
 def unusual(session: Session, start: date_type, end: date_type) -> list[dict]:
     by_merchant: dict[str, list[float]] = defaultdict(list)
     by_category: dict[str, list[float]] = defaultdict(list)
+    by_month: dict[str, float] = defaultdict(float)
     for t in _spending(session, start - timedelta(days=LOOK_BACK_DAYS), start - timedelta(days=1)):
         if w := words(t.description):
             by_merchant[w].append(t.amount)
         by_category[t.name].append(t.amount)
+        by_month[t.date.strftime("%Y-%m")] += t.amount
+    min_gap = MIN_GAP_SHARE * median(by_month.values()) if by_month else 0.0
 
     hidden = set(dismissed(session))
     found = []
@@ -72,7 +78,7 @@ def unusual(session: Session, start: date_type, end: date_type) -> list[dict]:
         if len(seen) < MIN_SEEN:
             continue
         usual = median(seen)
-        if usual > 0 and t.amount >= multiple_needed * usual and t.amount - usual >= MIN_GAP:
+        if usual > 0 and t.amount >= multiple_needed * usual and t.amount - usual >= min_gap:
             found.append({
                 "transaction_id": t.transaction_id, "date": t.date.isoformat(), "description": t.description,
                 "category": t.name, "amount": round(t.amount, 2), "usual": round(usual, 2),

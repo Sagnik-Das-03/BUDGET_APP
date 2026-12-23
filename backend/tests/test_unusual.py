@@ -43,10 +43,11 @@ def test_without_merchant_history_its_category_is_used_more_strictly(session):
 
 def test_small_gaps_income_and_set_aside_money_are_left_out(session):
     for i in range(3):
+        add(session, date(2026, 9 + i, 3), "Rent", 20000, "RENT")  # a typical month of about 20,000
         add(session, date(2026, 9 + i, 1), "Tea stall", 20, "Snacks")
         add(session, date(2026, 9 + i, 2), "Salary", 50000, "Income", TransactionType.income)
         add(session, date(2026, 9 + i, 5), "SIP", 1000, "SIP")
-    add(session, date(2026, 12, 1), "Tea stall", 200, "Snacks")  # 10x, but only 180 more
+    add(session, date(2026, 12, 1), "Tea stall", 200, "Snacks")  # 10x, but only 180 more: under 1% of a month
     add(session, date(2026, 12, 2), "Salary", 200000, "Income", TransactionType.income)
     add(session, date(2026, 12, 5), "SIP", 10000, "SIP")
     assert unusual.unusual(session, START, END) == []
@@ -59,3 +60,12 @@ def test_fine_hides_it(session):
     session.commit()
     assert unusual.unusual(session, START, END) == []
     assert unusual.dismissed(session) == [big.transaction_id]
+
+
+def test_the_floor_follows_the_profiles_own_money(session):
+    for i in range(4):  # a profile in dollars: about $1,000 a month
+        add(session, date(2026, 8 + i, 1), "Rent", 990, "RENT")
+        add(session, date(2026, 8 + i, 5), "Coffee shop", 5, "Snacks")
+    big = add(session, date(2026, 12, 6), "Coffee shop", 250, "Snacks")  # 245 more: far below 300
+    assert [f["transaction_id"] for f in unusual.unusual(session, START, END)] == [big.transaction_id]
+

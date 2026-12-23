@@ -304,8 +304,10 @@ rows of the same merchant: the same words in the description, so
 import's memory. It is flagged at 2.5× the merchant's usual amount. Without 3
 earlier rows of that merchant it is compared with its category instead, at 3×,
 since a category holds all kinds of amounts. "Usual" is the median of the last
-365 days, so one big earlier bill doesn't raise it. It also has to be at least
-300 more than usual, so ₹20 tea that became ₹200 isn't news.
+365 days, so one big earlier bill doesn't raise it. It also has to be more than
+usual by at least 1% of a typical month's spending (the median month of that
+year), so ₹20 tea that became ₹200 isn't news. A share rather than a fixed sum,
+since profiles can keep other currencies.
 
 Only spending counts: income, transfers and set-aside categories (SIP, Savings)
 are left out. *See it* opens that day in Transactions. *Fine* hides that row for
