@@ -73,6 +73,14 @@ class TransactionRepository:
     def all_transaction_ids(self) -> list[str]:
         return list(self.session.scalars(select(Transaction.transaction_id)))
 
+    def next_id(self, year: int) -> str:
+        """The year's highest TXN-YYYY-NNNNNN plus one. The numbers are
+        zero-padded, so the largest id is the largest number: one indexed
+        lookup instead of reading every id for each new row."""
+        top = self.session.scalar(select(func.max(Transaction.transaction_id)).where(
+            Transaction.transaction_id.op("GLOB")(f"TXN-{year:04d}-" + "[0-9]" * 6)))
+        return next_transaction_id([top] if top else [], year)
+
     def list_pending_sync(self) -> list[Transaction]:
         """Deliberately does NOT filter out deleted_at rows - a soft-deleted
         transaction still needs its deletion pushed to Sheets (mapping.to_row
@@ -331,7 +339,7 @@ class TransactionRepository:
         source: TransactionSource = TransactionSource.app,
         transaction_id: Optional[str] = None,
     ) -> Transaction:
-        tid = transaction_id or next_transaction_id(self.all_transaction_ids(), date.year)
+        tid = transaction_id or self.next_id(date.year)
         h = content_hash(
             date=date, description=description, amount=amount, transaction_type=transaction_type.value
             if isinstance(transaction_type, TransactionType) else transaction_type,

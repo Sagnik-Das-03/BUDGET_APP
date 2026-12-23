@@ -34,6 +34,6 @@ def export_data(session: Session = Depends(get_session)):
 @router.post("/import")
 def import_data(payload: ImportIn, session: Session = Depends(get_session)):
     try:
-        return import_tenant_data(session, payload.data)
+        return import_tenant_data(session, payload.data, registry.get_active())
     except TenantImportError as e:
         raise HTTPException(400, str(e))

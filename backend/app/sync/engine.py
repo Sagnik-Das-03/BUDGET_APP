@@ -19,7 +19,6 @@ from app.sheets import mapping
 from app.sheets.adapter import BATCH_ROWS, GoogleSheetsService
 from app.sync import periods as periods_mod
 from app.sync import reports as reports_mod
-from app.core.utils import next_transaction_id
 
 logger = logging.getLogger("budget_tracker.sync")
 
@@ -85,7 +84,7 @@ def pull(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str,
 
         assigned_id = parsed.transaction_id
         if not assigned_id:
-            assigned_id = next_transaction_id(tx_repo.all_transaction_ids(), parsed.date.year)
+            assigned_id = tx_repo.next_id(parsed.date.year)
             rewrites[row_number] = mapping.to_row(
                 transaction_id=assigned_id, date=parsed.date, description=parsed.description,
                 category=parsed.category, account=parsed.account, amount=parsed.amount,
