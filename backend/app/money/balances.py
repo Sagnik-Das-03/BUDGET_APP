@@ -9,12 +9,17 @@ An account is tracked only once it has a check, so a profile that records only
 some of its money (one where you track what you sent and what was spent, not
 everything that comes in) simply never gets one, and shows no balance. A newer
 check corrects whatever was not recorded; when one is added, the app says how
-far off its own figure was."""
+far off its own figure was.
+
+A balance is what the bank showed when you typed it in. Rows of that same day
+already in the app then are in it; rows of that day added afterwards (the
+evening's dinner) still change it. For an earlier day, that means the balance at
+the end of it."""
 from calendar import monthrange
-from datetime import date as date_type, timedelta
+from datetime import date as date_type, datetime, timedelta, timezone
 from typing import Optional
 
-from sqlalchemy import case, delete, func, select
+from sqlalchemy import and_, case, delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.utils import period_key_for
@@ -29,13 +34,25 @@ class BalanceError(Exception):
         self.status = status
 
 
-def _flow(session: Session, account_id: int, after: date_type, upto: date_type) -> float:
-    """Money in minus money out on this account, after one day up to another."""
+def _sum(session: Session, account_id: int, *where) -> float:
+    """Money in minus money out on this account, for the rows that match."""
     signed = case((Transaction.transaction_type == TransactionType.income, Transaction.amount), else_=-Transaction.amount)
     total = session.scalar(select(func.coalesce(func.sum(signed), 0)).where(
-        Transaction.account_id == account_id, Transaction.deleted_at.is_(None),
-        Transaction.date > after, Transaction.date <= upto))
+        Transaction.account_id == account_id, Transaction.deleted_at.is_(None), *where))
     return float(total or 0)
+
+
+def _since(session: Session, c: BalanceCheck, upto: date_type) -> float:
+    """What changed after the check, up to the end of `upto`: later days, and
+    rows of its own day added after it was typed in."""
+    return _sum(session, c.account_id, Transaction.date <= upto, or_(
+        Transaction.date > c.date, and_(Transaction.date == c.date, Transaction.created_at > c.created_at)))
+
+
+def _before(session: Session, c: BalanceCheck, day: date_type) -> float:
+    """What the check already holds that happened after the end of `day`."""
+    return _sum(session, c.account_id, Transaction.date > day, or_(
+        Transaction.date < c.date, and_(Transaction.date == c.date, Transaction.created_at <= c.created_at)))
 
 
 def _checks(session: Session, account_id: int) -> list[BalanceCheck]:
@@ -51,10 +68,8 @@ def balance_on(session: Session, account_id: int, day: date_type,
         return None
     before = [c for c in checks if c.date <= day]
     if before:
-        c = before[-1]
-        return round(c.balance + _flow(session, account_id, c.date, day), 2)
-    c = checks[0]
-    return round(c.balance - _flow(session, account_id, day, c.date), 2)
+        return round(before[-1].balance + _since(session, before[-1], day), 2)
+    return round(checks[0].balance - _before(session, checks[0], day), 2)
 
 
 def _account(session: Session, name: str) -> Account:
@@ -74,10 +89,11 @@ def record(session: Session, account_name: str, day: date_type, balance: float) 
     expected = balance_on(session, acct.id, day, others)
     since = max((c.date for c in others if c.date < day), default=None)
     same = next((c for c in checks if c.date == day), None)
+    now = datetime.now(timezone.utc).replace(tzinfo=None)  # as the rows' created_at: UTC
     if same:
-        same.balance = round(balance, 2)
+        same.balance, same.created_at = round(balance, 2), now
     else:
-        session.add(BalanceCheck(account_id=acct.id, date=day, balance=round(balance, 2)))
+        session.add(BalanceCheck(account_id=acct.id, date=day, balance=round(balance, 2), created_at=now))
     session.flush()
     return {"account": acct.name, "date": day.isoformat(), "balance": round(balance, 2), "expected": expected,
             "off": None if expected is None else round(balance - expected, 2),

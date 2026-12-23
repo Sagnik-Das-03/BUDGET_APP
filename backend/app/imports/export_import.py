@@ -23,7 +23,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import SavedView, SavingsGoal, TransactionSource, TransactionType
+from app.money import balances
+from app.models import BalanceCheck, SavedView, SavingsGoal, TransactionSource, TransactionType
 from app.repositories.accounts import AccountRepository
 from app.repositories.budgets import BudgetRepository
 from app.repositories.categories import CategoryRepository
@@ -45,6 +46,7 @@ def export_tenant_data(session: Session, tenant_username: str) -> dict[str, Any]
 
     categories = cat_repo.list(include_inactive=True)
     accounts = acct_repo.list(include_inactive=True)
+    names = {a.id: a.name for a in accounts}
     transactions = tx_repo.filter()  # excludes soft-deleted by default
 
     return {
@@ -83,6 +85,11 @@ def export_tenant_data(session: Session, tenant_username: str) -> dict[str, Any]
         "saved_views": [
             {"name": v.name, "filters": v.filters}
             for v in session.scalars(select(SavedView))
+        ],
+        # Typed in from the bank (app/money/balances.py): nothing else could bring them back.
+        "balances": [
+            {"account": names[c.account_id], "date": c.date.isoformat(), "balance": c.balance}
+            for c in session.scalars(select(BalanceCheck))
         ],
         "transactions": [
             {
@@ -178,9 +185,15 @@ def import_tenant_data(session: Session, data: dict[str, Any]) -> dict[str, int]
         )
         created += 1
 
+    # After the rows, so each counts as typed in once they were all there.
+    for b in data.get("balances", []):
+        acct_repo.get_or_create(b["account"])
+        balances.record(session, b["account"], datetime.fromisoformat(b["date"]).date(), b["balance"])
+
     session.commit()
     return {
         "categories": len(data.get("categories", [])), "accounts": len(data.get("accounts", [])),
         "budgets": len(data.get("budgets", [])), "savings_goals": len(data.get("savings_goals", [])),
+        "balances": len(data.get("balances", [])),
         "transactions_created": created, "transactions_skipped_existing": skipped_existing,
     }

@@ -299,7 +299,10 @@ leaves transfers out of its totals too.
 
 The app records money moving, not what an account holds, so a balance starts
 from you: under **Settings → Balances**, type in what the bank shows for an
-account on a day (a `balance_checks` row: the balance at the end of that day).
+account on a day (a `balance_checks` row). It is what the bank showed when you
+typed it in: rows of that day already in the app then are in it, and rows of
+that day added afterwards (the evening's dinner) still change it. For an
+earlier day, that comes to the balance at the end of it.
 From there the app adds what came in and takes off what went out on that
 account, forwards and backwards in time. Every row counts, transfers and SIP
 included, since that money really left or reached the account.
@@ -319,7 +322,8 @@ included, since that money really left or reached the account.
   currencies.
 
 Balances stay in the profile's database, on the desktop only; the phone doesn't
-show them.
+show them. They are in the profile's backup file (Settings → Export), since
+nothing else could bring them back.
 
 | Where | What it does |
 |---|---|

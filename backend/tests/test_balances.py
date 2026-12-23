@@ -1,9 +1,10 @@
 """What an account holds, worked out from a balance typed in."""
-from datetime import date
+from datetime import date, datetime, timedelta
 
 import pytest
 
-from app.models import TransactionType
+from app.imports.export_import import export_tenant_data, import_tenant_data
+from app.models import BalanceCheck, Transaction, TransactionType
 from app.money import balances
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
@@ -78,3 +79,32 @@ def test_unknown_account_or_a_future_day_is_refused(session):
         balances.record(session, "Nope", date(2026, 12, 1), 1)
     with pytest.raises(balances.BalanceError):
         balances.record(session, primary(session).name, date(2999, 1, 1), 1)
+
+
+def test_a_row_of_the_same_day_counts_by_when_it_was_added(session):
+    name = primary(session).name
+    add(session, TODAY, 300)  # breakfast, added before the balance: the bank already has it
+    balances.record(session, name, TODAY, 10000)
+    session.commit()
+    hours_ago = lambda n: datetime.utcnow() - timedelta(hours=n)  # noqa: E731
+    session.query(Transaction).one().created_at = hours_ago(2)  # breakfast, two hours ago
+    session.query(BalanceCheck).one().created_at = hours_ago(1)  # the balance, an hour ago
+    session.commit()
+    add(session, TODAY, 500)  # dinner, added afterwards: still comes off
+    acct = primary(session).id
+    assert balances.balance_on(session, acct, TODAY) == 9500
+    assert balances.balance_on(session, acct, TODAY - timedelta(days=1)) == 10300  # before the breakfast
+
+
+def test_balances_travel_in_the_backup_file(session):
+    name = primary(session).name
+    add(session, date(2026, 12, 5), 1000)
+    balances.record(session, name, date(2026, 12, 1), 20000)
+    session.commit()
+    data = export_tenant_data(session, "test")
+    assert data["balances"] == [{"account": name, "date": "2026-12-01", "balance": 20000}]
+    balances.clear(session, name)
+    session.commit()
+    assert import_tenant_data(session, data)["balances"] == 1
+    assert balances.overview(session, TODAY)["total"] == 19000
+
