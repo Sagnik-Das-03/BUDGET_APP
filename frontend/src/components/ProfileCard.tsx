@@ -48,10 +48,17 @@ export function ProfileCard({ p, color, best, groups, moves }: {
 
   return (
     <Card className="gap-3 px-5 py-4" role="group" aria-label={p.name}>
-      <div className="flex items-center gap-2">
-        <span className="size-2.5 shrink-0 rounded-full bg-muted-foreground" style={color ? { backgroundColor: color } : undefined} aria-hidden />
-        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold" title={p.name}>{p.name}</h2>
-        {best && <Badge variant="secondary">Saves most</Badge>}
+      <div>
+        <div className="flex items-center gap-2">
+          <span className="size-2.5 shrink-0 rounded-full bg-muted-foreground" style={color ? { backgroundColor: color } : undefined} aria-hidden />
+          <h2 className="min-w-0 flex-1 truncate text-sm font-semibold" title={p.name}>{p.name}</h2>
+          {best && <Badge variant="secondary">Saves most</Badge>}
+        </div>
+        {p.tags.length > 0 && (
+          <div className="mt-1.5 flex flex-wrap gap-1 pl-[18px]" aria-label="Tags">
+            {p.tags.map((t) => <Badge key={t} variant="outline" className="h-5 px-1.5 text-[11px] font-normal">{t}</Badge>)}
+          </div>
+        )}
       </div>
       <div>
         <div className="flex flex-wrap items-baseline gap-x-2">

@@ -114,7 +114,7 @@ def account_view(range: str = "this_month", account: str = fastapi.Depends(logge
     for user in _own(account):
         with session_for(user["db_file"]) as session:
             rows.append({
-                "name": user["username"], "currency": currency.get(session).shown,
+                "name": user["username"], "tags": user.get("tags", []), "currency": currency.get(session).shown,
                 **_figures(session, start, end),
                 "top_category": _top_category(session, start, end),
                 "before": _figures(session, *before) if before else None,
