@@ -16,6 +16,13 @@ interface Part { category: string; amount: string }
 
 const paise = (v: number) => Math.round(v * 100);
 
+/** The first part takes whatever the others leave of the whole. */
+function withRest(parts: Part[], whole: number): Part[] {
+  const others = parts.slice(1).reduce((sum, p) => sum + paise(parseFloat(p.amount) || 0), 0);
+  const rest = paise(whole) - others;
+  return [{ ...parts[0], amount: rest > 0 ? (rest / 100).toFixed(2) : '' }, ...parts.slice(1)];
+}
+
 /** One row into parts with their own categories. The first part takes
  *  whatever the others leave, until you type its amount yourself. */
 export function SplitDialog({ txn, onClose }: { txn: Transaction | null; onClose: () => void }) {
@@ -34,24 +41,14 @@ export function SplitDialog({ txn, onClose }: { txn: Transaction | null; onClose
   function change(i: number, patch: Partial<Part>) {
     setParts((old) => {
       const next = old.map((p, j) => (j === i ? { ...p, ...patch } : p));
-      if (txn && !firstTyped && i > 0 && 'amount' in patch) {
-        const others = next.slice(1).reduce((sum, p) => sum + paise(parseFloat(p.amount) || 0), 0);
-        const rest = paise(txn.amount) - others;
-        next[0] = { ...next[0], amount: rest > 0 ? (rest / 100).toFixed(2) : '' };
-      }
-      return next;
+      return txn && !firstTyped && i > 0 && 'amount' in patch ? withRest(next, txn.amount) : next;
     });
     if (i === 0 && 'amount' in patch) setFirstTyped(true);
   }
   function remove(i: number) {
     setParts((old) => {
       const next = old.filter((_p, j) => j !== i);
-      if (txn && !firstTyped) {
-        const others = next.slice(1).reduce((sum, p) => sum + paise(parseFloat(p.amount) || 0), 0);
-        const rest = paise(txn.amount) - others;
-        next[0] = { ...next[0], amount: rest > 0 ? (rest / 100).toFixed(2) : '' };
-      }
-      return next;
+      return txn && !firstTyped ? withRest(next, txn.amount) : next;
     });
   }
 

@@ -89,8 +89,12 @@ def unsplit(session: Session, transaction_id: str) -> dict:
     links = _group(session, link.split_of)
     parts = _active(session, links)
     original = repo.get_by_transaction_id(link.split_of)
-    if original is None:
-        raise SplitError(404, "The original row is gone.")
+    if original is None:  # deleted for good from the Trash: the parts left just stop being a split
+        had = [{"category": t.category.name, "amount": t.amount} for t in parts]
+        for l in links:
+            session.delete(l)
+        session.flush()
+        return {"transaction_id": parts[0].transaction_id if parts else transaction_id, "parts": had}
     if original.deleted_at is not None:
         repo.restore(original.transaction_id)
     had = [{"category": t.category.name, "amount": t.amount} for t in parts]

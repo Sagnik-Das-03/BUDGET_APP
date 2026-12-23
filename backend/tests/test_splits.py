@@ -112,3 +112,17 @@ def test_the_import_still_knows_the_split_row(session, bill):
     assert [t.transaction_id for t in found] == [bill.transaction_id]
     # A part on its own isn't a match for the statement line's amount.
     assert TransactionRepository(session).find_duplicates(date=DAY, amount=900, transaction_type="Expense") == []
+
+
+def test_unsplit_still_works_when_the_original_was_deleted_for_good(session, bill):
+    made = split_transaction(bill.transaction_id, parts(("Groceries", 900), ("Household", 300)), session)
+    repo = TransactionRepository(session)
+    repo.soft_delete(bill.transaction_id)
+    session.commit()
+    assert repo.permanent_delete(bill.transaction_id) == "deleted"
+    session.commit()
+    out = unsplit_transaction(made[1].transaction_id, session)
+    assert out["parts"] == [{"category": "Household", "amount": 300}]
+    left = listed(session)[made[1].transaction_id]
+    assert (left.amount, left.split_of) == (300, None)  # kept as it is, no longer a split
+
