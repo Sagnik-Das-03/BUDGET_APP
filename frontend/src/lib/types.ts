@@ -119,6 +119,23 @@ export interface Account {
   is_default: boolean;
 }
 
+/** Each tracked account now and at each month's end (the last point is today). */
+export interface BalancesView {
+  accounts: { account: string; balance: number; checked: { date: string; balance: number }; checks: number }[];
+  total: number | null;
+  series: { account: string; points: { date: string; month: string; balance: number }[] }[];
+}
+
+/** A balance typed in, and how far the app's own figure was from it. */
+export interface BalanceRecorded {
+  account: string;
+  date: string;
+  balance: number;
+  expected: number | null;
+  off: number | null;
+  since: string | null;
+}
+
 /** Spending at one merchant (the words of its descriptions) in a period. */
 export interface Merchant {
   /** What its rows are grouped by: the words of their descriptions. */
@@ -719,6 +736,8 @@ export interface ProfileOverview extends ProfileFigures {
   top_category: { name: string; total: number } | null;
   /** The same days of the previous period. */
   before: ProfileFigures | null;
+  /** What its tracked accounts hold now; null when none is tracked. */
+  balance: number | null;
 }
 
 export type TrendMetric = 'savings_rate' | 'income' | 'expenses' | 'net';

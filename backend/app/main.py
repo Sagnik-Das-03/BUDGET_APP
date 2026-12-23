@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api import (
     account_login, account_view, accounts, appearance, budgets, categories, category_groups, conflicts, dashboard, data_export, docs_live,
-    imports, kpis, llm, phone_inbox, phone_queue, recurring, saved_views, savings_goal, schema, sync, training, transactions, transfers,
+    imports, kpis, llm, phone_inbox, phone_queue, recurring, saved_views, savings_goal, schema, sync, training, transactions, transfers, balances,
     users,
 )
 from app.security import one_login
@@ -135,6 +135,7 @@ app.include_router(category_groups.router, dependencies=_auth)
 app.include_router(kpis.router, dependencies=_auth)
 app.include_router(recurring.router, dependencies=_auth)
 app.include_router(transfers.router, dependencies=_auth)
+app.include_router(balances.router, dependencies=_auth)
 # Docs data: admin profile only (see auth.require_admin_profile).
 _docs = _auth + [Depends(require_admin_profile)]
 app.include_router(schema.router, dependencies=_docs)

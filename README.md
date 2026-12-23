@@ -33,6 +33,8 @@ edit too. An Android app shows the same dashboard on your phone.
 - Why this month is different: "₹8,000 less spent than in the same days of last
   month, mostly Shopping, Transport and Food-Order", each name opening its rows.
 - Income and savings rate by month, zooming out to three years or all of them.
+- Account balances, once you type in what the bank shows: now, at each month's
+  end, and per profile on *All profiles* ([balances](docs/design.md#account-balances)).
 - Merchants: where the money goes, by money or by visits, with the average and
   share. "UPI/4471/ZOMATO LTD" and "UPI/9921/ZOMATO LTD" count as one merchant.
 - Your own figures as formulas, such as `income - savings - investment`
