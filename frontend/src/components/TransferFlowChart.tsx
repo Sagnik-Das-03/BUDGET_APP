@@ -2,7 +2,7 @@ import ReactECharts from 'echarts-for-react';
 import { useMemo } from 'react';
 import type { EChartsOption } from 'echarts';
 import { fmtMoney } from '../lib/format';
-import { profileColors } from '../lib/profileColors';
+import { colorsFor } from '../lib/profileColors';
 import type { ProfileOverview, TransferFlow } from '../lib/types';
 import { ChartTypeToggle } from './ChartTypeToggle';
 import { TransferArrows } from './TransferArrows';
@@ -28,11 +28,10 @@ const plural = (n: number) => `${n} transfer${n === 1 ? '' : 's'}`;
 export function TransferFlowChart({ flows, profiles }: { flows: TransferFlow[]; profiles: ProfileOverview[] }) {
   const isDark = useIsDark();
   const t = chartTheme(isDark);
-  const colors = profileColors(isDark);
   const sameCurrency = new Set(profiles.map((p) => p.currency.code)).size === 1;
   const [chosen, setChosen] = useLocalStorage('account.transfers.view', 'arrows', { shared: true });
   const form = !sameCurrency ? 'table' : FORMS.some((f) => f.type === chosen) ? chosen : 'arrows';
-  const colorOf = (name: string) => colors[profiles.findIndex((p) => p.name === name)] ?? t.muted;
+  const colorOf = colorsFor(profiles, isDark);
 
   const side = window.innerWidth < 640 ? SIDE_NARROW : SIDE;
   const senders = [...new Set(flows.map((f) => f.from))];

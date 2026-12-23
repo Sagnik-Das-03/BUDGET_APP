@@ -6,6 +6,7 @@ from typing import Optional
 
 import fastapi
 from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -114,7 +115,8 @@ def account_view(range: str = "this_month", account: str = fastapi.Depends(logge
     for user in _own(account):
         with session_for(user["db_file"]) as session:
             rows.append({
-                "name": user["username"], "tags": user.get("tags", []), "currency": currency.get(session).shown,
+                "name": user["username"], "tags": user.get("tags", []), "color_slot": user.get("color_slot"),
+                "currency": currency.get(session).shown,
                 **_figures(session, start, end),
                 "top_category": _top_category(session, start, end),
                 "before": _figures(session, *before) if before else None,
@@ -126,6 +128,30 @@ def account_view(range: str = "this_month", account: str = fastapi.Depends(logge
             moved += [{**f, "currency": shown} for f in transfers.flows(session, user["username"], start, end) if f["to"] in own]
     return {"account": account, "profiles": rows, "trend": _trend(by_month, range, today),
             "transfers": sorted(moved, key=lambda f: -f["total"])}
+
+
+COLOR_SLOTS = 8  # frontend/src/lib/profileColors.ts: the checked palette's length
+
+
+class ColorIn(BaseModel):
+    profile: str
+    slot: Optional[int] = Field(default=None, ge=0, lt=COLOR_SLOTS)
+
+
+@router.put("/color")
+def set_color(payload: ColorIn, account: str = fastapi.Depends(logged_in_account)):
+    """One of the account's own profiles takes a colour. A colour another of
+    them wears is swapped, so no two look alike."""
+    own = {u["username"]: u for u in _own(account)}
+    if payload.profile not in own:
+        raise HTTPException(404, "Not one of this account's profiles.")
+    changes: dict[str, Optional[int]] = {payload.profile: payload.slot}
+    if payload.slot is not None:
+        for name, u in own.items():
+            if name != payload.profile and u.get("color_slot") == payload.slot:
+                changes[name] = own[payload.profile].get("color_slot")
+    registry.set_color_slots(changes)
+    return {"changed": sorted(changes)}
 
 
 @router.get("/sync")

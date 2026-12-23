@@ -2,7 +2,7 @@ import ReactECharts from 'echarts-for-react';
 import { useMemo } from 'react';
 import type { EChartsOption } from 'echarts';
 import { fmtMoney, fmtPct } from '../lib/format';
-import { profileColors } from '../lib/profileColors';
+import { colorsFor, profileColors } from '../lib/profileColors';
 import type { ProfileOverview, ProfileTrends, TrendMetric } from '../lib/types';
 import { ChartTypeToggle } from './ChartTypeToggle';
 import { useLocalStorage } from '../lib/useLocalStorage';
@@ -35,6 +35,7 @@ export function ProfileTrendChart({ trend, profiles }: { trend: ProfileTrends; p
   const isDark = useIsDark();
   const t = chartTheme(isDark);
   const colors = profileColors(isDark);
+  const colorOf = colorsFor(profiles, isDark);
   const sameCurrency = new Set(profiles.map((p) => p.currency.code)).size === 1;
   const metric = sameCurrency && METRICS.some((m) => m.key === chosen) ? chosen : 'savings_rate';
   const share = metric === 'savings_rate';
@@ -80,10 +81,10 @@ export function ProfileTrendChart({ trend, profiles }: { trend: ProfileTrends; p
       xAxis: flip ? valueAxis : monthAxis,
       yAxis: flip ? monthAxis : valueAxis,
       series: shown.map((s, i) => bars ? {
-        name: s.profile, type: 'bar' as const, color: colors[i], barMaxWidth: 18, barGap: '20%', barCategoryGap: '30%',
+        name: s.profile, type: 'bar' as const, color: colorOf(s.profile), barMaxWidth: 18, barGap: '20%', barCategoryGap: '30%',
         data: s[metric].map((v) => ({ value: v === null ? null : cutOff ? Math.max(v, LOWEST_SHARE) : v, real: v, itemStyle: { borderRadius: ends(v) } })),
       } : {
-        name: s.profile, type: 'line' as const, data: s[metric], color: colors[i],
+        name: s.profile, type: 'line' as const, data: s[metric], color: colorOf(s.profile),
         symbol: SYMBOLS[i % SYMBOLS.length], symbolSize: 8, showSymbol: true, lineStyle: { width: 2 },
       }),
     } as EChartsOption;

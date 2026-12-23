@@ -357,3 +357,21 @@ def test_all_profiles_counts_money_moved_in_and_out(two):
     series = {s["profile"]: s for s in view["trend"]["series"]}
     assert (series["Asha-HDFC"]["net"][month], series["Asha-HDFC"]["savings_rate"][month]) == (5000, 0.5)
     assert (series["Asha-SBI"]["net"][month], series["Asha-SBI"]["savings_rate"][month]) == (2000, 0.6667)
+
+
+def test_a_profile_picks_its_colour_and_a_taken_one_swaps(two):
+    from fastapi import HTTPException
+
+    from app.api.account_view import ColorIn, account_view, set_color
+    slots = lambda: {p["name"]: p["color_slot"] for p in account_view(range="all_time", account="Asha")["profiles"]}
+    assert slots() == {"Asha-HDFC": None, "Asha-SBI": None}  # the next free one, in order
+    set_color(ColorIn(profile="Asha-HDFC", slot=3), account="Asha")
+    set_color(ColorIn(profile="Asha-SBI", slot=5), account="Asha")
+    set_color(ColorIn(profile="Asha-SBI", slot=3), account="Asha")  # taken: the two swap
+    assert slots() == {"Asha-HDFC": 5, "Asha-SBI": 3}
+    set_color(ColorIn(profile="Asha-SBI", slot=None), account="Asha")
+    assert slots()["Asha-SBI"] is None
+    with pytest.raises(HTTPException):  # another account's profile
+        set_color(ColorIn(profile="Ravi", slot=1), account="Asha")
+    with pytest.raises(Exception):  # not one of the palette's colours
+        ColorIn(profile="Asha-SBI", slot=8)
