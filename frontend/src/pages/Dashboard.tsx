@@ -15,6 +15,7 @@ import { IncomeChart } from '../components/IncomeChart';
 import { InsightButton, InsightPanel } from '../components/InsightCard';
 import { SpendingMapCard } from '../components/SpendingMapCard';
 import { SpendingPatternCard } from '../components/SpendingPatternCard';
+import { MerchantsCard } from '../components/MerchantsCard';
 import { SavingsRateTrendChart } from '../components/SavingsRateTrendChart';
 import { SortableGrid } from '../components/SortableGrid';
 import { ResizableChartCard } from '../components/ResizableChartCard';
@@ -376,6 +377,7 @@ export function Dashboard() {
           { id: 'income', node: resizableChart('income', <IncomeChart rows={monthlyBreakdown.data} revealed={revealed} />), style: chartItemStyle('income') },
           { id: 'savings-rate-trend', node: resizableChart('savings-rate-trend', <SavingsRateTrendChart rows={monthlyBreakdown.data} revealed={revealed} />), style: chartItemStyle('savings-rate-trend') },
           { id: 'spending-pattern', node: resizableChart('spending-pattern', <SpendingPatternCard range={effectiveRange} dateBounds={effectiveBounds} revealed={revealed} />), style: chartItemStyle('spending-pattern') },
+          { id: 'merchants', node: resizableChart('merchants', <MerchantsCard range={effectiveRange} dateBounds={effectiveBounds} revealed={revealed} />), style: chartItemStyle('merchants') },
         ]}
       />
 

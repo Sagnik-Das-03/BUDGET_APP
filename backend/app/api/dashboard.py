@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.dashboard import calculations as calc
 from app.dashboard import forecast as forecasting
+from app.dashboard import merchants as merchant_spending
 from app.dashboard import unusual as unusual_spending
 from app.core.db import get_session
 from app.core.utils import period_key_for
@@ -124,6 +125,14 @@ def budget_alerts(period_key: Optional[str] = None, threshold: float = 0.9, sess
 def forecast(session: Session = Depends(get_session)):
     """Where the current month is heading; `ready` is false without two full months to learn from."""
     return forecasting.month_end(session)
+
+
+@router.get("/merchants")
+def merchants(range: str = "this_month", date_from: Optional[date_type] = None, date_to: Optional[date_type] = None,
+              by: str = Query("money", pattern="^(money|visits)$"), session: Session = Depends(get_session)):
+    """The merchants most spent at, or most often, in the range."""
+    d_from, d_to = calc.resolve_range(range, date_from, date_to)
+    return merchant_spending.merchants(session, d_from, d_to, by=by)
 
 
 @router.get("/unusual")

@@ -1,6 +1,6 @@
 import type {
   Account, AccountInfo, AccountViewData, AppUser, AskResponse, Budget, BudgetAlert, BudgetVsActual, Category, CategoryDrilldownNode,
-  BudgetSuggestion, CategoryGroup, Forecast, KpiDefinition, SpendingDays, KpiFormat, KpiPreview, KpiValue, RecurringList, KpiVariable,
+  BudgetSuggestion, CategoryGroup, Forecast, KpiDefinition, SpendingDays, KpiFormat, KpiPreview, KpiValue, Merchant, RecurringList, KpiVariable,
   CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow, CurrencySetting,
   EssentialSplit, Highlights, ImportCommitResult, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
   MonthlyBreakdownRow, NearbyPhone, PhoneInbox, PhoneQueue, ProfileSync, QuickAddResult, RecurringIncomeSuggestion, SavedView, SavingsGoalProgress, SavingsStreak,
@@ -88,6 +88,8 @@ export const api = {
     request<CategoryTrend[]>(`/api/dashboard/category_trends${qs({ range, type, ...dateBounds })}`),
   categoryVolatility: (months = 6) =>
     request<CategoryVolatility[]>(`/api/dashboard/category_volatility${qs({ months })}`),
+  merchants: (range: string, by: 'money' | 'visits', dateBounds?: DateBounds) =>
+    request<{ items: Merchant[]; merchants: number; spent: number }>(`/api/dashboard/merchants${qs({ range, by, ...dateBounds })}`),
   spendingPattern: (range: string, dateBounds?: DateBounds) =>
     request<SpendingPattern>(`/api/dashboard/spending_pattern${qs({ range, ...dateBounds })}`),
   essentialSplit: (range: string, dateBounds?: DateBounds) =>

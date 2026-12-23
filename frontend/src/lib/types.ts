@@ -119,6 +119,19 @@ export interface Account {
   is_default: boolean;
 }
 
+/** Spending at one merchant (the words of its descriptions) in a period. */
+export interface Merchant {
+  /** What its rows are grouped by: the words of their descriptions. */
+  key: string;
+  merchant: string;
+  total: number;
+  visits: number;
+  average: number;
+  share: number;
+  category: string;
+  last: string;
+}
+
 export interface SplitPart {
   category: string;
   amount: number;
