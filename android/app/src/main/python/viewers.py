@@ -277,6 +277,11 @@ def refresh_manifest() -> bool:
         admin_hash = (registry.get_user(ADMIN_USERNAME) or {}).get("password_hash", "")
 
     data = _registry_from_manifest(rows, admin_hash)
+    if len(data["users"]) == 1 and list_viewers():
+        # Only admin left, yet profiles here: a desktop mistake (a test once
+        # published its throwaway list here), not everyone being removed at
+        # once. Keep them; the error says why.
+        raise EmptyManifest(_EMPTY)
     for user in data["users"]:
         create_empty_db(user["db_file"])
     text = yaml.safe_dump(data, sort_keys=False, allow_unicode=True)
@@ -375,6 +380,11 @@ def _pull_everyone() -> None:
 
 _NO_KEY = "No Google key yet - add one under Security."
 _NO_SHEET = "Couldn't reach Google Sheets - check the connection and the Google key."
+_EMPTY = "The desktop published no profiles - kept the ones here. Open the desktop app to publish them again."
+
+
+class EmptyManifest(RuntimeError):
+    """The desktop published no profiles while this phone has some."""
 
 
 def refresh_all() -> None:
@@ -387,7 +397,14 @@ def refresh_all() -> None:
         try:
             if _google_key is None:
                 _status["error"] = _NO_KEY
-            elif not refresh_manifest():
+                return
+            try:
+                read = refresh_manifest()
+            except EmptyManifest as e:
+                _pull_everyone()  # the profiles kept still get their latest rows
+                _status["error"] = str(e)
+                return
+            if not read:
                 _status["error"] = _NO_SHEET
             else:
                 _pull_everyone()

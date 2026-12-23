@@ -21,7 +21,7 @@ from app.sheets.adapter import GoogleSheetsService, limit_wait_seconds
 from app.sync import periods as periods_mod
 from app.sync.engine import REPORTS_PAUSED, STEPS, compact_and_sort, run_sync_cycle
 from app.sync.reports import regenerate_registry_backup, regenerate_viewer_manifest
-from app.security.user_registry import registry
+from app.security.user_registry import REGISTRY_PATH, registry
 from typing import Optional
 
 MIN_INTERVAL_SECONDS = 15  # floor to avoid hammering the Sheets API from the UI
@@ -383,6 +383,11 @@ def publish_viewer_manifest() -> None:
     everyone). One spreadsheet, one setting, two purposes - not worth a
     second setting just to separate them."""
     if not settings.viewer_manifest_spreadsheet_id:
+        return
+    if registry.path != REGISTRY_PATH:
+        # Only this install's own list goes to the phone: a stand-in (what a
+        # test uses) once replaced every profile there with its own few.
+        logger.warning("Not publishing the viewer manifest from %s: not this install's registry", registry.path)
         return
     try:
         sheets = _sheets_client()

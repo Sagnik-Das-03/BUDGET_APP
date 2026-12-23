@@ -269,9 +269,21 @@ try: viewers.rebuild_all()
 except RuntimeError as e: assert "Nothing was deleted" in str(e)
 else: raise AssertionError("rebuilt while offline")
 assert [p["transactions"] for p in status()["profiles"]] == counts
+fake.get_rows = real
+
+# The desktop publishing an empty list (once: a test with its throwaway
+# registry) keeps the profiles here, says so, and deletes nothing.
+viewers_tab = fake.data[("manifest", "Viewers")]
+fake.data[("manifest", "Viewers")] = viewers_tab[:1]
+viewers.refresh_all()
+assert [p["transactions"] for p in status()["profiles"]] == counts and "published no profiles" in status()["error"]
+try: viewers.rebuild_all()
+except RuntimeError as e: assert "published no profiles" in str(e)
+else: raise AssertionError("rebuilt from an empty list")
+assert [p["transactions"] for p in status()["profiles"]] == counts
+fake.data[("manifest", "Viewers")] = viewers_tab
 
 # Online: local leftovers go, the Sheet's rows come back.
-fake.get_rows = real
 stray = viewers.BASE_DIR / "data" / "viewer_Gone.db"; stray.write_bytes(b"x")
 fake.data[("s3", "Transactions")] = fake.data[("s3", "Transactions")][:4]
 viewers.rebuild_all()
