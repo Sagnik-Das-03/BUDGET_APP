@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarClock, FileLock2, Monitor, Plus, Search, Send, X } from 'lucide-react';
 import { api } from '../lib/api';
+import { todayValue } from '../lib/dates';
 import { fmtMoneyExact } from '../lib/format';
 import type { PhoneQueue, QueueState } from '../lib/types';
 import { PhoneRadar } from '../components/PhoneRadar';
@@ -49,11 +50,6 @@ async function hand(file: File): Promise<void> {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
-
-const today = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
 
 export function Queue() {
   const queryClient = useQueryClient();
@@ -201,7 +197,7 @@ function AddForm({ data, onAdded }: { data: PhoneQueue; onAdded: (d: PhoneQueue)
   const [type, setType] = useState<'Expense' | 'Income'>('Expense');
   const [category, setCategory] = useState('');
   const [account, setAccount] = useState('');
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useState(todayValue);
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
 

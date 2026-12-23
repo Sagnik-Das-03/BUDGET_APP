@@ -17,8 +17,9 @@ SavedViewRepository.upsert), same as every other named thing here, rather
 than by id, which means nothing portable across two different tenants'
 databases. Soft-deleted transactions are excluded - an export reflects
 what you'd currently see in the app, not its trash."""
+from collections import Counter
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Optional
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -99,7 +100,16 @@ class TenantImportError(Exception):
     pass
 
 
-def import_tenant_data(session: Session, data: dict[str, Any]) -> dict[str, int]:
+def _same_row(day, transaction_type, amount, description) -> tuple:
+    return (day, str(transaction_type), round(float(amount), 2), description.strip())
+
+
+def import_tenant_data(session: Session, data: dict[str, Any], profile: Optional[str] = None) -> dict[str, int]:
+    """`profile` is the one importing. A backup of that same profile matches
+    rows by their ID. Another profile's IDs mean nothing here - each profile
+    counts its own (TXN-2026-000001 is in every one) - so its rows match by
+    what they are, and the rest get new IDs. Both make a second import of the
+    same file add nothing."""
     if data.get("format") != EXPORT_FORMAT:
         raise TenantImportError("This doesn't look like a Budget Tracker export file.")
     if data.get("version", 0) > EXPORT_VERSION:
@@ -162,15 +172,24 @@ def import_tenant_data(session: Session, data: dict[str, Any]) -> dict[str, int]
 
     created = 0
     skipped_existing = 0
+    own = profile is not None and data.get("tenant_username") == profile
+    here = Counter() if own else Counter(
+        _same_row(r.date, r.transaction_type.value, r.amount, r.description) for r in tx_repo.filter())
     for t in data.get("transactions", []):
-        if tx_repo.get_by_transaction_id(t["transaction_id"]) is not None:
+        day = datetime.fromisoformat(t["date"]).date()
+        key = _same_row(day, t["transaction_type"], t["amount"], t["description"])
+        if own and tx_repo.get_by_transaction_id(t["transaction_id"]) is not None:
+            skipped_existing += 1
+            continue
+        if not own and here[key]:
+            here[key] -= 1  # counted: two identical coffees in the file both come over
             skipped_existing += 1
             continue
         category = cat_repo.get_or_create(t["category"])
         account = acct_repo.resolve(t.get("account"))
         tx_repo.create(
-            transaction_id=t["transaction_id"],
-            date=datetime.fromisoformat(t["date"]).date(),
+            transaction_id=t["transaction_id"] if own else None,
+            date=day,
             description=t["description"], amount=t["amount"],
             transaction_type=TransactionType(t["transaction_type"]),
             category=category, account=account, notes=t.get("notes"),

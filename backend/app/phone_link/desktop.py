@@ -17,7 +17,7 @@ from sqlalchemy import select as sql_select
 
 from app.core.config import BASE_DIR
 from app.money import currency
-from app.core.db import create_empty_db, session_for
+from app.core.db import session_for
 from app.models import Transaction, TransactionType
 from app.phone_link import wire
 from app.phone_link.store import JsonFile
@@ -455,7 +455,6 @@ def waiting_for(account: str) -> dict:
         rows = _for_account(_inbox_file.read(), account)
     profiles, duplicates, currencies = {}, {}, {}
     for owner in {o["username"]: o for _, o in rows if o}.values():
-        create_empty_db(owner["db_file"])
         with session_for(owner["db_file"]) as session:
             profiles[owner["username"]] = [c.name for c in CategoryRepository(session).choosable()]
             currencies[owner["username"]] = currency.get(session).shown
@@ -505,7 +504,6 @@ def decide(account: str, decisions: list[tuple[str, bool, Optional[str]]]) -> di
 
 def _add(item: dict, owner: dict, category: Optional[str]) -> None:
     t = TransactionIn(**{**item["transaction"], **({"category": category} if category else {})})
-    create_empty_db(owner["db_file"])
     with session_for(owner["db_file"]) as session:
         if session.scalar(sql_select(Transaction.id).where(Transaction.phone_queue_id == item["id"])) is not None:
             return  # added just before a crash

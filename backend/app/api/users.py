@@ -86,6 +86,27 @@ class UserStatsOut(BaseModel):
     users: list[UserStatOut]
 
 
+def typed_password_ok(name: str, password_hash: Optional[str], typed: str, verify,
+                      wrong: str = "Incorrect password") -> None:
+    """A password typed to change something. From another device on the
+    Wi-Fi it never counts while there is no password yet or only the setup
+    one (one_login.fit_for_other_devices), and wrong ones are limited like
+    at login. This computer keeps "no password yet = open"."""
+    if one_login.other_device():
+        if not one_login.fit_for_other_devices(password_hash, typed):
+            raise HTTPException(403, "Set your own password for this on the computer first.")
+        try:
+            one_login.check(one_login.host(), name)
+        except one_login.TooManyTries:
+            raise HTTPException(429, one_login.TOO_MANY) from None
+    if not verify():
+        if one_login.other_device():
+            one_login.wrong(one_login.host(), name)
+        raise HTTPException(403, wrong)
+    if one_login.other_device():
+        one_login.right(one_login.host())
+
+
 def _require_admin(admin_password: Optional[str]) -> None:
     """Gates user create/delete to whoever knows the admin account's
     password - independent of which profile happens to be active right now,
@@ -94,12 +115,12 @@ def _require_admin(admin_password: Optional[str]) -> None:
     a password set - see the module docstring in user_registry.py for why
     that's the right default for a personal app being retrofitted with this,
     rather than locking out a setup that never configured it."""
-    if not registry.exists(ADMIN_USERNAME) or not registry.has_password(ADMIN_USERNAME):
-        return
-    if not admin_password:
+    admin_hash = (registry.get_user(ADMIN_USERNAME) or {}).get("password_hash")
+    if admin_hash and not admin_password:
         raise HTTPException(403, "Admin password required")
-    if not registry.verify_password(ADMIN_USERNAME, admin_password):
-        raise HTTPException(403, "Incorrect admin password")
+    typed_password_ok(ADMIN_USERNAME, admin_hash, admin_password or "",
+                      lambda: not admin_hash or registry.verify_password(ADMIN_USERNAME, admin_password),
+                      wrong="Incorrect admin password")
 
 
 def _to_out(entry: dict, active: str) -> UserOut:
@@ -242,8 +263,9 @@ def activate_user(
 def set_password(username: str, payload: SetPasswordIn):
     if not registry.exists(username):
         raise HTTPException(404, f"User {username!r} not found")
-    if not registry.verify_password(username, payload.old_password or ""):
-        raise HTTPException(403, "Incorrect current password")
+    old = payload.old_password or ""
+    typed_password_ok(username, (registry.get_user(username) or {}).get("password_hash"), old,
+                      lambda: registry.verify_password(username, old), wrong="Incorrect current password")
     registry.set_password(username, payload.new_password)
     publish_viewer_manifest()
     return {"updated": True}

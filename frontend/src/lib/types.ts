@@ -119,6 +119,11 @@ export interface Account {
   is_default: boolean;
 }
 
+export interface SplitPart {
+  category: string;
+  amount: number;
+}
+
 /** This month's spending far above what that merchant (or category) usually costs. */
 export interface UnusualSpend {
   transaction_id: string;
@@ -148,6 +153,11 @@ export interface Transaction {
   updated_at: string;
   /** The other profile, when this is one side of a transfer. */
   transfer_profile?: string | null;
+  /** When this is part of a split: the original row, which part, how many, and their total. */
+  split_of?: string | null;
+  split_part?: number | null;
+  split_parts?: number | null;
+  split_total?: number | null;
 }
 
 /** One side of a transfer, as the transfer pages show it. */

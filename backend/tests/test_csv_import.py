@@ -85,3 +85,24 @@ def test_amount_only_csv_uses_sign_for_type():
     salary, groceries = result.rows
     assert salary.transaction_type == "Income" and salary.amount == 50000
     assert groceries.transaction_type == "Expense" and groceries.amount == 1200.50
+
+
+def test_zero_or_dash_in_the_unused_column_is_not_an_amount():
+    """HDFC-style files write 0.00 (or -) where SBI leaves the cell blank:
+    the salary below used to be read as a 0.00 withdrawal and dropped."""
+    result = parse_csv(b"Date,Narration,Withdrawal Amt,Deposit Amt\n"
+                       b"01/04/2026,SALARY ACME,0.00,\"50,000.00\"\n"
+                       b"02/04/2026,ZOMATO,450.00,0.00\n"
+                       b"03/04/2026,REFUND,-,120.00\n")
+    assert [(r.description, r.amount, r.transaction_type) for r in result.rows] == [
+        ("SALARY ACME", 50000.0, "Income"), ("ZOMATO", 450.0, "Expense"), ("REFUND", 120.0, "Income")]
+    assert result.skipped_rows == 0
+
+
+def test_one_date_order_for_the_whole_file():
+    """Row by row, 12/05 read as 12 May but 12/25 as 25 December. A file
+    with any month/day date is read month/day throughout."""
+    us = parse_csv(b"Date,Description,Amount\n12/05/2026,A,-1\n12/25/2026,B,-2\n")
+    assert [str(r.date) for r in us.rows] == ["2026-12-05", "2026-12-25"]
+    india = parse_csv(b"Date,Description,Amount\n12/05/2026,A,-1\n25/12/2026,B,-2\n")
+    assert [str(r.date) for r in india.rows] == ["2026-05-12", "2026-12-25"]
