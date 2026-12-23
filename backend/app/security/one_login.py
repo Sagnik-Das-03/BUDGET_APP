@@ -6,6 +6,9 @@ own password, for one without an account). No separate LAN password.
 - Each browser then works in its own profile (PROFILE_COOKIE), so one device
   opening a profile never moves another, nor this computer.
 - Wrong passwords are limited per device and per account.
+- Each tab of this computer's own browser keeps its own profile too: the tab
+  sends the token it got when it opened one (TAB_HEADER, from sessionStorage),
+  so opening a profile in one tab doesn't move the others.
 
 The desktop never asks this computer itself, and only asks the others while
 SHARE_ON_WIFI is on. The phone (read-only mode) asks everyone, its own app
@@ -45,6 +48,8 @@ MAX_PER_NAME, NAME_WINDOW = 20, 900
 
 _other_device: ContextVar[bool] = ContextVar("other_device", default=False)
 _profile_token: ContextVar[Optional[str]] = ContextVar("profile_token", default=None)
+_tab_token: ContextVar[Optional[str]] = ContextVar("tab_token", default=None)
+TAB_HEADER = "x-profile-token"
 _host: ContextVar[Optional[str]] = ContextVar("host", default=None)
 
 
@@ -80,14 +85,20 @@ def profile_in(token: Optional[str]) -> Optional[str]:
     return name if registry.exists(name) else None
 
 
-def begin(host: Optional[str], cookies: dict) -> bool:
+def begin(host: Optional[str], cookies: dict, headers=None) -> bool:
     """For each request: whether it comes from another device. Remembered for
     the length of the request (ContextVars, copied into route threads)."""
     other = applies() and not trusted(host)
     _other_device.set(other)
     _host.set(host)
     _profile_token.set(cookies.get(PROFILE_COOKIE) if other else None)
+    _tab_token.set((headers or {}).get(TAB_HEADER) if trusted(host) else None)
     return other
+
+
+def tab_profile() -> Optional[str]:
+    """The profile this tab of this computer's browser has open, if it said."""
+    return profile_in(_tab_token.get())
 
 
 def other_device() -> bool:

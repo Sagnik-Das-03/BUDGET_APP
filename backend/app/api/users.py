@@ -25,6 +25,9 @@ router = APIRouter(prefix="/api/users", tags=["users"])
 class UserOut(BaseModel):
     username: str
     is_active: bool
+    # On this computer, opening a profile gives the tab its own token: the tab
+    # sends it back (X-Profile-Token) and keeps this profile while others move.
+    tab_token: Optional[str] = None
     db_size_bytes: int
     has_password: bool
     tags: list[str] = []
@@ -130,6 +133,15 @@ def _to_out(entry: dict, active: str) -> UserOut:
         tags=entry.get("tags", []), account=entry.get("account"),
         is_admin=entry["username"] == ADMIN_USERNAME,
     )
+
+
+@router.get("/tab")
+def tab_token():
+    """For a tab of this computer's browser that hasn't opened a profile yet:
+    a token for the profile it shows now, so it stays there."""
+    active = registry.get_active()
+    return {"profile": active, "token": None if one_login.other_device() or not active
+            else one_login.profile_token(active)}
 
 
 @router.get("", response_model=list[UserOut])
@@ -256,6 +268,7 @@ def activate_user(
     return UserOut(
         username=username, is_active=True, db_size_bytes=db_file_size(db_file),
         has_password=registry.has_password(username), account=owning_account,
+        tab_token=one_login.profile_token(username),
     )
 
 
