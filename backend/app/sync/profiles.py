@@ -1,7 +1,7 @@
 """Syncing profiles other than the open one. The regular sync only covers the
-open profile; the others get a turn here when someone presses "Sync all", or
-when something was added to them from the phone. One at a time, and tried again
-until it works, also after a restart."""
+open profile; the others get a turn here every hour (sync_others), when someone
+presses "Sync all", or when something was added to them from the phone. One at
+a time, and tried again until it works, also after a restart."""
 import logging
 import threading
 from datetime import datetime, timezone
@@ -81,6 +81,31 @@ def _work() -> None:
                 failed = True
         if failed:
             _wanted.wait(RETRY_SECONDS)
+
+
+def _sheet(user: dict) -> Optional[str]:
+    """The profile's Sheet, if it is set up to sync (a Sheet and a usable key)."""
+    with session_for(user["db_file"]) as session:
+        settings = AppSettingRepository(session)
+        spreadsheet_id = settings.get(SPREADSHEET_ID_KEY) or user.get("spreadsheet_id")
+        return spreadsheet_id if spreadsheet_id and scheduler.usable_key(settings.get(CREDENTIALS_PATH_KEY)) else None
+
+
+def sync_others() -> None:
+    """On the hourly schedule: every other profile that has its own Sheet, so
+    one that nobody opens still pulls what changed in its Sheet. The open
+    profile has its own job."""
+    open_profile = registry.stored_active()
+    names = []
+    for user in registry.list_users():
+        if user["username"] == open_profile:
+            continue
+        try:
+            if _sheet(user):
+                names.append(user["username"])
+        except Exception:
+            logger.exception("Couldn't read %s's sync settings", user["username"])
+    sync_soon(names)
 
 
 def status(profiles: list[dict]) -> list[dict]:

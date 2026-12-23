@@ -210,7 +210,7 @@ def on_startup() -> None:
     # enforce_read_only above), and its Viewer-only credentials couldn't
     # push even if something tried to.
     if not settings.read_only_mode:
-        scheduler.start()
+        scheduler.start(others=profile_sync.sync_others)
         profile_sync.sync_soon()  # only if the last run left something unsent
     if FEATURES["ai"]:
         llm_router.warm_up()

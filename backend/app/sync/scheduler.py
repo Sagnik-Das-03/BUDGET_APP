@@ -22,9 +22,12 @@ from app.sync import periods as periods_mod
 from app.sync.engine import REPORTS_PAUSED, STEPS, compact_and_sort, run_sync_cycle
 from app.sync.reports import regenerate_registry_backup, regenerate_viewer_manifest
 from app.security.user_registry import REGISTRY_PATH, registry
-from typing import Optional
+from typing import Callable, Optional
 
 MIN_INTERVAL_SECONDS = 15  # floor to avoid hammering the Sheets API from the UI
+# The profiles that aren't open: each one's Sheet every hour, one after another
+# (app/sync/profiles.py), whatever the open profile's own interval is.
+OTHERS_EVERY_SECONDS = 3600
 
 logger = logging.getLogger("budget_tracker.scheduler")
 
@@ -509,7 +512,9 @@ def reload_for_active_user() -> None:
     )
 
 
-def start() -> None:
+def start(others: Optional[Callable[[], None]] = None) -> None:
+    """`others` syncs the profiles that aren't open, every OTHERS_EVERY_SECONDS,
+    the first time a couple of minutes after the open one."""
     global _scheduler
     if _scheduler is not None:
         return
@@ -518,6 +523,9 @@ def start() -> None:
     _scheduler = BackgroundScheduler(daemon=True)
     _scheduler.add_job(run_once, "interval", seconds=_current_interval,
                         id="sync_cycle", max_instances=1, coalesce=True, next_run_time=datetime.now())
+    if others is not None:
+        _scheduler.add_job(others, "interval", seconds=OTHERS_EVERY_SECONDS, id="sync_others", max_instances=1,
+                           coalesce=True, next_run_time=datetime.now() + timedelta(minutes=2))
     # Once per start, so a manifest written by an older version picks up new
     # columns without waiting for someone to edit a profile. Skipped on a
     # just-bootstrapped registry: publishing that bare placeholder would
