@@ -518,6 +518,30 @@ def test_sync_all_leaves_out_profiles_without_a_sheet(desk, monkeypatch):
     assert asked == ["Asha-HDFC"] and open_one == [1]
 
 
+def test_every_hour_the_profiles_that_are_not_open_sync_too(desk, monkeypatch):
+    """Only the open profile synced on a schedule: one nobody opened never
+    pulled what changed in its Sheet."""
+    asked = []
+    monkeypatch.setattr(profiles, "sync_soon", lambda names: asked.extend(names))
+    monkeypatch.setattr(scheduler, "usable_key", lambda own: "key")
+    desk.set_spreadsheet_id("Asha-SBI-new", "")  # no Sheet: nothing to sync
+    profiles.sync_others()
+    assert asked == ["Asha-HDFC"]  # Ravi is open: its own job does it
+
+    jobs = {}
+
+    class Scheduler:
+        def __init__(self, **kw): pass
+        def add_job(self, fn, trigger=None, **kw): jobs[kw["id"]] = (fn, kw.get("seconds"))
+        def start(self): pass
+    monkeypatch.setattr(scheduler, "BackgroundScheduler", Scheduler)
+    monkeypatch.setattr(scheduler, "_load_settings_for_active_user", lambda: None)
+    monkeypatch.setattr(scheduler, "_scheduler", None)
+    monkeypatch.setattr(scheduler.db, "REGISTRY_WAS_BOOTSTRAPPED", True)
+    scheduler.start(others=profiles.sync_others)
+    assert jobs["sync_others"] == (profiles.sync_others, 3600)
+
+
 # ---------- the account's profiles side by side ----------
 
 def add_dated(reg, *entries):
