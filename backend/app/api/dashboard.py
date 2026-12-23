@@ -1,11 +1,13 @@
 from datetime import date as date_type
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.dashboard import calculations as calc
 from app.dashboard import forecast as forecasting
 from app.dashboard import merchants as merchant_spending
+from app.dashboard import unusual as unusual_spending
 from app.core.db import get_session
 from app.core.utils import period_key_for
 from typing import Optional
@@ -131,3 +133,22 @@ def merchants(range: str = "this_month", date_from: Optional[date_type] = None, 
     """The merchants most spent at, or most often, in the range."""
     d_from, d_to = calc.resolve_range(range, date_from, date_to)
     return merchant_spending.merchants(session, d_from, d_to, by=by)
+
+
+@router.get("/unusual")
+def unusual(session: Session = Depends(get_session)):
+    """This month's spending far above what that merchant (or category) usually costs."""
+    start, end = calc.range_this_month(date_type.today())
+    return {"items": unusual_spending.unusual(session, start, end)}
+
+
+class UnusualDismissIn(BaseModel):
+    transaction_id: str = Field(min_length=1, max_length=32)
+
+
+@router.post("/unusual/dismiss")
+def dismiss_unusual(payload: UnusualDismissIn, session: Session = Depends(get_session)):
+    """"Fine": that one isn't shown again."""
+    unusual_spending.dismiss(session, payload.transaction_id)
+    session.commit()
+    return {"dismissed": True}

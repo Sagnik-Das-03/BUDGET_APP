@@ -326,6 +326,31 @@ is kept in the profile's own database, on the desktop only.
 | `backend/app/api/transactions.py` | `POST /api/transactions/{id}/split` and `/unsplit` |
 | `frontend/src/components/transactions/SplitDialog.tsx` | the Split dialog |
 
+### Unusual spending
+
+*Needs attention* on the Dashboard lists up to 5 of this month's expenses that
+cost far more than usual, the biggest jump first. A row is compared with earlier
+rows of the same merchant: the same words in the description, so
+`UPI/4471/ZOMATO LTD` and `UPI/9921/ZOMATO LTD` are one merchant, as in the
+import's memory. It is flagged at 2.5× the merchant's usual amount. Without 3
+earlier rows of that merchant it is compared with its category instead, at 3×,
+since a category holds all kinds of amounts. "Usual" is the median of the last
+365 days, so one big earlier bill doesn't raise it. It also has to be more than
+usual by at least 1% of a typical month's spending (the median month of that
+year), so ₹20 tea that became ₹200 isn't news. A share rather than a fixed sum,
+since profiles can keep other currencies.
+
+Only spending counts: income, transfers and set-aside categories (SIP, Savings)
+are left out. *See it* opens that day in Transactions. *Fine* hides that row for
+good (the setting `unusual_dismissed`, the last 200). It is a plain rule, not the
+AI, so it is quick enough for every Dashboard load.
+
+| Where | What it does |
+|---|---|
+| `backend/app/dashboard/unusual.py` | the rule and Fine |
+| `backend/app/api/dashboard.py` | `GET /api/dashboard/unusual`, `POST /api/dashboard/unusual/dismiss` |
+| `frontend/src/components/AttentionList.tsx` | the rows in Needs attention |
+
 ## Known limits
 
 These describe the desktop app. The phone already tracks the open profile per

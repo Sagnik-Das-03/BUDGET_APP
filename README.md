@@ -25,6 +25,8 @@ edit too. An Android app shows the same dashboard on your phone.
 - What is left this month after savings, where the income went, and what needs
   attention: budgets, bills not paid yet.
 - A forecast for the end of the month, with how close it usually is.
+- Unusual spending in *Needs attention*: "Blinkit cost ₹2,687 on December 21,
+  about 4× its usual ₹678" ([how](docs/design.md#unusual-spending)).
 - Every day from green to red in a calendar that zooms from a year to a week.
 - One table for the categories: spent, budget, change and what is usual. Or the
   same as a bar, pie, donut or sunburst chart.

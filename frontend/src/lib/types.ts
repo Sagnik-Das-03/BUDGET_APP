@@ -137,6 +137,19 @@ export interface SplitPart {
   amount: number;
 }
 
+/** This month's spending far above what that merchant (or category) usually costs. */
+export interface UnusualSpend {
+  transaction_id: string;
+  date: string;
+  description: string;
+  category: string;
+  amount: number;
+  usual: number;
+  multiple: number;
+  compared_with: 'merchant' | 'category';
+  seen: number;
+}
+
 export interface Transaction {
   transaction_id: string;
   date: string;
