@@ -1,27 +1,33 @@
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ArrowDown, ArrowLeftRight, ArrowUp, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, Lock, Pencil, Plus, Search, Sparkles,
-  Trash2, Unlock, X,
-} from 'lucide-react';
+import { Lock, Plus, Search, Sparkles, Trash2, Unlock, X } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
-import { monthSpan, todayValue, yearBounds } from '../lib/dates';
-import { fmtMoney, fmtMoneyExact } from '../lib/format';
+import { monthSpan, yearBounds } from '../lib/dates';
 import { useLocalStorage } from '../lib/useLocalStorage';
 import { useConfirmDialog } from '../lib/useConfirmDialog';
 import { useUndo } from '../lib/undo';
-import type { Category, RecurringIncomeSuggestion, SavedView, Transaction, ViewFilters } from '../lib/types';
+import type { RecurringIncomeSuggestion, SavedView, Transaction, ViewFilters } from '../lib/types';
+import {
+  ANY, CURRENT_MONTH, CURRENT_YEAR, buildQueryParams, computeTotals, draftFromTransaction, emptyRow, toUpdate,
+  type EditDraft, type NewRow,
+} from '../lib/transactionRows';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { SortButton } from '@/components/transactions/SortButton';
+import { RecurringIncomeNotice } from '@/components/transactions/RecurringIncomeNotice';
+import { SavedViewsBar } from '@/components/transactions/SavedViewsBar';
+import { CompareViewsTable } from '@/components/transactions/CompareViewsTable';
+import { TotalsBar } from '@/components/transactions/TotalsBar';
+import { NewRowsTable } from '@/components/transactions/NewRowsTable';
+import { EditTransactionRow, TransactionRow } from '@/components/transactions/TransactionRow';
+import { Pagination } from '@/components/transactions/Pagination';
 import { MultiSelectFilter } from '@/components/MultiSelectFilter';
 import { AmountFilter, type AmountRange } from '@/components/AmountFilter';
 import { WhenFilter, describeWhen } from '@/components/WhenFilter';
@@ -31,109 +37,6 @@ import { ModelBadge } from '@/components/ModelBadge';
 import { TransferDialog } from '@/components/TransferDialog';
 import { useCapabilities } from '@/lib/useCapabilities';
 
-
-const SYNC_VARIANT: Record<string, 'default' | 'secondary' | 'destructive' | 'outline'> = {
-  synced: 'default', pending: 'secondary', conflict: 'destructive', error: 'destructive',
-};
-
-const ANY = '__any__';
-const PAGE_SIZE_OPTIONS = [25, 50, 100];
-
-let nextRowId = 1;
-interface NewRow {
-  id: number;
-  date: string;
-  description: string;
-  amount: string;
-  transaction_type: string;
-  category: string;
-  account: string;
-  suggestion?: string;
-  suggestionDurationSec?: number;
-  categoryTouched?: boolean;
-  amountTouched?: boolean;
-  /** Quick add didn't know the words, so the model is asked meanwhile. */
-  categoryThinking?: boolean;
-}
-function emptyRow(): NewRow {
-  return {
-    id: nextRowId++, date: todayValue(), description: '', amount: '',
-    transaction_type: 'Expense', category: '', account: '',  // blank = the default account (server decides)
-  };
-}
-
-interface EditDraft {
-  date: string;
-  description: string;
-  amount: string;
-  transaction_type: string;
-  category: string;
-  account: string;
-}
-function toUpdate(draft: EditDraft) {
-  return {
-    date: draft.date, description: draft.description, amount: parseFloat(draft.amount),
-    transaction_type: draft.transaction_type, category: draft.category, account: draft.account || null,
-  };
-}
-
-function draftFromTransaction(t: Transaction): EditDraft {
-  return {
-    date: t.date, description: t.description, amount: String(t.amount),
-    transaction_type: t.transaction_type, category: t.category, account: t.account,
-  };
-}
-
-function buildQueryParams(f: ViewFilters) {
-  return {
-    year: f.year || undefined, month: f.month || undefined,
-    category: f.category.length ? f.category : undefined, category_exclude: f.categoryExclude,
-    account: f.account.length ? f.account : undefined, account_exclude: f.accountExclude,
-    type: f.type || undefined, search: f.search || undefined,
-    amount_min: f.amountMin || undefined, amount_max: f.amountMax || undefined,
-  };
-}
-
-// Same split as the dashboard: a category in the Investments group (SIP, FD,
-// RD, ...) is Investments; any other category whose group isn't spending
-// (Savings, or a custom set-aside group) is Savings. Categories in a spending
-// group, or not loaded yet, count as expenses.
-function computeTotals(rows: Transaction[], cats: Map<string, Category>, investmentGroupId: number | undefined) {
-  let income = 0;
-  let expenses = 0;
-  let savings = 0;
-  let investments = 0;
-  let movedIn = 0;
-  let movedOut = 0;
-  for (const t of rows) {
-    const c = cats.get(t.category);
-    if (c?.is_transfer) {  // money moved between your own profiles: its own line
-      if (t.transaction_type === 'Income') movedIn += t.amount; else movedOut += t.amount;
-      continue;
-    }
-    if (t.transaction_type === 'Income') income += t.amount;
-    else if (c && !c.counts_as_expense && c.group_id === investmentGroupId) investments += t.amount;
-    else if (c && !c.counts_as_expense) savings += t.amount;
-    else expenses += t.amount;
-  }
-  return { count: rows.length, income, expenses, savings, investments, movedIn, movedOut, net: income - expenses - savings - investments};
-}
-
-const _now = new Date();
-// Plain, non-zero-padded strings - matching what the Year input / month
-// <Select> already produce (see MONTHS.map's value={String(i + 1)} below),
-// not lib/dates.ts's thisMonthValue() "YYYY-MM" format.
-const CURRENT_YEAR = String(_now.getFullYear());
-const CURRENT_MONTH = String(_now.getMonth() + 1);
-
-function SortButton({ label, dir, onClick }: { label: string; dir: 'asc' | 'desc' | null; onClick: () => void }) {
-  const Arrow = dir === 'asc' ? ArrowUp : dir === 'desc' ? ArrowDown : ArrowUpDown;
-  return (
-    <button type="button" title={`Sort by ${label.toLowerCase()}`} className="inline-flex items-center gap-1 hover:text-foreground" onClick={onClick}>
-      {label} <Arrow className={dir ? 'size-3' : 'size-3 opacity-40'} aria-hidden />
-    </button>
-  );
-}
 
 export function Transactions() {
   const { readOnly, has } = useCapabilities();
@@ -531,7 +434,7 @@ const saveView = useMutation({
       setQuickAddText('');
       setShowAddForm(true);
       const filled: NewRow = {
-        id: nextRowId++, date: parsed.date, description: parsed.description, amount: String(parsed.amount),
+        ...emptyRow(), date: parsed.date, description: parsed.description, amount: String(parsed.amount),
         transaction_type: parsed.transaction_type, category: parsed.category, account: parsed.account,
         categoryTouched: !!parsed.category, categoryThinking: !parsed.category,
       };
@@ -609,42 +512,11 @@ const saveView = useMutation({
       </p>
 
       {!readOnly && !!recurringIncome.data?.length && (
-        <Collapsible open={recurringOpen} onOpenChange={setRecurringOpen} className="mb-5">
-          <CollapsibleTrigger asChild>
-            <button
-              type="button"
-              className="flex w-full items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-left text-sm text-emerald-900 hover:bg-emerald-100 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200 dark:hover:bg-emerald-950/60"
-            >
-              <Sparkles className="size-4 shrink-0" />
-              <span className="font-medium">
-                {recurringIncome.data.length} recurring income{recurringIncome.data.length > 1 ? 's' : ''} not recorded yet this month
-              </span>
-              <ChevronDown className={`ml-auto size-4 shrink-0 transition-transform ${recurringOpen ? 'rotate-180' : ''}`} />
-            </button>
-          </CollapsibleTrigger>
-          <CollapsibleContent className="mt-2 flex flex-col gap-2">
-            {recurringIncome.data.map((s) => (
-              <div
-                key={`${s.amount}-${s.description}`}
-                className="flex flex-wrap items-center gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200"
-              >
-                <span>
-                  <strong>{fmtMoney(s.amount)}</strong> ({s.description}) — {s.occurrences} months in a row.
-                </span>
-                <Button size="sm" variant="outline" className="ml-auto" onClick={() => addRecurringIncomeRow(s)}>
-                  Add it
-                </Button>
-                <Button
-                  size="sm" variant="ghost"
-                  disabled={dismissRecurringIncome.isPending}
-                  onClick={() => dismissRecurringIncome.mutate(s.amount)}
-                >
-                  Discard
-                </Button>
-              </div>
-            ))}
-          </CollapsibleContent>
-        </Collapsible>
+        <RecurringIncomeNotice
+          items={recurringIncome.data} open={recurringOpen} onOpenChange={setRecurringOpen}
+          onAdd={addRecurringIncomeRow} onDiscard={(a) => dismissRecurringIncome.mutate(a)}
+          discarding={dismissRecurringIncome.isPending}
+        />
       )}
 
       <div className="mb-4 flex flex-col gap-2">
@@ -727,65 +599,20 @@ const saveView = useMutation({
       </div>
 
       {savedViews.length > 0 && (
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          <span className="text-xs text-muted-foreground">Saved views (check 2+ to compare):</span>
-          {savedViews.map((v) => (
-            <div key={v.id} className="flex items-center gap-1.5 rounded-full border py-1 pl-2 pr-1 text-xs">
-              <Checkbox
-                checked={compareIds.has(v.id)}
-                onCheckedChange={(c) => toggleCompare(v.id, c === true)}
-                aria-label={`Include ${v.name} in comparison`}
-                className="size-3.5"
-              />
-              <button type="button" className="hover:underline" onClick={() => applyView(v)}>{v.name}</button>
-              {!readOnly && (
-                <button type="button" aria-label={`Delete ${v.name}`} className="text-muted-foreground hover:text-destructive" onClick={() => deleteView(v.id)}>
-                  <X className="size-3" />
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
+        <SavedViewsBar
+          views={savedViews} compareIds={compareIds} onToggleCompare={toggleCompare}
+          onApply={applyView} onDelete={readOnly ? undefined : deleteView}
+        />
       )}
 
       {compareViews.length >= 2 && (
-        <Card className="mb-4 py-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Metric</TableHead>
-                {compareViews.map((v) => <TableHead key={v.id} className="text-right">{v.name}</TableHead>)}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {(['count', 'income', 'expenses', 'savings', 'investments', 'net'] as const).map((metric) => (
-                <TableRow key={metric}>
-                  <TableCell className="capitalize">{metric}</TableCell>
-                  {compareViews.map((v, i) => {
-                    const totals = computeTotals(compareQueries[i]?.data ?? [], categoryByName, investmentGroupId);
-                    return (
-                      <TableCell key={v.id} className="text-right tabular-nums">
-                        {compareQueries[i]?.isLoading ? '…' : metric === 'count' ? totals.count : fmtMoney(totals[metric])}
-                      </TableCell>
-                    );
-                  })}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </Card>
+        <CompareViewsTable
+          views={compareViews} results={compareQueries}
+          categoryByName={categoryByName} investmentGroupId={investmentGroupId}
+        />
       )}
 
-      <div className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-muted-foreground">
-        <span>{filteredTotals.count} transaction{filteredTotals.count === 1 ? '' : 's'}</span>
-        <span>Income <span className="font-semibold text-emerald-600 dark:text-emerald-400">{fmtMoney(filteredTotals.income)}</span></span>
-        <span>Expenses <span className="font-semibold text-destructive">{fmtMoney(filteredTotals.expenses)}</span></span>
-        <span>Savings <span className="font-semibold text-sky-600 dark:text-sky-400">{fmtMoney(filteredTotals.savings)}</span></span>
-        <span>Investments <span className="font-semibold text-violet-600 dark:text-violet-400">{fmtMoney(filteredTotals.investments)}</span></span>
-        {!!filteredTotals.movedIn && <span>Moved in <span className="font-semibold">{fmtMoney(filteredTotals.movedIn)}</span></span>}
-        {!!filteredTotals.movedOut && <span>Moved out <span className="font-semibold">{fmtMoney(filteredTotals.movedOut)}</span></span>}
-        <span>Net <span className={`font-semibold ${filteredTotals.net >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive'}`}>{fmtMoney(filteredTotals.net)}</span></span>
-      </div>
+      <TotalsBar totals={filteredTotals} />
 
       {!readOnly && selected.size > 0 && (
         <div className="mb-4 flex items-center gap-2.5 rounded-lg border border-destructive/40 bg-destructive/5 px-3.5 py-2.5">
@@ -832,84 +659,11 @@ const saveView = useMutation({
               )}
             </div>
           )}
-          <div className="max-h-[420px] overflow-y-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="pl-6">Date</TableHead>
-                  <TableHead>Description</TableHead>
-                  <TableHead>Amount</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Category</TableHead>
-                  <TableHead>Account</TableHead>
-                  <TableHead className="pr-6"></TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {newRows.map((row) => (
-                  <TableRow key={row.id}>
-                    <TableCell className="pl-6">
-                      <Input type="date" value={row.date} onChange={(e) => updateRow(row.id, { date: e.target.value })} className="w-40" />
-                    </TableCell>
-                    <TableCell>
-                      <Input type="text" placeholder="Description" value={row.description}
-                        onChange={(e) => onDescriptionChange(row.id, e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Tab' && row.suggestion) {
-                            e.preventDefault();
-                            acceptSuggestion(row.id, row.suggestion);
-                          }
-                        }}
-                        className="min-w-[160px]" />
-                      {row.suggestion && (
-                        <button
-                          type="button"
-                          className="mt-1 block text-xs text-muted-foreground hover:text-foreground"
-                          onClick={() => acceptSuggestion(row.id, row.suggestion!)}
-                        >
-                          → {row.suggestion} <span className="opacity-60">(Tab)</span>
-                          {row.suggestionDurationSec !== undefined && (
-                            <span className="opacity-60"> · {row.suggestionDurationSec.toFixed(1)}s</span>
-                          )}
-                        </button>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <Input type="number" placeholder="Amount" step="0.01" value={row.amount}
-                        onChange={(e) => updateRow(row.id, { amount: e.target.value, amountTouched: true })} className="w-28" />
-                    </TableCell>
-                    <TableCell>
-                      <Select value={row.transaction_type} onValueChange={(v) => updateRow(row.id, { transaction_type: v })}>
-                        <SelectTrigger size="sm" className="w-[110px]"><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="Expense">Expense</SelectItem>
-                          <SelectItem value="Income">Income</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </TableCell>
-                    <TableCell>
-                      <Select value={row.category || ANY} onValueChange={(v) => updateRow(row.id, { category: v === ANY ? '' : v, categoryTouched: true })}>
-                        <SelectTrigger size="sm" className="w-[150px]"><SelectValue placeholder="Category…" /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value={ANY}>{row.categoryThinking ? 'AI is choosing…' : 'Category…'}</SelectItem>
-                          {categories.data?.filter((c) => !c.is_transfer).map((c) => <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
-                    </TableCell>
-                    <TableCell>
-                      <Input type="text" placeholder={defaultAccountName ?? 'Account'} value={row.account}
-                        onChange={(e) => updateRow(row.id, { account: e.target.value })} className="w-28" />
-                    </TableCell>
-                    <TableCell className="pr-6">
-                      <Button variant="ghost" size="sm" disabled={newRows.length === 1} onClick={() => removeRow(row.id)}>
-                        <X className="size-4" />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+          <NewRowsTable
+            rows={newRows} categories={categories.data ?? []} defaultAccountName={defaultAccountName}
+            onChange={updateRow} onDescriptionChange={onDescriptionChange}
+            onAcceptSuggestion={acceptSuggestion} onRemove={removeRow}
+          />
           <div className="flex flex-wrap items-center gap-2 border-t px-6 py-3">
             <Button variant="outline" size="sm" onClick={addRow}>
               <Plus className="size-4" /> Add row
@@ -971,98 +725,20 @@ const saveView = useMutation({
               </TableCell></TableRow>
             ) : pagedRows.map((t) => (
               !readOnly && editingId === t.transaction_id && editDraft ? (
-                <TableRow key={t.transaction_id} data-state="selected">
-                  <TableCell className="pl-6" />
-                  <TableCell>
-                    <Input type="date" value={editDraft.date}
-                      onChange={(e) => setEditDraft({ ...editDraft, date: e.target.value })} className="w-40" />
-                  </TableCell>
-                  <TableCell>
-                    <Input type="text" value={editDraft.description}
-                      onChange={(e) => setEditDraft({ ...editDraft, description: e.target.value })}
-                      className="min-w-[160px]" />
-                  </TableCell>
-                  <TableCell>
-                    <Select value={editDraft.category || ANY} onValueChange={(v) => setEditDraft({ ...editDraft, category: v === ANY ? '' : v })}>
-                      <SelectTrigger size="sm" className="w-[150px]"><SelectValue placeholder="Category…" /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value={ANY}>Category…</SelectItem>
-                        {categories.data?.filter((c) => !c.is_transfer || c.name === editDraft.category).map((c) => <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
-                  </TableCell>
-                  <TableCell>
-                    <Input type="text" value={editDraft.account}
-                      onChange={(e) => setEditDraft({ ...editDraft, account: e.target.value })} className="w-28" />
-                  </TableCell>
-                  <TableCell>
-                    <Select value={editDraft.transaction_type} onValueChange={(v) => setEditDraft({ ...editDraft, transaction_type: v })}>
-                      <SelectTrigger size="sm" className="w-[110px]"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="Expense">Expense</SelectItem>
-                        <SelectItem value="Income">Income</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </TableCell>
-                  <TableCell>
-                    <Input type="number" step="0.01" value={editDraft.amount}
-                      onChange={(e) => setEditDraft({ ...editDraft, amount: e.target.value })} className="w-28 text-right" />
-                  </TableCell>
-                  <TableCell><Badge variant={SYNC_VARIANT[t.sync_status] ?? 'secondary'}>{t.sync_status}</Badge></TableCell>
-                  <TableCell className="whitespace-nowrap">
-                    <Button size="sm" disabled={!editValid || updateTxn.isPending} onClick={saveEdit}>
-                      {updateTxn.isPending ? 'Saving…' : 'Save'}
-                    </Button>
-                    <Button variant="outline" size="sm" className="ml-1.5" onClick={cancelEdit}>Cancel</Button>
-                    {updateTxn.isError && <div className="mt-1 text-xs text-destructive">{(updateTxn.error as Error).message}</div>}
-                  </TableCell>
-                </TableRow>
+                <EditTransactionRow
+                  key={t.transaction_id} t={t} draft={editDraft} onChange={setEditDraft}
+                  categories={categories.data ?? []} valid={!!editValid}
+                  saving={updateTxn.isPending} error={updateTxn.isError ? (updateTxn.error as Error) : null}
+                  onSave={saveEdit} onCancel={cancelEdit}
+                />
               ) : (
-                <TableRow key={t.transaction_id} data-state={selected.has(t.transaction_id) ? 'selected' : undefined}>
-                  {!readOnly && (
-                    <TableCell className="pl-6">
-                      <Checkbox
-                        checked={selected.has(t.transaction_id)}
-                        onCheckedChange={(v) => toggleRow(t.transaction_id, v === true)}
-                        aria-label={`Select ${t.description}`}
-                      />
-                    </TableCell>
-                  )}
-                  <TableCell className={`whitespace-nowrap ${readOnly ? 'pl-6' : ''}`}>{t.date}</TableCell>
-                  <TableCell className="max-w-[380px] whitespace-normal break-words">{t.description}</TableCell>
-                  <TableCell>
-                    {t.category}
-                    {t.transfer_profile && (
-                      <div className="text-xs text-muted-foreground">
-                        {t.transaction_type === 'Expense' ? 'to' : 'from'} {t.transfer_profile}
-                      </div>
-                    )}
-                  </TableCell>
-                  <TableCell>{t.account}</TableCell>
-                  <TableCell>{t.transaction_type}</TableCell>
-                  <TableCell className="text-right tabular-nums">{fmtMoneyExact(t.amount)}</TableCell>
-                  {!readOnly && (
-                    <>
-                      <TableCell><Badge variant={SYNC_VARIANT[t.sync_status] ?? 'secondary'}>{t.sync_status}</Badge></TableCell>
-                      <TableCell className="whitespace-nowrap">
-                        <Button variant="outline" size="sm" disabled={editsLocked} onClick={() => startEdit(t)}>
-                          <Pencil className="size-4" />
-                        </Button>
-                        {canPair && (t.transfer_profile ? (
-                          <Button variant="outline" size="sm" className="ml-1.5" disabled={editsLocked || unpair.isPending}
-                            title={`Not a transfer: puts both sides back as they were, here and in ${t.transfer_profile}`}
-                            onClick={() => unpair.mutate(t.transaction_id)}>Not a transfer</Button>
-                        ) : (
-                          <Button variant="outline" size="sm" className="ml-1.5" disabled={editsLocked}
-                            title="Mark as transfer" aria-label={`Mark ${t.description} as a transfer`} onClick={() => setPairing(t)}>
-                            <ArrowLeftRight className="size-4" />
-                          </Button>
-                        ))}
-                        <Button variant="destructive" size="sm" className="ml-1.5" disabled={editsLocked} onClick={() => deleteTxn.mutate(t)}>Delete</Button>
-                      </TableCell>
-                    </>
-                  )}
-                </TableRow>
+                <TransactionRow
+                  key={t.transaction_id} t={t} readOnly={readOnly}
+                  selected={selected.has(t.transaction_id)} onSelect={(v) => toggleRow(t.transaction_id, v)}
+                  locked={editsLocked} onEdit={() => startEdit(t)} onDelete={() => deleteTxn.mutate(t)}
+                  canPair={canPair} onPair={() => setPairing(t)}
+                  onUnpair={() => unpair.mutate(t.transaction_id)} unpairing={unpair.isPending}
+                />
               )
             ))}
           </TableBody>
@@ -1070,28 +746,10 @@ const saveView = useMutation({
       </Card>
 
       {!!transactions.data?.length && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-          <div className="flex items-center gap-2.5">
-            <span>
-              Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, transactions.data.length)} of {transactions.data.length}
-            </span>
-            <Select value={String(pageSize)} onValueChange={(v) => { setPageSize(Number(v)); setPage(1); }}>
-              <SelectTrigger size="sm" className="w-[110px]"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {PAGE_SIZE_OPTIONS.map((n) => <SelectItem key={n} value={String(n)}>{n} / page</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
-              <ChevronLeft className="size-4" /> Previous
-            </Button>
-            <span>Page {currentPage} of {totalPages}</span>
-            <Button variant="outline" size="sm" disabled={currentPage >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>
-              Next <ChevronRight className="size-4" />
-            </Button>
-          </div>
-        </div>
+        <Pagination
+          total={transactions.data.length} page={currentPage} pageSize={pageSize}
+          onPage={setPage} onPageSize={(n) => { setPageSize(n); setPage(1); }}
+        />
       )}
 
       {confirmDialog}
