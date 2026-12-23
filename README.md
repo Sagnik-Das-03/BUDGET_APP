@@ -28,6 +28,8 @@ edit too. An Android app shows the same dashboard on your phone.
 - Every day from green to red in a calendar that zooms from a year to a week.
 - One table for the categories: spent, budget, change and what is usual. Or the
   same as a bar, pie, donut or sunburst chart.
+- Why this month is different: "₹8,000 less spent than in the same days of last
+  month, mostly Shopping, Transport and Food-Order", each name opening its rows.
 - Income and savings rate by month, zooming out to three years or all of them.
 - Merchants: where the money goes, by money or by visits, with the average and
   share. "UPI/4471/ZOMATO LTD" and "UPI/9921/ZOMATO LTD" count as one merchant.
