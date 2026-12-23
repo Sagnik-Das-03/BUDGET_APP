@@ -392,16 +392,24 @@ select.sbtn{padding-right:28px}
 .gcols code{font-size:12.5px;border:1px solid var(--rule);border-radius:6px;padding:3px 8px;background:var(--bg)}
 @media(max-width:860px){.sdetail{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:760px){.scols{grid-auto-flow:row;grid-auto-columns:auto;gap:18px}#sedges,#slabels{display:none}}
+.vlog{list-style:none;margin:0;padding:0;max-width:820px}.vser{margin:22px 0 4px;font-size:14px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}#vmore{margin-top:16px}#vfind{min-width:16rem}.vlog>li{border-top:1px solid var(--rule);padding:14px 0}.vhead{display:flex;align-items:baseline;gap:12px}.vhead b{font-size:17px}.vhead time{color:var(--muted);font-size:13px}.vlog ul{margin:6px 0 0;padding-left:20px}.vlog ul li{margin:3px 0;line-height:1.5}.vnone{color:var(--muted)}
 </style>
 
 <header class="docbar"><div class="barin">
   <a class="back" href="/">← App</a>
   <span class="brand"><img src="/favicon.svg?v=2" alt="" width="22" height="22">Budget Tracker docs</span>
   <button type="button" class="themebtn" id="themebtn" aria-label="Colour theme"></button>
-  <nav class="secs" aria-label="Docs sections"><button type="button" data-sec="code">Codebase</button><button type="button" data-sec="flow">Data flow</button><button type="button" data-sec="db">Database</button></nav>
+  <nav class="secs" aria-label="Docs sections"><button type="button" data-sec="code">Codebase</button><button type="button" data-sec="flow">Data flow</button><button type="button" data-sec="db">Database</button><button type="button" data-sec="ver">Versions</button></nav>
 </div>
-<div class="subin"><nav class="tabs" role="tablist" aria-label="Pages in this section"><div class="subgrp" data-sec="code" hidden><button type="button" role="tab" id="t-map" data-tab="map" aria-controls="tab-map">Repo map</button><button type="button" role="tab" id="t-tasks" data-tab="tasks" aria-controls="tab-tasks">I want to…</button><button type="button" role="tab" id="t-features" data-tab="features" aria-controls="tab-features">Feature lines</button><button type="button" role="tab" id="t-rules" data-tab="rules" aria-controls="tab-rules">Rules</button></div><div class="subgrp" data-sec="flow" hidden><button type="button" role="tab" id="t-journey" data-tab="journey" aria-controls="tab-journey">Journey</button><button type="button" role="tab" id="t-merge" data-tab="merge" aria-controls="tab-merge">Merge rules</button><button type="button" role="tab" id="t-sync" data-tab="sync" aria-controls="tab-sync">Sync cycle</button><button type="button" role="tab" id="t-flows" data-tab="flows" aria-controls="tab-flows">Flows</button><button type="button" role="tab" id="t-state" data-tab="state" aria-controls="tab-state">Where state lives</button></div><div class="subgrp" data-sec="db" hidden><button type="button" role="tab" id="t-reg" data-tab="reg" aria-controls="tab-reg">Accounts &amp; profiles</button><button type="button" role="tab" id="t-schema" data-tab="schema" aria-controls="tab-schema">Profile live schema</button></div></nav></div></header>
+<div class="subin"><nav class="tabs" role="tablist" aria-label="Pages in this section"><div class="subgrp" data-sec="code" hidden><button type="button" role="tab" id="t-map" data-tab="map" aria-controls="tab-map">Repo map</button><button type="button" role="tab" id="t-tasks" data-tab="tasks" aria-controls="tab-tasks">I want to…</button><button type="button" role="tab" id="t-features" data-tab="features" aria-controls="tab-features">Feature lines</button><button type="button" role="tab" id="t-rules" data-tab="rules" aria-controls="tab-rules">Rules</button></div><div class="subgrp" data-sec="flow" hidden><button type="button" role="tab" id="t-journey" data-tab="journey" aria-controls="tab-journey">Journey</button><button type="button" role="tab" id="t-merge" data-tab="merge" aria-controls="tab-merge">Merge rules</button><button type="button" role="tab" id="t-sync" data-tab="sync" aria-controls="tab-sync">Sync cycle</button><button type="button" role="tab" id="t-flows" data-tab="flows" aria-controls="tab-flows">Flows</button><button type="button" role="tab" id="t-state" data-tab="state" aria-controls="tab-state">Where state lives</button></div><div class="subgrp" data-sec="db" hidden><button type="button" role="tab" id="t-reg" data-tab="reg" aria-controls="tab-reg">Accounts &amp; profiles</button><button type="button" role="tab" id="t-schema" data-tab="schema" aria-controls="tab-schema">Profile live schema</button></div><div class="subgrp" data-sec="ver" hidden><button type="button" role="tab" id="t-versions" data-tab="versions" aria-controls="tab-versions">Version log</button></div></nav></div></header>
 
+<section class="band panel" id="tab-versions" role="tabpanel" aria-labelledby="t-versions" hidden><div class="wrap">
+  <h2>Version log</h2>
+  <p class="lede">What each version added, newest first. Read from the release tags, which are never changed once published: each release adds its line and nothing before it moves.</p>
+  <div class="sctl"><label for="vfind">Find</label><input id="vfind" class="sbtn" type="search" placeholder="a word or a version, e.g. phone or v1.2"></div>
+  <div id="vlog"><p class="vnone">Loading…</p></div>
+  <button type="button" class="sbtn" id="vmore" hidden>Show older versions</button>
+</div></section>
 <section class="band panel" id="tab-map" role="tabpanel" aria-labelledby="t-map" hidden><div class="wrap">
   <div class="top">
     <div>
@@ -625,6 +633,27 @@ function showTab(key,push){
   window.scrollTo(0,0);
 }
 window.showTab=showTab;
+// Version log: docs/versions.json, written by the frontend build from the v* tags (vite.config.ts).
+// Newest PAGE versions first, more on request; grouped by series (v1, v0); Find searches them all.
+fetch('/docs/versions.json').then(r=>r.ok?r.json():[]).catch(()=>[]).then(list=>{
+  const el=document.getElementById('vlog'),more=document.getElementById('vmore'),find=document.getElementById('vfind'),PAGE=15;
+  const e=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  let shown=PAGE;
+  const draw=()=>{
+    const q=find.value.trim().toLowerCase();
+    const hits=q?list.filter(v=>(v.version+' '+v.points.join(' ')).toLowerCase().includes(q)):list;
+    const rows=q?hits:hits.slice(0,shown),groups=new Map();
+    rows.forEach(v=>{const g=v.version.split('.')[0];groups.set(g,[...(groups.get(g)||[]),v])});
+    el.innerHTML=!list.length?'<p class="vnone">No versions here: this copy was built without its git history.</p>'
+      :!rows.length?'<p class="vnone">Nothing matches.</p>'
+      :[...groups].map(([g,vs])=>`<h3 class="vser">${e(g)}</h3><ol class="vlog">${vs.map(v=>`<li><div class="vhead"><b>${e(v.version)}</b><time>${e(v.date)}</time></div><ul>${v.points.map(p=>`<li>${e(p)}</li>`).join('')}</ul></li>`).join('')}</ol>`).join('');
+    more.hidden=!!q||shown>=hits.length;
+    more.textContent=`Show older versions (${hits.length-shown} more)`;
+  };
+  more.addEventListener('click',()=>{shown+=PAGE;draw()});
+  find.addEventListener('input',draw);
+  draw();
+});
 // Each section remembers the page you were last on.
 const last={};
 document.querySelector('.secs').addEventListener('click',e=>{const b=e.target.closest('[data-sec]');if(!b)return;
