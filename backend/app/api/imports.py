@@ -10,7 +10,7 @@ from app.core.pydantic_compat import model_to_dict
 from app.core.db import get_session
 from app.imports import memory
 from app.imports.csv_parser import CsvParseError, ParseResult, parse_csv
-from app.imports.pdf_parser import PdfParseError, parse_pdf
+from app.imports.pdf_parser import PdfParseError, parse_pdf, parse_txt
 from app.imports.post_parser import PostParseError, parse_post_pdf
 from app.llm.router import llm_router
 from app.models import TransactionSource, TransactionType
@@ -186,6 +186,19 @@ def preview_pdf(file: UploadFile = File(...), session: Session = Depends(get_ses
         except PostParseError as exc:
             raise HTTPException(400, str(exc))
 
+    return StreamingResponse(_stream_preview(result, session), media_type="application/x-ndjson")
+
+
+@router.post("/txt/preview")
+def preview_txt(file: UploadFile = File(...), session: Session = Depends(get_session)):
+    """Indian Bank's statement as a .txt download (see pdf_parser.parse_txt)."""
+    content = file.file.read()
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise HTTPException(400, "File too large (max 5 MB)")
+    try:
+        result = parse_txt(content)
+    except PdfParseError as exc:
+        raise HTTPException(400, str(exc))
     return StreamingResponse(_stream_preview(result, session), media_type="application/x-ndjson")
 
 

@@ -72,7 +72,27 @@ def _extract_text(content: bytes) -> str:
 
 
 def parse_pdf(content: bytes) -> ParseResult:
-    text = _extract_text(content)
+    return parse_statement_text(_extract_text(content), kind="pdf:indian-bank", what="PDF")
+
+
+def parse_txt(content: bytes) -> ParseResult:
+    """Indian Bank's "Account Statement" as a .txt download: the same rows as
+    the PDF's text, with the columns lined up by spaces instead."""
+    for encoding in ("utf-8-sig", "cp1252"):
+        try:
+            text = content.decode(encoding)
+            break
+        except UnicodeDecodeError:
+            continue
+    else:
+        text = content.decode("utf-8", errors="replace")
+    # The PDF's kind on purpose: the same bank account, so the import memory
+    # (its account, the categories picked) is shared, not learned twice.
+    return parse_statement_text(text, kind="pdf:indian-bank", what="text file")
+
+
+def parse_statement_text(text: str, kind: str, what: str) -> ParseResult:
+    """An Indian Bank statement's lines, however they were read."""
 
     rows: list[ParsedRow] = []
     skipped = 0
@@ -152,11 +172,11 @@ def parse_pdf(content: bytes) -> ParseResult:
 
     if not rows and not skipped:
         raise PdfParseError(
-            "Could not find any dated transaction rows in this PDF. "
+            f"Could not find any dated transaction rows in this {what}. "
             "This statement format isn't recognized yet."
         )
 
     return ParseResult(
         rows=rows, skipped_rows=skipped,
-        detected_columns={"date": 0, "description": 1, "debit": 2, "credit": 3}, kind="pdf:indian-bank",
+        detected_columns={"date": 0, "description": 1, "debit": 2, "credit": 3}, kind=kind,
     )

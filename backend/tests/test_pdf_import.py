@@ -81,3 +81,41 @@ def test_header_and_footer_lines_are_not_transactions(monkeypatch):
     assert "ENDING BALANCE" not in joined
     assert "TOTAL INR" not in joined
     assert "INDIAN BANK" not in joined
+
+
+# Indian Bank's .txt download: the same rows, columns lined up with spaces, a
+# wide preamble, wrapped details indented under the Details column. All names,
+# ids and amounts are made up.
+TXT_STATEMENT = "\n".join([
+    " " * 68 + "Account Statement",
+    "",
+    "             Account Holder Name                    TEST USER                         Account Type          Savings",
+    "",
+    "                       Date              Transaction Details              Debits                 Credits                Balance",
+    "",
+    "                    01 Jun 2026      UPI/CR/111111/TESTUSER /SBIN0          -                 INR 2,500.00           INR 2,500.00",
+    "                                     0000/testuser00@upi/UPI/0000",
+    "                                     XXXXXXXX/Payment from friend",
+    "",
+    "                    03 Jun 2026      Cash Deposit Self                  INR 400.00                   -                 INR 2,100.00",
+    "",
+    "                    12 Jun 2026      CREDIT INTEREST                          -                   INR 7.50              INR 2,107.50",
+    "",
+    "             Ending Balance" + " " * 90 + "INR 2,107.50",
+    "             Total" + " " * 55 + "INR 400.00            INR 2,507.50",
+]).encode("utf-8")
+
+
+def test_txt_statement_reads_like_the_pdf():
+    result = pdf_parser.parse_txt(TXT_STATEMENT)
+    assert [(r.date.isoformat(), r.amount, r.transaction_type) for r in result.rows] == [
+        ("2026-06-01", 2500.00, "Income"), ("2026-06-03", 400.00, "Expense"), ("2026-06-12", 7.50, "Income")]
+    assert "Payment from friend" in result.rows[0].description and result.skipped_rows == 0
+    assert "Ending" not in result.rows[-1].description
+    # The same bank account as the PDF: the import memory is shared.
+    assert result.kind == "pdf:indian-bank"
+
+
+def test_a_txt_that_isnt_a_statement_says_so():
+    with pytest.raises(pdf_parser.PdfParseError, match="text file"):
+        pdf_parser.parse_txt(b"just some notes\nnothing dated here\n")
