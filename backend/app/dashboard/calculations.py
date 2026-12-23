@@ -45,6 +45,17 @@ def moved(session: Session, date_from: Optional[date_type] = None, date_to: Opti
             "moved_out": round(sums.get(TransactionType.expense) or 0.0, 2)}
 
 
+def moved_by_month(session: Session) -> dict[str, dict]:
+    """moved() for every month that has any: {"2026-06": {"moved_in": .., "moved_out": ..}}."""
+    stmt = select(MONTH, Transaction.transaction_type, func.sum(Transaction.amount)).where(
+        Transaction.deleted_at.is_(None), ~NOT_TRANSFER).group_by(MONTH, Transaction.transaction_type)
+    out: dict[str, dict] = {}
+    for month, kind, total in session.execute(stmt):
+        side = out.setdefault(month, {"moved_in": 0.0, "moved_out": 0.0})
+        side["moved_in" if kind == TransactionType.income else "moved_out"] = round(total or 0.0, 2)
+    return out
+
+
 @dataclass
 class Sum:
     """What one category comes to, as income or as money going out."""

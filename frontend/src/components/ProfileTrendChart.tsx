@@ -94,7 +94,7 @@ export function ProfileTrendChart({ trend, profiles }: { trend: ProfileTrends; p
           </Table>
         )}
         <p className="mt-3 text-xs text-muted-foreground">
-          {share && 'Share of each month\'s income that was not spent. A month without income has no point. '}
+          {share && 'Share of each month\'s income, and money moved in from your other profiles, that was kept. A month where nothing came in has no point. '}
           {!sameCurrency && 'Your profiles use different currencies, so only the share saved can be compared. '}
           {form === 'line' && cutOff && 'Months below -100% go off the chart; the table has them. '}
           {form === 'line' && trend.series.length > colors.length && `The chart has the first ${colors.length} profiles; the table has all. `}

@@ -35,11 +35,19 @@ def _own(account: str) -> list[dict]:
     return sorted(registry.tenants_for_account(account), key=lambda u: u["username"].casefold())
 
 
+def _counted(f: dict) -> dict:
+    """Money moved from and to the account's other profiles is neither income
+    nor spending, but it did arrive or leave (as "Left" on the Dashboard):
+    net is what this profile kept, and the share saved is of all that came in."""
+    came_in = f["income"] + f["moved_in"]
+    net = round(f["income"] - f["expenses"] + f["moved_in"] - f["moved_out"], 2)
+    return {**f, "net": net, "savings_rate": round(net / came_in, 4) if came_in else None}
+
+
 def _figures(session: Session, start: Optional[date_type], end: Optional[date_type]) -> dict:
     t = calc.totals(session, start, end)
     return {
-        "income": t["income"], "expenses": t["expenses"], "net": t["net"],
-        "savings_rate": t["savings_rate"] if t["income"] else None,
+        **_counted({k: t[k] for k in ("income", "expenses", "moved_in", "moved_out")}),
         # Money that is still yours: Investments, Savings, and the like.
         "groups": [{k: g[k] for k in ("key", "name", "total")} for g in t["groups"] if not g["counts_as_expense"]],
     }
@@ -62,7 +70,7 @@ def _months(first: str, last: str) -> list[str]:
 def _trend(by_profile: dict[str, dict[str, dict]], range_: str, today: date_type) -> dict:
     """Month by month whatever the range: with one salary a month, the share
     saved in a single day or week says nothing. A profile has no value (None)
-    before its first transaction, nor a share saved without income."""
+    before its first transaction, nor a share saved when nothing came in."""
     now = period_key_for(today)
     started = {name: min(rows) for name, rows in by_profile.items() if rows}
     first = min([now, *started.values()])
@@ -77,13 +85,23 @@ def _trend(by_profile: dict[str, dict[str, dict]], range_: str, today: date_type
         points = [rows.get(m) or (_EMPTY if name in started and m > started[name] else None) for m in months]
         series.append({
             "profile": name,
-            **{k: [p[k] if p else None for p in points] for k in ("income", "expenses", "net")},
-            "savings_rate": [round(p["net"] / p["income"], 4) if p and p["income"] else None for p in points],
+            **{k: [p[k] if p else None for p in points] for k in ("income", "expenses", "net", "savings_rate")},
         })
     return {"months": months, "series": series}
 
 
-_EMPTY = {"income": 0.0, "expenses": 0.0, "net": 0.0}
+def _by_month(session: Session) -> dict[str, dict]:
+    """Each month with anything in it, moved money included: a month with
+    only a transfer in still has a share saved."""
+    flows = {m["period_key"]: m for m in calc.monthly_trend(session)}
+    moved = calc.moved_by_month(session)
+    return {m: _counted({
+        "income": flows.get(m, _EMPTY)["income"], "expenses": flows.get(m, _EMPTY)["expenses"],
+        **moved.get(m, {"moved_in": 0.0, "moved_out": 0.0}),
+    }) for m in sorted({*flows, *moved})}
+
+
+_EMPTY = _counted({"income": 0.0, "expenses": 0.0, "moved_in": 0.0, "moved_out": 0.0})
 
 
 @router.get("")
@@ -103,7 +121,7 @@ def account_view(range: str = "this_month", account: str = fastapi.Depends(logge
                 # What its tracked accounts hold now; None when none is (it records only some of its money).
                 "balance": balances.total_now(session),
             })
-            by_month[user["username"]] = {m["period_key"]: m for m in calc.monthly_trend(session)}
+            by_month[user["username"]] = _by_month(session)
             shown = currency.get(session).shown
             moved += [{**f, "currency": shown} for f in transfers.flows(session, user["username"], start, end) if f["to"] in own]
     return {"account": account, "profiles": rows, "trend": _trend(by_month, range, today),

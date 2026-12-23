@@ -333,3 +333,25 @@ def test_a_short_dashboard_tab_has_room_for_its_charts(session):
     sheets = FakeGoogleSheetsService()
     regenerate_dashboard(session, sheets, "sheet")  # raised like Google before
     assert sheets.row_counts[sheets.sheets["Dashboard"]] >= 49 + 18
+
+
+def test_all_profiles_counts_money_moved_in_and_out(two):
+    """As "Left" on the Dashboard: never income or spending, but kept or gone."""
+    from app.api.account_view import account_view
+    day = date.today()
+    add("Asha-HDFC", "Salary", 10000, IN, "Income", day)
+    add("Asha-HDFC", "Shoes", 2000, OUT, "Shopping", day)
+    out = add("Asha-HDFC", "To SBI", 3000, OUT, "Other", day)
+    into = add("Asha-SBI", "From HDFC", 3000, IN, "Income", day)
+    add("Asha-SBI", "Groceries", 1000, OUT, "Shopping", day)
+    run("Asha-HDFC", transfers.mark, out, "Asha-SBI", into)
+
+    view = account_view(range="all_time", account="Asha")
+    cards = {p["name"]: p for p in view["profiles"]}
+    figures = lambda p: (p["income"], p["expenses"], p["moved_in"], p["moved_out"], p["net"], p["savings_rate"])
+    assert figures(cards["Asha-HDFC"]) == (10000, 2000, 0, 3000, 5000, 0.5)
+    assert figures(cards["Asha-SBI"]) == (0, 1000, 3000, 0, 2000, 0.6667)  # no income, still a share saved
+    month = view["trend"]["months"].index(f"{day.year:04d}-{day.month:02d}")
+    series = {s["profile"]: s for s in view["trend"]["series"]}
+    assert (series["Asha-HDFC"]["net"][month], series["Asha-HDFC"]["savings_rate"][month]) == (5000, 0.5)
+    assert (series["Asha-SBI"]["net"][month], series["Asha-SBI"]["savings_rate"][month]) == (2000, 0.6667)

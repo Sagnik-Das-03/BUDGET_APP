@@ -723,8 +723,12 @@ export interface SyncConfig {
 export interface ProfileFigures {
   income: number;
   expenses: number;
+  /** From and to the account's other profiles: neither income nor spending. */
+  moved_in: number;
+  moved_out: number;
+  /** What it kept: income - expenses + moved in - moved out. */
   net: number;
-  /** Null without income. */
+  /** Of income and money moved in; null when nothing came in. */
   savings_rate: number | null;
   /** Money that is still yours: Investments, Savings, and the like. */
   groups: { key: string; name: string; total: number }[];

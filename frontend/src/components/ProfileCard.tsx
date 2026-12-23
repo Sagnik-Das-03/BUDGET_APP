@@ -34,11 +34,14 @@ function Row({ label, now, before, p, upIsBad = false, net = false }: {
 }
 
 /** One profile's own figures. `groups`: the rows every card has, so that they line up. */
-export function ProfileCard({ p, color, best, groups }: {
+export function ProfileCard({ p, color, best, groups, moves }: {
   p: ProfileOverview; color?: string; best: boolean; groups: { key: string; name: string }[];
+  /** Whether any card has money moved in or out, so that the rows line up. */
+  moves: { in: boolean; out: boolean };
 }) {
   // Nothing at all back then is no comparison.
-  const before = p.before && (p.before.income || p.before.expenses || p.before.groups.some((g) => g.total)) ? p.before : null;
+  const before = p.before && (p.before.income || p.before.expenses || p.before.moved_in || p.before.moved_out
+    || p.before.groups.some((g) => g.total)) ? p.before : null;
   const points = p.savings_rate !== null && before && before.savings_rate !== null
     ? Math.round((p.savings_rate - before.savings_rate) * 100) : 0;
   const total = (of: { key: string; total: number }[], key: string) => of.find((g) => g.key === key)?.total ?? 0;
@@ -55,11 +58,13 @@ export function ProfileCard({ p, color, best, groups }: {
           <span className="text-2xl font-semibold">{p.savings_rate === null ? '–' : fmtPct(p.savings_rate)}</span>
           {points !== 0 && <Change up={points > 0} good={points > 0} by={`${Math.abs(points)} ${Math.abs(points) === 1 ? 'point' : 'points'}`} />}
         </div>
-        <div className="text-xs text-muted-foreground">{p.savings_rate === null ? 'No income in this period' : 'of income saved'}</div>
+        <div className="text-xs text-muted-foreground">{p.savings_rate === null ? 'Nothing came in this period' : p.moved_in ? 'of income and money moved in, saved' : 'of income saved'}</div>
       </div>
       <dl className="flex flex-col gap-2 text-sm">
         <Row label="Income" now={p.income} before={before?.income} p={p} />
         <Row label="Expenses" now={p.expenses} before={before?.expenses} p={p} upIsBad />
+        {moves.in && <Row label="Moved in" now={p.moved_in} before={before?.moved_in} p={p} />}
+        {moves.out && <Row label="Moved out" now={p.moved_out} before={before?.moved_out} p={p} upIsBad />}
         {groups.map((g) => (
           <Row key={g.key} label={g.name} now={total(p.groups, g.key)} before={before ? total(before.groups, g.key) : undefined} p={p} />
         ))}

@@ -32,6 +32,12 @@ function usedGroups(profiles: ProfileOverview[]) {
   return [...used.values()];
 }
 
+/** Moved in or out, if any profile moved money now or before: shown on every card, so they line up. */
+function usedMoves(profiles: ProfileOverview[]) {
+  const all = profiles.flatMap((p) => [p, ...(p.before ? [p.before] : [])]);
+  return { in: all.some((f) => f.moved_in > 0), out: all.some((f) => f.moved_out > 0) };
+}
+
 export function AccountView() {
   const { readOnly, has } = useCapabilities();
   const colors = profileColors(useIsDark());
@@ -42,6 +48,7 @@ export function AccountView() {
   const profiles = view.data?.profiles ?? [];
   const best = savesMost(profiles);
   const groups = usedGroups(profiles);
+  const moves = usedMoves(profiles);
 
   return (
     <div>
@@ -60,7 +67,7 @@ export function AccountView() {
         <div className="flex flex-col gap-4">
           {profiles.length === 0 && <Card><CardContent className="text-sm text-muted-foreground">This account has no profiles yet.</CardContent></Card>}
           <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))] gap-4">
-            {profiles.map((p, i) => <ProfileCard key={p.name} p={p} color={colors[i]} best={p.name === best} groups={groups} />)}
+            {profiles.map((p, i) => <ProfileCard key={p.name} p={p} color={colors[i]} best={p.name === best} groups={groups} moves={moves} />)}
           </div>
           {profiles.length === 1 && <p className="text-sm text-muted-foreground">With a second profile in this account, the two are compared here.</p>}
           {profiles.length > 0 && <ProfileTrendChart trend={view.data.trend} profiles={profiles} />}

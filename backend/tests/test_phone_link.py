@@ -582,7 +582,7 @@ def test_what_a_period_is_compared_with(range_, today, expected):
 
 
 def test_how_far_back_the_trend_goes():
-    old = {"p": {"2024-05": {"income": 1, "expenses": 0, "net": 1}}}
+    old = {"p": {"2024-05": account_view._counted({"income": 1, "expenses": 0, "moved_in": 0, "moved_out": 0})}}
     months = {r: account_view._trend(old, r, date(2026, 3, 10))["months"] for r in ("this_week", "this_month", "this_year", "all_time")}
     assert (months["this_month"][0], len(months["this_month"])) == ("2025-04", 12) and months["this_week"] == months["this_month"]
     assert months["this_year"] == ["2026-01", "2026-02", "2026-03"]
