@@ -177,3 +177,35 @@ def test_guessing_is_stopped(shared):
     # This computer never is.
     assert {Device(HERE).login("Ravi", "wrong") for _ in range(30)} == {403}
     assert Device(HERE).login("Ravi", "ravi-pw") == 200
+
+
+def test_no_password_yet_opens_nothing_for_other_devices(shared):
+    """Admin, a profile or an account without a password: open on this
+    computer only, also for the routes that change passwords or delete."""
+    registry.add_account("Guest", None)
+    registry.add_account("New", "password")
+    ravi = Device(PHONE)
+    assert ravi.login("Ravi", "ravi-pw") == 200
+    assert ravi.call("DELETE", "/api/users/Asha-SBI", {"admin_password": None})[0] == 403
+    assert registry.exists("Asha-SBI") and (db._db_path_for("Asha-SBI.db")).exists()
+    assert ravi.call("POST", "/api/users/admin/set_password", {"new_password": "taken"})[0] == 403
+    assert ravi.call("POST", "/api/account/Guest/set_password", {"new_password": "taken"})[0] == 403
+    assert ravi.call("POST", "/api/account/New/set_password",
+                     {"old_password": "password", "new_password": "taken"})[0] == 403
+    assert not registry.has_password("admin")
+    # Wrong guesses at a real password are limited like at login.
+    registry.set_password("admin", "admin-pw")
+    for i in range(one_login.MAX_PER_DEVICE):
+        assert ravi.call("DELETE", "/api/users/Asha-SBI", {"admin_password": f"guess{i}"})[0] == 403
+    assert ravi.call("DELETE", "/api/users/Asha-SBI", {"admin_password": "admin-pw"})[0] == 429
+    # This computer keeps "no password yet = open".
+    assert Device(HERE).call("POST", "/api/account/Guest/set_password", {"new_password": "guest-pw"})[0] == 200
+
+
+def test_the_page_never_serves_files_outside_the_build(shared):
+    if not main.FRONTEND_DIST.is_dir():
+        pytest.skip("no frontend build")
+    secret = main.FRONTEND_DIST.parent.parent / "backend" / "requirements.txt"
+    for path in ("/../../backend/requirements.txt", "/" + secret.resolve().as_posix()):
+        status, body = Device(PHONE).call("GET", path)
+        assert status == 200 and b"fastapi" not in body and b"<html" in body.lower(), path

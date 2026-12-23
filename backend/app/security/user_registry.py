@@ -1,8 +1,11 @@
+import functools
 import hashlib
 import hmac
 import json
+import os
 import re
 import secrets
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Optional
@@ -20,6 +23,23 @@ _LEGACY_JSON_PATH = BASE_DIR / "data" / "users_registry.json"
 _USERNAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 _PBKDF2_ITERATIONS = 200_000
 ADMIN_USERNAME = "admin"
+
+
+# Every change reads the whole file, edits it and writes it back, from
+# request threads and from Sheets sync alike: one at a time, or one of two
+# changes is lost. Reads take it too, so a write never replaces the file
+# while this process has it open (Windows refuses that).
+_lock = threading.RLock()
+
+
+def _writes(method):
+    """A method that changes the registry: its read, edit and write happen
+    under the lock, as one step."""
+    @functools.wraps(method)
+    def locked(self, *args, **kwargs):
+        with _lock:
+            return method(self, *args, **kwargs)
+    return locked
 
 
 def _hash_password(password: str) -> str:
@@ -69,6 +89,10 @@ class UserRegistry:
         return self.path.exists() or (self.path == REGISTRY_PATH and _LEGACY_JSON_PATH.exists())
 
     def _load(self) -> dict:
+        with _lock:
+            return self._read()
+
+    def _read(self) -> dict:
         if not self.path.exists():
             if self.path == REGISTRY_PATH and _LEGACY_JSON_PATH.exists():
                 # One-time migration from this file's old JSON format - load
@@ -88,8 +112,17 @@ class UserRegistry:
         return data
 
     def _save(self, data: dict) -> None:
+        """Written next to it, then swapped in: a crash or power cut midway
+        leaves the old file whole, never an empty one (which meant every
+        profile gone from the app, its data in files nobody could name)."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True))
+        tmp = self.path.with_name(self.path.name + ".tmp")
+        with _lock:
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write(yaml.safe_dump(data, sort_keys=False, allow_unicode=True))
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, self.path)
 
     def list_users(self) -> list[dict]:
         return self._load()["users"]
@@ -138,6 +171,7 @@ class UserRegistry:
             return True
         return _verify_password(password, u["password_hash"])
 
+    @_writes
     def set_password(self, username: str, password: str) -> None:
         data = self._load()
         for u in data["users"]:
@@ -147,6 +181,7 @@ class UserRegistry:
                 return
         raise ValueError(f"User {username!r} not found")
 
+    @_writes
     def clear_password(self, username: str) -> None:
         """Removes a user's password entirely, putting that profile back to
         the default "open" state (see verify_password's docstring above).
@@ -167,6 +202,7 @@ class UserRegistry:
         if not _USERNAME_RE.match(username):
             raise ValueError("Username must be 1-32 letters, digits, underscores or hyphens")
 
+    @_writes
     def add_user(self, username: str, db_file: str, password: Optional[str] = None) -> None:
         self.validate_username(username)
         data = self._load()
@@ -180,6 +216,7 @@ class UserRegistry:
             data["active"] = username
         self._save(data)
 
+    @_writes
     def restore_entry(self, entry: dict) -> None:
         """Re-adds a user entry EXACTLY as given, including an already-
         hashed password_hash - for disaster recovery only (see
@@ -197,6 +234,7 @@ class UserRegistry:
             data["active"] = username
         self._save(data)
 
+    @_writes
     def rename_user(self, old_username: str, new_username: str) -> None:
         """Changes only the display name - db_file is an opaque identifier
         (see app/api/users.py's create_user(), which no longer derives it
@@ -219,6 +257,7 @@ class UserRegistry:
             data["active"] = new_username
         self._save(data)
 
+    @_writes
     def set_tags(self, username: str, tags: list[str]) -> None:
         """Free-form labels (e.g. "family", "work") purely for your own
         organization in the Admin page - never read by any matching/
@@ -238,6 +277,7 @@ class UserRegistry:
                 return
         raise ValueError(f"User {username!r} not found")
 
+    @_writes
     def set_spreadsheet_id(self, username: str, spreadsheet_id: str) -> None:
         """Denormalized copy of this user's spreadsheet id - the real source
         of truth is their own app_settings row (see app/sync/scheduler.py's
@@ -256,6 +296,7 @@ class UserRegistry:
                 return
         raise ValueError(f"User {username!r} not found")
 
+    @_writes
     def set_active(self, username: str) -> None:
         data = self._load()
         if not any(u["username"] == username for u in data["users"]):
@@ -263,6 +304,7 @@ class UserRegistry:
         data["active"] = username
         self._save(data)
 
+    @_writes
     def remove_user(self, username: str) -> None:
         data = self._load()
         if not any(u["username"] == username for u in data["users"]):
@@ -299,6 +341,7 @@ class UserRegistry:
         deliberately need to see it anyway."""
         return self.get_account(username) is not None
 
+    @_writes
     def add_account(self, username: str, password: Optional[str] = None) -> None:
         self.validate_username(username)
         data = self._load()
@@ -322,6 +365,7 @@ class UserRegistry:
             return True
         return _verify_password(password, a["password_hash"])
 
+    @_writes
     def set_account_password(self, username: str, password: str) -> None:
         data = self._load()
         for a in data["accounts"]:
@@ -331,6 +375,7 @@ class UserRegistry:
                 return
         raise ValueError(f"Account {username!r} not found")
 
+    @_writes
     def rename_account(self, old_username: str, new_username: str) -> None:
         """Every tenant's own `account` field is a plain username string, not
         a stable id - renaming the account without also rewriting those
@@ -353,6 +398,7 @@ class UserRegistry:
                 u["account"] = new_username
         self._save(data)
 
+    @_writes
     def soft_delete_account(self, username: str) -> None:
         """Marks the account deleted (hidden from login/the switcher/account
         listings - see list_accounts/get_account/account_exists above) but
@@ -371,6 +417,7 @@ class UserRegistry:
                 return
         raise ValueError(f"Account {username!r} not found")
 
+    @_writes
     def restore_account(self, username: str) -> None:
         data = self._load()
         for a in data["accounts"]:
@@ -380,6 +427,7 @@ class UserRegistry:
                 return
         raise ValueError(f"Account {username!r} not found")
 
+    @_writes
     def remove_account(self, username: str) -> None:
         """Removes the Account entry itself only - the caller is responsible
         for first removing (or reassigning) every tenant it owns (see
@@ -399,6 +447,7 @@ class UserRegistry:
     def tenants_for_account(self, account_username: str) -> list[dict]:
         return [u for u in self.list_users() if u.get("account") == account_username]
 
+    @_writes
     def set_tenant_account(self, username: str, account_username: str) -> None:
         """One-time assignment (the tenant migration below, or a future
         "move this profile under an account" admin action) - clears any
@@ -414,6 +463,7 @@ class UserRegistry:
                 return
         raise ValueError(f"User {username!r} not found")
 
+    @_writes
     def ensure_admin_exists(self) -> bool:
         """First-run bootstrap: if the registry doesn't exist yet, a brand
         new install starts with just the `admin` profile, active - admin has

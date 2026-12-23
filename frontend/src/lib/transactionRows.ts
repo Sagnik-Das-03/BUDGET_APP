@@ -1,5 +1,6 @@
 // What the Transactions page and its pieces share: the rows being typed in,
 // the row being edited, the filters sent to the server and the totals line.
+import { todayValue } from './dates';
 import type { Category, Transaction, ViewFilters } from './types';
 
 export const SYNC_VARIANT: Record<string, 'default' | 'secondary' | 'destructive' | 'outline'> = {
@@ -34,7 +35,7 @@ export interface NewRow {
 }
 export function emptyRow(): NewRow {
   return {
-    id: nextRowId++, date: new Date().toISOString().slice(0, 10), description: '', amount: '',
+    id: nextRowId++, date: todayValue(), description: '', amount: '',
     transaction_type: 'Expense', category: '', account: '',  // blank = the default account (server decides)
   };
 }

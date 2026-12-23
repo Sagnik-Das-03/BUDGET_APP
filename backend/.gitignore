@@ -10,6 +10,7 @@ data/*.db
 data/*.db-journal
 data/*.bak
 data/*.yaml
+data/*.tmp
 data/credentials/*.enc
 data/.account_session_secret
 data/.credentials_key

@@ -5,7 +5,7 @@ from typing import NamedTuple, Optional
 
 from sqlalchemy.orm import Session
 
-from app.core.db import create_empty_db, session_for
+from app.core.db import session_for
 from app.repositories.app_settings import AppSettingRepository
 from app.security.user_registry import registry
 
@@ -87,7 +87,6 @@ def for_new_profile(account: str) -> Currency:
     """The one all of the account's profiles use, if they agree."""
     used = set()
     for user in registry.tenants_for_account(account):
-        create_empty_db(user["db_file"])  # one saved by an older version may lack newer tables
         with session_for(user["db_file"]) as session:
             used.add(get(session))
     return used.pop() if len(used) == 1 else CURRENCIES[DEFAULT]

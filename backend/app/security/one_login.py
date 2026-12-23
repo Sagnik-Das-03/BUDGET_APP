@@ -45,6 +45,7 @@ MAX_PER_NAME, NAME_WINDOW = 20, 900
 
 _other_device: ContextVar[bool] = ContextVar("other_device", default=False)
 _profile_token: ContextVar[Optional[str]] = ContextVar("profile_token", default=None)
+_host: ContextVar[Optional[str]] = ContextVar("host", default=None)
 
 
 def applies() -> bool:
@@ -84,12 +85,18 @@ def begin(host: Optional[str], cookies: dict) -> bool:
     the length of the request (ContextVars, copied into route threads)."""
     other = applies() and not trusted(host)
     _other_device.set(other)
+    _host.set(host)
     _profile_token.set(cookies.get(PROFILE_COOKIE) if other else None)
     return other
 
 
 def other_device() -> bool:
     return _other_device.get()
+
+
+def host() -> Optional[str]:
+    """The address this request came from."""
+    return _host.get()
 
 
 def request_profile() -> Optional[str]:

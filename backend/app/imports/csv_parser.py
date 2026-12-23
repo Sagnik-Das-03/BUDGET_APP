@@ -76,14 +76,39 @@ def _decode(content: bytes) -> str:
     return content.decode("utf-8", errors="replace")
 
 
-def _try_parse_date(value: str) -> Optional[date_type]:
+def _try_parse_date(value: str, formats: list[str] = DATE_FORMATS) -> Optional[date_type]:
     value = value.strip()
-    for fmt in DATE_FORMATS:
+    for fmt in formats:
         try:
             return datetime.strptime(value, fmt).date()
         except ValueError:
             continue
     return None
+
+
+def _date_format(cells: list[str]) -> list[str]:
+    """One date order for the whole file. Tried row by row, a US file mixes
+    them: 12/05 would be read as 12 May but 12/25 as 25 December. The first
+    format that reads every date in the table wins; day/month first."""
+    dates = []
+    for cell in cells:
+        if _try_parse_date(cell) is None:
+            break  # the footer, as in parse_csv
+        dates.append(cell.strip())
+    for fmt in DATE_FORMATS:
+        if all(_try_parse_date(d, [fmt]) for d in dates):
+            return [fmt]
+    return DATE_FORMATS
+
+
+def _money(cell: str) -> Optional[float]:
+    """A positive amount, or None for blank, "-", "0.00" or not a number:
+    many banks fill the unused Debit/Credit cell with 0.00 or a dash."""
+    try:
+        value = float(cell.strip().replace(",", ""))
+    except ValueError:
+        return None
+    return value if value > 0 else None
 
 
 def _clean_description(raw: str) -> str:
@@ -134,6 +159,9 @@ def parse_csv(content: bytes) -> ParseResult:
         raise CsvParseError("The file is empty.")
 
     header_idx, cols = _find_header(all_rows)
+    formats = _date_format([
+        r[cols["date"]] if cols["date"] < len(r) else "" for r in all_rows[header_idx + 1:]
+        if r and any(c.strip() for c in r)])
 
     rows: list[ParsedRow] = []
     skipped = 0
@@ -143,7 +171,7 @@ def parse_csv(content: bytes) -> ParseResult:
 
         date_idx = cols["date"]
         date_cell = row[date_idx] if date_idx < len(row) else ""
-        parsed_date = _try_parse_date(date_cell)
+        parsed_date = _try_parse_date(date_cell, formats)
         if parsed_date is None:
             # First row whose date cell doesn't parse - the footer/disclaimer
             # block has begun. Stop rather than treating trailing noise as data.
@@ -157,15 +185,12 @@ def parse_csv(content: bytes) -> ParseResult:
 
         if "debit" in cols and "credit" in cols:
             debit_idx, credit_idx = cols["debit"], cols["credit"]
-            debit_raw = row[debit_idx].strip().replace(",", "") if debit_idx < len(row) else ""
-            credit_raw = row[credit_idx].strip().replace(",", "") if credit_idx < len(row) else ""
-            try:
-                if debit_raw:
-                    amount, txn_type = float(debit_raw), "Expense"
-                elif credit_raw:
-                    amount, txn_type = float(credit_raw), "Income"
-            except ValueError:
-                pass
+            debit = _money(row[debit_idx]) if debit_idx < len(row) else None
+            credit = _money(row[credit_idx]) if credit_idx < len(row) else None
+            if debit:
+                amount, txn_type = debit, "Expense"
+            elif credit:
+                amount, txn_type = credit, "Income"
         elif "amount" in cols:
             amount_idx = cols["amount"]
             amount_raw = row[amount_idx].strip().replace(",", "") if amount_idx < len(row) else ""
