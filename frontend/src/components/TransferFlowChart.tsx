@@ -5,6 +5,7 @@ import { fmtMoney } from '../lib/format';
 import { profileColors } from '../lib/profileColors';
 import type { ProfileOverview, TransferFlow } from '../lib/types';
 import { ChartTypeToggle } from './ChartTypeToggle';
+import { TransferArrows } from './TransferArrows';
 import { useLocalStorage } from '../lib/useLocalStorage';
 import { useIsDark } from '@/lib/useIsDark';
 import { chartTheme } from '@/lib/chartTheme';
@@ -15,11 +16,12 @@ const ROW = 56; // height per profile in the taller column
 const HEAD = 30; // the Sent and Received headings above the columns
 const SIDE = 140; // room for the labels beside each column
 const SIDE_NARROW = 104; // the same on a phone
+const FORMS = [{ type: 'arrows', label: 'Arrows' }, { type: 'flow', label: 'Flow' }, { type: 'table', label: 'Table' }];
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const plural = (n: number) => `${n} transfer${n === 1 ? '' : 's'}`;
 
-/** Money moved between the account's profiles in the period: senders on the
- *  left, receivers on the right, each band as wide as the money and shading
+/** Money moved between the account's profiles in the period. First as arrows
+ *  (TransferArrows), where money passed along, A to B to C, reads too. As a flow: senders on the left, receivers on the right, each band as wide as the money and shading
  *  from the sender's colour into the receiver's, so it reads which way the
  *  money went. Each profile keeps the colour of its card. As a table too; only as a table when the
  *  profiles keep different currencies, since widths couldn't be compared. */
@@ -28,29 +30,33 @@ export function TransferFlowChart({ flows, profiles }: { flows: TransferFlow[]; 
   const t = chartTheme(isDark);
   const colors = profileColors(isDark);
   const sameCurrency = new Set(profiles.map((p) => p.currency.code)).size === 1;
-  const [chosen, setChosen] = useLocalStorage('account.transfers.form', 'flow', { shared: true });
-  const form = sameCurrency ? chosen : 'table';
+  const [chosen, setChosen] = useLocalStorage('account.transfers.view', 'arrows', { shared: true });
+  const form = !sameCurrency ? 'table' : FORMS.some((f) => f.type === chosen) ? chosen : 'arrows';
   const colorOf = (name: string) => colors[profiles.findIndex((p) => p.name === name)] ?? t.muted;
 
   const side = window.innerWidth < 640 ? SIDE_NARROW : SIDE;
   const senders = [...new Set(flows.map((f) => f.from))];
   const receivers = [...new Set(flows.map((f) => f.to))];
+  const sum = (key: 'from' | 'to', name: string) => flows.filter((f) => f[key] === name).reduce((s, f) => s + f.total, 0);
+  const money = (v: number) => fmtMoney(v, flows[0]?.currency);
+  const edgeTip = (f: TransferFlow) => `${esc(f.from)} → ${esc(f.to)}<br/><b>${money(f.total)}</b> in ${plural(f.count)}<br/>`
+    + f.items.map((i) => `<span style="color:${t.muted}">${i.date}</span> ${esc(i.description)} ${money(i.amount)}`).join('<br/>')
+    + (f.count > f.items.length ? `<br/><span style="color:${t.muted}">and ${f.count - f.items.length} more</span>` : '');
+  const tooltip = { trigger: 'item' as const, confine: true, backgroundColor: t.tooltipBg, borderColor: t.tooltipBorder, textStyle: { color: t.text } };
+
+  // Only the profiles that moved money, in the cards' order.
+  const ringNames = profiles.map((p) => p.name).filter((n) => flows.some((f) => f.from === n || f.to === n));
+  const nodeTip = (n: string) => `${esc(n)}<br/>Moved out <b>${money(sum('from', n))}</b><br/>Moved in <b>${money(sum('to', n))}</b>`;
+
   const option = useMemo<EChartsOption>(() => {
-    const sum = (key: 'from' | 'to', name: string) => flows.filter((f) => f[key] === name).reduce((s, f) => s + f.total, 0);
-    const money = (v: number) => fmtMoney(v, flows[0]?.currency);
     return {
       backgroundColor: 'transparent',
       textStyle: { color: t.text },
       tooltip: {
-        trigger: 'item', confine: true, backgroundColor: t.tooltipBg, borderColor: t.tooltipBorder, textStyle: { color: t.text },
+        ...tooltip,
         formatter: (p: unknown) => {
           const { dataType, data } = p as { dataType: string; data: { flow?: TransferFlow; side?: 'from' | 'to'; profile?: string } };
-          if (dataType === 'edge' && data.flow) {
-            const f = data.flow;
-            return `${esc(f.from)} → ${esc(f.to)}<br/><b>${money(f.total)}</b> in ${plural(f.count)}<br/>`
-              + f.items.map((i) => `<span style="color:${t.muted}">${i.date}</span> ${esc(i.description)} ${money(i.amount)}`).join('<br/>')
-              + (f.count > f.items.length ? `<br/><span style="color:${t.muted}">and ${f.count - f.items.length} more</span>` : '');
-          }
+          if (dataType === 'edge' && data.flow) return edgeTip(data.flow);
           return data.profile ? `${esc(data.profile)}<br/>${data.side === 'from' ? 'Moved out' : 'Moved in'} <b>${money(sum(data.side!, data.profile))}</b>` : '';
         },
       },
@@ -88,18 +94,21 @@ export function TransferFlowChart({ flows, profiles }: { flows: TransferFlow[]; 
           <CardTitle className="text-sm font-semibold">Money moved between profiles</CardTitle>
           {flows.length > 0 && (
             <p className="mt-1 text-xs text-muted-foreground">
-              {sameCurrency ? 'Each band runs from the profile that sent the money to the one that got it; the wider, the more. Hover for the transfers.'
-                : 'The profiles keep different currencies, so each amount is in the sending profile’s.'}
+              {!sameCurrency ? 'The profiles keep different currencies, so each amount is in the sending profile’s.' : form === 'arrows' ? 'Each arrow points from the profile that sent the money to the one that got it; the thicker, the more. Hover for the transfers.' : 'Each band runs from the profile that sent the money to the one that got it; the wider, the more. Hover for the transfers.'
+}
             </p>
           )}
         </div>
         {flows.length > 0 && sameCurrency && (
-          <ChartTypeToggle value={form} onChange={setChosen} options={[{ type: 'flow', label: 'Flow' }, { type: 'table', label: 'Table' }]} />
+          <ChartTypeToggle value={form} onChange={setChosen} options={FORMS} />
         )}
       </CardHeader>
       <CardContent>
         {flows.length === 0 ? (
           <p className="text-sm text-muted-foreground">No transfers in this period. Mark one with ⇄ on the Transactions page.</p>
+        ) : form === 'arrows' ? (
+          <TransferArrows flows={flows} names={ringNames} colorOf={colorOf} money={money} theme={t}
+            tip={{ flow: edgeTip, node: nodeTip }} />
         ) : form === 'flow' ? (
           <ReactECharts option={option} className="w-full" style={{ height: Math.max(senders.length, receivers.length) * ROW + HEAD + 8 }} notMerge />
         ) : (

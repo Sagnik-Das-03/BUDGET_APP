@@ -23,6 +23,7 @@ import { showCurrency } from './lib/format';
 import { hasPassedLoginGate } from './lib/loginGate';
 import { useCapabilities } from './lib/useCapabilities';
 import { ModeToggle } from './components/ModeToggle';
+import { useNumbersShown } from './lib/numbers';
 
 // Admin has no nav link to any of these, but the routes still exist - guard
 // them directly so typing/pasting a URL (or a stale tab) can't land the
@@ -68,6 +69,9 @@ function AppShell() {
   const isAdmin = users.data?.some((u) => u.is_active && u.is_admin) ?? false;
 
   const currency = useQuery({ queryKey: ['currency'], queryFn: api.getCurrency, retry: false });
+  // Amounts are written as they render (lib/format.ts): showing or hiding
+  // them redraws the page, as a new currency does.
+  const numbersShown = useNumbersShown();
   if (currency.data) showCurrency(currency.data);
 
   // /login is a standalone, full-screen page - just the theme toggle, no
@@ -104,8 +108,9 @@ function AppShell() {
           top-right content (e.g. Transactions' "Edits locked" toggle)
           would otherwise visually collide with it. */}
       {/* Keyed, because charts and other memoised parts would keep the old
-          symbol. Waits for the first answer, so no amount shows the wrong one. */}
-      <main key={currency.data?.code} className="min-w-0 flex-1 px-4 pb-8 pt-20 md:px-6 md:pt-16">
+          symbol, or an amount after the eye hid it. Waits for the first answer,
+          so no amount shows the wrong symbol. */}
+      <main key={`${currency.data?.code}:${numbersShown}`} className="min-w-0 flex-1 px-4 pb-8 pt-20 md:px-6 md:pt-16">
         <div className="mx-auto max-w-6xl">
           {!currency.isPending && <Routes>
             <Route path="/" element={<RequireLoginGate><RequireNonAdmin><Dashboard /></RequireNonAdmin></RequireLoginGate>} />

@@ -1,4 +1,5 @@
 import type { Currency, KpiFormat } from './types';
+import { MASK, numbersHidden } from './numbers';
 
 // The open profile's currency (Settings). Set by App before anything below it
 // renders, so most amounts stay a plain function call. Pages that list other
@@ -33,6 +34,7 @@ export function currencySymbol(): string {
 
 // The minus goes before the symbol, and never in front of a rounded-off zero.
 function money(v: number | null | undefined, options: Intl.NumberFormatOptions, currency?: Currency | null): string {
+  if (numbersHidden()) return MASK;
   const used = currency ?? shown;
   const n = Number(v || 0);
   const digits = Math.abs(n).toLocaleString(groupingOf(used), options);
@@ -47,7 +49,9 @@ const STEPS: [number, string][] = [[1e9, 'B'], [1e6, 'M'], [1e3, 'k']];
 const INDIAN_STEPS: [number, string][] = [[1e7, 'Cr'], [1e5, 'L'], [1e3, 'k']];
 
 /** Rounded, for a chart's axis: ₹1.5L, $20k. */
+/** For chart axes: nothing at all while numbers are hidden. */
 export function fmtMoneyShort(v: number): string {
+  if (numbersHidden()) return '';
   const [size, unit] = (groupingOf(shown) === 'en-IN' ? INDIAN_STEPS : STEPS).find(([s]) => Math.abs(v) >= s) ?? [1, ''];
   return money(v / size, { maximumFractionDigits: 1 }) + unit;
 }
