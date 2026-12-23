@@ -48,6 +48,8 @@ edit too. An Android app shows the same dashboard on your phone.
 - Money moved between two of your profiles can be marked as a transfer: it shows
   as moved out of one and into the other, not as spending and income
   ([transfers](docs/design.md#transfers-between-profiles)).
+- One transaction can be split into parts with their own categories, and put
+  back as one ([split transactions](docs/design.md#split-transactions)).
 - Two-way Google Sheets sync per profile, with report tabs: one for
   the current month, one per year for the months before it, and summaries.
 - `admin` only manages accounts and has no money data of its own.

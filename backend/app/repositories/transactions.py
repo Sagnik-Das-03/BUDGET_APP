@@ -322,7 +322,12 @@ class TransactionRepository:
             Transaction.deleted_at.is_(None),
         )
         candidates = list(self.session.scalars(stmt))
-        return [t for t in candidates if abs(t.amount - amount) < 0.01]
+        # A row split into parts still matches the amount on the bank's statement.
+        from app.models.splits import SplitLink
+        before = dict(self.session.execute(select(SplitLink.transaction_id, SplitLink.original_amount).where(
+            SplitLink.transaction_id.in_([t.transaction_id for t in candidates]),
+            SplitLink.split_of == SplitLink.transaction_id)).all()) if candidates else {}
+        return [t for t in candidates if abs(before.get(t.transaction_id, t.amount) - amount) < 0.01]
 
     # ---------- app-side writes (source="app") ----------
 
