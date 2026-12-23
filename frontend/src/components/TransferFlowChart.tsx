@@ -1,32 +1,38 @@
 import ReactECharts from 'echarts-for-react';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import type { EChartsOption } from 'echarts';
 import { fmtMoney } from '../lib/format';
 import { profileColors } from '../lib/profileColors';
 import type { ProfileOverview, TransferFlow } from '../lib/types';
 import { ChartTypeToggle } from './ChartTypeToggle';
+import { useLocalStorage } from '../lib/useLocalStorage';
 import { useIsDark } from '@/lib/useIsDark';
 import { chartTheme } from '@/lib/chartTheme';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 const ROW = 56; // height per profile in the taller column
+const HEAD = 30; // the Sent and Received headings above the columns
+const SIDE = 140; // room for the labels beside each column
+const SIDE_NARROW = 104; // the same on a phone
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const plural = (n: number) => `${n} transfer${n === 1 ? '' : 's'}`;
 
 /** Money moved between the account's profiles in the period: senders on the
- *  left, receivers on the right, each band as wide as the money. Each profile
- *  keeps the colour of its card. As a table too; only as a table when the
+ *  left, receivers on the right, each band as wide as the money and shading
+ *  from the sender's colour into the receiver's, so it reads which way the
+ *  money went. Each profile keeps the colour of its card. As a table too; only as a table when the
  *  profiles keep different currencies, since widths couldn't be compared. */
 export function TransferFlowChart({ flows, profiles }: { flows: TransferFlow[]; profiles: ProfileOverview[] }) {
   const isDark = useIsDark();
   const t = chartTheme(isDark);
   const colors = profileColors(isDark);
   const sameCurrency = new Set(profiles.map((p) => p.currency.code)).size === 1;
-  const [chosen, setChosen] = useState('flow');
+  const [chosen, setChosen] = useLocalStorage('account.transfers.form', 'flow', { shared: true });
   const form = sameCurrency ? chosen : 'table';
   const colorOf = (name: string) => colors[profiles.findIndex((p) => p.name === name)] ?? t.muted;
 
+  const side = window.innerWidth < 640 ? SIDE_NARROW : SIDE;
   const senders = [...new Set(flows.map((f) => f.from))];
   const receivers = [...new Set(flows.map((f) => f.to))];
   const option = useMemo<EChartsOption>(() => {
@@ -48,19 +54,24 @@ export function TransferFlowChart({ flows, profiles }: { flows: TransferFlow[]; 
           return data.profile ? `${esc(data.profile)}<br/>${data.side === 'from' ? 'Moved out' : 'Moved in'} <b>${money(sum(data.side!, data.profile))}</b>` : '';
         },
       },
+      // Which way: a heading over each column.
+      graphic: [
+        { type: 'text', left: 0, top: 4, style: { text: 'Sent', fill: t.muted, fontSize: 11, fontWeight: 600 } },
+        { type: 'text', right: 0, top: 4, style: { text: 'Received', fill: t.muted, fontSize: 11, fontWeight: 600 } },
+      ],
       series: [{
-        type: 'sankey', left: 130, right: 130, top: 8, bottom: 8,
-        nodeWidth: 12, nodeGap: 14, layoutIterations: 0, draggable: false,
-        emphasis: { focus: 'adjacency' },
-        lineStyle: { color: 'source', opacity: 0.35, curveness: 0.5 },
+        type: 'sankey', left: side, right: side, top: HEAD, bottom: 8,
+        nodeWidth: 10, nodeGap: 16, layoutIterations: 0, draggable: false,
+        emphasis: { focus: 'adjacency', lineStyle: { opacity: 0.7 } },
+        lineStyle: { color: 'gradient', opacity: 0.45, curveness: 0.5 },
         data: [
           ...senders.map((name) => ({
-            name: `from:${name}`, profile: name, side: 'from', itemStyle: { color: colorOf(name), borderWidth: 0 },
-            label: { position: 'left' as const, color: t.text, formatter: `${name}\n{m|${money(sum('from', name))} out}` },
+            name: `from:${name}`, profile: name, side: 'from', itemStyle: { color: colorOf(name), borderWidth: 0, borderRadius: 3 },
+            label: { position: 'left' as const, color: t.text, formatter: `${name}\n{m|${money(sum('from', name))} out →}` },
           })),
           ...receivers.map((name) => ({
-            name: `to:${name}`, profile: name, side: 'to', itemStyle: { color: colorOf(name), borderWidth: 0 },
-            label: { position: 'right' as const, color: t.text, formatter: `${name}\n{m|${money(sum('to', name))} in}` },
+            name: `to:${name}`, profile: name, side: 'to', itemStyle: { color: colorOf(name), borderWidth: 0, borderRadius: 3 },
+            label: { position: 'right' as const, color: t.text, formatter: `${name}\n{m|→ ${money(sum('to', name))} in}` },
           })),
         ],
         links: flows.map((f) => ({ source: `from:${f.from}`, target: `to:${f.to}`, value: f.total, flow: f })),
@@ -68,7 +79,7 @@ export function TransferFlowChart({ flows, profiles }: { flows: TransferFlow[]; 
       }],
     } as EChartsOption;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [flows, profiles, isDark]);
+  }, [flows, profiles, isDark, side]);
 
   return (
     <Card>
@@ -77,7 +88,7 @@ export function TransferFlowChart({ flows, profiles }: { flows: TransferFlow[]; 
           <CardTitle className="text-sm font-semibold">Money moved between profiles</CardTitle>
           {flows.length > 0 && (
             <p className="mt-1 text-xs text-muted-foreground">
-              {sameCurrency ? 'From the left to the right; the wider the band, the more money. Hover for the transfers.'
+              {sameCurrency ? 'Each band runs from the profile that sent the money to the one that got it; the wider, the more. Hover for the transfers.'
                 : 'The profiles keep different currencies, so each amount is in the sending profile’s.'}
             </p>
           )}
@@ -90,7 +101,7 @@ export function TransferFlowChart({ flows, profiles }: { flows: TransferFlow[]; 
         {flows.length === 0 ? (
           <p className="text-sm text-muted-foreground">No transfers in this period. Mark one with ⇄ on the Transactions page.</p>
         ) : form === 'flow' ? (
-          <ReactECharts option={option} className="w-full" style={{ height: Math.max(senders.length, receivers.length) * ROW + 16 }} notMerge />
+          <ReactECharts option={option} className="w-full" style={{ height: Math.max(senders.length, receivers.length) * ROW + HEAD + 8 }} notMerge />
         ) : (
           <Table>
             <TableHeader>

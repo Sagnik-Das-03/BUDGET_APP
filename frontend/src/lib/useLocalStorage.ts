@@ -17,10 +17,12 @@ function readValue<T>(key: string, initial: T): T {
 // (or the default, the first time) instead of carrying over the previous
 // profile's state. Shares the same ['users'] query the nav/switcher already
 // run, so this is a cache hit after the first load, not an extra request.
-export function useLocalStorage<T>(key: string, initial: T): [T, (v: T) => void] {
-  const users = useQuery({ queryKey: ['users'], queryFn: () => api.listUsers() });
+// `shared`: one value whichever profile is open - for pages about all of an
+// account's profiles at once, like All profiles.
+export function useLocalStorage<T>(key: string, initial: T, { shared = false } = {}): [T, (v: T) => void] {
+  const users = useQuery({ queryKey: ['users'], queryFn: () => api.listUsers(), enabled: !shared });
   const activeUsername = users.data?.find((u) => u.is_active)?.username ?? 'default';
-  const namespacedKey = `${activeUsername}:${key}`;
+  const namespacedKey = shared ? `shared:${key}` : `${activeUsername}:${key}`;
 
   const [value, setValue] = useState<T>(() => readValue(namespacedKey, initial));
 
