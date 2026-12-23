@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
-import { monthSpan, yearBounds } from '../lib/dates';
+import { monthSpan, todayValue, yearBounds } from '../lib/dates';
 import { fmtMoney, fmtMoneyExact } from '../lib/format';
 import { useLocalStorage } from '../lib/useLocalStorage';
 import { useConfirmDialog } from '../lib/useConfirmDialog';
@@ -57,7 +57,7 @@ interface NewRow {
 }
 function emptyRow(): NewRow {
   return {
-    id: nextRowId++, date: new Date().toISOString().slice(0, 10), description: '', amount: '',
+    id: nextRowId++, date: todayValue(), description: '', amount: '',
     transaction_type: 'Expense', category: '', account: '',  // blank = the default account (server decides)
   };
 }
