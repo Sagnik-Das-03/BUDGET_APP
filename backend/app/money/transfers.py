@@ -197,7 +197,14 @@ def mark(session: Session, profile: str, transaction_id: str, other_profile: str
         session.flush()
         other.commit()
         other_id = side.transaction_id
-    session.commit()
+    try:
+        session.commit()
+    except Exception:
+        # The other profile is saved already: put its side back, so it isn't
+        # left a transfer of nothing.
+        session.rollback()
+        _undo_other_side(profile, TransferLink(other_profile=other_profile, other_transaction_id=other_id))
+        raise
     _sync_soon([other_profile])
     return {"transaction_id": transaction_id, "other_profile": other_profile, "other_transaction_id": other_id}
 

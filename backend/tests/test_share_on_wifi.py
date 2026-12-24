@@ -336,3 +336,13 @@ def test_a_tab_in_another_profile_syncs_that_profile(shared, tabs, monkeypatch):
     finally:
         db.request_db.reset(outside)
     assert scheduler._current_spreadsheet_id == "" and scheduler._settings_engine is db.engine
+
+
+def test_another_device_tags_only_its_own_profiles(shared):
+    ravi = Device(PHONE)
+    assert ravi.login("Ravi", "ravi-pw") == 200
+    assert ravi.call("PUT", "/api/users/Asha-SBI/tags", {"tags": ["mine"]})[0] == 403
+    assert ravi.call("PUT", "/api/users/admin/tags", {"tags": ["mine"]})[0] == 403
+    assert ravi.call("PUT", "/api/users/Ravi/tags", {"tags": ["home"]})[0] == 200
+    assert registry.get_user("Asha-SBI").get("tags", []) == [] and registry.get_user("Ravi")["tags"] == ["home"]
+    assert Device(HERE).call("PUT", "/api/users/Asha-SBI/tags", {"tags": ["family"]})[0] == 200  # this computer: any
