@@ -23,6 +23,7 @@ echo.
 echo   1  Start with Windows    (turn on, turn off, or status)
 echo   2  Sync now              (one sync, without opening the app)
 echo   3  Fill demo profiles    (the demo account only)
+echo   6  Redact a statement    (a masked copy, safe to share for a new parser)
 echo.
 echo   Phone app
 echo   4  Install on the phone  (connected by USB, keeps its data)
@@ -30,7 +31,8 @@ echo   5  Publish to GitHub     (after a version tag; phones update from there)
 echo.
 echo   Q  Quit
 echo.
-choice /c 12345Q /n /m "Choose: "
+choice /c 12345Q6 /n /m "Choose: "
+if errorlevel 7 (call "scripts\redact.bat" & goto :menu)
 if errorlevel 6 goto :quit
 if errorlevel 5 (call "scripts\release_phone.bat" & goto :menu)
 if errorlevel 4 (call "scripts\install_phone.bat" & goto :menu)
