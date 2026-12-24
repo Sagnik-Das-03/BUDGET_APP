@@ -14,6 +14,7 @@ import { Progress } from '@/components/ui/progress';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ShortDescription } from '../components/ShortDescription';
+import { ImportTransfers } from '../components/ImportTransfers';
 
 interface RowState {
   row: ImportRowPreview;
@@ -31,7 +32,7 @@ export function Import() {
   const [remembered, setRemembered] = useState<string | null>(null);
   const [rowStates, setRowStates] = useState<RowState[] | null>(null);
   const [meta, setMeta] = useState<Pick<ImportPreviewResult, 'skipped_rows'> | null>(null);
-  const [result, setResult] = useState<{ created_count: number } | null>(null);
+  const [result, setResult] = useState<{ created_count: number; transaction_ids: string[] } | null>(null);
   // null while still parsing/tiering (regex + exact-match, effectively
   // instant); once set, `total` is how many rows needed an LLM guess - 0
   // means nothing did, so the whole import finishes right away.
@@ -69,7 +70,7 @@ export function Import() {
       transaction_type: rs.row.transaction_type, category: rs.category, account,
     })), kind),
     onSuccess: (data) => {
-      setResult({ created_count: data.created_count });
+      setResult({ created_count: data.created_count, transaction_ids: data.transaction_ids });
       setRowStates(null);
       setFileName(null);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -139,6 +140,8 @@ export function Import() {
           )}
         </CardContent>
       </Card>
+
+      {result && has('transfers') && <ImportTransfers transactionIds={result.transaction_ids} />}
 
       {rowStates && rowStates.length > 0 && (
         <Card>

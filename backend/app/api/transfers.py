@@ -44,6 +44,16 @@ def suggestions(session: Session = Depends(get_session)):
     return {"items": transfers.suggestions(session, _profile())}
 
 
+class AmongIn(BaseModel):
+    transaction_ids: list[str] = Field(max_length=transfers.MAX_IMPORTED)
+
+
+@router.post("/suggestions")
+def suggestions_among(payload: AmongIn, session: Session = Depends(get_session)):
+    """Transfers among the rows an import just added, whatever their dates."""
+    return {"items": transfers.suggestions(session, _profile(), among=payload.transaction_ids)}
+
+
 @router.get("/candidates/{transaction_id}")
 def candidates(transaction_id: str, session: Session = Depends(get_session)):
     return _run(transfers.candidates, session, _profile(), transaction_id)

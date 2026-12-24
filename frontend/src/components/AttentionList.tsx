@@ -7,7 +7,7 @@ import type { BudgetAlert, Forecast, TransferSuggestion, UnusualSpend } from '..
 import { fmtMoney } from '../lib/format';
 import { MASK } from '../lib/mask';
 import { useCapabilities } from '../lib/useCapabilities';
-import { useUndo } from '../lib/undo';
+import { useAnswerTransfer } from '../lib/useAnswerTransfer';
 import { Card } from '@/components/ui/card';
 
 const SHOWN = 4;
@@ -35,18 +35,7 @@ export function AttentionList({ alerts = [], forecast, revealed }: {
   const canPair = has('transfers') && !readOnly;
   const suggested = useQuery({ queryKey: ['transfer-suggestions'], queryFn: api.transferSuggestions, enabled: canPair });
   const qc = useQueryClient();
-  const offerUndo = useUndo();
-  const answer = useMutation({
-    mutationFn: ({ s, yes }: { s: TransferSuggestion; yes: boolean }) => {
-      const body = { transaction_id: s.transaction.transaction_id, other_profile: s.other_profile, other_transaction_id: s.other.transaction_id };
-      return yes ? api.markTransfer(body) : api.dismissTransfer(body);
-    },
-    onSettled: () => qc.invalidateQueries(),  // every total changes
-    onSuccess: (_r, { s, yes }) => {
-      if (yes) offerUndo(`Marked "${s.transaction.description}" as transfer with ${s.other_profile}`,
-        () => api.unmarkTransfer(s.transaction.transaction_id).then(() => qc.invalidateQueries()));
-    },
-  });
+  const answer = useAnswerTransfer();
   const unusual = useQuery({ queryKey: ['unusual'], queryFn: api.unusual });
   const fine = useMutation({
     mutationFn: (u: UnusualSpend) => api.dismissUnusual(u.transaction_id),

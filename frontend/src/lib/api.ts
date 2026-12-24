@@ -146,6 +146,8 @@ export const api = {
   dismissUnusual: (transaction_id: string) =>
     request<unknown>('/api/dashboard/unusual/dismiss', { method: 'POST', body: JSON.stringify({ transaction_id }) }),
   transferSuggestions: () => request<{ items: TransferSuggestion[] }>('/api/transfers/suggestions'),
+  transferSuggestionsAmong: (transaction_ids: string[]) =>
+    request<{ items: TransferSuggestion[] }>('/api/transfers/suggestions', { method: 'POST', body: JSON.stringify({ transaction_ids }) }),
   transferCandidates: (transactionId: string) =>
     request<TransferCandidates>(`/api/transfers/candidates/${encodeURIComponent(transactionId)}`),
   markTransfer: (body: { transaction_id: string; other_profile: string; other_transaction_id?: string; create?: boolean }) =>
