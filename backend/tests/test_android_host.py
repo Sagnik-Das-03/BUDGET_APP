@@ -86,7 +86,7 @@ def test_nothing_before_a_login(base):
         assert stranger.get(path)[0] == 401, path
     assert stranger.get("/api/capabilities")[1]["read_only"] is True
     assert stranger.post("/api/account/logout")[0] == 200
-    assert stranger.post("/api/users/admin/activate", {"password": "wrong"})[0] == 403
+    assert stranger.post("/api/users/admin/activate", {"password": "wrong"})[0] == 404
 
 
 def test_account_login_opens_its_own_profiles_only(base):
@@ -137,27 +137,37 @@ def test_logging_out_closes_the_profile(base):
     assert b.get("/api/transactions")[0] == 401
 
 
-def test_admin_and_docs_need_the_admin_password(base):
+def test_admin_and_docs_are_off_on_the_phone(base):
+    """Switched off in features.yaml: not even the admin password opens them."""
     b = Browser(base)
     b.log_in("Asha", "asha-pw", "Asha-SBI")
+    assert b.post("/api/users/admin/activate", {"password": "admin-pw"})[0] == 404
+    assert b.get("/api/capabilities")[1]["features"]["admin"] is False
     for path in ("/docs/index.html", "/api/schema", "/api/docs/registry"):
-        assert b.get(path)[0] == 403
-    assert b.post("/api/users/admin/activate")[0] == 403
-    assert b.post("/api/users/admin/activate", {"password": "asha-pw"})[0] == 403
+        assert b.get(path)[0] == 404
 
-    assert b.post("/api/users/admin/activate", {"password": "admin-pw"})[0] == 200
-    assert b.get("/docs/index.html")[0] == 200
-    stats = b.get("/api/users/stats")[1]
-    assert (stats["total_users"], stats["users_with_password"]) == (4, 4)
-    assert b.get("/api/schema?profile=Ravi")[1]["profile"] == "Ravi"
-    status, graph = b.get("/api/docs/registry")
-    assert status == 200 and graph["active"] == "admin" and graph["other_devices"] is True
+
+def test_settings_picked_on_the_desktop_reach_the_phone(base):
+    """Through the Sheets: the profile colour and tags (Registry Backup), and
+    the chart colours, balances, transfers and dismissed alerts (Config)."""
+    asha = Browser(base)
+    asha.log_in("Asha", "asha-pw", "Asha-HDFC")
+    profiles = {p["name"]: p for p in asha.get("/api/account_view?range=all_time")[1]["profiles"]}
+    assert (profiles["Asha-HDFC"]["color"], profiles["Asha-HDFC"]["tags"]) == ("#9B59B6", ["family", "salary"])
+    assert (profiles["Asha-SBI"]["color"], profiles["Asha-SBI"]["tags"]) == (None, [])
+
+    palette = asha.get("/api/appearance/palette")[1]
+    assert palette["income"] == "#112233" and palette["expenses"] == "#F43F5E"
+    balances = asha.get("/api/balances")[1]
+    assert [(a["account"], a["checked"]["balance"]) for a in balances["accounts"]] == [("Primary", 12000)]
+    flows = asha.get("/api/account_view?range=all_time")[1]["transfers"]
+    assert [(f["from"], f["to"], f["count"]) for f in flows] == [("Asha-HDFC", "Asha-SBI", 1)]
 
 
 def test_hashes_never_leave_the_phone(base):
     b = Browser(base)
-    b.post("/api/users/admin/activate", {"password": "admin-pw"})
-    for path in ("/api/account", "/api/users", "/api/users/stats", "/api/docs/registry"):
+    b.log_in("Asha", "asha-pw", "Asha-SBI")
+    for path in ("/api/account", "/api/users", "/api/users/stats"):
         assert "password_hash" not in json.dumps(b.get(path)[1])
 
 
@@ -174,14 +184,14 @@ def test_writes_are_still_refused(base):
 
 def test_every_page_request_works_on_the_phone(base):
     """Its libraries are older than the desktop's, so what works there can fail here."""
-    asha, admin = Browser(base), Browser(base)
+    asha, ravi = Browser(base), Browser(base)
     asha.log_in("Asha", "asha-pw", "Asha-HDFC")
-    assert admin.post("/api/users/admin/activate", {"password": "admin-pw"})[0] == 200
+    ravi.log_in("Ravi", "ravi-pw", "Ravi")
     needs = {"/api/transactions/days": "?year=2026", "/api/kpis/preview": "?formula=income",
              "/api/phone_queue/category": "?profile=Asha-HDFC&description=Coffee"}
     paths = [p for p, methods in main.app.openapi()["paths"].items() if "get" in methods and p.startswith("/api/") and "{" not in p]
     assert len(paths) > 40
-    answers = {p: [b.get(p + needs.get(p, ""))[0] for b in (asha, admin)] for p in paths}
+    answers = {p: [b.get(p + needs.get(p, ""))[0] for b in (asha, ravi)] for p in paths}
     assert not {p: a for p, a in answers.items() if max(a) >= 500 or 422 in a}
     assert answers["/api/category_groups"][0] == answers["/api/categories"][0] == 200
 

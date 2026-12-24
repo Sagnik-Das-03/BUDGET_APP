@@ -357,6 +357,16 @@ def run_sync_cycle(session: Session, sheets: GoogleSheetsService, spreadsheet_id
     else:
         progress("reports", "skipped", {})
         summary["reports"] = "skipped (nothing changed this cycle)"
+    if summary["reports"] != REPORTS_PAUSED:
+        try:
+            # Settings (category colours, budgets, chart colours, balances...)
+            # change no transaction: their tab on its own, when it differs.
+            reports_mod.config_tab_if_changed(session, sheets, spreadsheet_id)
+        except Exception as e:
+            logger.exception("config tab failed")
+            sync_repo.log(f"Couldn't write the Config tab: {e}", LogLevel.error)
+            session.commit()
+            summary["errors"].append(f"config: {e}")
 
     progress("tab_order", "running", {})
     try:

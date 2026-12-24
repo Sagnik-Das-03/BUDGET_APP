@@ -16,7 +16,8 @@ from sqlalchemy.orm import Session
 from app.money import currency
 from app.dashboard import calculations as calc
 from app.dashboard import recurring
-from app.models import Category, MonthlyPeriod, SavedView, SavingsGoal, Transaction, TransactionType
+from app.models import (Account, BalanceCheck, Category, DismissedRecurringIncome, MonthlyPeriod, SavedView,
+                        SavingsGoal, Transaction, TransactionType, TransferLink)
 from app.repositories.accounts import AccountRepository
 from app.repositories.app_settings import AppSettingRepository
 from app.repositories.budgets import BudgetRepository
@@ -47,6 +48,7 @@ NOTE = "Auto-generated from the app database - do not edit directly. Edit via th
 
 # What was last written to each report tab, kept with the profile.
 WRITTEN_KEY = "report_tabs"
+CONFIG_WRITTEN_KEY = "config_tab"  # what the Config tab was last written with
 LAYOUT = 1  # raise it when tabs should be rewritten because their formatting changed
 
 
@@ -490,6 +492,32 @@ def regenerate_saved_view_tab(session: Session, sheets: GoogleSheetsService, spr
 
 
 def regenerate_config_tab(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str) -> None:
+    grid, header_rows0, currency_ranges = _config_grid(session)
+    _rewrite_tab(sheets, spreadsheet_id, "Config", grid, header_rows0, currency_ranges, [],
+                 currency.get(session).sheet_pattern)
+    AppSettingRepository(session).set(CONFIG_WRITTEN_KEY, _config_fingerprint(spreadsheet_id, session, grid))
+    session.commit()  # as each report tab: held open, it would lock out a change made meanwhile
+
+
+def _config_fingerprint(spreadsheet_id: str, session: Session, grid: list[list]) -> str:
+    return spreadsheet_id + " " + hashlib.sha256(
+        repr((LAYOUT, grid, currency.get(session).sheet_pattern)).encode()).hexdigest()[:24]
+
+
+def config_tab_if_changed(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str) -> bool:
+    """The Config tab alone, when what it holds changed since it was written:
+    a category colour, a budget, the chart colours, a balance... The report
+    tabs only follow changed transactions, so without this a settings change
+    reached the Sheet, and the phone, only with the next changed transaction.
+    Compared here first, so a quiet sync costs no Google call."""
+    grid, _, _ = _config_grid(session)
+    if AppSettingRepository(session).get(CONFIG_WRITTEN_KEY) == _config_fingerprint(spreadsheet_id, session, grid):
+        return False
+    regenerate_config_tab(session, _ReportTabs(sheets, spreadsheet_id, session), spreadsheet_id)
+    return True
+
+
+def _config_grid(session: Session) -> tuple[list[list], list[tuple[int, int]], list[tuple[int, int, int, int]]]:
     """Exports the config that otherwise only lives in the local database -
     each category's color/counts_as_expense/is_essential flags, per-category
     budget goals, and the Net Savings goal - so nothing needed to reproduce
@@ -504,6 +532,33 @@ def regenerate_config_tab(session: Session, sheets: GoogleSheetsService, spreads
     grid: list[list] = [["App Configuration"], [NOTE], ["Currency", currency.get(session).code],
                         ["Not Recurring", json.dumps(recurring.ignored(session), ensure_ascii=False)], []]
     header_rows0: list[tuple[int, int]] = []
+
+    # Sections before Category Groups: an older phone skips everything up to
+    # there (it would read a section after Saved Views as more saved views).
+    # The phone replaces each of these tables whole with what is here.
+    def section(title: str, header: list[str], rows) -> None:
+        grid.append([title])
+        header_rows0.append((len(grid), len(header)))
+        grid.append(header)
+        grid.extend(rows)
+        grid.append([])
+
+    from app.api.appearance import PALETTE_SETTING_KEYS
+    from app.dashboard.unusual import dismissed
+    settings_repo = AppSettingRepository(session)
+    section("Chart Colors", ["Key", "Color"],
+            ([name, settings_repo.get(key)] for name, key in PALETTE_SETTING_KEYS.items() if settings_repo.get(key)))
+    section("Unusual Dismissed", ["Transaction ID"], ([t] for t in dismissed(session)))
+    section("Balance Checks", ["Account", "Date", "Balance"],
+            ([name, day.isoformat(), balance] for name, day, balance in session.execute(
+                select(Account.name, BalanceCheck.date, BalanceCheck.balance).join(Account, Account.id == BalanceCheck.account_id)
+                .order_by(Account.name, BalanceCheck.date))))
+    section("Transfer Links", ["Transaction ID", "Other Profile", "Other Transaction ID"],
+            ([t.transaction_id, t.other_profile, t.other_transaction_id]
+             for t in session.scalars(select(TransferLink).order_by(TransferLink.transaction_id))))
+    section("Dismissed Recurring Income", ["Amount", "Period"],
+            ([d.amount, d.period_key] for d in session.scalars(
+                select(DismissedRecurringIncome).order_by(DismissedRecurringIncome.period_key, DismissedRecurringIncome.amount))))
 
     # Groups come before Categories so a reader (the phone) has every group
     # in place before it assigns categories to them.
@@ -558,9 +613,7 @@ def regenerate_config_tab(session: Session, sheets: GoogleSheetsService, spreads
     grid.append(["Name", "Filters (JSON)"])
     for v in session.scalars(select(SavedView)):
         grid.append([v.name, v.filters])
-
-    _rewrite_tab(sheets, spreadsheet_id, "Config", grid, header_rows0, currency_ranges, [],
-                 currency.get(session).sheet_pattern)
+    return grid, header_rows0, currency_ranges
 
 
 def regenerate_viewer_manifest(sheets: GoogleSheetsService, manifest_spreadsheet_id: str) -> None:
@@ -636,6 +689,15 @@ def _recover_spreadsheet_id_from_own_db(user_entry: dict) -> Optional[str]:
     return spreadsheet_id
 
 
+def _tags_cell(row: list) -> list[str]:
+    """The Tags column of a Registry Backup row: a JSON list, or nothing."""
+    try:
+        tags = json.loads(row[5]) if len(row) >= 6 and row[5] else []
+    except ValueError:
+        return []
+    return [t for t in tags if isinstance(t, str) and t.strip()] if isinstance(tags, list) else []
+
+
 def regenerate_registry_backup(sheets: GoogleSheetsService, manifest_spreadsheet_id: str) -> None:
     """A disaster-recovery backup of the WHOLE registry (users_registry.yaml)
     to a second tab in the same manifest spreadsheet - unlike the "Viewers"
@@ -648,10 +710,12 @@ def regenerate_registry_backup(sheets: GoogleSheetsService, manifest_spreadsheet
     Called from the same trigger points as regenerate_viewer_manifest()
     (see app/sync/scheduler.py's publish_viewer_manifest())."""
     grid: list[list] = []
-    header_rows0 = [(len(grid), 5)]
-    grid.append(["Username", "DB File", "Password Hash", "Spreadsheet ID", "Color"])
+    header_rows0 = [(len(grid), 6)]
+    # Also where the phone takes each profile's colour and tags from.
+    grid.append(["Username", "DB File", "Password Hash", "Spreadsheet ID", "Color", "Tags"])
     for u in registry.list_users():
-        grid.append([u["username"], u["db_file"], u.get("password_hash", ""), u.get("spreadsheet_id", ""), u.get("color", "")])
+        grid.append([u["username"], u["db_file"], u.get("password_hash", ""), u.get("spreadsheet_id", ""), u.get("color", ""),
+                     json.dumps(u["tags"], ensure_ascii=False) if u.get("tags") else ""])
     _rewrite_tab(sheets, manifest_spreadsheet_id, "Registry Backup", grid, header_rows0, [], [])
 
 
@@ -686,6 +750,9 @@ def restore_registry_from_backup(sheets: GoogleSheetsService, manifest_spreadshe
             entry["spreadsheet_id"] = row[3]
         if len(row) >= 5 and re.fullmatch(r"#[0-9A-Fa-f]{6}", row[4] or ""):
             entry["color"] = row[4].upper()
+        tags = _tags_cell(row)
+        if tags:
+            entry["tags"] = tags
         registry.restore_entry(entry)
         restored.append(username)
     return restored
