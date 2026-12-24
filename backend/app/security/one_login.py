@@ -8,7 +8,8 @@ own password, for one without an account). No separate LAN password.
 - Wrong passwords are limited per device and per account.
 - Each tab of this computer's own browser keeps its own profile too: the tab
   sends the token it got when it opened one (TAB_HEADER, from sessionStorage),
-  so opening a profile in one tab doesn't move the others.
+  so opening a profile in one tab doesn't move the others. Its account login
+  too (ACCOUNT_HEADER), so two tabs can be logged into two accounts.
 
 The desktop never asks this computer itself, and only asks the others while
 SHARE_ON_WIFI is on. The phone (read-only mode) asks everyone, its own app
@@ -85,6 +86,26 @@ def profile_in(token: Optional[str]) -> Optional[str]:
     return name if registry.exists(name) else None
 
 
+ACCOUNT_COOKIE = "account_session"
+ACCOUNT_HEADER = "x-account-token"
+
+
+def with_tab_account(scope: dict, host: Optional[str]) -> dict:
+    """A tab of this computer that logged into its own account sends that
+    login with each call: it stands in for the browser's one login cookie, so
+    every check that reads the cookie sees this tab's account. Only here, as
+    the tab's profile: another device keeps one profile per browser."""
+    headers = scope.get("headers") or []
+    token = next((v.decode("latin-1") for k, v in headers if k == ACCOUNT_HEADER.encode()), None)
+    account = verify_token(token) if token and trusted(host) else None
+    if not account or not registry.account_exists(account):
+        return scope
+    cookies = [c for k, v in headers if k == b"cookie" for c in v.decode("latin-1").split(";")
+               if c.strip() and c.split("=", 1)[0].strip() != ACCOUNT_COOKIE]
+    cookie = "; ".join([c.strip() for c in cookies] + [f"{ACCOUNT_COOKIE}={token}"])
+    return {**scope, "headers": [(k, v) for k, v in headers if k != b"cookie"] + [(b"cookie", cookie.encode("latin-1"))]}
+
+
 def begin(host: Optional[str], cookies: dict, headers=None) -> bool:
     """For each request: whether it comes from another device. Remembered for
     the length of the request (ContextVars, copied into route threads)."""
@@ -120,7 +141,7 @@ def allowed(method: str, path: str, cookies: dict) -> bool:
         return True  # the page itself: it shows nothing until a login
     if any(m == method and p.fullmatch(path) for m, p in _OPEN):
         return True
-    account = verify_token(cookies.get("account_session"))
+    account = verify_token(cookies.get(ACCOUNT_COOKIE))
     return bool(account and registry.account_exists(account)) or profile_in(cookies.get(PROFILE_COOKIE)) is not None
 
 

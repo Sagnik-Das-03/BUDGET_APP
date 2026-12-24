@@ -267,6 +267,40 @@ def test_each_tab_on_this_computer_keeps_its_own_profile(shared, tabs):
     assert stranger.call("GET", "/api/transactions")[0] == 401
 
 
+def test_two_tabs_can_be_logged_into_two_accounts(shared, tabs):
+    """The account login was one cookie for the whole browser: logging into
+    another account in one tab gave every tab that account's profiles."""
+    one, two = tabs
+    two.cookies = one.cookies  # the same browser, one cookie jar
+    status, pinned = one.call("GET", "/api/account/tab")  # a tab opened before pins what it has
+    assert status == 200
+    one.headers["x-account-token"] = pinned["token"]
+
+    status, ravi = two.call("POST", "/api/account/login", {"username": "Ravi", "password": "ravi-pw"})
+    assert status == 200 and ravi["tab_token"]
+    two.headers["x-account-token"] = ravi["tab_token"]
+    assert one.call("GET", "/api/account/me")[1]["username"] == "Asha"
+    assert two.call("GET", "/api/account/me")[1]["username"] == "Ravi"
+    assert [p["name"] for p in one.call("GET", "/api/account_view")[1]["profiles"]] == ["Asha-HDFC", "Asha-SBI"]
+
+    # Each opens only its own account's profiles, though the cookie is Ravi's now.
+    assert one.open("Asha-SBI") == 200
+    assert two.open("Ravi") == 200 and two.open("Asha-SBI") == 403
+
+    # Logging out of one tab leaves the other logged in.
+    assert two.call("POST", "/api/account/logout")[0] == 200
+    two.headers.pop("x-account-token")
+    assert two.call("GET", "/api/account/me")[0] == 401
+    assert one.call("GET", "/api/account/me")[1]["username"] == "Asha"
+
+    # Another device can't use the header; its login is its own cookie.
+    stranger = Device(PHONE)
+    stranger.headers["x-account-token"] = pinned["token"]
+    assert stranger.call("GET", "/api/account/me")[0] == 401
+    assert stranger.call("GET", "/api/account/tab")[0] == 401
+    assert stranger.call("POST", "/api/account/login", {"username": "Ravi", "password": "ravi-pw"})[1]["tab_token"] is None
+
+
 def test_a_tab_in_another_profile_syncs_that_profile(shared, tabs, monkeypatch):
     """Its sync status, Sync now and Settings were the open profile's: setting a
     Sheet there pointed this computer's sync at the other profile's Sheet."""

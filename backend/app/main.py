@@ -85,6 +85,7 @@ class OneLogin:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.inner(scope, receive, send)
+        scope = one_login.with_tab_account(scope, scope["client"][0] if scope.get("client") else None)
         request = Request(scope)
         if not one_login.begin(request.client.host if request.client else None, request.cookies, request.headers):
             # This computer: a tab that opened another profile than the one

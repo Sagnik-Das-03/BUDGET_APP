@@ -8,7 +8,7 @@ import type {
   TransferCandidates, TransferSuggestion, TrashedTransaction, UnusualSpend, TrendForRange, UserStats, ViewFilters,
 } from './types';
 import { clearLoginGate } from './loginGate';
-import { setTabToken } from './tabProfile';
+import { setTabAccount, setTabToken } from './tabProfile';
 
 // Thrown by request() below - `status` lets a caller tell one failure from
 // another without re-parsing the message text.
@@ -286,11 +286,19 @@ export const api = {
   // A real login, separate from admin and from a tenant's own (now legacy)
   // per-profile password - one account can own several tenants (AppUser.account),
   // switching into any of them needs this login instead of that tenant's own
-  // password. Session lives in an httpOnly cookie the browser sends automatically,
-  // so there's nothing to store client-side beyond the query cache below.
-  accountLogin: (username: string, password: string) =>
-    request<AccountInfo>('/api/account/login', { method: 'POST', body: JSON.stringify({ username, password }) }),
-  accountLogout: () => request<{ logged_out: boolean }>('/api/account/logout', { method: 'POST' }),
+  // password. Session lives in an httpOnly cookie the browser sends automatically;
+  // on this computer each tab also keeps its own (lib/tabProfile.ts).
+  accountLogin: async (username: string, password: string) => {
+    const account = await request<AccountInfo>('/api/account/login', { method: 'POST', body: JSON.stringify({ username, password }) });
+    setTabAccount(account.tab_token); // this tab stays in it, whatever others log into
+    return account;
+  },
+  accountLogout: async () => {
+    const out = await request<{ logged_out: boolean }>('/api/account/logout', { method: 'POST' });
+    setTabAccount(null);
+    setTabToken(null);
+    return out;
+  },
   accountMe: () => request<AccountInfo>('/api/account/me'),
   // Not listAccounts() - that name's already taken by the unrelated
   // financial "Account" concept (Primary/Savings, see /api/accounts).
