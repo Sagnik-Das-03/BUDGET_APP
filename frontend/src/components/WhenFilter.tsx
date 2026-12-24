@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
-import { addDays, monthSpan, shiftMonthValue, thisMonthValue, todayValue, yearBounds } from '../lib/dates';
+import { addDays, fyLabel, fySpan, monthSpan, quarterSpan, shiftMonthValue, thisMonthValue, todayValue, yearBounds } from '../lib/dates';
 import type { Period } from './SpendingMap';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -40,7 +40,11 @@ export function WhenFilter({ when, onPeriod, onDates }: {
   const ready: { name: string; period: Period | null }[] = [
     { name: 'This month', period: monthSpan(thisMonth) },
     { name: 'Last month', period: monthSpan(shiftMonthValue(thisMonth, -1)) },
+    { name: 'This quarter', period: quarterSpan(thisMonth) },
+    { name: 'Last quarter', period: quarterSpan(thisMonth, -1) },
     { name: 'This year', period: yearBounds(today.slice(0, 4)) },
+    { name: `This FY (${fyLabel(fySpan(thisMonth).date_from).slice(3)})`, period: fySpan(thisMonth) },
+    { name: `Last FY (${fyLabel(fySpan(thisMonth, -1).date_from).slice(3)})`, period: fySpan(thisMonth, -1) },
     { name: 'All time', period: null },
     { name: 'Today', period: { date_from: today, date_to: today } },
     { name: 'Yesterday', period: { date_from: addDays(today, -1), date_to: addDays(today, -1) } },

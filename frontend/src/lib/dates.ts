@@ -52,6 +52,27 @@ export function monthSpan(month: string): { date_from: string; date_to: string }
   return monthToDateBounds(month, 31);
 }
 
+/** The quarter a "YYYY-MM" month is in (Jan-Mar, Apr-Jun...), or `by` quarters
+ *  before or after it. The same quarters whether the year starts in January or April. */
+export function quarterSpan(month: string, by = 0): { date_from: string; date_to: string } {
+  const m = Number(month.slice(5, 7));
+  const first = shiftMonthValue(`${month.slice(0, 4)}-${String(m - ((m - 1) % 3)).padStart(2, '0')}`, by * 3);
+  return { date_from: `${first}-01`, date_to: monthSpan(shiftMonthValue(first, 2)).date_to };
+}
+
+/** Where the financial year starts: April, as in India (backend FY_START_MONTH). */
+export const FY_START_MONTH = 4;
+
+/** The financial year (April to March) a "YYYY-MM" month is in, or `by` years before or after. */
+export function fySpan(month: string, by = 0): { date_from: string; date_to: string } {
+  const start = Number(month.slice(0, 4)) - (Number(month.slice(5, 7)) < FY_START_MONTH ? 1 : 0) + by;
+  const from = `${start}-${String(FY_START_MONTH).padStart(2, '0')}`;
+  return { date_from: `${from}-01`, date_to: monthSpan(shiftMonthValue(from, 11)).date_to };
+}
+
+/** "FY 2026-27" for the financial year starting on that date. */
+export const fyLabel = (dateFrom: string) => `FY ${dateFrom.slice(0, 4)}-${String(Number(dateFrom.slice(2, 4)) + 1).padStart(2, '0')}`;
+
 /** Inclusive [date_from, date_to] Jan 1 - Dec 31 bounds for a "YYYY" year value. */
 export function yearBounds(year: string): { date_from: string; date_to: string } {
   return { date_from: `${year}-01-01`, date_to: `${year}-12-31` };

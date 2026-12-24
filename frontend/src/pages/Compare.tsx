@@ -2,7 +2,10 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react';
 import { api, type DateBounds } from '../lib/api';
-import { addDays, monthToDateBounds, shiftMonthValue, thisMonthValue, thisWeekValue, todayValue, weekBounds } from '../lib/dates';
+import { addDays, fySpan, monthToDateBounds, quarterSpan, shiftMonthValue, thisMonthValue, thisWeekValue, todayValue, weekBounds } from '../lib/dates';
+
+const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
+const minDay = (a: string, b: string) => (a < b ? a : b);
 import { fmtMoney, fmtMoneyExact, fmtMoneySigned, fmtPct } from '../lib/format';
 import type { CategoryDrilldownNode } from '../lib/types';
 import { ChangeBar } from '../components/ChangeBar';
@@ -26,11 +29,18 @@ function presets(): { key: string; label: string; now: Span; before: Span }[] {
   const year = Number(today.slice(0, 4));
   const lastYear = `${year - 1}${today.slice(4) === '-02-29' ? '-02-28' : today.slice(4)}`;
   const now = { date_from: `${month}-01`, date_to: today };
+  const quarter = quarterSpan(month), lastQuarter = quarterSpan(month, -1);
+  const fy = fySpan(month), lastFy = fySpan(month, -1);
   return [
     { key: 'month', label: 'Last month', now, before: monthToDateBounds(shiftMonthValue(month, -1), date) },
     { key: 'year-ago', label: 'Same month last year', now, before: monthToDateBounds(shiftMonthValue(month, -12), date) },
     { key: 'week', label: 'Last week', now: { date_from: monday, date_to: today }, before: { date_from: addDays(monday, -7), date_to: addDays(today, -7) } },
     { key: 'year', label: 'Last year', now: { date_from: `${year}-01-01`, date_to: today }, before: { date_from: `${year - 1}-01-01`, date_to: lastYear } },
+    // Up to the same number of days into the quarter or financial year before.
+    { key: 'quarter', label: 'Last quarter', now: { date_from: quarter.date_from, date_to: today },
+      before: { date_from: lastQuarter.date_from, date_to: minDay(addDays(lastQuarter.date_from, daysBetween(quarter.date_from, today)), lastQuarter.date_to) } },
+    { key: 'fy', label: 'Last financial year', now: { date_from: fy.date_from, date_to: today },
+      before: { date_from: lastFy.date_from, date_to: `${Number(today.slice(0, 4)) - 1}${today.slice(4) === '-02-29' ? '-02-28' : today.slice(4)}` } },
   ];
 }
 

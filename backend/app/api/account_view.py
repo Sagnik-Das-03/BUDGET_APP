@@ -77,7 +77,8 @@ def _trend(by_profile: dict[str, dict[str, dict]], range_: str, today: date_type
     started = {name: min(rows) for name, rows in by_profile.items() if rows}
     first = min([now, *started.values()])
     if range_ != "all_time":
-        since = f"{today.year}-01" if range_ == "this_year" else f"{today.year - 1}-{today.month:02d}"
+        since = (period_key_for(calc.resolve_range(range_)[0]) if range_ in ("this_year", "this_quarter", "this_fy")
+                 else f"{today.year - 1}-{today.month:02d}")
         first = max(first, since)
     months = _months(first, now)
     if range_ != "all_time":

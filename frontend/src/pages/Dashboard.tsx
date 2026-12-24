@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type DateBounds } from '../lib/api';
 import { fmtKpi, fmtMoney, fmtMoneySigned, fmtPct } from '../lib/format';
-import { monthBounds, monthLabel, monthSpan, thisMonthValue, thisWeekValue, weekBounds, yearBounds } from '../lib/dates';
+import { fyLabel, fySpan, monthBounds, monthLabel, monthSpan, quarterSpan, thisMonthValue, thisWeekValue, weekBounds, yearBounds } from '../lib/dates';
 import type { RangeKey } from '../lib/types';
 import { RangeToggle } from '../components/RangeToggle';
 import { AttentionList } from '../components/AttentionList';
@@ -31,10 +31,13 @@ import { setNumbersShown, useNumbersShown } from '../lib/numbers';
 
 const LISTED = 50; // transactions per category
 
-const WHEN: Record<RangeKey, string> = { this_week: 'this week', this_month: 'this month', this_year: 'this year', all_time: '' };
+const WHEN: Record<RangeKey, string> = {
+  this_week: 'this week', this_month: 'this month', this_quarter: 'this quarter', this_year: 'this year', this_fy: 'this financial year', all_time: '',
+};
 
 const RANGE_LABEL: Record<RangeKey, string> = {
-  this_week: 'This Week', this_month: 'This Month', this_year: 'This Year', all_time: 'All Time',
+  this_week: 'This Week', this_month: 'This Month', this_quarter: 'This Quarter', this_year: 'This Year',
+  this_fy: fyLabel(fySpan(thisMonthValue()).date_from), all_time: 'All Time',
 };
 
 // Cards with a chart that takes a `height`: maximizing clones the element with
@@ -112,7 +115,7 @@ export function Dashboard() {
   // chart itself stays un-narrowed, still showing the whole range's shape for
   // context. A month selection is more specific than a year selection.
   const drillKind: 'month' | 'year' | null =
-    (range === 'this_year' || range === 'all_time') && selectedMonth ? 'month'
+    (range === 'this_year' || range === 'this_fy' || range === 'all_time') && selectedMonth ? 'month'
     : range === 'all_time' && selectedYear ? 'year'
     : null;
   const effectiveRange = drillKind ? 'custom' : range;
@@ -288,7 +291,7 @@ export function Dashboard() {
     { id: 'transactions', label: 'Transactions', value: h ? String(h.transaction_count) : '—' },
   ];
 
-  const monthOptions = range === 'this_year' && trend.data?.granularity === 'monthly'
+  const monthOptions = (range === 'this_year' || range === 'this_fy') && trend.data?.granularity === 'monthly'
     ? trend.data.rows.map((r) => r.period_key!).filter(Boolean)
     : range === 'all_time' && monthlyBreakdown.data
     ? monthlyBreakdown.data.map((r) => r.period_key).filter((pk) => !selectedYear || pk.startsWith(selectedYear))
@@ -307,6 +310,8 @@ export function Dashboard() {
     ?? (range === 'this_week' ? weekBounds(thisWeekValue())
       : range === 'this_month' ? monthSpan(thisMonthValue())
       : range === 'this_year' ? yearBounds(thisMonthValue().slice(0, 4))
+      : range === 'this_quarter' ? quarterSpan(thisMonthValue())
+      : range === 'this_fy' ? fySpan(thisMonthValue())
       : undefined);
 
   return (
