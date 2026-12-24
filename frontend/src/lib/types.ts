@@ -785,6 +785,8 @@ export interface TransferFlow {
   currency: Currency;
   /** The latest few. */
   items: { date: string; description: string; amount: number }[];
+  /** Total per month: {"2026-06": 1200}. */
+  months: Record<string, number>;
 }
 
 export interface ProfileSync {
