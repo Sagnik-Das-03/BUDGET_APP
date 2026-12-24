@@ -27,7 +27,7 @@ from app.security.user_registry import registry
 
 router = APIRouter(prefix="/api/account", tags=["account"])
 
-ACCOUNT_COOKIE = "account_session"
+ACCOUNT_COOKIE = one_login.ACCOUNT_COOKIE
 
 
 class AccountLoginIn(BaseModel):
@@ -76,6 +76,7 @@ class AccountOut(BaseModel):
     username: str
     has_password: bool
     tenants: list[TenantOut]
+    tab_token: Optional[str] = None  # this computer: the tab keeps its own login (one_login.with_tab_account)
 
 
 def _account_out(username: str) -> AccountOut:
@@ -245,7 +246,10 @@ def login(payload: AccountLoginIn, request: Request, response: Response):
     # LAN by default (see docs/phone.md), and Secure would silently stop the
     # browser from ever sending the cookie back there at all.
     response.set_cookie(ACCOUNT_COOKIE, token, httponly=True, samesite="lax", max_age=TOKEN_TTL_SECONDS)
-    return _account_out(payload.username)
+    out = _account_out(payload.username)
+    if one_login.trusted(host):
+        out.tab_token = token
+    return out
 
 
 @router.post("/logout")
@@ -253,6 +257,17 @@ def logout(response: Response):
     response.delete_cookie(ACCOUNT_COOKIE)
     response.delete_cookie(one_login.PROFILE_COOKIE)
     return {"logged_out": True}
+
+
+@router.get("/tab")
+def tab(request: Request, account_session: Optional[str] = fastapi.Cookie(default=None)):
+    """A new tab of this computer keeps the account it opened in: its own
+    login from now on, whichever account another tab logs into later."""
+    account = verify_token(account_session)
+    if not one_login.trusted(request.client.host if request.client else None) \
+            or not account or not registry.account_exists(account):
+        raise HTTPException(401, "Not logged in")
+    return {"token": create_token(account)}
 
 
 @router.get("/me", response_model=AccountOut)

@@ -26,6 +26,8 @@ export interface AccountInfo {
   username: string;
   has_password: boolean;
   tenants: AccountTenant[];
+  /** This computer: the tab's own login (lib/tabProfile.ts). */
+  tab_token?: string | null;
 }
 
 export interface UserStat {
