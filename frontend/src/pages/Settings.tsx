@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Check, Loader2, Pencil, Plus, Tag, Trash2, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { fmtMoney, numberStyle, setNumberStyle, sheetUrl, type NumberStyle } from '../lib/format';
@@ -19,6 +20,7 @@ import { CustomKpisCard } from '@/components/CustomKpisCard';
 import { BalancesSettings } from '@/components/BalancesSettings';
 import { ProfileColorPicker } from '@/components/ProfileColorPicker';
 import { MostUsedPages } from '@/components/MostUsedPages';
+import { SETTINGS_TABS, SettingsTabs } from '@/components/SettingsTabs';
 import { colorsFor } from '../lib/profileColors';
 import { useIsDark } from '@/lib/useIsDark';
 
@@ -52,6 +54,13 @@ export function Settings() {
   const users = useQuery({ queryKey: ['users'], queryFn: () => api.listUsers() });
 
   const invalidate = (key: string) => queryClient.invalidateQueries({ queryKey: [key] });
+
+  // One group of cards at a time: the page had grown to a long scroll. The
+  // tab is in the address (?tab=budgets), so a link can open the right one.
+  const tabs = SETTINGS_TABS.filter((t) => !readOnly || t.onPhone);
+  const [params, setParams] = useSearchParams();
+  const tab = tabs.find((t) => t.id === params.get('tab'))?.id ?? tabs[0].id;
+  const setTab = (id: string) => setParams((p) => { p.set('tab', id); return p; }, { replace: true });
 
   const activeUser = users.data?.find((u) => u.is_active);
   // Only meaningful once activeUser.account is set - that tenant's own
@@ -322,8 +331,10 @@ export function Settings() {
           How this profile is set up, live from Google Sheets. Changing it happens in the main app.
         </p>
       )}
+      <SettingsTabs tabs={tabs} active={tab} onChange={setTab} />
 
       {!readOnly && <>
+      {tab === 'profile' && <>
       {activeUser?.account ? (
         <Card>
           <CardHeader>
@@ -515,7 +526,9 @@ export function Settings() {
           </CardContent>
         </Card>
       )}
+      </>}
 
+      {tab === 'sync' && <>
       <Card>
         <CardHeader>
           <CardTitle>Google Sheets sync{activeUser ? ` — ${activeUser.username}` : ''}</CardTitle>
@@ -652,10 +665,12 @@ export function Settings() {
         </CardContent>
       </Card>
       </>}
+      </>}
 
       {/* On the phone this is the same setup, mirrored from the Sheet, to look at:
           the fieldset turns every control off natively and hides buttons and add-forms. */}
       <fieldset disabled={readOnly} className="contents [&:disabled_button:not([role],[data-state-label])]:hidden [&:disabled_[data-add-form]]:hidden">
+      {tab === 'budgets' && <>
       <Card>
         <CardHeader>
           <CardTitle>Net Savings Goal</CardTitle>
@@ -744,7 +759,9 @@ export function Settings() {
           </Table>
         </CardContent>
       </Card>
+      </>}
 
+      {tab === 'categories' && <>
       <Card>
         <CardHeader>
           <CardTitle>Categories</CardTitle>
@@ -817,7 +834,9 @@ export function Settings() {
       <CategoryGroupsCard />
 
       <CustomKpisCard />
+      </>}
 
+      {tab === 'appearance' && <>
       <Card>
         <CardHeader>
           <CardTitle>Number style</CardTitle>
@@ -885,7 +904,9 @@ export function Settings() {
         </CardContent>
       </Card>
       }
+      </>}
 
+      {tab === 'accounts' && <>
       <Card>
         <CardHeader>
           <CardTitle>Accounts</CardTitle>
@@ -910,11 +931,15 @@ export function Settings() {
           </div>
         </CardContent>
       </Card>
+      </>}
       </fieldset>
 
+      {tab === 'accounts' && <>
       {!readOnly && <BalancesSettings />}
+      </>}
 
       {!readOnly && <>
+      {tab === 'data' && <>
       <Card>
         <CardHeader>
           <CardTitle>Export / import{activeUser ? ` — ${activeUser.username}` : ''}</CardTitle>
@@ -1005,8 +1030,11 @@ export function Settings() {
         </CardContent>
       </Card>
       </>}
+      </>}
 
+      {tab === 'data' && <>
       {has('usage') && <MostUsedPages />}
+      </>}
 
       {confirmDialog}
     </div>
