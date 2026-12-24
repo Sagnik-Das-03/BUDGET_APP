@@ -55,7 +55,7 @@ export function AttentionList({ alerts = [], forecast, revealed }: {
   const money = (v: number) => (revealed ? fmtMoney(v) : MASK);
   const day = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
   const heading = forecast?.ready ? forecast.over_budget : [];
-  const budget = { to: '/settings', action: readOnly ? 'Budgets' : 'Edit budget' };
+  const budget = { to: '/settings?tab=budgets', action: readOnly ? 'Budgets' : 'Edit budget' };
 
   const alertRow = (a: BudgetAlert): Row => ({
     id: `budget-${a.category}`, look: a.status === 'met' ? 'met' : a.status === 'critical' ? 'over' : 'soon', ...budget,

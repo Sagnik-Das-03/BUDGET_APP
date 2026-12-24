@@ -346,7 +346,7 @@ export function Dashboard() {
         <p className="-mt-2 mb-4 text-sm text-muted-foreground">Read-only, live from Google Sheets — editing happens in the main app.</p>
       ) : config.data && !config.data.credentials_configured && (
         <p className="-mt-2 mb-4 text-sm text-muted-foreground">
-          Google Sheets sync isn't configured yet — see <Link to="/settings" className="underline underline-offset-2">Settings</Link>. The dashboard still works from local data.
+          Google Sheets sync isn't configured yet — see <Link to="/settings?tab=sync" className="underline underline-offset-2">Settings</Link>. The dashboard still works from local data.
         </p>
       )}
 

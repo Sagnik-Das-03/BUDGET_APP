@@ -74,7 +74,7 @@ export function BalancesCard({ revealed, height = 260 }: { revealed: boolean; he
       <CardContent>
         <ReactECharts option={option} style={{ height }} notMerge />
         <p className="mt-2 text-xs text-muted-foreground">
-          Worked out from the balances you typed in, plus your transactions since. <Link to="/settings" className="underline underline-offset-2">Update them</Link> now and then.
+          Worked out from the balances you typed in, plus your transactions since. <Link to="/settings?tab=accounts" className="underline underline-offset-2">Update them</Link> now and then.
         </p>
       </CardContent>
     </Card>
