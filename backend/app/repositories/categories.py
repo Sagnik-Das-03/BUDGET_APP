@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.models import Category
@@ -104,7 +104,13 @@ class CategoryRepository:
         cat = self.session.get(Category, category_id)
         if not cat:
             return None
+        # Transfers and splits remember the category they came from by name: it
+        # decides what still counts as saved, and what undoing puts back.
+        from app.models import SplitLink, TransferLink
+        old = cat.name
         cat.name = new_name
+        self.session.execute(update(TransferLink).where(TransferLink.previous_category == old).values(previous_category=new_name))
+        self.session.execute(update(SplitLink).where(SplitLink.original_category == old).values(original_category=new_name))
         self.session.flush()
         return cat
 

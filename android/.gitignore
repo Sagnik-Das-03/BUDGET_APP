@@ -17,3 +17,5 @@ local.properties
 # Your own copy of the read-only Google key, to add in the phone app
 # (Security > Google key). Not used by the build.
 /dashboard_credentials.json
+# Kotlin compiler session files
+.kotlin

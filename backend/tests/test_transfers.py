@@ -447,3 +447,35 @@ def test_money_set_aside_before_it_was_a_transfer_still_counts_as_saved(two):
     run("Asha-HDFC", transfers.unmark, saved)
     with db.session_for("Asha-HDFC.db") as s:
         assert calc.totals(s)["cash_savings"] == 3000
+
+
+def test_a_renamed_category_keeps_what_its_transfers_count_as(two):
+    """Transfers remember the category they came from by name: renaming it
+    mustn't move them out of savings, nor bring the old name back on undo."""
+    saved = add("Asha-HDFC", "To SBI savings", 3000, OUT, "Savings", TODAY)
+    into = add("Asha-SBI", "From HDFC savings", 3000, IN, "Income", TODAY)
+    run("Asha-HDFC", transfers.mark, saved, "Asha-SBI", into)
+    with db.session_for("Asha-HDFC.db") as s:
+        cats = CategoryRepository(s)
+        cats.rename(cats.add("Savings").id, "Emergency fund")
+        s.commit()
+        t = calc.totals(s)
+        assert t["cash_savings"] == 3000 and t["moved_out"] == 0
+    run("Asha-HDFC", transfers.unmark, saved)
+    assert rows("Asha-HDFC")["To SBI savings"][0] == "Emergency fund"
+    with db.session_for("Asha-HDFC.db") as s:
+        assert s.scalar(select(Category).where(Category.name == "Savings")) is None
+
+
+def test_a_transfer_that_fails_to_save_leaves_neither_side_marked(two, monkeypatch):
+    out = add("Asha-HDFC", "To SBI", 500, OUT, "Shopping", TODAY)
+    into = add("Asha-SBI", "From HDFC", 500, IN, "Income", TODAY)
+    with db.session_for("Asha-HDFC.db") as s:
+        def locked():
+            raise RuntimeError("database is locked")
+        monkeypatch.setattr(s, "commit", locked)
+        with pytest.raises(RuntimeError):
+            transfers.mark(s, "Asha-HDFC", out, "Asha-SBI", into)
+    assert rows("Asha-HDFC")["To SBI"][0] == "Shopping" and rows("Asha-SBI")["From HDFC"][0] == "Income"
+    with db.session_for("Asha-SBI.db") as s:
+        assert transfers.linked_profiles(s, [into]) == {}

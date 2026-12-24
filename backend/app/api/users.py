@@ -321,7 +321,7 @@ def rename_user(username: str, payload: RenameUserIn, account_session: Optional[
 
 
 @router.put("/{username}/tags")
-def set_tags(username: str, payload: SetTagsIn):
+def set_tags(username: str, payload: SetTagsIn, account_session: Optional[str] = Cookie(default=None)):
     """Free-form organizational labels only (e.g. "family", "work") - never
     read by any matching/filtering logic, purely for your own use in the
     Admin page, so unlike rename/delete this isn't gated by the admin
@@ -329,6 +329,10 @@ def set_tags(username: str, payload: SetTagsIn):
     UserRegistry.set_tags); an empty list clears them entirely."""
     if not registry.exists(username):
         raise HTTPException(404, f"User {username!r} not found")
+    # Another device: only its own account's profiles.
+    owner = registry.account_for_tenant(username)
+    if one_login.other_device() and (not owner or verify_token(account_session) != owner):
+        raise HTTPException(403, "Only the account a profile belongs to can change its tags.")
     registry.set_tags(username, payload.tags)
     publish_viewer_manifest()  # the phone takes them from there
     return {"tags": registry.get_user(username).get("tags", [])}
