@@ -230,14 +230,19 @@ def monthly_trend(session: Session, limit: Optional[int] = None,
     ]
 
 
+QUARTER_DAYS = 92  # the longest quarter, July to September
+
+
 def trend_for_range(session: Session, range_: str, date_from: Optional[date_type],
                      date_to: Optional[date_type]) -> dict:
     """One call that picks the natural breakdown granularity for whatever range is
     selected - This Week -> daily, This Month -> weekly, This Year -> monthly,
-    All Time/custom -> yearly. Powers the Dashboard's trend chart and stats."""
+    All Time/custom -> yearly, a custom quarter or shorter -> weekly. Powers the
+    Dashboard's trend chart and stats."""
+    short = range_ == "custom" and date_from and date_to and (date_to - date_from).days < QUARTER_DAYS
     if range_ == "this_week":
         return {"granularity": "daily", "rows": daily_trend(session, date_from, date_to)}
-    if range_ in ("this_month", "this_quarter"):
+    if range_ in ("this_month", "this_quarter") or short:
         return {"granularity": "weekly", "rows": weekly_trend(session, date_from=date_from, date_to=date_to, limit=None)}
     if range_ in ("this_year", "this_fy"):
         return {"granularity": "monthly", "rows": monthly_trend(session, date_from=date_from, date_to=date_to)}

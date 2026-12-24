@@ -141,22 +141,30 @@ export function Dashboard() {
     : drillKind === 'year' ? yearBounds(selectedYear!)
     : undefined;
 
+  // Every query for the shown period is cached by the dates it covers, so a new kind
+  // of drill-down (month, quarter, year...) can never reuse another period's numbers.
+  const shownKey = [effectiveRange, effectiveBounds?.date_from, effectiveBounds?.date_to] as const;
   const config = useQuery({ queryKey: ['syncConfig'], queryFn: api.syncConfig });
   const summary = useQuery({
-    queryKey: ['summary', effectiveRange, selectedYear, selectedMonth],
+    queryKey: ['summary', ...shownKey],
     queryFn: () => api.summary(effectiveRange, effectiveBounds),
   });
   const kpiValues = useQuery({
-    queryKey: ['kpiValues', effectiveRange, selectedYear, selectedMonth],
+    queryKey: ['kpiValues', ...shownKey],
     queryFn: () => api.kpiValues({ range: effectiveRange, ...effectiveBounds }),
   });
   const highlights = useQuery({
-    queryKey: ['highlights', effectiveRange, selectedYear, selectedMonth],
+    queryKey: ['highlights', ...shownKey],
     queryFn: () => api.highlights(effectiveRange, effectiveBounds),
   });
-  const trend = useQuery({ queryKey: ['trendForRange', range], queryFn: () => api.trendForRange(range) });
+  // The trend keeps the whole range for context, except a picked quarter: its weeks.
+  const trendBounds = drillKind === 'quarter' ? effectiveBounds : undefined;
+  const trend = useQuery({
+    queryKey: ['trendForRange', range, trendBounds?.date_from],
+    queryFn: () => api.trendForRange(trendBounds ? 'custom' : range, trendBounds),
+  });
   const categoryTree = useQuery({
-    queryKey: ['categoryDrilldown', effectiveRange, selectedYear, selectedMonth],
+    queryKey: ['categoryDrilldown', ...shownKey],
     queryFn: () => api.categoryDrilldown(effectiveRange, 'Expense', effectiveBounds, LISTED),
   });
   const budget = useQuery({ queryKey: ['budgetVsActual'], queryFn: () => api.budgetVsActual() });
@@ -169,12 +177,12 @@ export function Dashboard() {
   const monthlyBreakdown = useQuery({ queryKey: ['monthlyBreakdown'], queryFn: api.monthlyBreakdown });
   const alerts = useQuery({ queryKey: ['budgetAlerts'], queryFn: api.budgetAlerts });
   const essentialSplit = useQuery({
-    queryKey: ['essentialSplit', effectiveRange, selectedYear, selectedMonth],
+    queryKey: ['essentialSplit', ...shownKey],
     queryFn: () => api.essentialSplit(effectiveRange, effectiveBounds),
   });
   const savingsStreak = useQuery({ queryKey: ['savingsStreak'], queryFn: api.savingsStreak });
   const spendConcentration = useQuery({
-    queryKey: ['spendConcentration', effectiveRange, selectedYear, selectedMonth],
+    queryKey: ['spendConcentration', ...shownKey],
     queryFn: () => api.spendConcentration(effectiveRange, 3, effectiveBounds),
   });
   // The goal is inherently monthly, so it only makes sense to compare against a
@@ -308,8 +316,10 @@ export function Dashboard() {
     { id: 'transactions', label: 'Transactions', value: h ? String(h.transaction_count) : '—' },
   ];
 
-  const monthOptions = (range === 'this_year' || range === 'this_fy') && trend.data?.granularity === 'monthly'
-    ? trend.data.rows.map((r) => r.period_key!).filter((pk) => pk && (!selectedQuarter || quarterMonths(selectedQuarter).includes(pk)))
+  const monthOptions = yearStart && selectedQuarter
+    ? quarterMonths(selectedQuarter).filter((pk) => pk <= thisMonthValue())
+    : yearStart && trend.data?.granularity === 'monthly'
+    ? trend.data.rows.map((r) => r.period_key!).filter(Boolean)
     : range === 'all_time' && monthlyBreakdown.data
     ? monthlyBreakdown.data.map((r) => r.period_key).filter((pk) => !selectedYear || pk.startsWith(selectedYear))
     : [];
@@ -415,7 +425,7 @@ export function Dashboard() {
             )),
           },
           ...(balances.data?.accounts.length ? [{ id: 'balances', node: resizableChart('balances', <BalancesCard revealed={revealed} />), style: chartItemStyle('balances') }] : []),
-          { id: 'trend', node: resizableChart('trend', <TrendChart data={trend.data} revealed={revealed} quarters={yearStart ? { start: yearStart, fy } : undefined} />), style: chartItemStyle('trend') },
+          { id: 'trend', node: resizableChart('trend', <TrendChart data={trend.data} revealed={revealed} quarters={yearStart && !trendBounds ? { start: yearStart, fy } : undefined} title={trendBounds ? `Week by week, ${categoryLabel}` : undefined} months={monthlyBreakdown.data} />), style: chartItemStyle('trend') },
           { id: 'income', node: resizableChart('income', <IncomeChart rows={monthlyBreakdown.data} revealed={revealed} />), style: chartItemStyle('income') },
           { id: 'savings-rate-trend', node: resizableChart('savings-rate-trend', <SavingsRateTrendChart rows={monthlyBreakdown.data} revealed={revealed} />), style: chartItemStyle('savings-rate-trend') },
           { id: 'spending-pattern', node: resizableChart('spending-pattern', <SpendingPatternCard range={effectiveRange} dateBounds={effectiveBounds} revealed={revealed} />), style: chartItemStyle('spending-pattern') },

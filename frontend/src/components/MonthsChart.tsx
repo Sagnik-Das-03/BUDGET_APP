@@ -6,6 +6,8 @@ import { ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react';
 import type { MonthlyBreakdownRow } from '../lib/types';
 import { monthLabel, monthSpan, shiftMonthValue, thisMonthValue } from '../lib/dates';
 import { useZoomGesture } from '../lib/useZoomGesture';
+import { useFinancialYear, yearMonths, yearName, yearOf } from '../lib/yearKind';
+import { YearKindToggle } from './YearKindToggle';
 import { useIsDark } from '@/lib/useIsDark';
 import { chartTheme } from '@/lib/chartTheme';
 import { Button } from '@/components/ui/button';
@@ -39,13 +41,14 @@ export function MonthsChart({ title, controls, rows, value, format, axis, colors
   const box = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(YEAR);
   const [chosenEnd, setEnd] = useState<string | null>(null);
+  const fy = useFinancialYear();
 
   const byMonth = useMemo(() => new Map(rows.map((r) => [r.period_key, r])), [rows]);
   const first = rows[0]?.period_key ?? thisMonthValue();
   const last = rows[rows.length - 1]?.period_key ?? first;
-  const severalYears = first.slice(0, 4) !== last.slice(0, 4);
+  const severalYears = yearOf(first, fy) !== yearOf(last, fy);
   const end = chosenEnd ?? last;
-  const start = zoom === YEARS ? `${first.slice(0, 4)}-01` : shiftMonthValue(end, 1 - SPANS[zoom]);
+  const start = zoom === YEARS ? yearMonths(yearOf(first, fy), fy)[0] : shiftMonthValue(end, 1 - SPANS[zoom]);
   const months = useMemo(() => {
     const out: string[] = [];
     for (let m = start; m <= (zoom === YEARS ? last : end); m = shiftMonthValue(m, 1)) out.push(m);
@@ -64,12 +67,12 @@ export function MonthsChart({ title, controls, rows, value, format, axis, colors
   useZoomGesture(box, (by) => zoomTo(zoom + by));
 
   const bars = useMemo(() => {
-    const keys = zoom === YEARS ? [...new Set(months.map((m) => m.slice(0, 4)))] : months;
+    const keys = zoom === YEARS ? [...new Set(months.map((m) => yearOf(m, fy)))] : months;
     return keys.map((key) => {
-      const inside = rows.filter((r) => r.period_key.startsWith(key));
+      const inside = rows.filter((r) => (zoom === YEARS ? yearOf(r.period_key, fy) : r.period_key) === key);
       return { key, value: inside.length ? value(inside) : null };
     });
-  }, [zoom, months, rows, value]);
+  }, [zoom, months, rows, value, fy]);
 
   const option = useMemo<EChartsOption>(() => ({
     backgroundColor: 'transparent',
@@ -79,7 +82,7 @@ export function MonthsChart({ title, controls, rows, value, format, axis, colors
       trigger: 'axis', confine: true, axisPointer: { type: 'shadow' },
       formatter: (items) => {
         const bar = bars[(Array.isArray(items) ? items[0] : items).dataIndex];
-        return `${bar.key.length === 4 ? bar.key : monthLabel(bar.key)}<br><b>${bar.value === null ? 'Nothing' : format(bar.value)}</b>`;
+        return `${bar.key.length === 4 ? yearName(bar.key, fy) : monthLabel(bar.key)}<br><b>${bar.value === null ? 'Nothing' : format(bar.value)}</b>`;
       },
       backgroundColor: t.tooltipBg, borderColor: t.tooltipBorder, textStyle: { color: t.text },
     },
@@ -92,6 +95,7 @@ export function MonthsChart({ title, controls, rows, value, format, axis, colors
         // Three years of months: only where a year starts.
         interval: zoom === THREE ? (i: number) => bars[i].key.endsWith('-01') : 0,
         formatter: (key: string, i: number) => {
+          if (zoom === YEARS) return yearName(key, fy);
           if (zoom !== YEAR) return key.slice(0, 4);
           const name = monthLabel(key).slice(0, 3);
           return i === 0 || key.endsWith('-01') ? `${name}\n${key.slice(0, 4)}` : name;
@@ -109,11 +113,12 @@ export function MonthsChart({ title, controls, rows, value, format, axis, colors
         return { value: b.value ?? '-', itemStyle: { color: below ? colors.down : colors.up, borderRadius: below ? [0, 0, 4, 4] : [4, 4, 0, 0] } };
       }),
     }],
-  }), [bars, zoom, t, format, axis, floor, colors.up, colors.down]);
+  }), [bars, zoom, t, format, axis, floor, colors.up, colors.down, fy]);
 
   function press(key: string) {
     if (key.length === 4) {
-      setEnd(key === last.slice(0, 4) ? null : `${key}-12`);
+      const yearEnd = yearMonths(key, fy)[1];
+      setEnd(yearEnd >= last ? null : yearEnd);
       setZoom(YEAR);
       return;
     }
@@ -128,8 +133,8 @@ export function MonthsChart({ title, controls, rows, value, format, axis, colors
   const before = zoom !== YEARS && full.length && earlier[0] >= first ? present(earlier) : [];
   const now = present(full);
   const line = now.length ? summary?.(now, before.length ? before : null, zoom === YEAR ? 'the year before' : 'the three years before') : null;
-  const name = zoom === YEARS ? `${first.slice(0, 4)} – ${last.slice(0, 4)}`
-    : zoom === YEAR && start.endsWith('-01') ? start.slice(0, 4)
+  const name = zoom === YEARS ? `${yearName(yearOf(first, fy), fy)} – ${yearName(yearOf(last, fy), fy)}`
+    : zoom === YEAR && start === yearMonths(yearOf(start, fy), fy)[0] ? yearName(yearOf(start, fy), fy)
     : `${short(start)} – ${short(end)}`;
 
   return (
@@ -138,6 +143,7 @@ export function MonthsChart({ title, controls, rows, value, format, axis, colors
         <div className="flex min-h-8 flex-wrap items-center gap-3 pr-14">
           <CardTitle className="flex items-center gap-2 text-sm font-semibold">{title}</CardTitle>
           {controls}
+          {(yearOf(first, !fy) !== yearOf(last, !fy) || severalYears) && <YearKindToggle />}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="mr-auto flex items-center gap-1.5 text-sm" aria-live="polite">

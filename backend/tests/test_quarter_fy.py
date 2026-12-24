@@ -47,3 +47,16 @@ def test_the_pages_take_them_by_name(session):
     assert compared is not None
     assert calc.resolve_range("this_quarter") == calc.range_this_quarter()
     assert calc.resolve_range("this_fy") == calc.range_this_fy()
+
+
+def test_a_picked_quarter_is_shown_week_by_week(session):
+    cats, acct, repo = CategoryRepository(session), AccountRepository(session).resolve(None), TransactionRepository(session)
+    for day in (date(2026, 7, 1), date(2026, 8, 12), date(2026, 9, 30), date(2026, 10, 1)):
+        repo.create(date=day, description="Lunch", amount=100, transaction_type=TransactionType.expense,
+                    category=cats.add("Food-Order"), account=acct)
+    session.commit()
+    trend = calc.trend_for_range(session, "custom", date(2026, 7, 1), date(2026, 9, 30))
+    assert trend["granularity"] == "weekly"
+    assert sum(r["expenses"] for r in trend["rows"]) == 300  # 1 October is the next quarter
+    # A longer custom span keeps its year-by-year view.
+    assert calc.trend_for_range(session, "custom", date(2026, 7, 1), date(2026, 10, 1))["granularity"] == "yearly"
