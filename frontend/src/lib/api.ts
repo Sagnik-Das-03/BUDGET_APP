@@ -81,7 +81,7 @@ export const api = {
     request<CategoryDrilldownNode[]>(`/api/dashboard/category_drilldown${qs({ range, type, ...dateBounds, top })}`),
   highlights: (range: string, dateBounds?: DateBounds) =>
     request<Highlights>(`/api/dashboard/highlights${qs({ range, ...dateBounds })}`),
-  trendForRange: (range: string) => request<TrendForRange>(`/api/dashboard/trend_for_range${qs({ range })}`),
+  trendForRange: (range: string, bounds?: DateBounds) => request<TrendForRange>(`/api/dashboard/trend_for_range${qs({ range, ...bounds })}`),
   budgetVsActual: (month?: string) => request<BudgetVsActual[]>(`/api/dashboard/budget_vs_actual${qs({ period_key: month })}`),
   monthlyBreakdown: () => request<MonthlyBreakdownRow[]>('/api/dashboard/monthly_breakdown'),
   budgetAlerts: () => request<BudgetAlert[]>('/api/dashboard/budget_alerts'),

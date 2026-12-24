@@ -3,7 +3,9 @@ import { useMemo } from 'react';
 import type { EChartsOption } from 'echarts';
 import { monthLabel, quarterLabel, quartersFrom, shiftMonthValue, weekBounds } from '../lib/dates';
 import { amountsFor } from '../lib/mask';
-import type { TrendForRange, TrendRow } from '../lib/types';
+import type { MonthlyBreakdownRow, TrendForRange, TrendRow } from '../lib/types';
+import { useFinancialYear, yearName, yearOf } from '../lib/yearKind';
+import { YearKindToggle } from './YearKindToggle';
 import { usePalette } from '../lib/usePalette';
 import { ChartTypeToggle } from './ChartTypeToggle';
 import { useLocalStorage } from '../lib/useLocalStorage';
@@ -43,11 +45,31 @@ export function byQuarter(rows: TrendRow[], start: string, fy: boolean): Point[]
   });
 }
 
+/** All months added up by financial year. */
+function byFinancialYear(months: MonthlyBreakdownRow[]): Point[] {
+  const years = new Map<string, Point>();
+  for (const m of months) {
+    const key = yearOf(m.period_key, true);
+    const p = years.get(key) ?? { label: yearName(key, true), income: 0, expenses: 0, net: 0 };
+    p.income! += m.income; p.expenses! += m.expenses; p.net! += m.net;
+    years.set(key, p);
+  }
+  const round = (v: number | null) => (v === null ? null : Math.round(v * 100) / 100);
+  return [...years.keys()].sort().map((k) => {
+    const p = years.get(k)!;
+    return { label: p.label, income: round(p.income), expenses: round(p.expenses), net: round(p.net) };
+  });
+}
+
 /** `quarters`: the year shown (its first month, and whether it is a financial year), so
  *  its months can also be seen as quarters. */
-export function TrendChart({ data, revealed, height = 320, quarters }: {
-  data: TrendForRange | undefined; revealed: boolean; height?: number | string; quarters?: { start: string; fy: boolean };
+export function TrendChart({ data, revealed, height = 320, quarters, title, months }: {
+  data: TrendForRange | undefined; revealed: boolean; height?: number | string; quarters?: { start: string; fy: boolean }; title?: string;
+  /** Every month, so year by year can also be counted in financial years. */
+  months?: MonthlyBreakdownRow[];
 }) {
+  const financial = useFinancialYear();
+  const byFy = financial && data?.granularity === 'yearly' && !!months?.length;
   const [type, setType] = useLocalStorage('dashboard.chartType.trend', 'line');
   const [split, setSplit] = useLocalStorage('dashboard.trend.split', 'months');
   const quarterly = !!quarters && split === 'quarters' && data?.granularity === 'monthly';
@@ -59,6 +81,7 @@ export function TrendChart({ data, revealed, height = 320, quarters }: {
   const option = useMemo<EChartsOption>(() => {
     const points: Point[] = quarterly
       ? byQuarter(data!.rows, quarters!.start, quarters!.fy)
+      : byFy ? byFinancialYear(months!)
       : (data?.rows ?? []).map((r) => ({ label: rowLabel(r), income: r.income, expenses: r.expenses, net: r.net }));
     const labels = points.map((p) => p.label);
     const seriesType: 'bar' | 'line' = type === 'bar' ? 'bar' : 'line';
@@ -86,16 +109,18 @@ export function TrendChart({ data, revealed, height = 320, quarters }: {
         mk('Net Savings', points.map((p) => p.net), palette.net),
       ],
     };
-  }, [data, type, t, palette, written, quarterly, quarters]);
+  }, [data, type, t, palette, written, quarterly, quarters, byFy, months]);
 
   return (
     <Card>
       <CardHeader className="flex min-h-8 flex-row flex-wrap items-center gap-3 pr-20">
         <CardTitle className="text-sm font-semibold">
-          {quarters && data?.granularity === 'monthly'
+          {title ?? (quarters && data?.granularity === 'monthly'
             ? `${quarterly ? 'Quarter by quarter' : 'Month by month'}, this ${quarters.fy ? 'financial year' : 'year'}`
-            : data ? GRANULARITY_TITLE[data.granularity] : 'Trend'}
+            : byFy ? 'Year by year, April to March'
+            : data ? GRANULARITY_TITLE[data.granularity] : 'Trend')}
         </CardTitle>
+        {data?.granularity === 'yearly' && !!months?.length && <YearKindToggle />}
         {quarters && data?.granularity === 'monthly' && (
           <ChartTypeToggle
             value={split}
