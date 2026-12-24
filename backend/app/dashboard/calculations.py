@@ -199,9 +199,9 @@ def trend_for_range(session: Session, range_: str, date_from: Optional[date_type
     All Time/custom -> yearly. Powers the Dashboard's trend chart and stats."""
     if range_ == "this_week":
         return {"granularity": "daily", "rows": daily_trend(session, date_from, date_to)}
-    if range_ == "this_month":
+    if range_ in ("this_month", "this_quarter"):
         return {"granularity": "weekly", "rows": weekly_trend(session, date_from=date_from, date_to=date_to, limit=None)}
-    if range_ == "this_year":
+    if range_ in ("this_year", "this_fy"):
         return {"granularity": "monthly", "rows": monthly_trend(session, date_from=date_from, date_to=date_to)}
     return {"granularity": "yearly", "rows": yearly_trend(session)}
 
@@ -309,9 +309,12 @@ def same_days_before(range_: str, start: date_type, today: date_type) -> Optiona
         last = start - timedelta(days=1)
         whole = today == period_end(period_key_for(today))
         return last.replace(day=1), last if whole else last.replace(day=min(today.day, last.day))
-    if range_ == "this_year":
+    if range_ in ("this_year", "this_fy"):
         day = 28 if (today.month, today.day) == (2, 29) else today.day
         return start.replace(year=start.year - 1), today.replace(year=today.year - 1, day=day)
+    if range_ == "this_quarter":
+        first, last = range_this_quarter(start - timedelta(days=1))
+        return first, min(first + (today - start), last)
     return None
 
 
@@ -329,6 +332,8 @@ def _previous_range_bounds(range_: str, date_from: Optional[date_type],
         "this_week": lambda: range_this_week(date_from - timedelta(days=7)),
         "this_month": lambda: _range_previous_month(date_from),
         "this_year": lambda: range_previous_year(date_from),
+        "this_quarter": lambda: range_this_quarter(date_from - timedelta(days=1)),
+        "this_fy": lambda: range_this_fy(date_from - timedelta(days=1)),
     }.get(range_)
     return fn() if fn else None
 
@@ -738,12 +743,30 @@ def range_this_year(today: Optional[date_type] = None) -> tuple[date_type, date_
     return date_type(today.year, 1, 1), date_type(today.year, 12, 31)
 
 
+def range_this_quarter(today: Optional[date_type] = None) -> tuple[date_type, date_type]:
+    """January to March, April to June...: the same quarters whether a year
+    is counted from January or from April."""
+    today = today or date_type.today()
+    first = date_type(today.year, 3 * ((today.month - 1) // 3) + 1, 1)
+    return first, period_end(period_key_for(date_type(first.year, first.month + 2, 1)))
+
+
+FY_START_MONTH = 4  # the Indian financial year: April to March
+
+
+def range_this_fy(today: Optional[date_type] = None) -> tuple[date_type, date_type]:
+    today = today or date_type.today()
+    year = today.year if today.month >= FY_START_MONTH else today.year - 1
+    return date_type(year, FY_START_MONTH, 1), date_type(year + 1, FY_START_MONTH, 1) - timedelta(days=1)
+
+
 def range_previous_year(today: Optional[date_type] = None) -> tuple[date_type, date_type]:
     today = today or date_type.today()
     return date_type(today.year - 1, 1, 1), date_type(today.year - 1, 12, 31)
 
 
-_RANGES = {"this_week": range_this_week, "this_month": range_this_month, "this_year": range_this_year, "previous_year": range_previous_year}
+_RANGES = {"this_week": range_this_week, "this_month": range_this_month, "this_quarter": range_this_quarter,
+           "this_year": range_this_year, "this_fy": range_this_fy, "previous_year": range_previous_year}
 
 
 def resolve_range(name: str, date_from: Optional[date_type] = None,

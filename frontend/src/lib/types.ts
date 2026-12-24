@@ -645,7 +645,7 @@ export interface ConflictRow {
   } | null;
 }
 
-export type RangeKey = 'this_week' | 'this_month' | 'this_year' | 'all_time';
+export type RangeKey = 'this_week' | 'this_month' | 'this_quarter' | 'this_year' | 'this_fy' | 'all_time';
 
 export interface ImportRowPreview {
   row_key: string;
