@@ -1,5 +1,5 @@
 import type {
-  Account, AccountInfo, BalanceRecorded, BalancesView, AccountViewData, AppUser, AskResponse, Budget, BudgetAlert, BudgetVsActual, Category, CategoryDrilldownNode,
+  Account, AccountInfo, PageVisit, BalanceRecorded, BalancesView, AccountViewData, AppUser, AskResponse, Budget, BudgetAlert, BudgetVsActual, Category, CategoryDrilldownNode,
   BudgetSuggestion, CategoryGroup, Forecast, KpiDefinition, SpendingDays, KpiFormat, KpiPreview, KpiValue, Merchant, RecurringList, KpiVariable,
   CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow, CurrencySetting,
   EssentialSplit, Highlights, ImportCommitResult, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
@@ -302,6 +302,12 @@ export const api = {
     return out;
   },
   accountMe: () => request<AccountInfo>('/api/account/me'),
+
+  // ---------- most used pages (Settings) ----------
+  pageVisited: (path: string) =>
+    request<{ path: string; count: number }>('/api/usage/page', { method: 'POST', body: JSON.stringify({ path }) }),
+  pageVisits: () => request<PageVisit[]>('/api/usage'),
+  resetPageVisits: () => request<{ reset: boolean }>('/api/usage', { method: 'DELETE' }),
   // Not listAccounts() - that name's already taken by the unrelated
   // financial "Account" concept (Primary/Savings, see /api/accounts).
   // includeDeleted is for Admin's trash view - a soft-deleted account is

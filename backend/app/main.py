@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api import (
-    account_login, account_view, accounts, appearance, budgets, categories, category_groups, conflicts, dashboard, data_export, docs_live,
+    account_login, account_view, accounts, appearance, usage, budgets, categories, category_groups, conflicts, dashboard, data_export, docs_live,
     imports, kpis, llm, phone_inbox, phone_queue, recurring, saved_views, savings_goal, schema, sync, training, transactions, transfers, balances,
     users,
 )
@@ -156,6 +156,7 @@ app.include_router(sync.router, dependencies=_auth)
 app.include_router(conflicts.router, dependencies=_auth)
 app.include_router(imports.router, dependencies=_auth)
 app.include_router(appearance.router, dependencies=_auth)
+app.include_router(usage.router, dependencies=_auth)
 app.include_router(training.router, dependencies=_auth)
 app.include_router(llm.router, dependencies=_auth)
 app.include_router(saved_views.router, dependencies=_auth)

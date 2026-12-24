@@ -412,3 +412,37 @@ def test_an_imported_old_statement_gets_its_transfers_suggested(two):
     pair = next(s["other"]["transaction_id"] for s in found if s["transaction"]["transaction_id"] == imported[0])
     run("Asha-HDFC", transfers.mark, imported[0], "Asha-SBI", pair)
     assert len(run("Asha-HDFC", transfers.suggestions, among=imported)) == 11  # a transfer already isn't asked again
+
+
+def test_money_set_aside_before_it_was_a_transfer_still_counts_as_saved(two):
+    """Marking the monthly money sent to another profile a transfer emptied the
+    Savings tile: it was Savings before. Spending marked a transfer stays out."""
+    saved = add("Asha-HDFC", "To SBI savings", 3000, OUT, "Savings", TODAY)
+    spent = add("Asha-HDFC", "To SBI shopping", 400, OUT, "Shopping", TODAY)
+    add("Asha-HDFC", "Salary", 10000, IN, "Income", TODAY)
+
+    def left(s):  # what the Dashboard says is left (OverviewCard): each amount taken off once
+        t = calc.totals(s)
+        return t["income"] - t["expenses"] - sum(g["total"] for g in t["groups"] if not g["counts_as_expense"]) \
+            + t["moved_in"] - t["moved_out"]
+    with db.session_for("Asha-HDFC.db") as s:
+        assert left(s) == 6600
+    for out, desc in ((saved, "From HDFC savings"), (spent, "From HDFC shopping")):
+        into = add("Asha-SBI", desc, 3000 if out == saved else 400, IN, "Income", TODAY)
+        run("Asha-HDFC", transfers.mark, out, "Asha-SBI", into)
+
+    with db.session_for("Asha-HDFC.db") as s:
+        t = calc.totals(s)
+        assert (t["income"], t["expenses"], t["net"]) == (10000, 0, 10000)
+        # In Savings, so not in Moved out as well: each amount once in what's left.
+        assert t["cash_savings"] == 3000 and t["moved_out"] == 400
+        assert calc.moved_by_month(s)["2026-12"]["moved_out"] == 400
+        assert left(s) == 6600  # marking them transfers moves money between lines, never changes what's left
+        assert {c["category"]: c["total"] for c in calc.by_category(s)} == {"Savings": 3000}
+        assert [(m["period_key"], m["cash_savings"]) for m in calc.monthly_breakdown(s)] == [("2026-12", 3000)]
+    with db.session_for("Asha-SBI.db") as s:  # the side money came in on: income stays out
+        assert calc.totals(s)["income"] == 0
+    # Undone, it is plain Savings again, counted once.
+    run("Asha-HDFC", transfers.unmark, saved)
+    with db.session_for("Asha-HDFC.db") as s:
+        assert calc.totals(s)["cash_savings"] == 3000

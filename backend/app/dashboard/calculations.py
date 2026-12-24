@@ -7,7 +7,7 @@ from datetime import date as date_type, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
-from app.models import Category, CategoryGroup, Transaction, TransactionType
+from app.models import Category, CategoryGroup, Transaction, TransactionType, TransferLink
 from app.repositories.budgets import BudgetRepository
 from app.repositories.savings_goal import SavingsGoalRepository
 from app.core.utils import day_key_for, period_key_for, week_key_for, year_key_for
@@ -31,9 +31,15 @@ def _where(stmt, date_from: Optional[date_type] = None, date_to: Optional[date_t
 MONTH = func.strftime("%Y-%m", Transaction.date)
 
 
+def _categories(session: Session) -> dict[int, Category]:
+    return {c.id: c for c in session.scalars(select(Category).options(joinedload(Category.group)))}
+
+
 def moved(session: Session, date_from: Optional[date_type] = None, date_to: Optional[date_type] = None) -> dict:
     """Money moved in from and out to the account's other profiles: shown on
-    its own line, never as income or spending."""
+    its own line, never as income or spending. Money out that counts as saved
+    (_saved_by_transfer) is in its savings line instead, not in both: what's
+    left adds up each amount once."""
     stmt = select(Transaction.transaction_type, func.sum(Transaction.amount)).where(
         Transaction.deleted_at.is_(None), ~NOT_TRANSFER).group_by(Transaction.transaction_type)
     if date_from:
@@ -41,8 +47,9 @@ def moved(session: Session, date_from: Optional[date_type] = None, date_to: Opti
     if date_to:
         stmt = stmt.where(Transaction.date <= date_to)
     sums = {kind: total for kind, total in session.execute(stmt)}
+    saved = sum(total for _c, total, _n, _k in _saved_by_transfer(session, _categories(session), date_from, date_to, None))
     return {"moved_in": round(sums.get(TransactionType.income) or 0.0, 2),
-            "moved_out": round(sums.get(TransactionType.expense) or 0.0, 2)}
+            "moved_out": round((sums.get(TransactionType.expense) or 0.0) - saved, 2)}
 
 
 def moved_by_month(session: Session) -> dict[str, dict]:
@@ -53,6 +60,8 @@ def moved_by_month(session: Session) -> dict[str, dict]:
     for month, kind, total in session.execute(stmt):
         side = out.setdefault(month, {"moved_in": 0.0, "moved_out": 0.0})
         side["moved_in" if kind == TransactionType.income else "moved_out"] = round(total or 0.0, 2)
+    for _c, total, _n, month in _saved_by_transfer(session, _categories(session), None, None, MONTH):
+        out[month]["moved_out"] = round(out[month]["moved_out"] - total, 2)  # counted as saved, as in moved()
     return out
 
 
@@ -73,11 +82,40 @@ class Sum:
 def _sums(session: Session, date_from: Optional[date_type] = None, date_to: Optional[date_type] = None, per=None) -> list[Sum]:
     """Added up by the database. Every figure starts from this: loading the
     transactions themselves took a second per figure with ten years of them."""
-    categories = {c.id: c for c in session.scalars(select(Category).options(joinedload(Category.group)))}
+    categories = _categories(session)
     by = [Transaction.category_id, Transaction.transaction_type] + ([per] if per is not None else [])
     stmt = _where(select(*by, func.sum(Transaction.amount), func.count()), date_from, date_to).group_by(*by)
-    return [Sum(categories[row[0]], row[1] == TransactionType.income, row[-2], row[-1], row[2] if per is not None else None)
-            for row in session.execute(stmt)]
+    sums = {(row[0], row[1] == TransactionType.income, row[2] if per is not None else None):
+            Sum(categories[row[0]], row[1] == TransactionType.income, row[-2], row[-1], row[2] if per is not None else None)
+            for row in session.execute(stmt)}
+    for category, total, count, key in _saved_by_transfer(session, categories, date_from, date_to, per):
+        found = sums.get((category.id, False, key))
+        if found:
+            found.total, found.count = found.total + total, found.count + count
+        else:
+            sums[(category.id, False, key)] = Sum(category, False, total, count, key)
+    return list(sums.values())
+
+
+def _saved_by_transfer(session: Session, categories: dict[int, Category], date_from, date_to, per):
+    """Money sent to another of the account's profiles that was set aside
+    before it was marked a transfer (Savings, an investment...): still counted
+    there, so marking it a transfer doesn't empty the Savings tile. Set-aside
+    groups aren't spending, so income, expenses and net stay as they are."""
+    set_aside = {c.name: c for c in categories.values() if not c.counts_as_expense and not c.is_transfer}
+    if not set_aside:
+        return []
+    by = [TransferLink.previous_category] + ([per] if per is not None else [])
+    stmt = (select(*by, func.sum(Transaction.amount), func.count())
+            .join(TransferLink, TransferLink.transaction_id == Transaction.transaction_id)
+            .where(Transaction.deleted_at.is_(None), ~NOT_TRANSFER, Transaction.transaction_type == TransactionType.expense,
+                   TransferLink.previous_category.in_(set_aside))
+            .group_by(*by))
+    if date_from:
+        stmt = stmt.where(Transaction.date >= date_from)
+    if date_to:
+        stmt = stmt.where(Transaction.date <= date_to)
+    return [(set_aside[row[0]], row[-2], row[-1], row[1] if per is not None else None) for row in session.execute(stmt)]
 
 
 def _bucket(category: Category) -> str:
