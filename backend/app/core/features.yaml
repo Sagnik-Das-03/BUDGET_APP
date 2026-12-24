@@ -29,4 +29,4 @@ settings:   { desktop: true, android: true }                                    
 sync_logs:  { desktop: true, android: true,  routes: [/api/sync/logs] }                       # Sync Logs drawer
 ai:         { desktop: true, android: false, routes: [/api/llm] }                             # Ask, Explain, Quick add, AI search (local models)
 admin:      { desktop: true, android: true,  routes: [/api/users/admin/activate] }            # Logging in as admin
-docs:       { desktop: true, android: true,  routes: [/docs, /api/docs, /api/schema] }        # Docs (admin only, wherever it's on)
+docs:       { desktop: true, android: false,  routes: [/docs, /api/docs, /api/schema] }        # Docs (admin only, wherever it's on)
