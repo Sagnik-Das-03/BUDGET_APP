@@ -21,7 +21,7 @@ const VIEWS = [
   { type: 'pie', label: 'Pie' }, { type: 'donut', label: 'Donut' }, { type: 'sunburst', label: 'Sunburst' },
 ];
 const THAN: Record<string, string> = {
-  this_week: 'last week', this_month: 'last month', this_quarter: 'last quarter', this_year: 'last year', this_fy: 'last financial year',
+  this_week: 'last week', this_month: 'last month', this_year: 'last year', this_fy: 'last financial year',
 };
 const LISTED = 10;
 const STEADY: Record<CategoryVolatility['status'], { label: string; tone: string }> = {

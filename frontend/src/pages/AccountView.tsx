@@ -14,7 +14,7 @@ import { Card, CardContent } from '@/components/ui/card';
 
 const COMPARED_WITH: Partial<Record<RangeKey, string>> = {
   this_week: 'the same days of last week', this_month: 'the same days of last month', this_year: 'the same days of last year',
-  this_quarter: 'the same days of last quarter', this_fy: 'the same days of last financial year',
+  this_fy: 'the same days of last financial year',
 };
 
 /** The highest share of income saved, if one profile alone has it. */

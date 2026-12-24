@@ -70,6 +70,21 @@ export function fySpan(month: string, by = 0): { date_from: string; date_to: str
   return { date_from: `${from}-01`, date_to: monthSpan(shiftMonthValue(from, 11)).date_to };
 }
 
+/** Which quarter (1 to 4) a "YYYY-MM" month is in: of the calendar year, or with `fy`
+ *  of the financial year, whose Q1 is April to June. */
+export function quarterOf(month: string, fy: boolean): number {
+  return Math.floor(((Number(month.slice(5, 7)) - (fy ? FY_START_MONTH : 1) + 12) % 12) / 3) + 1;
+}
+
+/** "Q3 (Oct–Dec)" for the quarter starting in month "YYYY-MM". */
+export function quarterLabel(first: string, fy: boolean): string {
+  const short = (m: string) => monthLabel(m).slice(0, 3);
+  return `Q${quarterOf(first, fy)} (${short(first)}–${short(shiftMonthValue(first, 2))})`;
+}
+
+/** The first month of each of the four quarters of a year starting in month "YYYY-MM". */
+export const quartersFrom = (start: string) => [0, 3, 6, 9].map((n) => shiftMonthValue(start, n));
+
 /** "FY 2026-27" for the financial year starting on that date. */
 export const fyLabel = (dateFrom: string) => `FY ${dateFrom.slice(0, 4)}-${String(Number(dateFrom.slice(2, 4)) + 1).padStart(2, '0')}`;
 

@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type DateBounds } from '../lib/api';
 import { fmtKpi, fmtMoney, fmtMoneySigned, fmtPct } from '../lib/format';
-import { fyLabel, fySpan, monthBounds, monthLabel, monthSpan, quarterSpan, thisMonthValue, thisWeekValue, weekBounds, yearBounds } from '../lib/dates';
+import { fyLabel, fySpan, monthBounds, monthLabel, monthSpan, quarterLabel, quarterSpan, quartersFrom, shiftMonthValue, thisMonthValue, thisWeekValue, weekBounds, yearBounds } from '../lib/dates';
 import type { RangeKey } from '../lib/types';
 import { RangeToggle } from '../components/RangeToggle';
 import { AttentionList } from '../components/AttentionList';
@@ -32,17 +32,19 @@ import { setNumbersShown, useNumbersShown } from '../lib/numbers';
 const LISTED = 50; // transactions per category
 
 const WHEN: Record<RangeKey, string> = {
-  this_week: 'this week', this_month: 'this month', this_quarter: 'this quarter', this_year: 'this year', this_fy: 'this financial year', all_time: '',
+  this_week: 'this week', this_month: 'this month', this_year: 'this year', this_fy: 'this financial year', all_time: '',
 };
 
 const RANGE_LABEL: Record<RangeKey, string> = {
-  this_week: 'This Week', this_month: 'This Month', this_quarter: 'This Quarter', this_year: 'This Year',
+  this_week: 'This Week', this_month: 'This Month', this_year: 'This Year',
   this_fy: fyLabel(fySpan(thisMonthValue()).date_from), all_time: 'All Time',
 };
 
 // Cards with a chart that takes a `height`: maximizing clones the element with
 // a much taller one, so that the chart itself fills the screen.
 const CHARTS_WITH_HEIGHT_PROP = new Set(['trend', 'categories', 'income', 'spending-pattern', 'savings-rate-trend']);
+
+const quarterMonths = (first: string) => [0, 1, 2].map((n) => shiftMonthValue(first, n));
 
 function cloneForMaximize(id: string, node: ReactNode): ReactNode {
   if (CHARTS_WITH_HEIGHT_PROP.has(id) && isValidElement(node)) {
@@ -61,6 +63,8 @@ export function Dashboard() {
   const [range, setRangeRaw] = useState<RangeKey>('this_month');
   const [selectedMonth, setSelectedMonthRaw] = useState<string | null>(null);
   const [selectedYear, setSelectedYearRaw] = useState<string | null>(null);
+  // The first month of a quarter picked in This Year or FY.
+  const [selectedQuarter, setSelectedQuarterRaw] = useState<string | null>(null);
   const [chartWidths, setChartWidths] = useLocalStorage<Record<string, number>>('dashboard.chartWidths', {});
   const [maximizedChart, setMaximizedChart] = useState<{ id: string; node: ReactNode } | null>(null);
 
@@ -94,6 +98,13 @@ export function Dashboard() {
     setRangeRaw(r);
     setSelectedMonthRaw(null); // drilled-into month/year only makes sense within the range it came from
     setSelectedYearRaw(null);
+    setSelectedQuarterRaw(null);
+  }
+
+  function setSelectedQuarter(first: string | null) {
+    setSelectedQuarterRaw(first);
+    // a month picked earlier stays only if it is in the new quarter
+    if (first && selectedMonth && !quarterMonths(first).includes(selectedMonth)) setSelectedMonthRaw(null);
   }
 
   function setSelectedMonth(pk: string | null) {
@@ -114,13 +125,19 @@ export function Dashboard() {
   // range=custom&date_from=&date_to= the backend already supports - the Trend
   // chart itself stays un-narrowed, still showing the whole range's shape for
   // context. A month selection is more specific than a year selection.
-  const drillKind: 'month' | 'year' | null =
+  const yearStart = range === 'this_year' ? `${thisMonthValue().slice(0, 4)}-01`
+    : range === 'this_fy' ? fySpan(thisMonthValue()).date_from.slice(0, 7)
+    : null;
+  const fy = range === 'this_fy';
+  const drillKind: 'month' | 'quarter' | 'year' | null =
     (range === 'this_year' || range === 'this_fy' || range === 'all_time') && selectedMonth ? 'month'
+    : yearStart && selectedQuarter ? 'quarter'
     : range === 'all_time' && selectedYear ? 'year'
     : null;
   const effectiveRange = drillKind ? 'custom' : range;
   const effectiveBounds: DateBounds | undefined =
     drillKind === 'month' ? monthBounds(selectedMonth!)
+    : drillKind === 'quarter' ? quarterSpan(selectedQuarter!)
     : drillKind === 'year' ? yearBounds(selectedYear!)
     : undefined;
 
@@ -292,10 +309,13 @@ export function Dashboard() {
   ];
 
   const monthOptions = (range === 'this_year' || range === 'this_fy') && trend.data?.granularity === 'monthly'
-    ? trend.data.rows.map((r) => r.period_key!).filter(Boolean)
+    ? trend.data.rows.map((r) => r.period_key!).filter((pk) => pk && (!selectedQuarter || quarterMonths(selectedQuarter).includes(pk)))
     : range === 'all_time' && monthlyBreakdown.data
     ? monthlyBreakdown.data.map((r) => r.period_key).filter((pk) => !selectedYear || pk.startsWith(selectedYear))
     : [];
+
+  // Quarters that have started, so a picked one always has days in it.
+  const quarterOptions = yearStart ? quartersFrom(yearStart).filter((q) => q <= thisMonthValue()) : [];
 
   const yearOptions = range === 'all_time' && monthlyBreakdown.data
     ? Array.from(new Set(monthlyBreakdown.data.map((r) => r.period_key.slice(0, 4)))).sort()
@@ -303,6 +323,7 @@ export function Dashboard() {
 
   const categoryLabel =
     drillKind === 'month' ? monthLabel(selectedMonth!)
+    : drillKind === 'quarter' ? quarterLabel(selectedQuarter!, fy)
     : drillKind === 'year' ? selectedYear!
     : RANGE_LABEL[range];
 
@@ -310,7 +331,6 @@ export function Dashboard() {
     ?? (range === 'this_week' ? weekBounds(thisWeekValue())
       : range === 'this_month' ? monthSpan(thisMonthValue())
       : range === 'this_year' ? yearBounds(thisMonthValue().slice(0, 4))
-      : range === 'this_quarter' ? quarterSpan(thisMonthValue())
       : range === 'this_fy' ? fySpan(thisMonthValue())
       : undefined);
 
@@ -327,6 +347,17 @@ export function Dashboard() {
             <SelectContent>
               <SelectItem value="__all__">All years</SelectItem>
               {yearOptions.map((y) => <SelectItem key={y} value={y}>{y}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        )}
+        {quarterOptions.length > 0 && (
+          <Select value={selectedQuarter ?? '__all__'} onValueChange={(v) => setSelectedQuarter(v === '__all__' ? null : v)}>
+            <SelectTrigger size="sm" className="w-[150px]">
+              <SelectValue placeholder="All quarters" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__all__">All quarters</SelectItem>
+              {quarterOptions.map((q) => <SelectItem key={q} value={q}>{quarterLabel(q, fy)}</SelectItem>)}
             </SelectContent>
           </Select>
         )}
@@ -384,7 +415,7 @@ export function Dashboard() {
             )),
           },
           ...(balances.data?.accounts.length ? [{ id: 'balances', node: resizableChart('balances', <BalancesCard revealed={revealed} />), style: chartItemStyle('balances') }] : []),
-          { id: 'trend', node: resizableChart('trend', <TrendChart data={trend.data} revealed={revealed} />), style: chartItemStyle('trend') },
+          { id: 'trend', node: resizableChart('trend', <TrendChart data={trend.data} revealed={revealed} quarters={yearStart ? { start: yearStart, fy } : undefined} />), style: chartItemStyle('trend') },
           { id: 'income', node: resizableChart('income', <IncomeChart rows={monthlyBreakdown.data} revealed={revealed} />), style: chartItemStyle('income') },
           { id: 'savings-rate-trend', node: resizableChart('savings-rate-trend', <SavingsRateTrendChart rows={monthlyBreakdown.data} revealed={revealed} />), style: chartItemStyle('savings-rate-trend') },
           { id: 'spending-pattern', node: resizableChart('spending-pattern', <SpendingPatternCard range={effectiveRange} dateBounds={effectiveBounds} revealed={revealed} />), style: chartItemStyle('spending-pattern') },

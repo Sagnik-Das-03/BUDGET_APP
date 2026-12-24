@@ -1,7 +1,7 @@
 import ReactECharts from 'echarts-for-react';
 import { useMemo } from 'react';
 import type { EChartsOption } from 'echarts';
-import { monthLabel, weekBounds } from '../lib/dates';
+import { monthLabel, quarterLabel, quartersFrom, shiftMonthValue, weekBounds } from '../lib/dates';
 import { amountsFor } from '../lib/mask';
 import type { TrendForRange, TrendRow } from '../lib/types';
 import { usePalette } from '../lib/usePalette';
@@ -30,18 +30,39 @@ function rowLabel(row: TrendRow): string {
   return row.period_key ? monthLabel(row.period_key).slice(0, 3) : String(row.year ?? '');
 }
 
-export function TrendChart({ data, revealed, height = 320 }: { data: TrendForRange | undefined; revealed: boolean; height?: number | string }) {
+type Point = { label: string; income: number | null; expenses: number | null; net: number | null };
+
+/** The year's months added up into its four quarters; a quarter not reached yet stays empty. */
+export function byQuarter(rows: TrendRow[], start: string, fy: boolean): Point[] {
+  return quartersFrom(start).map((first) => {
+    const months = new Set([0, 1, 2].map((n) => shiftMonthValue(first, n)));
+    const inside = rows.filter((r) => r.period_key && months.has(r.period_key));
+    const sum = (k: 'income' | 'expenses' | 'net') =>
+      inside.length ? Math.round(inside.reduce((total, r) => total + r[k], 0) * 100) / 100 : null;
+    return { label: quarterLabel(first, fy), income: sum('income'), expenses: sum('expenses'), net: sum('net') };
+  });
+}
+
+/** `quarters`: the year shown (its first month, and whether it is a financial year), so
+ *  its months can also be seen as quarters. */
+export function TrendChart({ data, revealed, height = 320, quarters }: {
+  data: TrendForRange | undefined; revealed: boolean; height?: number | string; quarters?: { start: string; fy: boolean };
+}) {
   const [type, setType] = useLocalStorage('dashboard.chartType.trend', 'line');
+  const [split, setSplit] = useLocalStorage('dashboard.trend.split', 'months');
+  const quarterly = !!quarters && split === 'quarters' && data?.granularity === 'monthly';
   const isDark = useIsDark();
   const t = chartTheme(isDark);
   const palette = usePalette();
   const written = amountsFor(revealed);
 
   const option = useMemo<EChartsOption>(() => {
-    const rows = data?.rows ?? [];
-    const labels = rows.map(rowLabel);
+    const points: Point[] = quarterly
+      ? byQuarter(data!.rows, quarters!.start, quarters!.fy)
+      : (data?.rows ?? []).map((r) => ({ label: rowLabel(r), income: r.income, expenses: r.expenses, net: r.net }));
+    const labels = points.map((p) => p.label);
     const seriesType: 'bar' | 'line' = type === 'bar' ? 'bar' : 'line';
-    const mk = (name: string, values: number[], color: string) => ({
+    const mk = (name: string, values: (number | null)[], color: string) => ({
       name, type: seriesType, data: values, color,
       smooth: seriesType === 'line' ? 0.2 : undefined,
       lineStyle: { width: 2 }, symbolSize: 6,
@@ -57,20 +78,31 @@ export function TrendChart({ data, revealed, height = 320 }: { data: TrendForRan
       },
       legend: { bottom: 0, textStyle: { color: t.muted } },
       grid: { left: 4, right: 12, top: 12, bottom: 32, containLabel: true },
-      xAxis: { type: 'category', data: labels, axisLine: { lineStyle: { color: t.grid } }, axisLabel: { color: t.muted } },
+      xAxis: { type: 'category', data: labels, axisLine: { lineStyle: { color: t.grid } }, axisLabel: { color: t.muted, ...(quarterly && { interval: 0, formatter: (v: string) => v.replace(' (', '\n(') }) } },
       yAxis: { type: 'value', splitNumber: 4, splitLine: { lineStyle: { color: t.grid } }, axisLabel: { color: t.muted, formatter: written.axis } },
       series: [
-        mk('Income', rows.map((r) => r.income), palette.income),
-        mk('Expenses', rows.map((r) => r.expenses), palette.expenses),
-        mk('Net Savings', rows.map((r) => r.net), palette.net),
+        mk('Income', points.map((p) => p.income), palette.income),
+        mk('Expenses', points.map((p) => p.expenses), palette.expenses),
+        mk('Net Savings', points.map((p) => p.net), palette.net),
       ],
     };
-  }, [data, type, t, palette, written]);
+  }, [data, type, t, palette, written, quarterly, quarters]);
 
   return (
     <Card>
       <CardHeader className="flex min-h-8 flex-row flex-wrap items-center gap-3 pr-20">
-        <CardTitle className="text-sm font-semibold">{data ? GRANULARITY_TITLE[data.granularity] : 'Trend'}</CardTitle>
+        <CardTitle className="text-sm font-semibold">
+          {quarters && data?.granularity === 'monthly'
+            ? `${quarterly ? 'Quarter by quarter' : 'Month by month'}, this ${quarters.fy ? 'financial year' : 'year'}`
+            : data ? GRANULARITY_TITLE[data.granularity] : 'Trend'}
+        </CardTitle>
+        {quarters && data?.granularity === 'monthly' && (
+          <ChartTypeToggle
+            value={split}
+            onChange={setSplit}
+            options={[{ type: 'months', label: 'Months' }, { type: 'quarters', label: 'Quarters' }]}
+          />
+        )}
         <ChartTypeToggle
           value={type}
           onChange={setType}
