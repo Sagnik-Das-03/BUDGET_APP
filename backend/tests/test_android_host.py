@@ -247,6 +247,17 @@ assert "account" not in u["Sam"] and u["Sam"]["password_hash"] == "own" and u["S
 # Names become file names, and "admin" is never a published profile.
 assert list(users([[], ["../evil", "s", ""], ["admin", "s", ""]])) == ["admin"]
 assert "password_hash" not in users([[]])["admin"]
+
+# A transfer comes with what it counted as before, so Savings stays savings on
+# the phone; an older desktop's tab has no such column.
+from app.core.db import create_empty_db, session_for
+from app.models import TransferLink
+create_empty_db("links.db")
+with session_for("links.db") as s:
+    viewers._apply_config(s, [["Transfer Links"], ["Transaction ID", "Other Profile", "Other Transaction ID", "Previous Category"],
+                              ["T1", "B", "T2", "Savings"], ["T3", "B", "T4"], []])
+    s.commit()
+    assert {{l.transaction_id: l.previous_category for l in s.query(TransferLink)}} == {{"T1": "Savings", "T3": ""}}
 """
 
 
