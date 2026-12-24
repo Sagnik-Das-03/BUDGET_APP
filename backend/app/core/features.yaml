@@ -27,6 +27,7 @@ compare:    { desktop: true, android: true }                                    
 trash:      { desktop: true, android: true,  routes: [/api/transactions/trash] }              # Trash page
 settings:   { desktop: true, android: true }                                                  # Settings page (view-only on the phone)
 sync_logs:  { desktop: true, android: true,  routes: [/api/sync/logs] }                       # Sync Logs drawer
+usage:      { desktop: true, android: false, routes: [/api/usage] }                           # Most used pages, in Settings
 ai:         { desktop: true, android: false, routes: [/api/llm] }                             # Ask, Explain, Quick add, AI search (local models)
 admin:      { desktop: true, android: false, routes: [/api/users/admin/activate] }            # Logging in as admin
 docs:       { desktop: true, android: false,  routes: [/docs, /api/docs, /api/schema] }        # Docs (admin only, wherever it's on)

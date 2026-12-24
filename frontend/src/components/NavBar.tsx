@@ -33,6 +33,11 @@ const LINKS: { to: string; label: string; icon: LucideIcon; end?: boolean; featu
   { to: '/settings', label: 'Settings', icon: Settings, feature: 'settings' },
 ];
 
+/** A page's name as the sidebar shows it (Settings > Most used pages). */
+export const PAGE_LABELS: Record<string, string> = Object.fromEntries(
+  [...LINKS, { to: '/admin', label: 'Admin' }].map((l) => [l.to, l.label]),
+);
+
 const ADMIN_LINKS: typeof LINKS = [
   { to: '/admin', label: 'Admin', end: true, icon: ShieldCheck },
   { to: '/training', label: 'AI training', icon: GraduationCap, feature: 'ai' },
