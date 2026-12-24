@@ -18,6 +18,7 @@ import { CategoryGroupsCard } from '@/components/CategoryGroupsCard';
 import { CustomKpisCard } from '@/components/CustomKpisCard';
 import { BalancesSettings } from '@/components/BalancesSettings';
 import { ProfileColorPicker } from '@/components/ProfileColorPicker';
+import { MostUsedPages } from '@/components/MostUsedPages';
 import { colorsFor } from '../lib/profileColors';
 import { useIsDark } from '@/lib/useIsDark';
 
@@ -37,7 +38,7 @@ const NUMBER_STYLES: { value: NumberStyle; label: string; example?: string }[] =
 ];
 
 export function Settings() {
-  const { readOnly } = useCapabilities();
+  const { readOnly, has } = useCapabilities();
   const queryClient = useQueryClient();
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const config = useQuery({ queryKey: ['syncConfig'], queryFn: api.syncConfig });
@@ -1004,6 +1005,8 @@ export function Settings() {
         </CardContent>
       </Card>
       </>}
+
+      {has('usage') && <MostUsedPages />}
 
       {confirmDialog}
     </div>

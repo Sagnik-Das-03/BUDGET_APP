@@ -22,6 +22,14 @@ export interface AccountTenant {
   color_slot?: number | null;
 }
 
+/** Settings > Most used pages; times in seconds since 1970. */
+export interface PageVisit {
+  path: string;
+  count: number;
+  last: number | null;
+  first: number | null;
+}
+
 export interface AccountInfo {
   username: string;
   has_password: boolean;
@@ -844,4 +852,4 @@ export interface PhoneQueue {
 
 export type Feature =
   'import' | 'conflicts' | 'compare' | 'trash' | 'settings' | 'sync_logs' | 'ai' | 'admin' | 'docs' |
-  'account_view' | 'phone_inbox' | 'phone_queue' | 'recurring' | 'calendar' | 'transfers';
+  'account_view' | 'phone_inbox' | 'phone_queue' | 'recurring' | 'calendar' | 'transfers' | 'usage';

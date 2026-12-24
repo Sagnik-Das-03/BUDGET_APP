@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Navigate, Route, BrowserRouter, Routes, useLocation } from 'react-router-dom';
 import { NavBar } from './components/NavBar';
@@ -69,6 +70,11 @@ function AppShell() {
   const isAdmin = users.data?.some((u) => u.is_active && u.is_admin) ?? false;
 
   const currency = useQuery({ queryKey: ['currency'], queryFn: api.getCurrency, retry: false });
+  // Settings > Most used pages. A page counts once each time it's opened.
+  const countPages = has('usage');
+  useEffect(() => {
+    if (countPages && location.pathname !== '/login') api.pageVisited(location.pathname).catch(() => {});
+  }, [countPages, location.pathname]);
   // Amounts are written as they render (lib/format.ts): showing or hiding
   // them redraws the page, as a new currency does.
   const numbersShown = useNumbersShown();
