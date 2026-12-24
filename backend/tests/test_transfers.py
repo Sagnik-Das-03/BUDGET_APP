@@ -391,3 +391,24 @@ def test_a_profile_keeps_the_colour_picked_in_settings(two, monkeypatch):
         set_color(ColorIn(profile="Ravi", color="#000000"), account="Asha")
     with pytest.raises(Exception):  # not a colour
         ColorIn(profile="Asha-SBI", color="red")
+
+
+def test_an_imported_old_statement_gets_its_transfers_suggested(two):
+    """Suggestions only looked at the last weeks: a statement of last year
+    imported today had none. Among the rows just imported, every date counts."""
+    old = TODAY - timedelta(days=300)
+    imported = [add("Asha-HDFC", f"NEFT to SBI {i}", 1000 + i, OUT, "Shopping", old + timedelta(days=i * 20)) for i in range(12)]
+    for i in range(12):
+        add("Asha-SBI", f"From HDFC {i}", 1000 + i, IN, "Income", old + timedelta(days=i * 20 + 1))
+    add("Asha-HDFC", "Not imported now", 5000, OUT, "Shopping", old)
+    add("Asha-SBI", "Its match", 5000, IN, "Income", old)
+
+    assert run("Asha-HDFC", transfers.suggestions, TODAY) == []  # too old for the usual list
+    found = run("Asha-HDFC", transfers.suggestions, among=imported)
+    assert len(found) == 12  # all of them, not the usual first ten
+    assert {s["transaction"]["transaction_id"] for s in found} == set(imported)
+    assert all(s["other_profile"] == "Asha-SBI" for s in found)
+
+    pair = next(s["other"]["transaction_id"] for s in found if s["transaction"]["transaction_id"] == imported[0])
+    run("Asha-HDFC", transfers.mark, imported[0], "Asha-SBI", pair)
+    assert len(run("Asha-HDFC", transfers.suggestions, among=imported)) == 11  # a transfer already isn't asked again

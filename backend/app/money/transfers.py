@@ -30,6 +30,7 @@ from app.security.user_registry import registry
 DAYS = 2  # a bank often books the other side a day or two later
 LOOK_BACK_DAYS = 45  # how far back suggestions look
 MAX_SUGGESTIONS = 10
+MAX_IMPORTED = 1000  # rows of one import looked at for transfers
 # Words a bank or a person writes on money moved between their own accounts.
 TRANSFER_WORDS = ("transfer", "trf", "xfer", "self", "own", "neft", "imps", "rtgs", "sweep")
 _WORD = re.compile(r"[a-z]+")
@@ -324,14 +325,29 @@ def _seen(session: Session, transaction_id: str, other_profile: str, other_trans
         TransferDismissal.other_transaction_id == other_transaction_id)) is not None
 
 
-def suggestions(session: Session, profile: str, today: Optional[date_type] = None) -> list[dict]:
+def suggestions(session: Session, profile: str, today: Optional[date_type] = None,
+                among: Optional[Iterable[str]] = None) -> list[dict]:
     """Likely transfers from the last LOOK_BACK_DAYS days: this profile's money
     out matched with money in of the same amount in another profile of the
     account (or the other way round), DAYS days apart at most. Each
-    transaction is in one suggestion at most, the closest in date."""
-    today = today or date_type.today()
-    start = today - timedelta(days=LOOK_BACK_DAYS)
-    mine = _window(session, start, today)
+    transaction is in one suggestion at most, the closest in date.
+
+    `among`: only these transactions (the rows one import just added),
+    whatever their dates - an old statement has none in the last weeks - and
+    all of their pairs, not the first few."""
+    if among is not None:
+        wanted = set(list(among)[:MAX_IMPORTED])
+        mine = [t for t in session.scalars(select(Transaction).options(joinedload(Transaction.category))
+                                           .where(Transaction.transaction_id.in_(wanted))) if _free(session, t)]
+        if not mine:
+            return []
+        start, today = min(t.date for t in mine), max(t.date for t in mine)
+        limit = len(mine)
+    else:
+        today = today or date_type.today()
+        start = today - timedelta(days=LOOK_BACK_DAYS)
+        mine = _window(session, start, today)
+        limit = MAX_SUGGESTIONS
     if not mine:
         return []
     code = currency.get(session).code
@@ -364,7 +380,7 @@ def suggestions(session: Session, profile: str, today: Optional[date_type] = Non
         used_mine.add(a.transaction_id)
         used_theirs.add((name, b.transaction_id))
         out.append({"transaction": summary(a), "other_profile": name, "other": summary(b), "why": why})
-    return out[:MAX_SUGGESTIONS]
+    return out[:limit]
 
 
 FLOW_ITEMS = 5  # the latest transfers listed under each flow
