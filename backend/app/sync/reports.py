@@ -491,12 +491,22 @@ def regenerate_saved_view_tab(session: Session, sheets: GoogleSheetsService, spr
                  currency.get(session).sheet_pattern)
 
 
+# The Sheets whose Config tab this run of the app has written. The first one
+# is written whatever the app remembers: someone, or an older version of the
+# app, may have changed the tab since, and remembering what was written
+# can't notice that.
+_config_written_this_run: set[str] = set()
+
+
 def regenerate_config_tab(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str) -> None:
     grid, header_rows0, currency_ranges = _config_grid(session)
+    if isinstance(sheets, _ReportTabs) and spreadsheet_id not in _config_written_this_run:
+        sheets.remember("Config", None)
     _rewrite_tab(sheets, spreadsheet_id, "Config", grid, header_rows0, currency_ranges, [],
                  currency.get(session).sheet_pattern)
     AppSettingRepository(session).set(CONFIG_WRITTEN_KEY, _config_fingerprint(spreadsheet_id, session, grid))
-    session.commit()  # as each report tab: held open, it would lock out a change made meanwhile
+    session.commit()
+    _config_written_this_run.add(spreadsheet_id)  # as each report tab: held open, it would lock out a change made meanwhile
 
 
 def _config_fingerprint(spreadsheet_id: str, session: Session, grid: list[list]) -> str:
@@ -511,7 +521,8 @@ def config_tab_if_changed(session: Session, sheets: GoogleSheetsService, spreads
     reached the Sheet, and the phone, only with the next changed transaction.
     Compared here first, so a quiet sync costs no Google call."""
     grid, _, _ = _config_grid(session)
-    if AppSettingRepository(session).get(CONFIG_WRITTEN_KEY) == _config_fingerprint(spreadsheet_id, session, grid):
+    if spreadsheet_id in _config_written_this_run and \
+            AppSettingRepository(session).get(CONFIG_WRITTEN_KEY) == _config_fingerprint(spreadsheet_id, session, grid):
         return False
     regenerate_config_tab(session, _ReportTabs(sheets, spreadsheet_id, session), spreadsheet_id)
     return True
@@ -553,8 +564,8 @@ def _config_grid(session: Session) -> tuple[list[list], list[tuple[int, int]], l
             ([name, day.isoformat(), balance] for name, day, balance in session.execute(
                 select(Account.name, BalanceCheck.date, BalanceCheck.balance).join(Account, Account.id == BalanceCheck.account_id)
                 .order_by(Account.name, BalanceCheck.date))))
-    section("Transfer Links", ["Transaction ID", "Other Profile", "Other Transaction ID"],
-            ([t.transaction_id, t.other_profile, t.other_transaction_id]
+    section("Transfer Links", ["Transaction ID", "Other Profile", "Other Transaction ID", "Previous Category"],
+            ([t.transaction_id, t.other_profile, t.other_transaction_id, t.previous_category or ""]
              for t in session.scalars(select(TransferLink).order_by(TransferLink.transaction_id))))
     section("Dismissed Recurring Income", ["Amount", "Period"],
             ([d.amount, d.period_key] for d in session.scalars(

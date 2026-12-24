@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.money import currency
 from app.models import LogLevel, SavedView
 from app.repositories.accounts import AccountRepository
-from app.repositories.app_settings import AppSettingRepository
+from app.repositories.app_settings import SPREADSHEET_ID_KEY, AppSettingRepository
 from app.repositories.categories import CategoryRepository
 from app.repositories.sync import SyncRepository
 from app.repositories.transactions import TransactionRepository
@@ -231,6 +231,9 @@ def push(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str,
     return {"pushed": total, "updated": len(updates), "appended": len(appends)}
 
 
+WRONG_SHEET = "Not synced: this profile's data was about to go to another profile's Sheet."
+
+
 def run_sync_cycle(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str,
                     sort_descending: bool = True, tab_sort_descending: bool = True,
                     progress: Progress = _no_progress,
@@ -240,6 +243,14 @@ def run_sync_cycle(session: Session, sheets: GoogleSheetsService, spreadsheet_id
     sync_repo = SyncRepository(session)
     summary = SyncSummary(pull=None, push=None, compact=None, periods_discovered=[],
                            reports=None, tab_order=None, errors=[])
+    # A profile's database knows its own Sheet: never pair its data with
+    # another one. That once put one profile's settings in another's Config
+    # tab, and the phone showed them.
+    own = AppSettingRepository(session).get(SPREADSHEET_ID_KEY)
+    if own and own != spreadsheet_id:
+        logger.error("Not syncing: this profile's data belongs to another Sheet")
+        summary["errors"].append(WRONG_SHEET)
+        return summary
 
     progress("pull", "running", {})
     try:

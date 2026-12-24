@@ -7,7 +7,8 @@ from pathlib import Path
 
 from app.api.appearance import PALETTE_SETTING_KEYS
 from app.money import balances
-from app.repositories.app_settings import AppSettingRepository
+from app.repositories.app_settings import SPREADSHEET_ID_KEY, AppSettingRepository
+from app.sync import reports
 from app.sync import engine as engine_mod
 from app.sync.engine import run_sync_cycle
 
@@ -54,3 +55,35 @@ def test_the_config_tab_has_the_sections_the_phone_reads(session, sheets, monkey
         assert rows[at + 1] == headers[section]
         # before Category Groups: an older phone reads anything after Saved Views as saved views
         assert at < rows.index("Category Groups")
+
+
+def test_a_profile_never_syncs_with_another_profiles_sheet(session, sheets, monkeypatch):
+    """Its data once reached another profile's Config tab, and the phone showed it there."""
+    calls = []
+    for name in ("clear_and_write", "update_rows", "append_rows", "get_rows"):
+        real = getattr(sheets, name)
+        monkeypatch.setattr(sheets, name, lambda *a, _real=real, _name=name: (calls.append(_name), _real(*a))[1])
+    AppSettingRepository(session).set(SPREADSHEET_ID_KEY, "its-own")
+    session.commit()
+
+    summary = run_sync_cycle(session, sheets, "another-profiles")
+    assert summary["errors"] == [engine_mod.WRONG_SHEET] and calls == []
+
+    summary = run_sync_cycle(session, sheets, "its-own")
+    assert not summary["errors"] and "clear_and_write" in calls
+
+
+def test_a_config_tab_changed_on_the_sheet_is_put_right_after_a_restart(session, sheets, monkeypatch):
+    """The app remembers what it wrote, which can't see what changed the tab
+    since: once each run it is written whatever the app remembers."""
+    monkeypatch.setattr(reports, "_config_written_this_run", set())
+    run_sync_cycle(session, sheets, SPREADSHEET_ID)
+    good = sheets.get_rows(SPREADSHEET_ID, "Config")
+    sheets.clear_and_write(SPREADSHEET_ID, "Config", [["App Configuration"], ["someone else's"]])
+
+    run_sync_cycle(session, sheets, SPREADSHEET_ID)
+    assert sheets.get_rows(SPREADSHEET_ID, "Config") != good  # same run: no Google call to look
+
+    monkeypatch.setattr(reports, "_config_written_this_run", set())  # the app started again
+    assert not run_sync_cycle(session, sheets, SPREADSHEET_ID)["errors"]
+    assert sheets.get_rows(SPREADSHEET_ID, "Config") == good

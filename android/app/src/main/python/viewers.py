@@ -216,7 +216,10 @@ def _apply_whole_row(session, section: str, row: list[str], palette_keys: dict, 
             session.add(BalanceCheck(account_id=account.id, date=day, balance=balance))
     elif section == "transfer_links":
         if cell(1) and cell(2):
-            session.add(TransferLink(transaction_id=cell(0), other_profile=cell(1), other_transaction_id=cell(2)))
+            # Previous Category: what the transfer counted as before (Savings
+            # stays savings); an older desktop's tab has no such column.
+            session.add(TransferLink(transaction_id=cell(0), other_profile=cell(1), other_transaction_id=cell(2),
+                                     previous_category=cell(3)))
     elif section == "dismissed_income":
         amount = parse_amount(cell(0))
         if amount is not None and cell(1):
