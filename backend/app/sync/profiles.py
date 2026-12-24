@@ -88,7 +88,8 @@ def _sheet(user: dict) -> Optional[str]:
     with session_for(user["db_file"]) as session:
         settings = AppSettingRepository(session)
         spreadsheet_id = settings.get(SPREADSHEET_ID_KEY) or user.get("spreadsheet_id")
-        return spreadsheet_id if spreadsheet_id and scheduler.usable_key(settings.get(CREDENTIALS_PATH_KEY)) else None
+        usable = spreadsheet_id and scheduler.usable_key(settings.get(CREDENTIALS_PATH_KEY))
+        return spreadsheet_id if usable and scheduler.syncs(user["username"], spreadsheet_id) else None
 
 
 def sync_others() -> None:
@@ -116,7 +117,8 @@ def status(profiles: list[dict]) -> list[dict]:
         with session_for(user["db_file"]) as session:
             settings = AppSettingRepository(session)
             spreadsheet_id = settings.get(SPREADSHEET_ID_KEY) or user.get("spreadsheet_id")
-            configured = bool(spreadsheet_id and scheduler.usable_key(settings.get(CREDENTIALS_PATH_KEY)))
+            configured = bool(spreadsheet_id and scheduler.usable_key(settings.get(CREDENTIALS_PATH_KEY))) \
+                and scheduler.syncs(name, spreadsheet_id)
             waiting = TransactionRepository(session).count_waiting()[0]
             before = SyncRepository(session).transactions_synced_at(spreadsheet_id) if spreadsheet_id else None
         with _lock:

@@ -184,7 +184,7 @@ def run_once() -> dict:
     """Runs a single sync cycle synchronously and returns its summary. Safe to call
     from the scheduler, the CLI, or the 'Sync Now' API endpoint - only one runs at a
     time (guarded by _sync_lock) so concurrent triggers can't race each other."""
-    if not is_credentials_configured() or not _current_spreadsheet_id:
+    if not is_credentials_configured() or not _current_spreadsheet_id or not syncs(registry.stored_active(), _current_spreadsheet_id):
         _set_status(state="not_configured")
         return {"error": "Google Sheets isn't configured for this user - set a Spreadsheet ID in Settings."}
 
@@ -246,6 +246,16 @@ def run_soon() -> None:
     _scheduler.modify_job("sync_cycle", next_run_time=datetime.now(timezone.utc))
 
 
+def syncs(username: Optional[str], spreadsheet_id: str) -> bool:
+    """A Sheet belongs to the profile whose entry in the profile list names
+    it; another database that names it too never syncs with it. admin's
+    database kept a profile's Sheet from the first setup, and syncing every
+    profile each hour then wrote admin's near-empty settings over that
+    profile's Config tab: the phone lost its transfers, budgets and colours."""
+    return not any(u["username"] != username and u.get("spreadsheet_id") == spreadsheet_id
+                   for u in registry.list_users())
+
+
 def sync_profile(username: str) -> Optional[str]:
     """Syncs a profile that isn't the open one, with its own Sheet, key and
     settings (see app/sync/profiles.py). None when there is nothing left to
@@ -263,7 +273,7 @@ def sync_profile(username: str) -> Optional[str]:
                 repo = AppSettingRepository(session)
                 spreadsheet_id = repo.get(SPREADSHEET_ID_KEY) or user.get("spreadsheet_id")
                 path = usable_key(repo.get(CREDENTIALS_PATH_KEY))
-                if not spreadsheet_id or not path:
+                if not spreadsheet_id or not path or not syncs(username, spreadsheet_id):
                     return None  # not synced at all
                 summary = run_sync_cycle(
                     session, GoogleSheetsService(path), spreadsheet_id,
@@ -433,24 +443,6 @@ def publish_viewer_manifest() -> None:
         logger.exception("Failed to publish the viewer manifest / registry backup")
 
 
-def _migrate_legacy_spreadsheet_id(session) -> None:
-    """One-time: the original single-user setup's spreadsheet id lived in
-    .env (GOOGLE_SPREADSHEET_ID), global to the whole process. It's migrated
-    into that SAME user's own per-user setting here, exactly once (only if
-    they don't already have one of their own), and NEVER applied to any
-    other user - a brand new profile (demo, admin, ...) always starts with
-    sync unconfigured, full stop, so switching into one can't silently sync
-    its local data against someone else's real Google Sheet."""
-    from app.core.db import DEFAULT_USERNAME
-    from app.security.user_registry import registry
-    if registry.stored_active() != DEFAULT_USERNAME or not settings.google_spreadsheet_id:
-        return
-    repo = AppSettingRepository(session)
-    if repo.get(SPREADSHEET_ID_KEY) is None:
-        repo.set(SPREADSHEET_ID_KEY, settings.google_spreadsheet_id)
-        logger.info("Migrated legacy GOOGLE_SPREADSHEET_ID into %r's own settings", DEFAULT_USERNAME)
-
-
 def get_credentials_path() -> str:
     return _settings()["credentials_path"]
 
@@ -483,9 +475,7 @@ def clear_credentials_path() -> None:
 
 
 def _recover_spreadsheet_id_from_registry(session) -> Optional[str]:
-    """Only the DEFAULT_USERNAME profile self-heals its spreadsheet id from
-    .env (see _migrate_legacy_spreadsheet_id) - every other profile's only
-    copy lived in this SAME per-user database, so deleting that .db file
+    """A profile's only copy of its spreadsheet id lived in this SAME per-user database, so deleting that .db file
     (whether by accident or to test disaster recovery) silently stranded
     sync with nothing to pull from, even though the file's own transactions
     come back fine. The registry keeps its own denormalized copy of this
@@ -518,7 +508,6 @@ def _load_settings_for_active_user() -> None:
     try:
         with session_scope() as session:
             source = session.get_bind()
-            _migrate_legacy_spreadsheet_id(session)
             repo = AppSettingRepository(session)
             interval_override = repo.get(SYNC_INTERVAL_KEY)
             sort_override = repo.get(SHEET_SORT_DIRECTION_KEY)

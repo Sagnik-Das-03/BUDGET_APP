@@ -542,6 +542,42 @@ def test_every_hour_the_profiles_that_are_not_open_sync_too(desk, monkeypatch):
     assert jobs["sync_others"] == (profiles.sync_others, 3600)
 
 
+
+def test_admin_never_syncs_even_with_a_profiles_sheet(desk, monkeypatch):
+    """admin's database kept Asha's Sheet from the first setup: each hour it
+    wrote its own near-empty settings over her Config tab."""
+    db.create_empty_db("admin.db")
+    with db.session_for("admin.db") as s:
+        AppSettingRepository(s).set(SPREADSHEET_ID_KEY, "s1")
+        s.commit()
+    if not desk.get_user("admin"):
+        desk.add_user("admin", "admin.db")
+    admin = desk.get_user("admin")
+    monkeypatch.setattr(scheduler, "usable_key", lambda own: "key")
+    opened = []
+    monkeypatch.setattr(scheduler, "GoogleSheetsService", lambda path: opened.append(path))
+    asked = []
+    monkeypatch.setattr(profiles, "sync_soon", lambda names: asked.extend(names))
+
+    profiles.sync_others()
+    profiles.sync_all([admin])
+    assert "admin" not in asked
+    assert profiles.status([admin])[0]["state"] == "not_configured"
+    assert scheduler.sync_profile("admin") is None and opened == []
+
+    desk.set_active("admin")  # nor as the open profile
+    monkeypatch.setattr(scheduler, "_current_spreadsheet_id", "s1")
+    monkeypatch.setattr(scheduler, "is_credentials_configured", lambda: True)
+    assert "error" in scheduler.run_once() and opened == []
+
+
+def test_a_sheet_in_env_is_nobodys(monkeypatch):
+    """There is no default Sheet: one in .env was copied into admin, which
+    then synced with a profile's Sheet."""
+    from app.core.config import Settings
+    monkeypatch.setenv("GOOGLE_SPREADSHEET_ID", "from-env")
+    assert "from-env" not in Settings().model_dump().values()
+
 # ---------- the account's profiles side by side ----------
 
 def add_dated(reg, *entries):
