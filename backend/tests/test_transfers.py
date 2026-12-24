@@ -315,6 +315,7 @@ def test_flows_count_each_transfer_once(two):
     with db.session_for("Asha-HDFC.db") as s:
         assert [(f["to"], f["total"], f["count"], [i["description"] for i in f["items"]]) for f in transfers.flows(s, "Asha-HDFC")] == [
             ("Asha-SBI", 300, 2, ["To SBI 1", "To SBI 5"])]  # its money in from SBI is SBI's flow
+        assert transfers.flows(s, "Asha-HDFC")[0]["months"] == {"2026-12": 300}  # the Monthly view
         assert [f["total"] for f in transfers.flows(s, "Asha-HDFC", TODAY - timedelta(days=2), TODAY)] == [100]
     with db.session_for("Asha-SBI.db") as s:
         assert [(f["to"], f["total"]) for f in transfers.flows(s, "Asha-SBI")] == [("Asha-HDFC", 50)]

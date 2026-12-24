@@ -6,6 +6,8 @@ import { colorsFor } from '../lib/profileColors';
 import type { ProfileOverview, TransferFlow } from '../lib/types';
 import { ChartTypeToggle } from './ChartTypeToggle';
 import { TransferArrows } from './TransferArrows';
+import { TransferPairs } from './TransferPairs';
+import { TransferMonths } from './TransferMonths';
 import { useLocalStorage } from '../lib/useLocalStorage';
 import { useIsDark } from '@/lib/useIsDark';
 import { chartTheme } from '@/lib/chartTheme';
@@ -16,7 +18,14 @@ const ROW = 56; // height per profile in the taller column
 const HEAD = 30; // the Sent and Received headings above the columns
 const SIDE = 140; // room for the labels beside each column
 const SIDE_NARROW = 104; // the same on a phone
-const FORMS = [{ type: 'arrows', label: 'Arrows' }, { type: 'flow', label: 'Flow' }, { type: 'table', label: 'Table' }];
+const FORMS = [{ type: 'arrows', label: 'Arrows' }, { type: 'pairs', label: 'Pairs' }, { type: 'months', label: 'Monthly' },
+  { type: 'flow', label: 'Flow' }, { type: 'table', label: 'Table' }];
+const HINTS: Record<string, string> = {
+  arrows: 'Each arrow points from the profile that sent the money to the one that got it; the thicker, the more. Hover for the transfers.',
+  pairs: 'Each sender and receiver, the most money first. Hover a row for the latest transfers.',
+  months: 'How much moved each month, coloured by the profile that got it.',
+  flow: 'Each band runs from the profile that sent the money to the one that got it; the wider, the more. Hover for the transfers.',
+};
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const plural = (n: number) => `${n} transfer${n === 1 ? '' : 's'}`;
 
@@ -93,8 +102,7 @@ export function TransferFlowChart({ flows, profiles }: { flows: TransferFlow[]; 
           <CardTitle className="text-sm font-semibold">Money moved between profiles</CardTitle>
           {flows.length > 0 && (
             <p className="mt-1 text-xs text-muted-foreground">
-              {!sameCurrency ? 'The profiles keep different currencies, so each amount is in the sending profile’s.' : form === 'arrows' ? 'Each arrow points from the profile that sent the money to the one that got it; the thicker, the more. Hover for the transfers.' : 'Each band runs from the profile that sent the money to the one that got it; the wider, the more. Hover for the transfers.'
-}
+              {!sameCurrency ? 'The profiles keep different currencies, so each amount is in the sending profile’s.' : HINTS[form] ?? ''}
             </p>
           )}
         </div>
@@ -108,6 +116,10 @@ export function TransferFlowChart({ flows, profiles }: { flows: TransferFlow[]; 
         ) : form === 'arrows' ? (
           <TransferArrows flows={flows} names={ringNames} colorOf={colorOf} money={money} theme={t}
             tip={{ flow: edgeTip, node: nodeTip }} />
+        ) : form === 'pairs' ? (
+          <TransferPairs flows={flows} colorOf={colorOf} money={money} />
+        ) : form === 'months' ? (
+          <TransferMonths flows={flows} colorOf={colorOf} money={money} theme={t} />
         ) : form === 'flow' ? (
           <ReactECharts option={option} className="w-full" style={{ height: Math.max(senders.length, receivers.length) * ROW + HEAD + 8 }} notMerge />
         ) : (

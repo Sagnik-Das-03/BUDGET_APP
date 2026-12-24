@@ -390,7 +390,7 @@ def flows(session: Session, profile: str, start: Optional[date_type] = None,
           end: Optional[date_type] = None) -> list[dict]:
     """What this profile sent to each of the account's other profiles in the
     period, from its own money-out side of each transfer (so each is counted
-    once): {"to", "total", "count", "items": the latest few}."""
+    once): {"to", "total", "count", "items": the latest few, "months": {"2026-06": total}}."""
     stmt = (select(Transaction, TransferLink.other_profile)
             .join(TransferLink, TransferLink.transaction_id == Transaction.transaction_id)
             .where(Transaction.deleted_at.is_(None), Transaction.transaction_type == TransactionType.expense)
@@ -401,8 +401,10 @@ def flows(session: Session, profile: str, start: Optional[date_type] = None,
         stmt = stmt.where(Transaction.date <= end)
     out: dict[str, dict] = {}
     for txn, to in session.execute(stmt):
-        flow = out.setdefault(to, {"from": profile, "to": to, "total": 0.0, "count": 0, "items": []})
+        flow = out.setdefault(to, {"from": profile, "to": to, "total": 0.0, "count": 0, "items": [], "months": {}})
         flow["total"] = round(flow["total"] + txn.amount, 2)
+        month = txn.date.strftime("%Y-%m")
+        flow["months"][month] = round(flow["months"].get(month, 0.0) + txn.amount, 2)
         flow["count"] += 1
         if len(flow["items"]) < FLOW_ITEMS:
             flow["items"].append({"date": txn.date.isoformat(), "description": txn.description, "amount": txn.amount})
