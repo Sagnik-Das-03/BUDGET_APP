@@ -35,6 +35,12 @@ def _transactions(seed: int) -> list[list[str]]:
     return rows
 
 
+def _txn_id(i: int) -> str:
+    """The id _transactions gives its row i."""
+    d = date.today() - timedelta(days=i * 5)
+    return f"TXN-{d.year}-{i + 1:06d}"
+
+
 def tabs(with_accounts: bool = True) -> dict:
     from app.security.user_registry import _hash_password
     asha, ravi, admin = (_hash_password(p) for p in ("asha-pw", "ravi-pw", "admin-pw"))
@@ -44,11 +50,23 @@ def tabs(with_accounts: bool = True) -> dict:
         viewers = [row[:3] for row in viewers]
     return {
         (MANIFEST, "Viewers"): viewers,
-        (MANIFEST, "Registry Backup"): [["Username", "DB File", "Password Hash", "Spreadsheet ID"],
-                                        ["admin", "admin.db", admin, ""]],
+        # What the desktop picked for each profile in Settings; Ravi's row is
+        # from an older desktop, without those columns.
+        (MANIFEST, "Registry Backup"): [["Username", "DB File", "Password Hash", "Spreadsheet ID", "Color", "Tags"],
+                                        ["admin", "admin.db", admin, ""],
+                                        ["Asha-HDFC", "a1.db", "", "s1", "#9b59b6", '["family", "salary"]'],
+                                        ["Asha-SBI", "a2.db", "", "s2", "", ""], ["Ravi", "r.db", "", "s3"]],
         **{(f"s{i}", "Transactions"): _transactions(i) for i in (1, 2, 3)},
-        # Asha chose dollars for one profile; the others' desktop is older and says nothing.
+        # Asha chose dollars for one profile, chart colours, a balance and a
+        # transfer to her other profile; the others' desktop is older and says nothing.
         **{(f"s{i}", "Config"): [["App Configuration"], ["note"], ["Currency", "USD"], [],
+                                 ["Chart Colors"], ["Key", "Color"], ["income", "#112233"], ["nonsense", "#445566"], [],
+                                 ["Unusual Dismissed"], ["Transaction ID"], [_txn_id(2)], [],
+                                 ["Balance Checks"], ["Account", "Date", "Balance"],
+                                 ["Primary", (date.today() - timedelta(days=40)).isoformat(), "$12,000.00"], [],
+                                 ["Transfer Links"], ["Transaction ID", "Other Profile", "Other Transaction ID"],
+                                 [_txn_id(1), "Asha-SBI", "TXN-OTHER"], [],
+                                 ["Dismissed Recurring Income"], ["Amount", "Period"], ["85000", "2026-01"], [],
                                  ["Savings Goal (blank Period = recurring monthly default)"], ["Period", "Goal Amount"], ["", "$1,500.00"]]
            for i in (1,)},
     }

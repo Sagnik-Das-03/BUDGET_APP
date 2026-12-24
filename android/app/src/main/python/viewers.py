@@ -26,19 +26,23 @@ import env_setup  # noqa: F401 - side effect: sets env vars app.* reads, see its
 import json
 import logging
 import os
+import re
 import threading
 import time
 from typing import Optional
 
 import yaml
-from sqlalchemy import func, select
+from datetime import date as date_type
+
+from sqlalchemy import delete, func, select
 
 from app.money import currency
 from app.core.config import BASE_DIR, settings
 from app.money.currency import parse_amount
 from app.dashboard import recurring
 from app.core.db import create_empty_db, db_file_size, delete_db_file, session_for
-from app.models import Transaction
+from app.models import BalanceCheck, DismissedRecurringIncome, Transaction, TransferLink
+from app.repositories.accounts import AccountRepository
 from app.repositories.app_settings import SPREADSHEET_ID_KEY, AppSettingRepository
 from app.repositories.budgets import BudgetRepository
 from app.repositories.categories import CategoryRepository
@@ -85,9 +89,37 @@ def _apply_config(session, rows: list[list[str]]) -> None:
     goal_repo = SavingsGoalRepository(session)
     view_repo = SavedViewRepository(session)
 
+    from app.api.appearance import PALETTE_SETTING_KEYS
+    from app.dashboard.unusual import DISMISSED_KEY
+    settings_repo = AppSettingRepository(session)
+    unusual_ids: list[str] = []
+
     section: Optional[str] = None
     for row in rows:
         first = row[0].strip() if row else ""
+        # Each of these tables comes whole: emptied when its title is seen
+        # (a Config tab from an older desktop has none, and changes nothing).
+        if first in WHOLE_SECTIONS:
+            section = WHOLE_SECTIONS[first]
+            if section == "chart_colors":
+                for key in PALETTE_SETTING_KEYS.values():
+                    settings_repo.clear(key)
+            elif section == "unusual":
+                settings_repo.set(DISMISSED_KEY, "[]")
+            else:
+                session.execute(delete({"balances": BalanceCheck, "transfer_links": TransferLink,
+                                        "dismissed_income": DismissedRecurringIncome}[section]))
+            continue
+        if section in WHOLE_HEADERS:
+            if not first:  # the blank row after each of them
+                section = None
+                continue
+            if first == WHOLE_HEADERS[section]:
+                continue
+            _apply_whole_row(session, section, row, PALETTE_SETTING_KEYS, unusual_ids)
+            if section == "unusual":
+                settings_repo.set(DISMISSED_KEY, json.dumps(unusual_ids))
+            continue
         if section is None and first == "Currency":
             if len(row) >= 2 and row[1] in currency.CURRENCIES:
                 currency.set_in(session, row[1])
@@ -156,6 +188,39 @@ def _apply_config(session, rows: list[list[str]]) -> None:
                 goal_repo.set_goal(amount, row[0] or None)
         elif section == "saved_views" and len(row) >= 2 and row[0] and row[1]:
             view_repo.upsert(row[0], row[1])
+
+
+# Config tab sections the phone replaces whole: title -> section, and the
+# first cell of each one's header row.
+WHOLE_SECTIONS = {"Chart Colors": "chart_colors", "Unusual Dismissed": "unusual", "Balance Checks": "balances",
+                  "Transfer Links": "transfer_links", "Dismissed Recurring Income": "dismissed_income"}
+WHOLE_HEADERS = {"chart_colors": "Key", "unusual": "Transaction ID", "balances": "Account",
+                 "transfer_links": "Transaction ID", "dismissed_income": "Amount"}
+
+
+def _apply_whole_row(session, section: str, row: list[str], palette_keys: dict, unusual_ids: list[str]) -> None:
+    cell = lambda i: row[i].strip() if len(row) > i else ""
+    if section == "chart_colors":
+        if cell(0) in palette_keys and cell(1):
+            AppSettingRepository(session).set(palette_keys[cell(0)], cell(1))
+    elif section == "unusual":
+        unusual_ids.append(cell(0))
+    elif section == "balances":
+        balance = parse_amount(cell(2))
+        try:
+            day = date_type.fromisoformat(cell(1))
+        except ValueError:
+            return
+        if balance is not None:
+            account = AccountRepository(session).resolve(cell(0))
+            session.add(BalanceCheck(account_id=account.id, date=day, balance=balance))
+    elif section == "transfer_links":
+        if cell(1) and cell(2):
+            session.add(TransferLink(transaction_id=cell(0), other_profile=cell(1), other_transaction_id=cell(2)))
+    elif section == "dismissed_income":
+        amount = parse_amount(cell(0))
+        if amount is not None and cell(1):
+            session.add(DismissedRecurringIncome(amount=round(amount, 2), period_key=cell(1)))
 
 
 def _db_file_for(name: str) -> str:
@@ -252,6 +317,24 @@ def registry_name_ok(name: str) -> bool:
     return True
 
 
+def _looks_from_backup(data: dict, backup: Optional[list[list[str]]]) -> None:
+    """Each profile's colour and tags, picked on the desktop, from the
+    Registry Backup tab (Viewers keeps its 4 columns: older phones read
+    exactly those). Backup unreadable: the ones this phone already had."""
+    from app.sync.reports import _tags_cell
+    if backup is None:
+        known = {u["username"]: u for u in registry.list_users()}
+        looks = {name: (u.get("color", ""), u.get("tags", [])) for name, u in known.items()}
+    else:
+        looks = {r[0]: (r[4] if len(r) >= 5 else "", _tags_cell(r)) for r in backup[1:] if r}
+    for user in data["users"]:
+        color, tags = looks.get(user["username"], ("", []))
+        if re.fullmatch(r"#[0-9A-Fa-f]{6}", color or ""):
+            user["color"] = color.upper()
+        if tags:
+            user["tags"] = tags
+
+
 def refresh_manifest() -> bool:
     """False if there was nothing to read or it couldn't be read. Replaces the local registry with what the desktop published - a
     profile removed there disappears here on the next refresh too. Password
@@ -275,8 +358,10 @@ def refresh_manifest() -> bool:
     except Exception:
         logger.exception("Failed to read the admin password hash - keeping the last one")
         admin_hash = (registry.get_user(ADMIN_USERNAME) or {}).get("password_hash", "")
+        backup = None
 
     data = _registry_from_manifest(rows, admin_hash)
+    _looks_from_backup(data, backup)
     if len(data["users"]) == 1 and list_viewers():
         # Only admin left, yet profiles here: a desktop mistake (a test once
         # published its throwaway list here), not everyone being removed at

@@ -330,6 +330,7 @@ def set_tags(username: str, payload: SetTagsIn):
     if not registry.exists(username):
         raise HTTPException(404, f"User {username!r} not found")
     registry.set_tags(username, payload.tags)
+    publish_viewer_manifest()  # the phone takes them from there
     return {"tags": registry.get_user(username).get("tags", [])}
 
 

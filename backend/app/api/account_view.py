@@ -18,6 +18,7 @@ from app.models import Category
 from app.sync import profiles
 from app.security.user_registry import registry
 from app.core.utils import period_key_for
+from app.sync.scheduler import publish_viewer_manifest
 
 router = APIRouter(prefix="/api/account_view", tags=["account view"])
 
@@ -142,6 +143,7 @@ def set_color(payload: ColorIn, account: str = fastapi.Depends(logged_in_account
     if payload.profile not in {u["username"] for u in _own(account)}:
         raise HTTPException(404, "Not one of this account's profiles.")
     registry.set_color(payload.profile, payload.color)
+    publish_viewer_manifest()  # the phone takes it from there
     return {"profile": payload.profile, "color": payload.color.upper() if payload.color else None}
 
 
