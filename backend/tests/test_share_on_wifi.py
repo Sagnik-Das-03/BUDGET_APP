@@ -346,3 +346,9 @@ def test_another_device_tags_only_its_own_profiles(shared):
     assert ravi.call("PUT", "/api/users/Ravi/tags", {"tags": ["home"]})[0] == 200
     assert registry.get_user("Asha-SBI").get("tags", []) == [] and registry.get_user("Ravi")["tags"] == ["home"]
     assert Device(HERE).call("PUT", "/api/users/Asha-SBI/tags", {"tags": ["family"]})[0] == 200  # this computer: any
+    # A profile opened with its own password: that device may tag it.
+    registry.set_password("admin", "admin-pw")
+    laptop = Device(TABLET)
+    assert laptop.open("admin", "admin-pw") == 200
+    assert laptop.call("PUT", "/api/users/admin/tags", {"tags": ["setup"]})[0] == 200
+    assert laptop.call("PUT", "/api/users/Ravi/tags", {"tags": ["nope"]})[0] == 403

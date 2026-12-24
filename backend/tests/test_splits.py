@@ -126,3 +126,14 @@ def test_unsplit_still_works_when_the_original_was_deleted_for_good(session, bil
     left = listed(session)[made[1].transaction_id]
     assert (left.amount, left.split_of) == (300, None)  # kept as it is, no longer a split
 
+
+def test_unsplit_after_a_rename_puts_back_the_new_name(session, bill):
+    """A split remembers the row's category by name, for Unsplit: renaming the
+    category mustn't bring the old name back."""
+    split_transaction(bill.transaction_id, parts(("Groceries", 900), ("Household", 300)), session)
+    cats = CategoryRepository(session)
+    cats.rename(cats.add("Groceries").id, "Food")
+    session.commit()
+    unsplit_transaction(bill.transaction_id, session)
+    assert listed(session)[bill.transaction_id].category == "Food"
+    assert "Groceries" not in {c.name for c in cats.list(include_inactive=True)}
