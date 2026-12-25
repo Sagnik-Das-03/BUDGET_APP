@@ -256,7 +256,7 @@ function AddForm({ data, onAdded }: { data: PhoneQueue; onAdded: (d: PhoneQueue)
           )}
           {profile && profile.accounts.length > 1 && (
             <div className="col-span-2">
-              <Choice id="q-account" label="Account" value={profile.accounts.includes(account) ? account : ''} onChange={setAccount} options={profile.accounts} placeholder="The usual one" />
+              <Choice id="q-account" label="Bank account" value={profile.accounts.includes(account) ? account : ''} onChange={setAccount} options={profile.accounts} placeholder="The usual one" />
             </div>
           )}
           <Button type="submit" className="col-span-2" disabled={!ready || add.isPending}><Plus className="size-4" /> Add to queue</Button>

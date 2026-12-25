@@ -27,7 +27,7 @@ export function NewRowsTable({ rows, categories, defaultAccountName, onChange, o
             <TableHead>Amount</TableHead>
             <TableHead>Type</TableHead>
             <TableHead>Category</TableHead>
-            <TableHead>Account</TableHead>
+            <TableHead>Bank account</TableHead>
             <TableHead className="pr-6"></TableHead>
           </TableRow>
         </TableHeader>
@@ -83,7 +83,7 @@ export function NewRowsTable({ rows, categories, defaultAccountName, onChange, o
                 </Select>
               </TableCell>
               <TableCell>
-                <Input type="text" placeholder={defaultAccountName ?? 'Account'} value={row.account}
+                <Input type="text" placeholder={defaultAccountName ?? 'Bank account'} value={row.account}
                   onChange={(e) => onChange(row.id, { account: e.target.value })} className="w-28" />
               </TableCell>
               <TableCell className="pr-6">

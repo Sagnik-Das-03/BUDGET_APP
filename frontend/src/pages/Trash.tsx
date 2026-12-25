@@ -118,7 +118,7 @@ export function Trash() {
                 />
               </TableHead>}
               <TableHead className={readOnly ? 'pl-6' : undefined}>Date</TableHead><TableHead>Description</TableHead><TableHead>Category</TableHead>
-              <TableHead>Account</TableHead><TableHead>Type</TableHead>
+              <TableHead>Bank account</TableHead><TableHead>Type</TableHead>
               <TableHead className="text-right">Amount</TableHead>{!readOnly && <><TableHead>Deleted</TableHead><TableHead></TableHead></>}
             </TableRow>
           </TableHeader>

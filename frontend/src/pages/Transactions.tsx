@@ -581,7 +581,7 @@ const saveView = useMutation({
             onExcludeChange={setCategoryExclude}
           />
           <MultiSelectFilter
-            label="Account"
+            label="Bank account"
             options={accounts.data?.map((a) => ({ value: a.name, label: a.name })) ?? []}
             selected={account}
             onSelectedChange={setAccount}
@@ -718,7 +718,7 @@ const saveView = useMutation({
                   }}
                 />
               </TableHead><TableHead>Description</TableHead><TableHead>Category</TableHead>
-              <TableHead>Account</TableHead><TableHead>Type</TableHead>
+              <TableHead>Bank account</TableHead><TableHead>Type</TableHead>
               <TableHead className="text-right" aria-sort={!amountSortDir ? 'none' : amountSortDir === 'asc' ? 'ascending' : 'descending'}>
                 <SortButton
                   label="Amount" dir={amountSortDir}

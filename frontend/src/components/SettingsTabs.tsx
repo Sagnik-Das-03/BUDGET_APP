@@ -9,7 +9,7 @@ export const SETTINGS_TABS = [
   { id: 'budgets', label: 'Budgets & goal', onPhone: true },
   { id: 'categories', label: 'Categories & KPIs', onPhone: true },
   { id: 'appearance', label: 'Appearance', onPhone: false },
-  { id: 'accounts', label: 'Accounts & balances', onPhone: true },
+  { id: 'accounts', label: 'Bank accounts', onPhone: true },
   { id: 'data', label: 'Data', onPhone: false },
   { id: 'device', label: 'This device', onPhone: true },
 ];

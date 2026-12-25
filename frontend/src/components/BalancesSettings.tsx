@@ -55,7 +55,7 @@ export function BalancesSettings() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="pl-6">Account</TableHead>
+              <TableHead className="pl-6">Bank account</TableHead>
               <TableHead className="text-right">Now</TableHead>
               <TableHead className="text-right">The bank says</TableHead>
               <TableHead>On</TableHead>

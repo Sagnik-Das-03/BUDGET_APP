@@ -21,6 +21,8 @@ function AccountSection() {
   const loginAccounts = useQuery({ queryKey: ['loginAccounts'], queryFn: () => api.listLoginAccounts() });
 
   const [account, setAccount] = useState<string | null>(null);
+  const [query, setQuery] = useState(''); // past 8 accounts the list gets a search box
+  const accounts = (loginAccounts.data ?? []).filter((a) => a.username.toLowerCase().includes(query.trim().toLowerCase()));
   const [password, setPassword] = useState('');
   const [tenants, setTenants] = useState<{ username: string; is_active: boolean }[] | null>(null);
   const [mustSetPassword, setMustSetPassword] = useState(false);
@@ -119,7 +121,12 @@ function AccountSection() {
   if (!account) {
     return (
       <div className="flex flex-col gap-1.5">
-        {(loginAccounts.data ?? []).map((a) => (
+        {(loginAccounts.data?.length ?? 0) > 8 && (
+          <Input autoFocus placeholder="Find your account" aria-label="Find your account" value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && accounts.length === 1) pickAccount(accounts[0].username); }} />
+        )}
+        {accounts.map((a) => (
           <button
             key={a.username} type="button"
             className="rounded-md border px-3 py-2 text-left text-sm hover:bg-accent/50"
