@@ -17,21 +17,23 @@ import { Version } from '@/components/Version'
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 
+type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean; feature?: Feature; account?: boolean };
 // `feature`: shown only where backend/app/core/features.yaml has it on.
-const LINKS: { to: string; label: string; icon: LucideIcon; end?: boolean; feature?: Feature }[] = [
+// `account`: about the whole account, listed under it; the rest is the open profile's.
+const LINKS: NavItem[] = [
   { to: '/', label: 'Dashboard', end: true, icon: LayoutDashboard },
   { to: '/transactions', label: 'Transactions', icon: ArrowLeftRight },
   { to: '/recurring', label: 'Recurring', icon: Repeat, feature: 'recurring' },
   { to: '/queue', label: 'Queue', icon: ListPlus, feature: 'phone_queue' },
-  { to: '/account', label: 'All profiles', icon: Layers, feature: 'account_view' },
-  { to: '/phone', label: 'Phone', icon: Smartphone, feature: 'phone_inbox' },
   { to: '/import', label: 'Import', icon: Upload, feature: 'import' },
   { to: '/compare', label: 'Compare', icon: GitCompare, feature: 'compare' },
   { to: '/training', label: 'AI training', icon: GraduationCap, feature: 'ai' },
   { to: '/conflicts', label: 'Conflicts', icon: AlertTriangle, feature: 'conflicts' },
   { to: '/trash', label: 'Trash', icon: Trash2, feature: 'trash' },
-  { to: '/account-settings', label: 'Account', icon: UserCog, feature: 'account_settings' },
   { to: '/settings', label: 'Settings', icon: Settings, feature: 'settings' },
+  { to: '/account', label: 'All profiles', icon: Layers, feature: 'account_view', account: true },
+  { to: '/phone', label: 'Phone queue', icon: Smartphone, feature: 'phone_inbox', account: true },
+  { to: '/account-settings', label: 'Account settings', icon: UserCog, feature: 'account_settings', account: true },
 ];
 
 /** A page's name as the sidebar shows it (Settings > Most used pages). */
@@ -39,7 +41,7 @@ export const PAGE_LABELS: Record<string, string> = Object.fromEntries(
   [...LINKS, { to: '/admin', label: 'Admin' }].map((l) => [l.to, l.label]),
 );
 
-const ADMIN_LINKS: typeof LINKS = [
+const ADMIN_LINKS: NavItem[] = [
   { to: '/admin', label: 'Admin', end: true, icon: ShieldCheck },
   { to: '/training', label: 'AI training', icon: GraduationCap, feature: 'ai' },
 ];
@@ -56,32 +58,48 @@ function NavContent({ onNavigate }: { onNavigate?: () => void }) {
   // admin isn't a financial profile - it never has transactions of its own,
   // so it gets only user management, not the rest of the app's nav.
   const links = (isAdmin ? ADMIN_LINKS : LINKS).filter((l) => !l.feature || has(l.feature));
+  const active = users.data?.find((u) => u.is_active);
+  const profileColor = useProfileColors().active;
+  const link = (l: NavItem) => (
+    <NavLink
+      key={l.to}
+      to={l.to}
+      end={l.end}
+      onClick={onNavigate}
+      className={({ isActive }) =>
+        cn(
+          'flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors',
+          isActive
+            ? 'nav-active bg-accent text-accent-foreground'
+            : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+        )
+      }
+    >
+      <l.icon className="size-4 shrink-0" />
+      {l.label}
+      {l.to === '/phone' && fromPhone > 0 && (
+        <span className="ml-auto rounded-full bg-primary px-1.5 text-xs text-primary-foreground tabular-nums">{fromPhone}</span>
+      )}
+    </NavLink>
+  );
+  const heading = 'flex items-center gap-1.5 px-3 pb-1 pt-3 text-[10px] font-medium uppercase tracking-wider text-muted-foreground';
+  const ofProfile = links.filter((l) => !l.account);
+  const ofAccount = links.filter((l) => l.account);
 
   return (
     <>
       <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-3">
-        {links.map((l) => (
-          <NavLink
-            key={l.to}
-            to={l.to}
-            end={l.end}
-            onClick={onNavigate}
-            className={({ isActive }) =>
-              cn(
-                'flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors',
-                isActive
-                  ? 'nav-active bg-accent text-accent-foreground'
-                  : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
-              )
-            }
-          >
-            <l.icon className="size-4 shrink-0" />
-            {l.label}
-            {l.to === '/phone' && fromPhone > 0 && (
-              <span className="ml-auto rounded-full bg-primary px-1.5 text-xs text-primary-foreground tabular-nums">{fromPhone}</span>
-            )}
-          </NavLink>
-        ))}
+        {isAdmin || !active ? links.map(link) : <>
+          <div className={cn(heading, 'pt-0')}>
+            {profileColor && <span className="size-2 rounded-full" style={{ background: profileColor }} />}
+            <span className="truncate">{active.username}</span>
+          </div>
+          {ofProfile.map(link)}
+          {ofAccount.length > 0 && <>
+            <div className={heading}><span className="truncate">{active.account ? `${active.account} · account` : 'Across profiles'}</span></div>
+            {ofAccount.map(link)}
+          </>}
+        </>}
         {/* Static pages from frontend/public/docs, not React routes - a plain
             full-page link (not a NavLink) so the SPA router doesn't swallow the URL;
             it opens in the same tab, and the docs' "← App" link comes back. Admin
