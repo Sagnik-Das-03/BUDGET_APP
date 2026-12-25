@@ -291,7 +291,7 @@ class PhoneReaders:
     """The phone's side of the keys (viewers.Readers there), kept in memory."""
 
     def __init__(self):
-        self.held, self.takes = {}, []
+        self.held, self.takes = {"registry": None, "profiles": {}}, []  # as viewers.py starts
 
     def take(self, readers):
         self.takes.append(readers)
@@ -1017,3 +1017,40 @@ def test_the_config_tab_carries_the_profile_for_the_phone(desk, monkeypatch):
     desk.set_account_password("Asha", "new-pw")
     assert profile_row()["password_hash"] == desk.get_account("Asha")["password_hash"]
     assert "Ravi" not in json.dumps(profile_row())
+
+
+def test_a_phone_that_missed_the_unlink_says_so_and_drops_what_it_held(pair, monkeypatch):
+    """The desktop unlinks while the phone is out of reach: the desktop says the
+    phone didn't hear; the phone keeps its link (and says when it last heard
+    from the desktop) until it's unlinked there; a phone with no link holds no
+    profiles or keys from the last one."""
+    phone = PhoneReaders()
+    monkeypatch.setattr(host, "_readers", phone)
+    _with_keys()
+    linked(pair)
+    exchange()
+    assert phone.held["registry"]["profiles"]
+    heard = host.status()["last_contact"]
+    assert heard > 0 and json.loads(host._store.load())["last_contact"] == heard  # kept with the link
+
+    # After a restart the phone still knows when it last heard.
+    for name, value in (("_link", None), ("_loaded", False), ("_last_contact", 0.0), ("_saved_contact", 0.0)):
+        monkeypatch.setattr(host, name, value)
+    assert host.status()["last_contact"] == heard
+
+    def unreachable(*_):
+        raise OSError("not on this Wi-Fi")
+    monkeypatch.setattr(desktop, "_post", unreachable)
+    assert desktop.unlink() is False  # the desktop says the phone didn't hear
+    assert host.status()["desktop"] and phone.held["registry"]  # the phone still shows them
+
+    # A link that went without the phone hearing (gone from its store): what it held goes too.
+    host._store.clear()
+    monkeypatch.setattr(host, "_link", None)
+    assert host.status()["desktop"] == "" and host.status()["last_contact"] == 0
+    assert phone.held == {"registry": None, "profiles": {}}
+
+
+def test_an_unlink_the_phone_hears_says_so(pair):
+    linked(pair)
+    assert desktop.unlink() is True and host.status()["desktop"] == ""

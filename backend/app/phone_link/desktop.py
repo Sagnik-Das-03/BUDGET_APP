@@ -237,12 +237,14 @@ def cancel_linking() -> None:
     _tell_unlinked(pairing)
 
 
-def _tell_unlinked(other: Optional[dict]) -> None:
+def _tell_unlinked(other: Optional[dict]) -> bool:
     if other and other.get("host"):
         try:
             _say(other, {"op": "unlink"})
+            return True
         except (OSError, Refused):
             pass  # not there: it's unlinked in its own app
+    return False
 
 
 def add_account(account: str) -> None:
@@ -282,13 +284,16 @@ def phone_view(account: str) -> dict:
     return {"on_phone": True, "not_on_phone": sorted(p["username"] for p in mine if p["username"] not in held)}
 
 
-def unlink() -> None:
+def unlink() -> bool:
+    """Forgets the phone here; whether the phone heard it too. One that
+    didn't keeps its link, profiles and reader keys until it's unlinked in
+    its own app."""
     global _session
     with _lock:
         link, _session = _read_link(), None
         _LINK_PATH.unlink(missing_ok=True)
     _wake.set()
-    _tell_unlinked(link)
+    return _tell_unlinked(link)
 
 
 # ---------- a session ----------

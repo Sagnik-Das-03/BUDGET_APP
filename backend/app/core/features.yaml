@@ -18,7 +18,7 @@
 import:     { desktop: true, android: false, routes: [/api/imports], needs_writing: true }    # Import page (CSV, bank PDFs)
 conflicts:  { desktop: true, android: false, routes: [/api/conflicts], needs_writing: true }  # Conflicts page
 account_view: { desktop: true, android: true, routes: [/api/account_view] }                    # All profiles page (an account's profiles side by side)
-phone_inbox: { desktop: true, android: false, routes: [/api/phone_inbox], needs_writing: true } # Phone page: link a phone, accept what it sends
+phone_inbox: { desktop: true, android: false, routes: [/api/phone_inbox], needs_writing: true } # Phone queue page (accept what the phone sends); linking is on Account settings
 phone_queue: { desktop: false, android: true, routes: [/api/phone_queue, /api/link] }          # Queue page: add on the phone, send to the desktop
 transfers:  { desktop: true, android: false, routes: [/api/transfers], needs_writing: true }  # Mark money moved between your profiles as a transfer
 recurring:  { desktop: true, android: true,  routes: [/api/recurring] }                         # Recurring page (bills, set-aside money and income found by themselves)
