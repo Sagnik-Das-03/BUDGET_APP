@@ -1,7 +1,7 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Check, ChevronsUpDown, LogOut, Settings2, User as UserIcon } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowLeftRight, Check, ChevronsUpDown, LogOut, Plus, Search, Settings2, User as UserIcon } from 'lucide-react';
 import { api } from '../lib/api';
 import { useCapabilities } from '../lib/useCapabilities';
 import { SheetLink } from './SheetLink';
@@ -19,45 +19,31 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 // it was created, so a full reload is the only way to guarantee none of the
 // previous user's data lingers on screen after the switch.
 //
-// Account-first: the picker lists Accounts (plus any account-less tenant,
-// i.e. admin) - not raw profile names - since switching between PROFILES
-// only makes sense once you're logged into the Account that owns them (see
-// app/api/users.py's activate_user, which gates an account-owned tenant by
-// that login, not a per-tenant password anymore). Each account row expands
-// independently - picking a DIFFERENT account than the one currently logged
-// in just shows ITS OWN password field right there, no need to log out of
-// the first one before trying another (logging into the new one simply
-// overwrites the session cookie); an explicit "Log out" link is there too,
-// for leaving no account logged in on a shared computer.
+// The logged-in account's profiles, one click each, and nothing about other
+// accounts: a list of them would grow with every account. "Switch account"
+// opens the login page (which also has admin). Profiles not in an account
+// (older ones) are listed below, each with its own password.
 //
 // The phone's read-only host answers the same endpoints, per browser, so the
 // only difference here is logging out: it closes the open profile too.
+const SEARCH_FROM = 9; // more profiles than this: a search box over the list
+
 export function UserSwitcher() {
-  const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const { readOnly, has } = useCapabilities();
   const users = useQuery({ queryKey: ['users'], queryFn: () => api.listUsers() });
-  const loginAccounts = useQuery({ queryKey: ['loginAccounts'], queryFn: () => api.listLoginAccounts() });
-  // 401 just means "no account logged in yet this session" - not worth
-  // retrying, and NOT an error state for the rest of this component.
+  // 401 just means "no account logged in yet this session" - not an error here.
   const accountMe = useQuery({ queryKey: ['accountMe'], queryFn: () => api.accountMe(), retry: false });
+  const account = accountMe.data?.username ?? null;
 
   const [open, setOpen] = useState(false);
-  // Which account's row is expanded - independent of which account (if any)
-  // is actually logged in, so picking a different one than the current
-  // session always just shows ITS OWN password field, never blocked by the
-  // other login.
-  const [expandedAccount, setExpandedAccount] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
   // Which profiles have a Sheet to open; the phone doesn't sync them.
-  const sheets = useQuery({ queryKey: ['accountSync'], queryFn: api.accountSync, enabled: open && !readOnly && !!accountMe.data });
+  const sheets = useQuery({ queryKey: ['accountSync'], queryFn: api.accountSync, enabled: open && !readOnly && !!account });
   const [pendingTenantPw, setPendingTenantPw] = useState<string | null>(null);
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  function resetForms() {
-    setPassword('');
-    setError(null);
-  }
 
   async function doActivate(username: string, pw?: string) {
     setBusy(true);
@@ -71,56 +57,35 @@ export function UserSwitcher() {
     }
   }
 
-  async function doAccountLogin(account: string) {
-    setBusy(true);
-    setError(null);
-    try {
-      await api.accountLogin(account, password);
-      await queryClient.invalidateQueries({ queryKey: ['accountMe'] });
-      resetForms();
-      setBusy(false);
-    } catch (e) {
-      setError((e as Error).message || 'Could not log in');
-      setBusy(false);
-    }
-  }
-
-  async function doLogout(account: string) {
+  async function doLogout() {
     await api.accountLogout();
-    if (readOnly) {
-      window.location.href = '/login';
-      return;
-    }
-    queryClient.setQueryData(['accountMe'], undefined);
-    queryClient.invalidateQueries({ queryKey: ['accountMe'] });
-    if (expandedAccount === account) setExpandedAccount(null);
+    window.location.href = '/login';
   }
 
-  function toggleAccount(account: string) {
-    resetForms();
-    setPendingTenantPw(null);
-    setExpandedAccount((prev) => (prev === account ? null : account));
+  function go(path: string) {
+    setOpen(false);
+    navigate(path);
   }
 
   function toggleStandaloneTenant(u: { username: string; has_password: boolean }) {
-    resetForms();
-    setExpandedAccount(null);
-    if (pendingTenantPw === u.username) {
-      setPendingTenantPw(null);
-    } else if (u.has_password) {
-      setPendingTenantPw(u.username);
-    } else {
-      doActivate(u.username);
-    }
+    setPassword('');
+    setError(null);
+    if (pendingTenantPw === u.username) setPendingTenantPw(null);
+    else if (u.has_password) setPendingTenantPw(u.username);
+    else doActivate(u.username);
   }
 
   const activeTenant = users.data?.find((u) => u.is_active);
   const { colorOf, active: activeColor } = useProfileColors();
   const tint = (color?: string) => (color ? ({ '--profile': color } as React.CSSProperties) : undefined);
-  const standaloneTenants = (users.data ?? []).filter((u) => !u.account);
+  const tagsOf = (name: string) => users.data?.find((u) => u.username === name)?.tags ?? [];
+  const tenants = accountMe.data?.tenants ?? [];
+  const shown = tenants.filter((t) => t.username.toLowerCase().includes(query.trim().toLowerCase()));
+  const standaloneTenants = (users.data ?? []).filter((u) => !u.account && !u.is_admin);
+  const row = 'flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-accent/50 hover:text-foreground';
 
   return (
-    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (!o) { resetForms(); setExpandedAccount(null); setPendingTenantPw(null); } }}>
+    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (!o) { setQuery(''); setPendingTenantPw(null); setError(null); } }}>
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -147,114 +112,87 @@ export function UserSwitcher() {
       </PopoverTrigger>
       <PopoverContent className="w-64 p-2" align="start" side="top">
         <div className="flex flex-col gap-0.5">
-          {(loginAccounts.data ?? []).map((a) => {
-            const isLoggedIn = accountMe.data?.username === a.username;
-            const isExpanded = expandedAccount === a.username;
-            return (
-              <div key={a.username}>
-                <div className="flex items-center gap-0.5">
+          {account && <>
+            <div className="flex items-center justify-between px-2 pb-1 pt-0.5">
+              <span className="truncate text-xs text-muted-foreground">{account}</span>
+              {has('account_settings') && (
+                <Link to="/account-settings" onClick={() => setOpen(false)} title={`${account}'s settings`}
+                  className="flex items-center gap-1 rounded px-1 text-[11px] text-muted-foreground hover:text-foreground">
+                  <Settings2 className="size-3" />Account settings
+                </Link>
+              )}
+            </div>
+            {tenants.length >= SEARCH_FROM && (
+              <div className="relative mb-1">
+                <Search className="absolute left-2 top-1/2 size-3 -translate-y-1/2 text-muted-foreground" />
+                <Input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a profile"
+                  aria-label="Find a profile" className="h-7 pl-6 text-xs" />
+              </div>
+            )}
+            {tenants.length === 0 && <p className="px-2 py-1 text-xs italic text-muted-foreground">No profiles yet.</p>}
+            <div className="flex max-h-72 flex-col gap-0.5 overflow-y-auto">
+            {shown.map((t) => {
+              const sheet = sheets.data?.find((s) => s.name === t.username)?.spreadsheet_id;
+              const tags = tagsOf(t.username);
+              return (
+                <div key={t.username} className="profile-tint-row flex items-center gap-1 rounded" style={tint(colorOf(t.username))}>
                   <button
-                    type="button"
-                    className="flex min-w-0 flex-1 items-center justify-between rounded px-2 py-1.5 text-xs hover:bg-accent/50"
-                    onClick={() => toggleAccount(a.username)}
+                    type="button" disabled={busy}
+                    className="flex min-w-0 flex-1 items-center gap-1.5 rounded px-2 py-1.5 text-left text-xs hover:bg-accent/50 disabled:opacity-50"
+                    onClick={() => (t.is_active ? setOpen(false) : doActivate(t.username))}
                   >
-                    <span className="font-medium">{a.username}</span>
-                    {isLoggedIn && <Badge variant="outline" className="h-4 px-1.5 text-[9px] font-normal">logged in</Badge>}
+                    <span className="size-2 shrink-0 rounded-full" style={{ background: colorOf(t.username) }} />
+                    <span className="truncate">{t.username}</span>
+                    {tags[0] && <Badge variant="outline" className="h-4 px-1.5 text-[9px] font-normal">{tags[0]}</Badge>}
+                    {t.is_active && <Check className="ml-auto size-3 shrink-0 text-muted-foreground" />}
                   </button>
-                  {isLoggedIn && has('account_settings') && (
-                    <Link to="/account-settings" onClick={() => setOpen(false)} title={`${a.username}'s settings`}
-                      aria-label={`${a.username}'s settings`}
-                      className="rounded p-1 text-muted-foreground hover:bg-accent/50 hover:text-foreground">
-                      <Settings2 className="size-3.5" />
-                    </Link>
-                  )}
+                  {!t.is_active && <NewTabLink profile={t.username} />}
+                  {sheet && <SheetLink id={sheet} profile={t.username} />}
                 </div>
-                {isExpanded && (
-                  <div className="ml-2 mt-0.5 flex flex-col gap-1 border-l py-1 pl-2">
-                    {isLoggedIn ? (
-                      <>
-                        {(accountMe.data?.tenants ?? []).length === 0 ? (
-                          <p className="text-xs italic text-muted-foreground">No profiles yet - add one on the Account page.</p>
-                        ) : (
-                          accountMe.data!.tenants.map((t) => {
-                            const sheet = sheets.data?.find((s) => s.name === t.username)?.spreadsheet_id;
-                            return (
-                              <div key={t.username} className="profile-tint-row flex items-center gap-1 rounded" style={tint(colorOf(t.username))}>
-                                <button
-                                  type="button"
-                                  disabled={busy}
-                                  className="flex min-w-0 flex-1 items-center justify-between gap-1 rounded px-1.5 py-1 text-left text-xs hover:bg-accent/50 disabled:opacity-50"
-                                  onClick={() => doActivate(t.username)}
-                                >
-                                  <span className="truncate">{t.username}</span>
-                                  {t.is_active && <Check className="size-3 shrink-0 text-muted-foreground" />}
-                                </button>
-                                {!t.is_active && <NewTabLink profile={t.username} />}
-                                {sheet && <SheetLink id={sheet} profile={t.username} />}
-                              </div>
-                            );
-                          })
-                        )}
-                        <button
-                          type="button"
-                          className="flex items-center gap-1.5 px-1.5 py-1 text-left text-xs text-muted-foreground hover:text-destructive"
-                          onClick={() => doLogout(a.username)}
-                        >
-                          <LogOut className="size-3" />Log out of {a.username}
-                        </button>
-                      </>
-                    ) : (
-                      <div className="flex flex-col gap-1.5">
-                        <Input
-                          type="password"
-                          className="h-7 text-xs"
-                          autoFocus
-                          placeholder="Password"
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                          onKeyDown={(e) => { if (e.key === 'Enter') doAccountLogin(a.username); }}
-                        />
-                        <Button size="sm" className="h-7 text-xs" disabled={busy} onClick={() => doAccountLogin(a.username)}>
-                          Log in
-                        </Button>
-                      </div>
-                    )}
+              );
+            })}
+            </div>
+            {query && shown.length === 0 && <p className="px-2 py-1 text-xs text-muted-foreground">No profile matches.</p>}
+            {!readOnly && has('account_settings') && (
+              <button type="button" className={row} onClick={() => go('/account-settings')}>
+                <Plus className="size-3" />Add a profile
+              </button>
+            )}
+            {error && <p className="px-2 text-xs text-destructive">{error}</p>}
+            <div className="my-1 border-t" />
+          </>}
+
+          {standaloneTenants.length > 0 && <>
+            <p className="px-2 pt-0.5 text-[10px] text-muted-foreground">Not in an account</p>
+            {standaloneTenants.map((u) => (
+              <div key={u.username}>
+                <button type="button" className="flex w-full items-center justify-between rounded px-2 py-1.5 text-xs hover:bg-accent/50"
+                  onClick={() => toggleStandaloneTenant(u)}>
+                  <span>{u.username}</span>
+                  {u.is_active && <Check className="size-3 text-muted-foreground" />}
+                </button>
+                {pendingTenantPw === u.username && (
+                  <div className="ml-2 mt-0.5 flex flex-col gap-1.5 border-l py-1 pl-2">
+                    <Input type="password" className="h-7 text-xs" autoFocus placeholder="Password" value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') doActivate(u.username, password); }} />
+                    <Button size="sm" className="h-7 text-xs" disabled={busy} onClick={() => doActivate(u.username, password)}>Switch</Button>
                     {error && <p className="text-xs text-destructive">{error}</p>}
                   </div>
                 )}
               </div>
-            );
-          })}
+            ))}
+            <div className="my-1 border-t" />
+          </>}
 
-          {standaloneTenants.map((u) => (
-            <div key={u.username}>
-              <button
-                type="button"
-                className="flex w-full items-center justify-between rounded px-2 py-1.5 text-xs hover:bg-accent/50"
-                onClick={() => toggleStandaloneTenant(u)}
-              >
-                <span className="font-medium">{u.username}</span>
-                {u.is_active && <Check className="size-3 text-muted-foreground" />}
-              </button>
-              {pendingTenantPw === u.username && (
-                <div className="ml-2 mt-0.5 flex flex-col gap-1.5 border-l py-1 pl-2">
-                  <Input
-                    type="password"
-                    className="h-7 text-xs"
-                    autoFocus
-                    placeholder="Password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Enter') doActivate(u.username, password); }}
-                  />
-                  <Button size="sm" className="h-7 text-xs" disabled={busy} onClick={() => doActivate(u.username, password)}>
-                    Switch
-                  </Button>
-                  {error && <p className="text-xs text-destructive">{error}</p>}
-                </div>
-              )}
-            </div>
-          ))}
+          <button type="button" className={row} onClick={() => go('/login')}>
+            <ArrowLeftRight className="size-3" />{account ? 'Switch account…' : 'Log in…'}
+          </button>
+          {account && (
+            <button type="button" className={cn(row, 'hover:text-destructive')} onClick={doLogout}>
+              <LogOut className="size-3" />Log out of {account}
+            </button>
+          )}
         </div>
       </PopoverContent>
     </Popover>

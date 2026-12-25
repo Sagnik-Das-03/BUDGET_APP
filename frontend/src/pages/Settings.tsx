@@ -634,7 +634,7 @@ export function Settings() {
       {tab === 'accounts' && <>
       <Card>
         <CardHeader>
-          <CardTitle>Accounts</CardTitle>
+          <CardTitle>Bank accounts</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-wrap gap-2">
