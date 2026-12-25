@@ -96,7 +96,7 @@ export function Queue() {
                 <p className="text-sm text-muted-foreground">
                   {!data.link.desktop ? 'Open the Budget Tracker app on this phone and tap "Link a desktop". You only do this once.'
                     : connected ? 'Connected'
-                    : looking ? 'Looking. Press "Look for phone" on the desktop\'s Phone page too.'
+                    : looking ? 'Looking. Press "Look for phone" on the desktop too (Account settings or Phone queue).'
                     : 'Not looking'}
                 </p>
               </div>
@@ -114,7 +114,7 @@ export function Queue() {
             {data.link.desktop && (
               <CardContent className="flex flex-wrap items-center gap-3 border-t pt-4">
                 <p className="min-w-0 flex-1 basis-48 text-sm text-muted-foreground">
-                  Wi-Fi keeps them apart? Send a locked file by WhatsApp, mail or Bluetooth, and import it on the desktop's Phone page. Only {data.link.desktop} can open it.
+                  Wi-Fi keeps them apart? Send a locked file by WhatsApp, mail or Bluetooth, and import it on the desktop's Phone queue page. Only {data.link.desktop} can open it.
                 </p>
                 <Button variant="outline" disabled={!fileable || asFile.isPending} onClick={() => asFile.mutate()}>
                   <FileLock2 className="size-4" /> {fileable ? `Send ${fileable} as a file` : 'Nothing to send'}

@@ -846,6 +846,8 @@ export interface PhoneInbox {
   on_phone: boolean;
   /** Its profiles the phone doesn't have yet (they go at the next link). */
   not_on_phone: string[];
+  /** After an unlink: whether the phone heard it (if not, it keeps its profiles until unlinked there). */
+  phone_told?: boolean;
   items: (QueuedTransaction & {
     received_at: number; profile_exists: boolean;
     /** One already in that profile that is probably the same purchase. */

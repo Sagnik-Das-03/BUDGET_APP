@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 const SHOWN = 4;
 
 /** Pops up on any page when the phone sends something. Closing it answers
- * nothing: the entries keep waiting on the Phone page. */
+ * nothing: the entries keep waiting on the Phone queue page. */
 export function PhoneRequestDialog() {
   const inbox = usePhoneInbox();
   const navigate = useNavigate();

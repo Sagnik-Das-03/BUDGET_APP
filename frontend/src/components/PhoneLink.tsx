@@ -24,7 +24,22 @@ const PROBLEM: Record<string, string> = {
 
 /** The linked phone with its account buttons, or how to link one. */
 export function PhoneLinkCard({ data }: { data: PhoneInbox }) {
-  return data.phone ? <Linked data={data} /> : <LinkPhone data={data} />;
+  // Said after an unlink the phone didn't hear: it still shows its profiles.
+  const [unheard, setUnheard] = useState<string | null>(null);
+  if (data.phone) return <Linked data={data} onUnheard={setUnheard} />;
+  return (
+    <>
+      {unheard && (
+        <Card className="border-amber-500/50">
+          <CardContent className="text-sm">
+            <b>{unheard} wasn't reached.</b> It still shows its profiles and keeps their reader keys until you tap
+            <b> Unlink</b> in its Budget Tracker app.
+          </CardContent>
+        </Card>
+      )}
+      <LinkPhone data={data} />
+    </>
+  );
 }
 
 /** The queue's view of the link: is the phone there, and look for it. */
@@ -57,7 +72,7 @@ function useInboxAction(action: () => Promise<PhoneInbox>) {
   return useMutation({ mutationFn: action, onSuccess: (d) => queryClient.setQueryData(['phoneInbox'], d) });
 }
 
-function Linked({ data }: { data: PhoneInbox }) {
+function Linked({ data, onUnheard }: { data: PhoneInbox; onUnheard: (phone: string) => void }) {
   const search = useInboxAction(api.phoneSearch);
   const stop = useInboxAction(api.phoneStop);
   const unlink = useInboxAction(api.phoneUnlink);
@@ -74,10 +89,13 @@ function Linked({ data }: { data: PhoneInbox }) {
   }
 
   async function askUnlink() {
-    const yes = await confirm("It can't send anything here until you link it again. What already arrived stays.", {
+    const yes = await confirm("It can't send anything here until you link it again. What already arrived stays. If the phone can't be reached now, unlink it in its app too.", {
       title: `Unlink ${data.phone}?`, confirmLabel: 'Unlink',
     });
-    if (yes) unlink.mutate();
+    if (!yes) return;
+    // Awaited, not a mutate callback: this card is gone as soon as the phone is.
+    const d = await unlink.mutateAsync().catch(() => null);
+    if (d && d.phone_told === false) onUnheard(data.phone);
   }
 
   return (

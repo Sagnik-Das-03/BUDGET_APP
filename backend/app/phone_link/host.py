@@ -40,8 +40,11 @@ _active_until = 0.0
 _switched_on = threading.Event()
 _pairing: Optional[dict] = None
 _last_contact = 0.0
+_saved_contact = 0.0  # the last contact kept with the link, so it outlives a restart
+SAVE_CONTACT_EVERY = 3600
 _on_wifi = True
 _readers = None
+NO_READERS = {"registry": None, "profiles": {}}
 
 
 def setup(store=None, name: Optional[Callable[[], str]] = None, readers=None) -> None:
@@ -53,7 +56,7 @@ def setup(store=None, name: Optional[Callable[[], str]] = None, readers=None) ->
 
 def _current() -> Optional[dict]:
     """Call with _lock held."""
-    global _link, _loaded
+    global _link, _loaded, _saved_contact
     if not _loaded:
         _loaded = True
         try:
@@ -61,6 +64,7 @@ def _current() -> Optional[dict]:
             if text:
                 saved = json.loads(text)
                 _link = {"keys": Keys(bytes.fromhex(saved["root"])), "name": saved["name"]}
+                _saved_contact = float(saved.get("last_contact") or 0)
         except Exception:
             logger.exception("The stored link can't be read - the desktop has to be linked again")
     return _link
@@ -114,14 +118,14 @@ def confirm(code: str) -> None:
 def link_from_qr(text: str) -> dict:
     """The desktop's QR code, scanned. Linked at once; the desktop waits for
     the person to see the same number on both."""
-    global _link
+    global _link, _saved_contact
     secret, name = wire.read_qr(text)
     with _lock:
         if _current():
             raise ValueError("Unlink the desktop first.")
         keys = wire.qr_keys(secret)
         _store.save(json.dumps({"root": keys.root.hex(), "name": name}))
-        _link = {"keys": keys, "name": name}
+        _link, _saved_contact = {"keys": keys, "name": name}, 0.0
     return {"desktop": name, "code": keys.code}
 
 
@@ -129,26 +133,37 @@ def link_from_qr_json(text: str) -> str:
     try:
         return json.dumps(link_from_qr(text))
     except Refused:
-        raise ValueError("That isn't a Budget Tracker link code. Open the desktop's Phone page and scan the code there.") from None
+        raise ValueError("That isn't a Budget Tracker link code. On the desktop open Account settings, press Link with a QR code under Phone, and scan that.") from None
 
 
 def unlink() -> None:
-    global _link, _last_contact
+    global _link, _last_contact, _saved_contact
     with _lock:
         _current()
         _store.clear()
-        _link, _last_contact = None, 0.0
+        _link, _last_contact, _saved_contact = None, 0.0, 0.0
         if _readers:
-            _readers.take({"registry": None, "profiles": {}})  # they came from that desktop
+            _readers.take(NO_READERS)  # they came from that desktop
         switch_off()
+
+
+def _forget_if_unlinked(link: Optional[dict]) -> None:
+    """Not linked, yet holding a profile list and reader keys (kept from a
+    link that ended without this phone hearing): they came from a desktop
+    this phone no longer has, so they go, and with them its profiles."""
+    if link is None and _readers and _readers.hash() != wire.readers_hash(NO_READERS):
+        logger.info("Not linked: dropping the profile list and reader keys of the last link")
+        _readers.take(NO_READERS)
 
 
 def status() -> dict:
     with _lock:
         link, pairing, now = _current(), _open_pairing(), time.time()
+        _forget_if_unlinked(link)
         keys = pairing.get("keys") if pairing else None
         return {
             "desktop": link["name"] if link else "", "nearby": bool(link) and now - _last_contact < NEARBY_SECONDS,
+            "last_contact": round(max(_last_contact, _saved_contact)) if link else 0,
             "seconds_left": max(0, round(_active_until - now)),
             "code": keys.code if keys else "", "code_from": pairing["name"] if keys else "",
             "confirmed": bool(pairing and pairing["confirmed"]),
@@ -241,15 +256,18 @@ def _sealed(message: dict) -> dict:
     else:
         # Saved before it is used: a link that can't be kept isn't one.
         _store.save(json.dumps({"root": keys.root.hex(), "name": pairing["name"]}))
-        _link, _pairing = {"keys": keys, "name": pairing["name"]}, None
+        _link, _pairing, _saved_contact = {"keys": keys, "name": pairing["name"]}, None, 0.0
         answer = _exchange(request)
     return keys.seal(wire.TO_DESKTOP, answer, answers=message["n"])
 
 
 def _exchange(request: dict) -> dict:
-    global _last_contact, _active_until
+    global _last_contact, _active_until, _saved_contact
     _last_contact = time.time()
     _active_until = max(_active_until, _last_contact + STAY_SECONDS)
+    if _link and _last_contact - _saved_contact > SAVE_CONTACT_EVERY:  # not on every exchange
+        _store.save(json.dumps({"root": _link["keys"].root.hex(), "name": _link["name"], "last_contact": round(_last_contact)}))
+        _saved_contact = _last_contact
     answers = request.get("answers")
     if _readers and isinstance(request.get("readers"), dict):
         _readers.take(request["readers"])

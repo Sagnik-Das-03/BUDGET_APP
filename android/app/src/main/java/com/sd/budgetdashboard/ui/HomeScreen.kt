@@ -3,6 +3,7 @@ package com.sd.budgetdashboard.ui
 import android.app.StatusBarManager
 import android.content.ComponentName
 import android.content.Context
+import android.text.format.DateUtils
 import android.os.Build
 import android.widget.Toast
 import androidx.annotation.RequiresApi
@@ -337,7 +338,7 @@ fun HomeScreen(
             }
             DesktopCard(
                 link,
-                onFind = { on -> run(if (on) "Press the Look button on the desktop's Phone page." else "Stopped looking.") { PyHost.findDesktop(on) } },
+                onFind = { on -> run(if (on) "On the desktop press \u201cLook for phone\u201d: Account settings, under Phone." else "Stopped looking.") { PyHost.findDesktop(on) } },
                 onUnlink = { confirmUnlink = true },
                 onScan = {
                     scanQr(context, onText = { text ->
@@ -604,10 +605,18 @@ private fun DesktopCard(link: DesktopLink?, onFind: (Boolean) -> Unit, onUnlink:
                 FilledTonalButton(onClick = onScan, enabled = link != null, modifier = Modifier.fillMaxWidth()) {
                     IconText(R.drawable.ic_qr, "Scan QR code")
                 }
-                Muted("On the desktop's Phone page press \u201cLink with a QR code\u201d. Works on any Wi-Fi.")
+                Muted("On the desktop open Account settings and press \u201cLink with a QR code\u201d under Phone. Works on any Wi-Fi.")
             }
             if (!running) Muted("Look for desktop needs the server on.")
             else if (!ServerService.onWifi) Muted("Look for desktop needs Share on Wi-Fi on.")
+        }
+        if (desktop.isNotEmpty() && !looking && link?.nearby != true) {
+            // Profiles that stop updating are easy to miss: say how old the last news is.
+            Muted(
+                if (link == null || link.lastContact <= 0) "Not heard from $desktop yet."
+                else "Last heard from $desktop: ${DateUtils.getRelativeTimeSpanString(link.lastContact * 1000)}. " +
+                    "If it was unlinked there, unlink here too.",
+            )
         }
         if (desktop.isNotEmpty() && !looking) {
             TextButton(onClick = onUnlink, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {

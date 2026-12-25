@@ -40,6 +40,8 @@ data class DesktopLink(
     val code: String,
     val codeFrom: String,
     val confirmed: Boolean,
+    /** Seconds since 1970 the linked desktop was last heard from; 0 for never (or not linked). */
+    val lastContact: Long = 0,
 )
 
 data class QuickProfile(val name: String, val currency: String, val categories: List<String>, val incomeCategory: String?)
@@ -131,6 +133,7 @@ object PyHost {
             code = getString("code"),
             codeFrom = getString("code_from"),
             confirmed = getBoolean("confirmed"),
+            lastContact = optLong("last_contact", 0),
         )
     }
 

@@ -133,5 +133,7 @@ def remove_my_account(account: str = Depends(logged_in_account)):
 
 @router.post("/unlink")
 def unlink(account: str = Depends(logged_in_account)):
-    desktop.unlink()
-    return _view(account)
+    """`phone_told`: False when the phone wasn't reached; it keeps its profiles
+    until it's unlinked in its own app."""
+    told = desktop.unlink()
+    return {**_view(account), "phone_told": told}
