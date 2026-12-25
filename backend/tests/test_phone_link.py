@@ -106,7 +106,8 @@ def desk(tmp_path, monkeypatch):
     for module in (desktop, scheduler, account_view, profiles, keys):
         monkeypatch.setattr(module, "registry", reg)
     monkeypatch.setattr(credentials_crypto, "CREDENTIALS_DIR", tmp_path / "credentials")
-    monkeypatch.setattr(desktop, "_phone_readers", {})
+    for name in ("_phone_readers", "_phone_can", "_phone_has"):
+        monkeypatch.setattr(desktop, name, {})
     monkeypatch.setattr(credentials_crypto, "_KEY_PATH", tmp_path / "key")
     monkeypatch.setattr(credentials_crypto, "_fernet", None)
     monkeypatch.setattr(desktop, "_LINK_PATH", tmp_path / "link")
@@ -146,7 +147,7 @@ def link(phone, monkeypatch):
     phone.tap("unlink")
     phone.tap("on")
     assert [p["address"] for p in desktop.look_for_new(LOCAL)] == [LOCAL]
-    desktop.start_linking(LOCAL)
+    desktop.start_linking(LOCAL, "Asha")
     shown = phone.tap("status")
     assert shown["code"] == desktop.status()["linking"]["code"] and len(shown["code"]) == 6
     assert desktop.finish_linking() is False  # yes on the desktop alone isn't enough
@@ -259,10 +260,16 @@ def pair(tmp_path, monkeypatch, desk):
 
 
 def linked(pair):
-    desktop.start_linking(LOCAL)
+    desktop.start_linking(LOCAL, "Asha")
     host.confirm(host.status()["code"])
     assert desktop.finish_linking()
     return desktop._read_link()
+
+
+def exchange():
+    """Twice: the first answer says what the phone takes."""
+    for _ in range(2):
+        desktop._call(desktop._read_link())
 
 
 def test_nothing_readable_crosses_the_wifi(pair):
@@ -280,39 +287,115 @@ def _key(email: str) -> str:
     return json.dumps({"type": "service_account", "project_id": "p", "private_key": "made-up", "client_email": email})
 
 
-def test_the_phone_gets_each_profiles_reader_key_and_no_writer(pair, monkeypatch):
-    """Reader keys go to the linked phone inside the link's encryption, once;
-    a writer key never does, and unlinking drops them."""
-    held, takes = {}, []
+class PhoneReaders:
+    """The phone's side of the keys (viewers.Readers there), kept in memory."""
+    can = ["registry"]
 
-    class Readers:
-        @staticmethod
-        def take(readers):
-            takes.append(readers)
-            held.clear()
-            held.update(readers)
+    def __init__(self):
+        self.held, self.takes = {}, []
 
-        hash = staticmethod(lambda: wire.readers_hash(held))
+    def take(self, readers):
+        self.takes.append(readers)
+        self.held.clear()
+        self.held.update(readers)
 
-    monkeypatch.setattr(host, "_readers", Readers)
-    with db.session_for("Asha-HDFC.db") as s:
-        settings = AppSettingRepository(s)
-        settings.set(keys.READER_PATH_KEY, keys.save("Asha-HDFC.reader", _key("asha-reader@example.invalid")))
-        settings.set(CREDENTIALS_PATH_KEY, keys.save("Asha-HDFC", _key("asha-writer@example.invalid")))
-        s.commit()
+    def hash(self):
+        return wire.readers_hash(self.held)
+
+
+def _with_keys():
+    """Asha-HDFC and Ravi each with a reader and a writer; the phone list's too."""
+    for name in ("Asha-HDFC", "Ravi"):
+        with db.session_for(f"{name}.db") as s:
+            settings = AppSettingRepository(s)
+            settings.set(keys.READER_PATH_KEY, keys.save(f"{name}.reader", _key(f"{name.lower()}-reader@example.invalid")))
+            settings.set(CREDENTIALS_PATH_KEY, keys.save(name, _key(f"{name.lower()}-writer@example.invalid")))
+            s.commit()
     keys.save(keys.LIST_READER, _key("list-reader@example.invalid"))
     keys.save(keys.LIST_WRITER, _key("list-writer@example.invalid"))
 
-    to = linked(pair)
-    desktop._call(to)
-    assert held == {"list": _key("list-reader@example.invalid"), "profiles": {"Asha-HDFC": _key("asha-reader@example.invalid")}}
-    assert "writer" not in json.dumps(held)
-    assert "reader@" not in json.dumps(pair)  # sealed on the way
-    desktop._call(to)
-    assert len(takes) == 1  # the phone holds them already
+
+def test_the_phone_gets_its_accounts_profiles_and_readers_only(pair, monkeypatch):
+    """Linked by Asha: her profiles and reader keys reach the phone, inside the
+    link's encryption, once; nothing of Ravi's, no writer key, and unlinking
+    drops them."""
+    phone = PhoneReaders()
+    monkeypatch.setattr(host, "_readers", phone)
+    _with_keys()
+
+    linked(pair)
+    exchange()
+    assert phone.held["profiles"] == {"Asha-HDFC": _key("asha-hdfc-reader@example.invalid")}
+    assert [p["username"] for p in phone.held["registry"]["profiles"]] == ["Asha-HDFC", "Asha-SBI-new"]
+    assert [a["username"] for a in phone.held["registry"]["accounts"]] == ["Asha"]
+    assert "list" not in phone.held  # it takes the list from the link: no phone list key
+    assert "Ravi" not in json.dumps(phone.held) and "writer" not in json.dumps(phone.held)
+    assert "reader@" not in json.dumps(pair) and "Asha-SBI-new" not in json.dumps(pair)  # sealed on the way
+    exchange()
+    assert len(phone.takes) == 1  # the phone holds them already
+    assert desktop.phone_view("Asha") == {"on_phone": True, "not_on_phone": []}
+    assert desktop.phone_view("Ravi") == {"on_phone": False, "not_on_phone": []}
 
     host.unlink()
-    assert held == {"list": None, "profiles": {}}
+    assert phone.held == {"registry": None, "profiles": {}}
+
+
+def test_each_account_puts_itself_on_the_phone(pair, monkeypatch):
+    phone = PhoneReaders()
+    monkeypatch.setattr(host, "_readers", phone)
+    _with_keys()
+    linked(pair)
+    exchange()
+
+    desktop.add_account("Ravi")
+    desktop._call(desktop._read_link())
+    assert [a["username"] for a in phone.held["registry"]["accounts"]] == ["Asha", "Ravi"]
+    assert set(phone.held["profiles"]) == {"Asha-HDFC", "Ravi"}
+
+    # A new profile waits for the next exchange, and its account is told.
+    new = "Ravi-SBI"
+    db.create_empty_db(f"{new}.db")
+    keys.registry.add_user(new, f"{new}.db")
+    keys.registry.set_tenant_account(new, "Ravi")
+    keys.registry.set_spreadsheet_id(new, "s4")
+    assert desktop.phone_view("Ravi")["not_on_phone"] == [new]
+    assert desktop.phone_view("Asha")["not_on_phone"] == []
+    desktop._call(desktop._read_link())
+    assert desktop.phone_view("Ravi")["not_on_phone"] == []
+
+    desktop.remove_account("Ravi")
+    desktop._call(desktop._read_link())
+    assert "Ravi" not in json.dumps(phone.held)
+    assert desktop.phone_view("Ravi")["on_phone"] is False
+
+
+def test_an_older_phone_still_gets_the_phone_list_key(pair, monkeypatch):
+    """A phone not yet updated reads the profile list from the phone list
+    Sheet: it keeps getting that Sheet's reader until it says it takes the
+    list from the link."""
+    phone = PhoneReaders()
+    phone.can = []
+    monkeypatch.setattr(host, "_readers", phone)
+    _with_keys()
+    linked(pair)
+    exchange()
+    assert phone.held["list"] == _key("list-reader@example.invalid")
+
+
+def test_a_link_from_before_accounts_sends_nothing_new(pair, monkeypatch):
+    """A link made before it recorded its account: the phone keeps what it
+    has until an account adds itself, rather than getting everyone's."""
+    phone = PhoneReaders()
+    monkeypatch.setattr(host, "_readers", phone)
+    _with_keys()
+    to = linked(pair)
+    desktop._write_link({**to, "accounts": []})
+    exchange()
+    assert phone.takes == []
+    assert desktop.phone_view("Asha")["on_phone"] is False
+    desktop.add_account("Asha")
+    desktop._call(desktop._read_link())
+    assert set(phone.held["profiles"]) == {"Asha-HDFC"}
 
 
 def test_a_reader_for_the_whole_account_stays_in_that_account(desk):
@@ -352,7 +435,7 @@ def test_a_key_swapped_on_the_way_is_caught(pair, monkeypatch):
 
     monkeypatch.setattr(desktop, "_post", in_between)
     with pytest.raises(Refused):
-        desktop.start_linking(LOCAL)
+        desktop.start_linking(LOCAL, "Asha")
     assert host.status()["code"] == ""
 
 
@@ -368,7 +451,7 @@ def test_someone_in_between_shows_two_different_numbers(pair, monkeypatch):
         return honest(h, p, {"step": "reveal", "public": wire.b64(public), "nonce": wire.b64(nonce), "name": "Desktop"})
 
     monkeypatch.setattr(desktop, "_post", in_between)
-    desktop.start_linking(LOCAL)
+    desktop.start_linking(LOCAL, "Asha")
     assert desktop.status()["linking"]["code"] != host.status()["code"]
 
 
@@ -391,7 +474,7 @@ def test_altered_replayed_or_foreign_messages_are_refused(pair):
 def test_a_linked_phone_links_nobody_else(pair):
     linked(pair)
     with pytest.raises(Refused):
-        desktop.start_linking(LOCAL)
+        desktop.start_linking(LOCAL, "Asha")
 
 
 def test_probes_from_strangers(pair):
@@ -832,7 +915,7 @@ def qr_linked(pair, monkeypatch):
     """The desktop shows a code, the phone scans it: nothing crosses the Wi-Fi."""
     monkeypatch.setattr(desktop, "_post", lambda *a: pytest.fail("used the Wi-Fi"))
     host.switch_off()
-    shown = desktop.start_qr()
+    shown = desktop.start_qr("Asha")
     seen = host.link_from_qr(shown["text"])
     assert seen["code"] == shown["code"] and seen["desktop"] == wire.clean_name(socket.gethostname())
     assert desktop.status()["phone"] == "" and desktop.status()["linking"] is None  # not before the person says so
@@ -867,8 +950,8 @@ def test_qr_code_rules(pair, monkeypatch):
     for bad in ("", "hello", "BTLINK1:short:x", "BTLINK1:" + "A" * 400, None):
         with pytest.raises(ValueError):
             host.link_from_qr_json(bad)
-    first = desktop.start_qr()
-    second = desktop.start_qr()  # a new code: the first one no longer links
+    first = desktop.start_qr("Asha")
+    second = desktop.start_qr("Asha")  # a new code: the first one no longer links
     host.link_from_qr(first["text"])
     assert host.status()["desktop"]
     with pytest.raises(ValueError):
@@ -880,10 +963,10 @@ def test_qr_code_rules(pair, monkeypatch):
         desktop.finish_qr(second["code"])  # too late
     with pytest.raises(ValueError):
         desktop.finish_linking()  # nor does it count as a Wi-Fi link
-    third = desktop.start_qr()
+    third = desktop.start_qr("Asha")
     desktop.finish_qr(third["code"])
     with pytest.raises(ValueError):
-        desktop.start_qr()  # linked: unlink first
+        desktop.start_qr("Asha")  # linked: unlink first
     # Unlinking a phone the desktop never saw on the Wi-Fi doesn't try to call it.
     monkeypatch.setattr(desktop, "_post", lambda *a: pytest.fail("called nobody"))
     desktop.unlink()

@@ -26,7 +26,7 @@ class DecisionsIn(BaseModel):
 
 
 def _view(account: str) -> dict:
-    return {**desktop.status(), **desktop.waiting_for(account)}
+    return {**desktop.status(), **desktop.phone_view(account), **desktop.waiting_for(account)}
 
 
 def _try(action, *args):
@@ -85,7 +85,7 @@ def look(payload: AddressIn, account: str = Depends(logged_in_account)):
 
 @router.post("/link/start")
 def link_start(payload: AddressIn, account: str = Depends(logged_in_account)):
-    _try(desktop.start_linking, payload.address)
+    _try(desktop.start_linking, payload.address, account)
     return _view(account)
 
 
@@ -99,7 +99,7 @@ def link_confirm(account: str = Depends(logged_in_account)):
 @router.post("/link/qr")
 def link_qr(account: str = Depends(logged_in_account)):
     """`text` goes in the QR code; `code` is the number the phone will show."""
-    return _try(desktop.start_qr)
+    return _try(desktop.start_qr, account)
 
 
 class CodeIn(BaseModel):
@@ -115,6 +115,19 @@ def link_qr_confirm(payload: CodeIn, account: str = Depends(logged_in_account)):
 @router.post("/link/cancel")
 def link_cancel(account: str = Depends(logged_in_account)):
     desktop.cancel_linking()
+    return _view(account)
+
+
+@router.post("/link/account")
+def add_my_account(account: str = Depends(logged_in_account)):
+    """Puts the logged-in account on the linked phone. Only itself."""
+    _try(desktop.add_account, account)
+    return _view(account)
+
+
+@router.delete("/link/account")
+def remove_my_account(account: str = Depends(logged_in_account)):
+    desktop.remove_account(account)
     return _view(account)
 
 

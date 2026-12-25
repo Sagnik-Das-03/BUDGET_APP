@@ -27,7 +27,8 @@ which can only view it. The one thing you can add there is its queue.
    data (`scripts/check_apk.py`): one that holds any is deleted and the build
    stops.
 6. Install it if you haven't yet, unlock it (biometric/
-   PIN), link it to the desktop (it then gets the reader keys), start the server, then visit `http://<phone's LAN IP>:8000`
+   PIN), link it to the desktop (it then gets your account's profiles and
+   their reader keys, nothing of other accounts), start the server, then visit `http://<phone's LAN IP>:8000`
    (shown with a Copy button) from any device on the same network and log in
    to the same account as on the desktop. That's the only password: there's
    no separate one for the Wi-Fi. Onboarded profiles show up automatically
@@ -95,8 +96,8 @@ which has its own Stop button), and:
   follows the phone until you pick one. The dashboard has the same three
   choices, top right, kept per browser.
 - *Security* - whether the phone holds the Google keys. They come from the
-  linked desktop, one reader per Sheet, and are encrypted by the phone's
-  keystore (`KeyVault.kt`). Unlinking drops them.
+  linked desktop, one reader per Sheet of the phone's accounts, and are
+  encrypted by the phone's keystore (`KeyVault.kt`). Unlinking drops them.
 
 ## Queue on the phone, accept on the desktop
 
@@ -160,7 +161,15 @@ How it's kept safe (`backend/app/phone_link/`):
   number on both screens means nobody sat in between. The key is stored
   encrypted on both; either side can *Unlink*.
 - **The phone's Google keys stay view-only.** Only reader keys cross the link,
-  sealed like everything else on it. The queue never touches a Sheet:
+  sealed like everything else on it.
+- **A phone belongs to accounts.** The account that links it is written into
+  the link, and only that account's profiles, password and reader keys go to
+  the phone (`app/security/keys.py`'s `for_phone`). Another account logs in on
+  the desktop and presses *Add my account to this phone* on the *Phone* page;
+  *Take my account off* removes its profiles and keys from the phone again.
+  Nobody can add another account. A profile made since the last exchange shows
+  as "not on it yet" until the phone connects. A link made before v1.45 has no
+  account in it: the phone keeps what it has until an account adds itself. The queue never touches a Sheet:
   the desktop adds the transaction, and the phone sees it on its next refresh.
 - **Nothing is added twice or lost** if the connection drops halfway: each entry
   has its own id, and stays open on the phone until the desktop's answer arrives.
@@ -216,8 +225,8 @@ branch inside the application code itself:
   server refuses a switched-off feature too, it isn't just hidden.
 - **One thing can be added on the phone: its queue.** See "Queue on the phone,
   accept on the desktop" above.
-- **The same login, per browser.** `viewers.py` mirrors the published
-  manifest into a real `users_registry.yaml`, so the desktop's own account,
+- **The same login, per browser.** `viewers.py` mirrors the profile list
+  the linked desktop sends into a real `users_registry.yaml`, so the desktop's own account,
   user, admin and docs endpoints answer from it unchanged. The one
   difference is *who is active*: on the desktop that's one setting for the
   whole install, on the phone `server.py` reads it from a signed cookie on
@@ -261,14 +270,13 @@ branch inside the application code itself:
   a password of its own, or with the setup password, isn't let in. Wrong
   passwords are limited: 10 per device in 5 minutes, 20 per account in 15.
 - **Onboarding stays a desktop-only action.** The phone has no "add viewer"
-  capability at all. `app/sync/reports.py`'s `regenerate_viewer_manifest()`
-  publishes every registered profile's name, spreadsheet id, account and
-  password hash (never the password) to a small,
-  dedicated manifest spreadsheet (shared as Viewer with the phone's service
-  account, same as any other) on every start and whenever a profile or
-  password changes; `viewers.py`'s background loop reads that same
-  sheet to keep the phone's viewer list in sync automatically. The app's
-  Data card only lists them.
+  capability at all. The linked desktop sends the phone's accounts' profile
+  names, spreadsheet ids, colours, tags and password hashes (never the
+  password, never admin's) whenever they changed, over the link; `viewers.py`
+  turns them into the phone's profile list. The app's Data card only lists
+  them. The desktop still publishes the old phone list Sheet
+  (`regenerate_viewer_manifest()`) for phones not yet updated; it goes in the
+  next release.
 - **Built with [Chaquopy](https://chaquo.com/chaquopy/)**, which embeds a
   real CPython 3.13 inside the Android app - the server runs inside a
   foreground `Service` (survives backgrounding) bound to `0.0.0.0:8000`, so

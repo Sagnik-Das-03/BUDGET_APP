@@ -49,6 +49,8 @@ _session: Optional[dict] = None  # {"until", "last_seen", "error"}
 _pairing: Optional[dict] = None
 _nearby: dict[str, dict] = {}    # address -> {"name", "port"}, from the last look
 _phone_readers: dict[str, str] = {}  # link id -> which reader keys that phone said it holds
+_phone_can: dict[str, list] = {}     # link id -> what that phone said it takes ("registry": the profile list)
+_phone_has: dict[str, set] = {}      # link id -> the profiles it holds, once it confirmed them
 
 
 # ---------- the link ----------
@@ -69,7 +71,8 @@ def _write_link(link: dict) -> None:
     from app.security.credentials_crypto import encrypt_text
     _LINK_PATH.parent.mkdir(parents=True, exist_ok=True)
     _LINK_PATH.write_bytes(encrypt_text(json.dumps(
-        {"root": link["keys"].root.hex(), "name": link["name"], "host": link["host"], "port": link["port"]})))
+        {"root": link["keys"].root.hex(), "name": link["name"], "host": link["host"], "port": link["port"],
+         "accounts": link.get("accounts", [])})))
 
 
 # ---------- finding and calling ----------
@@ -155,7 +158,9 @@ def look_for_new(address: str = "") -> list[dict]:
     return [{"address": host, "name": p["name"]} for host, p in sorted(_nearby.items())]
 
 
-def start_linking(address: str) -> None:
+def start_linking(address: str, account: str) -> None:
+    """`account`: who is linking it, logged in here. The phone gets that
+    account's profiles; another account adds itself later (add_account)."""
     global _pairing
     phone = _nearby.get(address)
     if not phone:
@@ -169,10 +174,10 @@ def start_linking(address: str) -> None:
                                    "name": wire.clean_name(socket.gethostname())})
     with _lock:
         _pairing = {"keys": keys, "host": address, "port": phone["port"], "name": wire.clean_name(theirs.get("name")),
-                    "until": time.time() + wire.CODE_SECONDS}
+                    "until": time.time() + wire.CODE_SECONDS, "accounts": [account]}
 
 
-def start_qr() -> dict:
+def start_qr(account: str) -> dict:
     """A code for the phone to scan. Linked once the person says both show
     the same number."""
     global _pairing
@@ -183,7 +188,7 @@ def start_qr() -> dict:
         keys = wire.qr_keys(secret)
         # The phone's address comes later: the desktop finds it on the Wi-Fi, if ever.
         _pairing = {"keys": keys, "host": "", "port": wire.PORT, "name": "Phone", "qr": True,
-                    "until": time.time() + wire.QR_SECONDS}
+                    "until": time.time() + wire.QR_SECONDS, "accounts": [account]}
         return {"text": wire.qr_text(secret, socket.gethostname()), "code": keys.code, "seconds": wire.QR_SECONDS}
 
 
@@ -239,6 +244,43 @@ def _tell_unlinked(other: Optional[dict]) -> None:
             _say(other, {"op": "unlink"})
         except (OSError, Refused):
             pass  # not there: it's unlinked in its own app
+
+
+def add_account(account: str) -> None:
+    """The logged-in account puts itself on the linked phone. Only itself:
+    nobody adds another account's profiles to a phone."""
+    with _lock:
+        link = _read_link()
+        if not link:
+            raise ValueError("No phone is linked.")
+        if account not in link.get("accounts", []):
+            _write_link({**link, "accounts": [*link.get("accounts", []), account]})
+    _wake.set()
+
+
+def remove_account(account: str) -> None:
+    """The logged-in account takes itself off the linked phone: its profiles
+    and keys go from the phone at the next exchange."""
+    with _lock:
+        link = _read_link()
+        if link and account in link.get("accounts", []):
+            _write_link({**link, "accounts": [a for a in link["accounts"] if a != account]})
+    _wake.set()
+
+
+def phone_view(account: str) -> dict:
+    """What the logged-in account may know about the phone: whether it's on
+    it, and which of its profiles the phone doesn't have yet (known once the
+    phone has answered since this app started). Never other accounts."""
+    with _lock:
+        link = _read_link()
+    if not link or account not in link.get("accounts", []):
+        return {"on_phone": False, "not_on_phone": []}
+    held = _phone_has.get(link["keys"].id)
+    if held is None:
+        return {"on_phone": True, "not_on_phone": []}
+    mine = google_keys.for_phone([account], with_list=False)["registry"]["profiles"]
+    return {"on_phone": True, "not_on_phone": sorted(p["username"] for p in mine if p["username"] not in held)}
 
 
 def unlink() -> None:
@@ -303,10 +345,17 @@ def _run_session(session: dict) -> None:
 def _call(link: dict) -> None:
     sent = _unsent_answers()
     message = {"op": "exchange", "answers": sent}
-    # Each profile's reader key and the phone list's: sent, inside the
-    # link's own encryption, only when the phone doesn't hold these already.
-    readers = google_keys.readers_for_phone()
-    if _phone_readers.get(link["keys"].id) != wire.readers_hash(readers):
+    # The phone's accounts' profiles and reader keys, never another
+    # account's: sent inside the link's own encryption, only when the phone
+    # doesn't hold these already. A link from before accounts were in it
+    # gets nothing new (and keeps what it has) until an account adds itself.
+    # Nor does a phone before its first answer since this app started: only
+    # then is it known whether it's too old to take the profile list from the
+    # link, and so needs the phone list Sheet's key.
+    link_id, accounts = link["keys"].id, link.get("accounts") or []
+    can = _phone_can.get(link_id)
+    readers = google_keys.for_phone(accounts, with_list="registry" not in can) if accounts and can is not None else None
+    if readers is not None and _phone_readers.get(link_id) != wire.readers_hash(readers):
         message["readers"] = readers
     try:
         if not link["host"]:
@@ -322,7 +371,10 @@ def _call(link: dict) -> None:
         answer = _say(link, message)
         _keep(link)
     _named(link, answer.get("name"))
-    _phone_readers[link["keys"].id] = answer.get("readers")
+    _phone_readers[link_id] = answer.get("readers")
+    _phone_can[link_id] = answer.get("can") if isinstance(answer.get("can"), list) else []
+    if readers is not None and answer.get("readers") == wire.readers_hash(readers):
+        _phone_has[link_id] = {p["username"] for p in readers["registry"]["profiles"]}
     _collect(answer, sent)
 
 

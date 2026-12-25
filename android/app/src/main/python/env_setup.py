@@ -24,10 +24,3 @@ else:
 Path(os.environ["BUDGET_TRACKER_HOME"]).mkdir(parents=True, exist_ok=True)
 os.environ.setdefault("BUDGET_TRACKER_FRONTEND_DIST", str(_HERE / "static"))
 os.environ.setdefault("READ_ONLY_MODE", "true")
-# The dedicated spreadsheet backend/app/sync/reports.py's
-# regenerate_viewer_manifest() publishes {name, spreadsheet_id} rows to -
-# shared as Viewer with this app's read-only service account. Fixed per
-# install (set once when this phone was set up), not user-configurable from
-# the phone itself - onboarding a person, including which manifest they
-# come from, is a desktop-only action.
-os.environ.setdefault("VIEWER_MANIFEST_SPREADSHEET_ID", "1oQAJ20668EfJZX6SRjNy0qa3W8hbHJzCmBHYvmwmTbY")

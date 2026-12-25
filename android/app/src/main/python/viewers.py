@@ -1,10 +1,10 @@
 """Host-glue for the Android app's viewers - NOT part of the real backend
 (app/), and never reachable over HTTP (server.py's read-only middleware
 blocks every write route; this module has no route of its own at all). A
-viewer only ever appears here via the manifest the desktop app publishes
-(see backend/app/sync/reports.py's regenerate_viewer_manifest) - this phone
-has no "add viewer" capability of its own, by design: onboarding a person
-only ever happens on the desktop app.
+viewer only ever appears here via the profile list the linked desktop sends,
+for this phone's own accounts (backend/app/security/keys.py's for_phone) -
+this phone has no "add viewer" capability of its own, by design: onboarding
+a person only ever happens on the desktop app.
 
 Each viewer gets their own local SQLite file (db.py's existing per-user-file
 convention, reused here for per-viewer instead - `viewer_<name>.db`),
@@ -15,7 +15,7 @@ so there's nothing to push, and the Viewer-only credentials couldn't push
 even if something tried to. Sheets API calls are already rate-limited
 process-wide by app/sheets/adapter.py's with_retry().
 
-The manifest is mirrored into the REAL registry (app.security.user_registry - the
+That list is mirrored into the REAL registry (app.security.user_registry - the
 same users_registry.yaml the desktop has, just with viewer_<name>.db files),
 so the desktop's own login, profile switcher, Admin and Docs endpoints work
 here unchanged. WHO is looking is decided per browser (server.py), never
@@ -37,7 +37,7 @@ from datetime import date as date_type
 from sqlalchemy import delete, func, select
 
 from app.money import currency
-from app.core.config import BASE_DIR, settings
+from app.core.config import BASE_DIR
 from app.money.currency import parse_amount
 from app.dashboard import recurring
 from app.core.db import create_empty_db, db_file_size, delete_db_file, session_for
@@ -58,12 +58,13 @@ from app.security.user_registry import ADMIN_USERNAME, registry
 logger = logging.getLogger("budget_dashboard.viewers")
 
 
-# The read-only Google keys, one per Sheet, all from the linked desktop
-# (app/security/keys.py there): "list" for the phone list Sheet, and each
-# profile's own by name. There is no default key. In memory only; on disk
-# they exist solely as KeyVault.kt's copy, encrypted by the phone's own
-# keystore, and Kotlin hands them over each time the process starts.
-_readers: dict = {"list": None, "profiles": {}}
+# What the linked desktop sends (app/security/keys.py's for_phone there),
+# for this phone's accounts only: "registry", their profiles and accounts,
+# and "profiles", each profile's own read-only Google key by name. There is
+# no default key. In memory only; on disk they exist solely as KeyVault.kt's
+# copy, encrypted by the phone's own keystore, and Kotlin hands them over
+# each time the process starts.
+_readers: dict = {"registry": None, "profiles": {}}
 _save_readers = None  # link_glue.py: keeps them in the KeyVault
 
 # One pull or rebuild at a time, whoever asked: the timer, or a button.
@@ -242,19 +243,26 @@ def _is_key(text) -> bool:
 
 
 class Readers:
-    """What the desktop link (app/phone_link/host.py) hands the keys to."""
+    """What the desktop link (app/phone_link/host.py) hands the profile list
+    and keys to."""
+
+    can = ["registry"]  # tells the desktop: the profile list comes from the link, not the phone list Sheet
 
     @staticmethod
     def take(readers: dict) -> None:
-        """Keeps the ones that are service account keys; a wrong one is left out."""
+        """Keeps the keys that are service account keys (a wrong one is left
+        out) and the profile list, and puts that list in place at once."""
         global _readers
         profiles = readers.get("profiles") if isinstance(readers.get("profiles"), dict) else {}
-        kept = {"list": readers.get("list") if _is_key(readers.get("list")) else None,
+        listed = readers.get("registry")
+        kept = {"registry": listed if isinstance(listed, dict) else None,
                 "profiles": {name: text for name, text in profiles.items() if isinstance(name, str) and _is_key(text)}}
         if kept != _readers:
             _readers = kept
             if _save_readers:
                 _save_readers(json.dumps(kept))
+        if kept["registry"] is not None:
+            _write_registry(_registry_from_link(kept["registry"]))
 
     @staticmethod
     def hash() -> str:
@@ -270,9 +278,9 @@ def load_readers(text: str) -> None:
         logger.warning("The stored reader keys couldn't be read")
 
 
-def _sheets_client(name: Optional[str] = None) -> Optional[GoogleSheetsService]:
-    """The phone list's reader, or the named profile's own."""
-    text = _readers["list"] if name is None else _readers["profiles"].get(name)
+def _sheets_client(name: str) -> Optional[GoogleSheetsService]:
+    """The named profile's own reader."""
+    text = _readers["profiles"].get(name)
     return GoogleSheetsService(key_text=text) if text else None
 
 
@@ -297,46 +305,36 @@ def status_json() -> str:
             pass  # mid-rebuild: the file is being replaced
         profiles.append({"name": name, "account": users[name].get("account") or "", "transactions": count,
                          "bytes": db_file_size(users[name]["db_file"])})
-    return json.dumps({**_status, "has_key": _readers["list"] is not None, "profiles": profiles})
+    return json.dumps({**_status, "has_key": _readers["registry"] is not None, "profiles": profiles})
 
 
-def _registry_from_manifest(rows: list[list[str]], admin_hash: str) -> dict:
-    """The desktop's "Viewers" tab as a users_registry.yaml. A manifest with
-    no Account column (published by an older desktop), or a profile that
-    belongs to no account, gets an account of its own name with the same
-    password, so the login screen can always reach it - unless a real account
-    already has that name, where sharing it would open the profile to
-    someone else's password. Then it stays a standalone profile."""
-    entries = []
-    for row in rows[1:]:
-        row = list(row) + [""] * (4 - len(row))
-        # The same names the desktop allows; they also end up in a filename.
-        if registry_name_ok(row[0]) and row[1] and row[0] != ADMIN_USERNAME:
-            entries.append(row)
-    accounts = {row[3]: row[2] for row in entries if registry_name_ok(row[3])}
-
-    admin = {"username": ADMIN_USERNAME, "db_file": f"{ADMIN_USERNAME}.db"}
-    if admin_hash:
-        admin["password_hash"] = admin_hash
-    users = [admin]
-    for name, spreadsheet_id, password_hash, account in entries:
-        user = {"username": name, "db_file": _db_file_for(name), "spreadsheet_id": spreadsheet_id}
-        if account not in accounts:
-            account = "" if name in accounts else name
-            if account:
-                accounts[account] = password_hash
-        if account:
-            user["account"] = account
-        elif password_hash:
-            user["password_hash"] = password_hash
+def _registry_from_link(listed: dict) -> dict:
+    """The desktop's profile list for this phone's accounts, as a
+    users_registry.yaml. Only well-formed names (they end up in filenames)
+    and only profiles of an account that came with it. admin is there, with
+    no password: admin login is off on the phone."""
+    accounts = {}
+    for a in listed.get("accounts") or []:
+        if isinstance(a, dict) and isinstance(a.get("username"), str) and registry_name_ok(a["username"]):
+            hash_ = a.get("password_hash")
+            accounts[a["username"]] = hash_ if isinstance(hash_, str) else ""
+    users = [{"username": ADMIN_USERNAME, "db_file": f"{ADMIN_USERNAME}.db"}]
+    for p in listed.get("profiles") or []:
+        if not isinstance(p, dict):
+            continue
+        name, sheet, account = p.get("username"), p.get("spreadsheet_id"), p.get("account")
+        if not (isinstance(name, str) and registry_name_ok(name) and name != ADMIN_USERNAME
+                and isinstance(sheet, str) and sheet and account in accounts):
+            continue
+        user = {"username": name, "db_file": _db_file_for(name), "spreadsheet_id": sheet, "account": account}
+        color, tags = p.get("color"), p.get("tags")
+        if isinstance(color, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", color):
+            user["color"] = color.upper()
+        if isinstance(tags, list) and tags and all(isinstance(x, str) for x in tags):
+            user["tags"] = tags
         users.append(user)
-    return {
-        "active": None,
-        "users": users,
-        "accounts": [
-            {"username": name, **({"password_hash": h} if h else {})} for name, h in sorted(accounts.items())
-        ],
-    }
+    return {"active": None, "users": users,
+            "accounts": [{"username": n, **({"password_hash": h} if h else {})} for n, h in sorted(accounts.items())]}
 
 
 def registry_name_ok(name: str) -> bool:
@@ -347,67 +345,18 @@ def registry_name_ok(name: str) -> bool:
     return True
 
 
-def _looks_from_backup(data: dict, backup: Optional[list[list[str]]]) -> None:
-    """Each profile's colour and tags, picked on the desktop, from the
-    Registry Backup tab (Viewers keeps its 4 columns: older phones read
-    exactly those). Backup unreadable: the ones this phone already had."""
-    from app.sync.reports import _tags_cell
-    if backup is None:
-        known = {u["username"]: u for u in registry.list_users()}
-        looks = {name: (u.get("color", ""), u.get("tags", [])) for name, u in known.items()}
-    else:
-        looks = {r[0]: (r[4] if len(r) >= 5 else "", _tags_cell(r)) for r in backup[1:] if r}
-    for user in data["users"]:
-        color, tags = looks.get(user["username"], ("", []))
-        if re.fullmatch(r"#[0-9A-Fa-f]{6}", color or ""):
-            user["color"] = color.upper()
-        if tags:
-            user["tags"] = tags
-
-
-def refresh_manifest() -> bool:
-    """False if there was nothing to read or it couldn't be read. Replaces the local registry with what the desktop published - a
-    profile removed there disappears here on the next refresh too. Password
-    hashes travel as-is (PBKDF2, salted), never the plaintext."""
-    if not settings.viewer_manifest_spreadsheet_id:
-        return False
-    sheets = _sheets_client()
-    if sheets is None:
-        return False
-    try:
-        rows = sheets.get_rows(settings.viewer_manifest_spreadsheet_id, "Viewers")
-    except Exception:
-        logger.exception("Failed to read the viewer manifest")
-        return False
-    if not rows:
-        return False  # caught between the desktop's clear and its write
-    try:
-        # admin isn't a viewer, so its hash only lives in the backup tab.
-        backup = sheets.get_rows(settings.viewer_manifest_spreadsheet_id, "Registry Backup")
-        admin_hash = next((r[2] for r in backup[1:] if len(r) >= 3 and r[0] == ADMIN_USERNAME), "")
-    except Exception:
-        logger.exception("Failed to read the admin password hash - keeping the last one")
-        admin_hash = (registry.get_user(ADMIN_USERNAME) or {}).get("password_hash", "")
-        backup = None
-
-    data = _registry_from_manifest(rows, admin_hash)
-    _looks_from_backup(data, backup)
-    if len(data["users"]) == 1 and list_viewers():
-        # Only admin left, yet profiles here: a desktop mistake (a test once
-        # published its throwaway list here), not everyone being removed at
-        # once. Keep them; the error says why.
-        raise EmptyManifest(_EMPTY)
+def _write_registry(data: dict) -> None:
+    """Puts the profile list in place; a profile no longer listed disappears
+    here too. Swapped in whole: requests read this file while it's written."""
     for user in data["users"]:
         create_empty_db(user["db_file"])
     text = yaml.safe_dump(data, sort_keys=False, allow_unicode=True)
     if registry.path.exists() and registry.path.read_text() == text:
-        return True
-    # Swapped in whole: requests read this file while we write it.
+        return
     registry.path.parent.mkdir(parents=True, exist_ok=True)
     tmp = registry.path.with_suffix(".tmp")
     tmp.write_text(text)
     os.replace(tmp, registry.path)
-    return True
 
 
 def refresh_viewer_data(name: str) -> None:
@@ -416,7 +365,7 @@ def refresh_viewer_data(name: str) -> None:
     background never disturbs whichever viewer is currently being served."""
     spreadsheet_id = (registry.get_user(name) or {}).get("spreadsheet_id")
     if not spreadsheet_id:
-        raise ValueError(f"Unknown viewer {name!r} - call refresh_manifest() first")
+        raise ValueError(f"Unknown viewer {name!r} - not in the list the desktop sent")
     sheets = _sheets_client(name)
     if sheets is None:
         raise NoReaderKey(name)
@@ -502,51 +451,59 @@ def _pull_everyone() -> None:
         _status["last_refresh"] = time.time()
 
 
-_NO_KEY = "No Google keys yet - link this phone to the desktop to get them."
-_NO_SHEET = "Couldn't reach Google Sheets - check the connection and the phone list's reader key."
-_EMPTY = "The desktop published no profiles - kept the ones here. Open the desktop app to publish them again."
-
-
-class EmptyManifest(RuntimeError):
-    """The desktop published no profiles while this phone has some."""
+_NO_KEY = "No profiles yet - link this phone to the desktop, and add your account to it there."
+_NO_SHEET = "Couldn't reach Google Sheets - check the connection."
 
 
 def refresh_all() -> None:
     """Called by server.py's background loop and the app's Refresh button:
-    manifest first (so a profile added/removed on desktop is reflected before
-    their data is touched), then each profile's data - one failure doesn't
-    stop the others."""
+    the profile list the desktop sent first (a profile removed there
+    disappears here), then each profile's data - one failure doesn't stop
+    the others."""
     with _refresh_lock:
         _status["busy"] = "refresh"
         try:
-            if _readers["list"] is None:
+            if _readers["registry"] is None:
+                # Updated from a version that read the phone list Sheet: the
+                # profiles here still refresh with the keys it has, until the
+                # desktop sends the list.
+                if _readers["profiles"]:
+                    _pull_everyone()
                 _status["error"] = _NO_KEY
                 return
-            try:
-                read = refresh_manifest()
-            except EmptyManifest as e:
-                _pull_everyone()  # the profiles kept still get their latest rows
-                _status["error"] = str(e)
-                return
-            if not read:
-                _status["error"] = _NO_SHEET
-            else:
-                _pull_everyone()
+            _write_registry(_registry_from_link(_readers["registry"]))
+            _pull_everyone()
         finally:
             _status["busy"] = ""
+
+
+def _reachable() -> bool:
+    """Whether Google answers for one of the profiles: checked before rebuild
+    deletes anything."""
+    users = {u["username"]: u for u in registry.list_users()}
+    for name in list_viewers():
+        sheets = _sheets_client(name)
+        if sheets is not None:
+            try:
+                sheets.get_rows(users[name]["spreadsheet_id"], "Transactions")
+                return True
+            except Exception:
+                return False
+    return False
 
 
 def rebuild_all() -> None:
     """Throws away every pulled profile and reads it all from the Sheets
     again. Only copies are lost: nothing is ever edited here. The Google keys and
-    browser logins stay. The Sheet is read FIRST, so
+    browser logins stay. A Sheet is read FIRST, so
     with no connection this changes nothing and says why."""
     with _refresh_lock:
         _status["busy"] = "rebuild"
         try:
-            if _readers["list"] is None:
+            if _readers["registry"] is None:
                 raise RuntimeError(_NO_KEY)
-            if not refresh_manifest():
+            _write_registry(_registry_from_link(_readers["registry"]))
+            if not _reachable():
                 raise RuntimeError(_NO_SHEET + " Nothing was deleted.")
             _session_factories.clear()
             published = {_db_file_for(name) for name in list_viewers()}

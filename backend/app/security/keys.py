@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Optional
 
 from app.core.db import session_for
-from app.repositories.app_settings import AppSettingRepository
+from app.repositories.app_settings import SPREADSHEET_ID_KEY, AppSettingRepository
 from app.security import credentials_crypto
 from app.security.credentials_crypto import encrypt_text, read_service_account_text
 from app.security.user_registry import ADMIN_USERNAME, registry
@@ -90,19 +90,35 @@ def give_reader_to_account(username: str, text: str) -> list[str]:
     return given
 
 
-def readers_for_phone() -> dict:
-    """What the linked phone gets: the phone list's reader key and each
-    profile's own, by name. Only profiles that have one."""
-    profiles = {}
+def for_phone(accounts: list[str], with_list: bool) -> dict:
+    """What a linked phone gets, for ITS accounts only: each account's name
+    and password hash, each of their profiles (name, Sheet, colour, tags) and
+    each profile's own reader key. Never another account's. `with_list`: also
+    the phone list's reader, for a phone too old to take the profile list
+    from the link (it still reads the phone list Sheet)."""
+    owned = [a for a in accounts if registry.get_account(a)]
+    entries, readers = [], {}
     for user in registry.list_users():
-        if user["username"] == ADMIN_USERNAME or not user.get("db_file"):
+        name, account = user["username"], user.get("account")
+        if name == ADMIN_USERNAME or account not in owned or not user.get("db_file"):
             continue
         try:
             with session_for(user["db_file"]) as session:
-                path = AppSettingRepository(session).get(READER_PATH_KEY)
+                settings = AppSettingRepository(session)
+                sheet = settings.get(SPREADSHEET_ID_KEY) or user.get("spreadsheet_id")
+                path = settings.get(READER_PATH_KEY)
             if path and Path(path).exists():
-                profiles[user["username"]] = read_service_account_text(path)
+                readers[name] = read_service_account_text(path)
         except Exception:
             continue  # one unreadable profile doesn't keep the others from the phone
-    list_reader = stored(LIST_READER)
-    return {"list": read_service_account_text(list_reader) if list_reader else None, "profiles": profiles}
+        if sheet:
+            entries.append({"username": name, "spreadsheet_id": sheet, "account": account,
+                            "color": user.get("color", ""), "tags": user.get("tags", [])})
+    out = {"profiles": {n: k for n, k in readers.items() if any(e["username"] == n for e in entries)},
+           "registry": {"accounts": [{"username": a, "password_hash": registry.get_account(a).get("password_hash", "")}
+                                     for a in owned],
+                        "profiles": entries}}
+    if with_list:
+        list_reader = stored(LIST_READER)
+        out["list"] = read_service_account_text(list_reader) if list_reader else None
+    return out

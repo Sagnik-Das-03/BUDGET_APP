@@ -139,7 +139,7 @@ def unlink() -> None:
         _store.clear()
         _link, _last_contact = None, 0.0
         if _readers:
-            _readers.take({"list": None, "profiles": {}})  # they came from that desktop
+            _readers.take({"registry": None, "profiles": {}})  # they came from that desktop
         switch_off()
 
 
@@ -256,6 +256,7 @@ def _exchange(request: dict) -> dict:
     answer = {"name": wire.clean_name(_name()), "items": queue.exchange(answers if isinstance(answers, dict) else {})}
     if _readers:
         answer["readers"] = _readers.hash()
+        answer["can"] = list(getattr(_readers, "can", []))  # "registry": takes the profile list from the link
     return answer
 
 

@@ -834,6 +834,10 @@ export interface PhoneInbox {
   nearby: boolean;
   error: string;
   linking: { name: string; code: string } | null;
+  /** Whether the logged-in account's profiles are on the linked phone. */
+  on_phone: boolean;
+  /** Its profiles the phone doesn't have yet (they go at the next link). */
+  not_on_phone: string[];
   items: (QueuedTransaction & {
     received_at: number; profile_exists: boolean;
     /** One already in that profile that is probably the same purchase. */
