@@ -299,20 +299,20 @@ else: raise AssertionError("rebuilt while offline")
 assert [p["transactions"] for p in status()["profiles"]] == counts
 fake.get_rows = real
 
-# Keys saved by the version before (no list in them) still refresh what's here.
+# Keys saved by the version before (no list in them): no profiles at all,
+# and no copies left, until the desktop sends the list.
 viewers.load_readers(json.dumps({{"list": None, "profiles": readers()["profiles"]}}))
-fake.data[("s3", "Transactions")].append(fake.data[("s3", "Transactions")][1][:])
-fake.data[("s3", "Transactions")][-1][0] = "TXN-NEW-000001"
 viewers.refresh_all()
-assert [p["transactions"] for p in status()["profiles"]] == [59, 59, 60] and "link this phone" in status()["error"]
-del fake.data[("s3", "Transactions")][-1]
+assert status()["profiles"] == [] and "link this phone" in status()["error"]
+assert not list((viewers.BASE_DIR / "data").glob("viewer_*.db"))
 viewers.Readers.take(readers())
-viewers.rebuild_all()
+viewers.refresh_all()
 assert [p["transactions"] for p in status()["profiles"]] == counts
 
-# Taking an account off the phone takes its profiles off at once.
+# Taking an account off the phone takes its profiles and their copies off at once.
 viewers.Readers.take(readers("Asha-HDFC", "Asha-SBI", accounts=("Asha",)))
 assert [p["name"] for p in status()["profiles"]] == ["Asha-HDFC", "Asha-SBI"]
+assert not (viewers.BASE_DIR / "data" / "viewer_Ravi.db").exists()
 viewers.Readers.take(readers())
 viewers.refresh_all()
 assert [p["transactions"] for p in status()["profiles"]] == counts

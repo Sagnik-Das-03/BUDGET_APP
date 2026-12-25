@@ -261,8 +261,7 @@ class Readers:
             _readers = kept
             if _save_readers:
                 _save_readers(json.dumps(kept))
-        if kept["registry"] is not None:
-            _write_registry(_registry_from_link(kept["registry"]))
+        _apply_list()
 
     @staticmethod
     def hash() -> str:
@@ -345,18 +344,32 @@ def registry_name_ok(name: str) -> bool:
     return True
 
 
+def _apply_list() -> None:
+    """The phone shows exactly the profiles the linked desktop sent for its
+    accounts: none before it has sent any (a phone updated from a version
+    that read the phone list Sheet, or unlinked), and an account taken off
+    takes its profiles with it."""
+    _write_registry(_registry_from_link(_readers["registry"] or {}))
+
+
 def _write_registry(data: dict) -> None:
-    """Puts the profile list in place; a profile no longer listed disappears
-    here too. Swapped in whole: requests read this file while it's written."""
+    """Puts the profile list in place, and deletes the copy of any profile no
+    longer on it: what isn't listed doesn't stay on the phone. Swapped in
+    whole: requests read this file while it's written."""
     for user in data["users"]:
         create_empty_db(user["db_file"])
     text = yaml.safe_dump(data, sort_keys=False, allow_unicode=True)
-    if registry.path.exists() and registry.path.read_text() == text:
-        return
-    registry.path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = registry.path.with_suffix(".tmp")
-    tmp.write_text(text)
-    os.replace(tmp, registry.path)
+    if not (registry.path.exists() and registry.path.read_text() == text):
+        registry.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = registry.path.with_suffix(".tmp")
+        tmp.write_text(text)
+        os.replace(tmp, registry.path)
+    listed = {user["db_file"] for user in data["users"]}
+    for name in [n for n in _session_factories if _db_file_for(n) not in listed]:
+        _session_factories.pop(name).kw["bind"].dispose()
+    for path in (BASE_DIR / "data").glob("viewer_*.db"):
+        if path.name not in listed:
+            delete_db_file(path.name)
 
 
 def refresh_viewer_data(name: str) -> None:
@@ -463,15 +476,10 @@ def refresh_all() -> None:
     with _refresh_lock:
         _status["busy"] = "refresh"
         try:
+            _apply_list()
             if _readers["registry"] is None:
-                # Updated from a version that read the phone list Sheet: the
-                # profiles here still refresh with the keys it has, until the
-                # desktop sends the list.
-                if _readers["profiles"]:
-                    _pull_everyone()
                 _status["error"] = _NO_KEY
                 return
-            _write_registry(_registry_from_link(_readers["registry"]))
             _pull_everyone()
         finally:
             _status["busy"] = ""
@@ -500,9 +508,9 @@ def rebuild_all() -> None:
     with _refresh_lock:
         _status["busy"] = "rebuild"
         try:
+            _apply_list()
             if _readers["registry"] is None:
                 raise RuntimeError(_NO_KEY)
-            _write_registry(_registry_from_link(_readers["registry"]))
             if not _reachable():
                 raise RuntimeError(_NO_SHEET + " Nothing was deleted.")
             _session_factories.clear()
