@@ -97,7 +97,8 @@ which has its own Stop button), and:
   choices, top right, kept per browser.
 - *Security* - whether the phone holds the Google keys. They come from the
   linked desktop, one reader per Sheet of the phone's accounts, and are
-  encrypted by the phone's keystore (`KeyVault.kt`). Unlinking drops them.
+  encrypted by the phone's keystore (`KeyVault.kt`). Unlinking drops them,
+  and the profiles with them.
 
 ## Queue on the phone, accept on the desktop
 
@@ -168,8 +169,10 @@ How it's kept safe (`backend/app/phone_link/`):
   the desktop and presses *Add my account to this phone* on the *Phone* page;
   *Take my account off* removes its profiles and keys from the phone again.
   Nobody can add another account. A profile made since the last exchange shows
-  as "not on it yet" until the phone connects. A link made before v1.45 has no
-  account in it: the phone keeps what it has until an account adds itself. The queue never touches a Sheet:
+  as "not on it yet" until the phone connects. The phone shows only those
+  profiles, and deletes its copy of any other: until the desktop has sent the
+  list (a link made before v1.45 has no account in it, so add yours), and
+  after unlinking, it shows none. The queue never touches a Sheet:
   the desktop adds the transaction, and the phone sees it on its next refresh.
 - **Nothing is added twice or lost** if the connection drops halfway: each entry
   has its own id, and stays open on the phone until the desktop's answer arrives.
