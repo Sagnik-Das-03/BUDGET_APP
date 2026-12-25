@@ -51,7 +51,7 @@ export function AccountSettings() {
       <div className="space-y-6">
         <h1 className="text-2xl font-semibold tracking-tight">Account</h1>
         <p className="text-sm text-muted-foreground">
-          This profile isn't in an account. Its password and keys are in <Link className="underline" to="/settings">Settings</Link>.
+          This profile isn't in an account.
         </p>
       </div>
     );

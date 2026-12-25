@@ -4,7 +4,6 @@ import { cn } from '@/lib/utils';
 /** Settings, one group of cards at a time. `onPhone`: has something to show
  *  on the phone's read-only copy. */
 export const SETTINGS_TABS = [
-  { id: 'profile', label: 'Profile', onPhone: false },
   { id: 'sync', label: 'Sync', onPhone: false },
   { id: 'budgets', label: 'Budgets & goal', onPhone: true },
   { id: 'categories', label: 'Categories & KPIs', onPhone: true },

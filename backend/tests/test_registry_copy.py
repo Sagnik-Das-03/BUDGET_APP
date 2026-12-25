@@ -75,8 +75,10 @@ def test_a_forgotten_password_is_reset_here(reg, monkeypatch):
     assert done.exit_code == 0 and reg.verify_account_password("Asha", "fresh-pw")
     assert "fresh-pw" not in done.output  # never shown
     assert run("admin", typed="admin-new\nadmin-new\n").exit_code == 0 and reg.verify_password("admin", "admin-new")
-    assert run("Solo", "--profile", typed="solo-new\nsolo-new\n").exit_code == 0 and reg.verify_password("Solo", "solo-new")
 
-    assert run("Asha-HDFC", "--profile").exit_code == 1  # logs in with its account's password
+    # A profile logs in with its account's password: reset the account instead.
+    refused = run("Asha-HDFC")
+    assert refused.exit_code == 1 and "reset 'Asha' instead" in refused.output
+    assert run("Solo", typed="solo-new\nsolo-new\n").exit_code == 1 and not reg.verify_password("Solo", "solo-new")
     assert run("Nobody").exit_code == 1
     assert run("Asha", typed="abc\nabc\n").exit_code == 1 and reg.verify_account_password("Asha", "fresh-pw")

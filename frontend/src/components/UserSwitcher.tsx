@@ -9,7 +9,6 @@ import { NewTabLink } from './NewTabLink';
 import { useProfileColors } from '../lib/useProfileColors';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
@@ -21,8 +20,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 //
 // The logged-in account's profiles, one click each, and nothing about other
 // accounts: a list of them would grow with every account. "Switch account"
-// opens the login page (which also has admin). Profiles not in an account
-// (older ones) are listed below, each with its own password.
+// opens the login page (which also has admin). Every profile is in an account.
 //
 // The phone's read-only host answers the same endpoints, per browser, so the
 // only difference here is logging out: it closes the open profile too.
@@ -40,16 +38,14 @@ export function UserSwitcher() {
   const [query, setQuery] = useState('');
   // Which profiles have a Sheet to open; the phone doesn't sync them.
   const sheets = useQuery({ queryKey: ['accountSync'], queryFn: api.accountSync, enabled: open && !readOnly && !!account });
-  const [pendingTenantPw, setPendingTenantPw] = useState<string | null>(null);
-  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  async function doActivate(username: string, pw?: string) {
+  async function doActivate(username: string) {
     setBusy(true);
     setError(null);
     try {
-      await api.activateUser(username, pw);
+      await api.activateUser(username);
       window.location.reload();
     } catch (e) {
       setError((e as Error).message || 'Could not switch');
@@ -67,25 +63,16 @@ export function UserSwitcher() {
     navigate(path);
   }
 
-  function toggleStandaloneTenant(u: { username: string; has_password: boolean }) {
-    setPassword('');
-    setError(null);
-    if (pendingTenantPw === u.username) setPendingTenantPw(null);
-    else if (u.has_password) setPendingTenantPw(u.username);
-    else doActivate(u.username);
-  }
-
   const activeTenant = users.data?.find((u) => u.is_active);
   const { colorOf, active: activeColor } = useProfileColors();
   const tint = (color?: string) => (color ? ({ '--profile': color } as React.CSSProperties) : undefined);
   const tagsOf = (name: string) => users.data?.find((u) => u.username === name)?.tags ?? [];
   const tenants = accountMe.data?.tenants ?? [];
   const shown = tenants.filter((t) => t.username.toLowerCase().includes(query.trim().toLowerCase()));
-  const standaloneTenants = (users.data ?? []).filter((u) => !u.account && !u.is_admin);
   const row = 'flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-accent/50 hover:text-foreground';
 
   return (
-    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (!o) { setQuery(''); setPendingTenantPw(null); setError(null); } }}>
+    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (!o) { setQuery(''); setError(null); } }}>
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -159,29 +146,6 @@ export function UserSwitcher() {
               </button>
             )}
             {error && <p className="px-2 text-xs text-destructive">{error}</p>}
-            <div className="my-1 border-t" />
-          </>}
-
-          {standaloneTenants.length > 0 && <>
-            <p className="px-2 pt-0.5 text-[10px] text-muted-foreground">Not in an account</p>
-            {standaloneTenants.map((u) => (
-              <div key={u.username}>
-                <button type="button" className="flex w-full items-center justify-between rounded px-2 py-1.5 text-xs hover:bg-accent/50"
-                  onClick={() => toggleStandaloneTenant(u)}>
-                  <span>{u.username}</span>
-                  {u.is_active && <Check className="size-3 text-muted-foreground" />}
-                </button>
-                {pendingTenantPw === u.username && (
-                  <div className="ml-2 mt-0.5 flex flex-col gap-1.5 border-l py-1 pl-2">
-                    <Input type="password" className="h-7 text-xs" autoFocus placeholder="Password" value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      onKeyDown={(e) => { if (e.key === 'Enter') doActivate(u.username, password); }} />
-                    <Button size="sm" className="h-7 text-xs" disabled={busy} onClick={() => doActivate(u.username, password)}>Switch</Button>
-                    {error && <p className="text-xs text-destructive">{error}</p>}
-                  </div>
-                )}
-              </div>
-            ))}
             <div className="my-1 border-t" />
           </>}
 

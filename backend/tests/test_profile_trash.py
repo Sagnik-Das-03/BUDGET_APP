@@ -93,3 +93,17 @@ def test_a_new_profile_gets_its_currency_colour_and_sheet_in_one_step(two, monke
     assert here.call("POST", "/api/account/Asha/tenants", {"username": "Asha-Two", "spreadsheet_id": "sheet-trips"})[0] == 409
     assert here.call("POST", "/api/account/Asha/tenants", {"username": "Asha-Two", "currency": "XYZ"})[0] == 400
     assert not registry.exists("Asha-Two")
+
+
+def test_every_profile_is_in_an_account_but_admin(two, monkeypatch):
+    """Profiles without an account are gone: one left over can't be opened, and
+    only admin has a password of its own."""
+    from app.core import db
+    db.create_empty_db("Solo.db")
+    registry.add_user("Solo", "Solo.db")  # an old one, in no account
+    here = asha(monkeypatch)
+    assert here.open("Solo") == 409
+    assert here.call("POST", "/api/users/Asha-HDFC/set_password", {"new_password": "mine-only"})[0] == 409
+    assert here.call("POST", "/api/users/Solo/clear_password", {})[0] in (404, 405)
+    assert here.call("POST", "/api/users", {"username": "Solo2", "password": "pass"})[0] in (404, 405)
+    assert not registry.exists("Solo2")
