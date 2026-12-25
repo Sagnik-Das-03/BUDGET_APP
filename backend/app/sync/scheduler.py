@@ -442,6 +442,20 @@ def set_credentials_path(path: str) -> None:
     logger.info("Own credentials set for the active user")
 
 
+def refresh_open_key() -> None:
+    """Re-reads the writer key of the profile open on this computer, after
+    an account key changed it from outside (app/security/keys.py)."""
+    global _current_credentials_path
+    db_file = registry.get_db_file(registry.stored_active() or "")
+    if not db_file:
+        return
+    with db.session_for(db_file) as session:
+        path = AppSettingRepository(session).get(CREDENTIALS_PATH_KEY) or ""
+    if path != _current_credentials_path:
+        _current_credentials_path = path
+        _start_fresh_status()
+
+
 def clear_credentials_path() -> None:
     """Stops the active user's syncing with their key: there is no default
     to fall back to. Does NOT delete the uploaded key file itself, just stops

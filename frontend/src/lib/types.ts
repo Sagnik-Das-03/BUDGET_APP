@@ -728,6 +728,8 @@ export interface SyncConfig {
   credentials_client_email: string | null;
   // The key the linked phone reads this profile's Sheet with.
   reader_client_email: string | null;
+  /** The account's own keys (whose email), used by every profile of it in place of their own. */
+  account_keys: { writer: string | null; reader: string | null };
   // The account this profile belongs to, if any.
   account: string | null;
   // The Sheet that lists the profiles for the phone: its own two keys.

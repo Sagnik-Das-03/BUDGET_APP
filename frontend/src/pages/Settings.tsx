@@ -524,20 +524,41 @@ export function Settings() {
             </div>
             <div>Sync interval: every {config.data?.sync_interval_seconds}s</div>
             <div>
-              This is per-profile, not per-account - every profile needs its OWN spreadsheet ID and its
-              own keys below, even ones under the same account as this one. There is no default key.
+              Every profile needs its own spreadsheet ID. Keys can be set once for the whole account
+              (Account keys), or per profile below. There is no default key.
             </div>
           </CardDescription>
         </CardHeader>
+        {config.data?.account && <>
+          <CardContent className="pb-1 pt-1">
+            <h3 className="text-sm font-semibold">Account keys — {config.data.account}</h3>
+            <p className="text-xs text-muted-foreground">
+              Set once: every profile in {config.data.account} uses them straight away, in place of its own, and so does
+              a profile added later. Replacing one changes all of them. Share each profile's Sheet with these keys.
+            </p>
+          </CardContent>
+          <KeyRow
+            label="Account writer" email={config.data.account_keys?.writer ?? null}
+            upload={(json) => api.uploadAccountCredentials('writer', json)} clear={() => api.clearAccountCredentials('writer')}
+            help="Editor access to every Sheet of this account's profiles: the desktop syncs them with it. Removing it leaves them with no writer key."
+          />
+          <KeyRow
+            label="Account reader" email={config.data.account_keys?.reader ?? null}
+            upload={(json) => api.uploadAccountCredentials('reader', json)} clear={() => api.clearAccountCredentials('reader')}
+            help="Viewer access to the same Sheets: the linked phone gets it to read them. Removing it leaves them with no reader key."
+          />
+          <CardContent className="pb-1 pt-1"><h3 className="text-sm font-semibold">This profile</h3></CardContent>
+        </>}
         <KeyRow
           label="Writer key" email={config.data?.credentials_client_email ?? null}
           upload={api.uploadCredentials} clear={api.clearCredentials}
+          heldBy={config.data?.account_keys?.writer ? config.data.account : null}
           help="This profile's own service account key, with Editor access to its Sheet: the desktop syncs with it."
         />
         <KeyRow
           label="Reader key" email={config.data?.reader_client_email ?? null}
           upload={api.uploadReaderCredentials} clear={api.clearReaderCredentials}
-          account={config.data?.account ?? null}
+          heldBy={config.data?.account_keys?.reader ? config.data.account : null}
           help="A second service account with Viewer access to this profile's Sheet. The linked phone gets it and reads the Sheet with it."
         />
         <CardContent className="flex flex-wrap items-center gap-2.5 border-b pb-4">
