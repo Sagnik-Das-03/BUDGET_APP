@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import com.sd.budgetdashboard.BuildConfig
 import com.sd.budgetdashboard.Connection
 import com.sd.budgetdashboard.DataStatus
+import com.sd.budgetdashboard.MainActivity
 import com.sd.budgetdashboard.DesktopLink
 import com.sd.budgetdashboard.PORT
 import com.sd.budgetdashboard.Phase
@@ -91,6 +92,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.runtime.saveable.rememberSaveable
 
 @Composable
 fun HomeScreen(
@@ -114,6 +118,7 @@ fun HomeScreen(
     var blocking by remember { mutableStateOf<String?>(null) }
     var update by remember { mutableStateOf<Updater.Release?>(null) }
     var updateState by remember { mutableStateOf(UpdateState()) }
+    var tab by rememberSaveable { mutableStateOf(HomeTab.HOME) }
 
     suspend fun reload() {
         ip = withContext(Dispatchers.IO) { localIpAddress() }
@@ -305,6 +310,17 @@ fun HomeScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbar) },
+        // Three short pages instead of one long scroll.
+        bottomBar = {
+            NavigationBar {
+                HomeTab.entries.forEach { t ->
+                    NavigationBarItem(
+                        selected = tab == t, onClick = { tab = t },
+                        icon = { Icon(painterResource(t.icon), contentDescription = null) }, label = { Text(t.label) },
+                    )
+                }
+            }
+        },
     ) { insets ->
         Column(
             Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState()).padding(16.dp),
@@ -327,45 +343,59 @@ fun HomeScreen(
                 ThemeMenu()
             }
             update?.let { UpdateCard(it, updateState, onInstall = { installUpdate(it) }) }
-            ServerCard(ip, now, onStart, onStop, onOpenDashboard)
-            if (ServerService.phase == Phase.RUNNING || connections.isNotEmpty()) {
-                ConnectionsCard(
-                    connections, ip, now,
-                    onBlock = { blocking = it },
-                    onUnblock = { address -> run("$address can connect again.") { PyHost.setBlocked(address, false) } },
-                    onClear = { run("Connection history deleted.") { PyHost.clearConnections() } },
-                )
-            }
-            DesktopCard(
-                link,
-                onFind = { on -> run(if (on) "On the desktop press \u201cLook for phone\u201d: Account settings, under Phone." else "Stopped looking.") { PyHost.findDesktop(on) } },
-                onUnlink = { confirmUnlink = true },
-                onScan = {
-                    scanQr(context, onText = { text ->
-                        scope.launch {
-                            try {
-                                scanned = withContext(Dispatchers.IO) {
-                                    PyHost.start(context)
-                                    PyHost.linkFromQr(text)
+            when (tab) {
+                HomeTab.HOME -> {
+                    ServerCard(ip, now, onStart, onStop, onOpenDashboard)
+                    DataCard(
+                        status, now,
+                        onRefresh = { runData("Up to date with Google Sheets.") { PyHost.refresh() } },
+                        onRebuild = { confirmRebuild = true },
+                    )
+                }
+                HomeTab.DEVICES -> {
+                    if (ServerService.phase == Phase.RUNNING || connections.isNotEmpty()) {
+                        ConnectionsCard(
+                            connections, ip, now,
+                            onBlock = { blocking = it },
+                            onUnblock = { address -> run("$address can connect again.") { PyHost.setBlocked(address, false) } },
+                            onClear = { run("Connection history deleted.") { PyHost.clearConnections() } },
+                        )
+                }
+                DesktopCard(
+                    link,
+                    onFind = { on -> run(if (on) "On the desktop press \u201cLook for phone\u201d: Account settings, under Phone." else "Stopped looking.") { PyHost.findDesktop(on) } },
+                    onUnlink = { confirmUnlink = true },
+                    onScan = {
+                        scanQr(context, onText = { text ->
+                            scope.launch {
+                                try {
+                                    scanned = withContext(Dispatchers.IO) {
+                                        PyHost.start(context)
+                                        PyHost.linkFromQr(text)
+                                    }
+                                    reload()
+                                } catch (e: Exception) {
+                                    snackbar.showSnackbar(e.userMessage())
                                 }
-                                reload()
-                            } catch (e: Exception) {
-                                snackbar.showSnackbar(e.userMessage())
                             }
-                        }
-                    }, onError = { scope.launch { snackbar.showSnackbar(it) } })
-                },
-            )
-            QuickAddCard(status)
-            DataCard(
-                status, now,
-                onRefresh = { runData("Up to date with Google Sheets.") { PyHost.refresh() } },
-                onRebuild = { confirmRebuild = true },
-            )
-            SecurityCard(status)
-            if (update == null) AppVersionCard(updateState, now, onCheck = { checkForUpdate(quiet = false) })
+                        }, onError = { scope.launch { snackbar.showSnackbar(it) } })
+                    },
+                )
+                }
+                HomeTab.SETTINGS -> {
+                    QuickAddCard(status)
+                    SecurityCard(status)
+                    if (update == null) AppVersionCard(updateState, now, onCheck = { checkForUpdate(quiet = false) })
+                }
+            }
         }
     }
+}
+
+private enum class HomeTab(val label: String, val icon: Int) {
+    HOME("Home", R.drawable.ic_wallet),
+    DEVICES("Devices", R.drawable.ic_link),
+    SETTINGS("Settings", R.drawable.ic_lock),
 }
 
 private val ThemeMode.icon: Int
@@ -584,44 +614,52 @@ private fun DesktopCard(link: DesktopLink?, onFind: (Boolean) -> Unit, onUnlink:
         when {
             link == null -> "Loading…"
             link.confirmed -> "Waiting for the desktop to confirm…"
-            looking && link.nearby -> "Connected to $desktop"
-            looking && desktop.isEmpty() -> "Visible to desktops on this Wi-Fi"
-            looking -> "Looking for $desktop…"
-            desktop.isEmpty() -> "Link your desktop app to send it the transactions you queue here"
-            else -> "Linked to $desktop"
+            desktop.isNotEmpty() -> "Gets the transactions you queue here"
+            looking -> "Visible to desktops on this Wi-Fi"
+            else -> "Link your desktop app to send it the transactions you queue here"
         },
     ) {
         if (looking && link?.nearby == false) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (looking) {
-            OutlinedButton(onClick = { onFind(false) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Stop (${link!!.secondsLeft / 60}:${"%02d".format(link.secondsLeft % 60)})")
-            }
-        } else {
-            FilledTonalButton(onClick = { onFind(true) }, enabled = running && ServerService.onWifi && link != null, modifier = Modifier.fillMaxWidth()) {
-                IconText(R.drawable.ic_link, if (desktop.isEmpty()) "Link a desktop" else "Look for desktop")
-            }
-            if (desktop.isEmpty()) {
-                // Needs no server and no Wi-Fi: the secret travels in the code.
-                FilledTonalButton(onClick = onScan, enabled = link != null, modifier = Modifier.fillMaxWidth()) {
-                    IconText(R.drawable.ic_qr, "Scan QR code")
+        val stop = { onFind(false) }
+        val timer = { s: Int -> "${s / 60}:${"%02d".format(s % 60)}" }
+        if (desktop.isNotEmpty()) {
+            // One row per linked desktop: its name and news, its buttons beside it.
+            val heard = link?.lastContact ?: 0
+            val quiet = heard > 0 && System.currentTimeMillis() / 1000 - heard > 86_400
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(desktop, fontWeight = FontWeight.Medium)
+                    Muted(
+                        when {
+                            looking && link?.nearby == true -> "Connected"
+                            looking -> "Looking…"
+                            heard > 0 -> "Last heard ${DateUtils.getRelativeTimeSpanString(heard * 1000)}"
+                            else -> "Not heard from yet"
+                        },
+                    )
                 }
-                Muted("On the desktop open Account settings and press \u201cLink with a QR code\u201d under Phone. Works on any Wi-Fi.")
+                if (looking) TextButton(onClick = stop) { Text("Stop ${timer(link!!.secondsLeft)}") }
+                else TextButton(onClick = { onFind(true) }, enabled = running && ServerService.onWifi) { Text("Look") }
+                TextButton(onClick = onUnlink, enabled = !looking, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+                    Text("Unlink")
+                }
             }
-            if (!running) Muted("Look for desktop needs the server on.")
-            else if (!ServerService.onWifi) Muted("Look for desktop needs Share on Wi-Fi on.")
-        }
-        if (desktop.isNotEmpty() && !looking && link?.nearby != true) {
-            // Profiles that stop updating are easy to miss: say how old the last news is.
-            Muted(
-                if (link == null || link.lastContact <= 0) "Not heard from $desktop yet."
-                else "Last heard from $desktop: ${DateUtils.getRelativeTimeSpanString(link.lastContact * 1000)}. " +
-                    "If it was unlinked there, unlink here too.",
-            )
-        }
-        if (desktop.isNotEmpty() && !looking) {
-            TextButton(onClick = onUnlink, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
-                Text("Unlink")
+            if (quiet) Muted("Quiet for over a day. If it was unlinked on the desktop, unlink here too.")
+            if (!looking && !running) Muted("Look needs the server on.")
+            else if (!looking && !ServerService.onWifi) Muted("Look needs Share on Wi-Fi on.")
+        } else if (looking) {
+            OutlinedButton(onClick = stop, modifier = Modifier.fillMaxWidth()) { Text("Stop (${timer(link!!.secondsLeft)})") }
+        } else {
+            // Needs no server and no Wi-Fi: the secret travels in the code.
+            FilledTonalButton(onClick = onScan, enabled = link != null, modifier = Modifier.fillMaxWidth()) {
+                IconText(R.drawable.ic_qr, "Scan QR code")
             }
+            Muted("On the desktop open Account settings and press \u201cLink with a QR code\u201d under Phone. Works on any Wi-Fi.")
+            OutlinedButton(onClick = { onFind(true) }, enabled = running && ServerService.onWifi && link != null, modifier = Modifier.fillMaxWidth()) {
+                IconText(R.drawable.ic_link, "Find on this Wi-Fi instead")
+            }
+            if (!running) Muted("Finding on Wi-Fi needs the server on.")
+            else if (!ServerService.onWifi) Muted("Finding on Wi-Fi needs Share on Wi-Fi on.")
         }
     }
 }
@@ -629,9 +667,10 @@ private fun DesktopCard(link: DesktopLink?, onFind: (Boolean) -> Unit, onUnlink:
 /** Google's scanner from Play services: it asks for the camera itself, this app never sees it. */
 private fun scanQr(context: Context, onText: (String) -> Unit, onError: (String) -> Unit) {
     val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+    MainActivity.keepUnlockedOnce = true
     GmsBarcodeScanning.getClient(context, options).startScan()
         .addOnSuccessListener { code -> code.rawValue?.let(onText) ?: onError("That code has no text.") }
-        .addOnFailureListener { onError("The scanner couldn't start: ${it.message ?: "Google Play services may need an update."}") }
+        .addOnFailureListener { MainActivity.keepUnlockedOnce = false; onError("The scanner couldn't start: ${it.message ?: "Google Play services may need an update."}") }
 }
 
 @Composable
