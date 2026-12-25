@@ -23,6 +23,9 @@ which can only view it. The one thing you can add there is its queue.
    and copy it and `backend/app/` in first, so the phone is always built from
    the current code. `install_phone.bat` installs the signed release build,
    the same one GitHub carries (see [Updates](#updates)).
+   Each release build opens its own APK and searches it for keys and private
+   data (`scripts/check_apk.py`): one that holds any is deleted and the build
+   stops.
 6. Install it if you haven't yet, unlock it (biometric/
    PIN), link it to the desktop (it then gets the reader keys), start the server, then visit `http://<phone's LAN IP>:8000`
    (shown with a Copy button) from any device on the same network and log in
