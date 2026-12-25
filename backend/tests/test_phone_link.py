@@ -568,7 +568,21 @@ def test_admin_never_syncs_even_with_a_profiles_sheet(desk, monkeypatch):
     desk.set_active("admin")  # nor as the open profile
     monkeypatch.setattr(scheduler, "_current_spreadsheet_id", "s1")
     monkeypatch.setattr(scheduler, "is_credentials_configured", lambda: True)
-    assert "error" in scheduler.run_once() and opened == []
+    assert "Asha-HDFC" in scheduler.run_once()["error"] and opened == []
+
+
+def test_a_profile_cannot_take_another_profiles_sheet(desk):
+    """Two profiles naming one Sheet would stop both from syncing."""
+    db.create_empty_db("ravi.db")
+    if not desk.get_user("ravi"):
+        desk.add_user("ravi", "ravi.db")
+    desk.set_active("ravi")
+    with pytest.raises(scheduler.SheetTaken, match="Asha-HDFC"):
+        scheduler.set_spreadsheet_id(" s1 ")
+    assert not desk.get_user("ravi").get("spreadsheet_id")
+    assert scheduler.syncs("Asha-HDFC", "s1")
+    scheduler.set_spreadsheet_id("s-ravi")  # a Sheet of its own is fine
+    assert desk.get_user("ravi")["spreadsheet_id"] == "s-ravi"
 
 
 def test_a_sheet_in_env_is_nobodys(monkeypatch):
