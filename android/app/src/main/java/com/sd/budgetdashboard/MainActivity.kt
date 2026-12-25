@@ -34,6 +34,12 @@ import kotlinx.coroutines.withContext
 // FragmentActivity, not ComponentActivity - BiometricPrompt requires it.
 class MainActivity : FragmentActivity() {
 
+    companion object {
+        /** Set just before this app opens a screen of its own over itself
+         *  (the QR scanner): the next pause doesn't re-lock. */
+        @Volatile var keepUnlockedOnce = false
+    }
+
     // Re-locks whenever the app leaves the foreground (see onPause) - a
     // banking-app-style re-prompt, not just a one-time gate at process start.
     private var unlocked by mutableStateOf(false)
@@ -111,9 +117,17 @@ class MainActivity : FragmentActivity() {
         if (!unlocked) authenticate()
     }
 
+    override fun onResume() {
+        super.onResume()
+        keepUnlockedOnce = false
+    }
+
     override fun onPause() {
         super.onPause()
-        unlocked = false // onStart asks again next time
+        // The QR scanner opens over this app: re-locking then would swap the
+        // home screen for the lock screen and drop the scanned code.
+        if (keepUnlockedOnce) keepUnlockedOnce = false
+        else unlocked = false // onStart asks again next time
         dashboard.saveLogin()
     }
 

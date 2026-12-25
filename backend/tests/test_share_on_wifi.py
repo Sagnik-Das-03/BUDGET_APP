@@ -366,3 +366,19 @@ def test_another_device_tags_only_its_own_profiles(shared):
     assert laptop.open("admin", "admin-pw") == 200
     assert laptop.call("PUT", "/api/users/admin/tags", {"tags": ["setup"]})[0] == 200
     assert laptop.call("PUT", "/api/users/Ravi/tags", {"tags": ["nope"]})[0] == 403
+
+
+def test_a_tab_in_another_profile_empties_its_own_trash(shared, tabs):
+    """Its trash listed that profile's deleted rows, but Delete permanently
+    looked them up in the profile open on this computer: "Transaction not found"."""
+    one, two = tabs
+    one.headers["x-profile-token"] = one.call("POST", "/api/users/Asha-SBI/activate", {})[1]["tab_token"]
+    two.headers["x-profile-token"] = two.call("POST", "/api/users/Asha-HDFC/activate", {})[1]["tab_token"]
+    _, added = one.call("POST", "/api/transactions", {"date": "2026-12-22", "description": "Chai", "amount": 20,
+                                                     "transaction_type": "Expense", "category": "Food"})
+    tid = added["transaction_id"]
+    assert one.call("DELETE", f"/api/transactions/{tid}")[0] == 200
+    assert [t["transaction_id"] for t in one.call("GET", "/api/transactions/trash")[1]] == [tid]
+    status, body = one.call("DELETE", f"/api/transactions/{tid}/permanent")
+    assert status == 200, body
+    assert one.call("GET", "/api/transactions/trash")[1] == []
