@@ -119,3 +119,67 @@ def test_logs_are_one_file_a_day_kept_for_30_days(tmp_path, monkeypatch):
     left = sorted(f.name for f in tmp_path.iterdir())
     assert left == sorted(["app.log", f"keeper-{today:%Y-%m-%d}.log",
                            f"app-{today:%Y-%m-%d}.log", f"app-{today - timedelta(days=30):%Y-%m-%d}.log"])
+
+
+def _git(root: Path, head: str, master: str = "", packed: str = "") -> Path:
+    git = root / ".git"
+    (git / "refs" / "heads").mkdir(parents=True, exist_ok=True)
+    (git / "HEAD").write_text(head + "\n")
+    if master:
+        (git / "refs" / "heads" / "master").write_text(master + "\n")
+    if packed:
+        (git / "packed-refs").write_text(f"# pack-refs\n{packed} refs/heads/master\n")
+    return root
+
+
+def test_the_version_is_master_only(tmp_path):
+    from app.core.keeper import code_version
+    assert code_version(_git(tmp_path / "a", "ref: refs/heads/master", "abc123")) == "abc123"
+    assert code_version(_git(tmp_path / "b", "ref: refs/heads/master", packed="def456")) == "def456"
+    # Another branch checked out to work on, or a detached checkout: never taken.
+    assert code_version(_git(tmp_path / "c", "ref: refs/heads/feature/x", "abc123")) is None
+    assert code_version(_git(tmp_path / "d", "abc123")) is None
+    assert code_version(tmp_path / "no-git") is None
+
+
+def test_a_new_version_is_taken_once_it_settles(monkeypatch):
+    from app.core import keeper
+    now = [0.0]
+    updates = keeper.Updates("v1", clock=lambda: now[0])
+    assert not updates.due("v1")
+    assert not updates.due(None)  # a branch checked out meanwhile
+    now[0] = 100
+    assert not updates.due("v2")  # just arrived
+    now[0] = 100 + keeper.SETTLE - 1
+    assert not updates.due("v2")
+    now[0] = 100 + keeper.SETTLE
+    assert updates.due("v2")
+
+
+def test_the_app_restarts_on_a_new_version(tmp_path, monkeypatch):
+    """With a stand-in app: master moves, the app is stopped and started
+    again at once; stopped on purpose, it isn't."""
+    from app.core import keeper
+    for name, value in (("PID", tmp_path / ".pid"), ("STOP", tmp_path / ".stop"), ("LOGS", tmp_path / "logs"),
+                        ("SETTLE", 0), ("CHECK_EVERY", 0)):
+        monkeypatch.setattr(keeper, name, value)
+    monkeypatch.setattr(keeper, "answering", lambda port: False)
+    versions = iter(["v1", "v1", "v2", "v2", "v2", "v2"])
+    monkeypatch.setattr(keeper, "code_version", lambda: next(versions, "v2"))
+    started, stopped = [], []
+
+    class App:
+        returncode, pid = None, 1
+        stdout = __import__("io").BytesIO(b"")
+        def __init__(self, *a, **kw):
+            started.append(self)
+            if len(started) == 2:
+                keeper.STOP.write_text("stop")  # the second one: stopped on purpose
+        def poll(self): return None
+
+    monkeypatch.setattr(keeper.subprocess, "Popen", App)
+    monkeypatch.setattr(keeper, "_stop", stopped.append)
+    assert keeper.keep() == 0
+    assert len(started) == 2 and stopped == started
+    log = "".join(f.read_text() for f in (tmp_path / "logs").glob("keeper-*.log"))
+    assert "new version v2 on master: app restarted on it" in log and "app stopped on purpose" in log

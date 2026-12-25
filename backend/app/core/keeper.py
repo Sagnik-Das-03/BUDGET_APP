@@ -1,6 +1,7 @@
 """Keeps the desktop app running in the background, started at login by
 scripts/autostart.bat (tools.bat > Start with Windows). It runs `python -m app` and starts it again if it stops,
-unless it was stopped on purpose. Every start and stop is written to
+unless it was stopped on purpose. When a new version lands on master in this
+folder (a release merged and pulled), it restarts the app on it by itself. Every start and stop is written to
 data/logs/keeper-<day>.log, and what the app itself prints to
 data/logs/app-<day>.log (one file per day, kept for 30 days), so a stop that
 came from nowhere leaves a trace.
@@ -22,6 +23,7 @@ from typing import Optional
 from app.core.config import BASE_DIR, settings
 
 BACKEND = Path(__file__).resolve().parents[2]
+REPO = BACKEND.parent
 LOGS = BASE_DIR / "data" / "logs"
 STOP = BASE_DIR / "data" / ".stop_app"   # "stop on purpose"
 PID = BASE_DIR / "data" / ".keeper_pid"
@@ -31,6 +33,9 @@ CHECK_EVERY = 2
 # start doesn't spin, back to short once it has run a while.
 WAITS = (5, 15, 60, 300)
 RAN_LONG_ENOUGH = 600
+# A new version is taken once it has stayed the same this long: a pull, a
+# tag and a build come one after another.
+SETTLE = 30
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
@@ -112,6 +117,39 @@ def running_keeper() -> Optional[int]:
     return pid if pid != os.getpid() and _alive(pid) else None
 
 
+def code_version(repo: Path = REPO) -> Optional[str]:
+    """The commit master is at, while master is what's checked out here;
+    None otherwise (another branch being worked on, or no git). Read from
+    .git's own files: no git needed, and cheap enough to ask every few seconds."""
+    git = repo / ".git"
+    try:
+        head = (git / "HEAD").read_text(encoding="utf-8").strip()
+        if head != "ref: refs/heads/master":
+            return None
+        ref = git / "refs" / "heads" / "master"
+        if ref.exists():
+            return ref.read_text(encoding="utf-8").strip() or None
+        for line in (git / "packed-refs").read_text(encoding="utf-8").splitlines():
+            if line.endswith(" refs/heads/master"):
+                return line.split()[0]
+    except OSError:
+        pass
+    return None
+
+
+class Updates:
+    """Whether the code changed since the app started, and has settled."""
+
+    def __init__(self, version: Optional[str], clock=time.monotonic):
+        self.running, self.clock = version, clock
+        self.seen, self.since = version, clock()
+
+    def due(self, version: Optional[str]) -> bool:
+        if version != self.seen:
+            self.seen, self.since = version, self.clock()
+        return version is not None and version != self.running and self.clock() - self.since >= SETTLE
+
+
 def _stop(child: subprocess.Popen) -> None:
     if os.name == "nt":
         # The venv's python.exe is a small launcher with the real Python under
@@ -149,13 +187,20 @@ def keep() -> int:
             prune()
             write("app", f"\n===== {datetime.now():%Y-%m-%d %H:%M:%S} starting =====\n")
             started = time.monotonic()
+            updates = Updates(code_version())
             child = subprocess.Popen([console_python(), "-m", "app"], cwd=BACKEND, stdout=subprocess.PIPE,
                                      stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
             copier = threading.Thread(target=_copy, args=(child.stdout,), daemon=True)
             copier.start()
             note(f"app started (pid {child.pid})")
-            while child.poll() is None and not STOP.exists():
+            while child.poll() is None and not STOP.exists() and not updates.due(code_version()):
                 time.sleep(CHECK_EVERY)
+            if child.poll() is None and not STOP.exists():
+                _stop(child)
+                copier.join(5)
+                note(f"new version {updates.seen[:7]} on master: app restarted on it")
+                failures = 0
+                continue
             if child.poll() is None:
                 _stop(child)
                 copier.join(5)
