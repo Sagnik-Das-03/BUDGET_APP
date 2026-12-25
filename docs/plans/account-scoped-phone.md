@@ -70,8 +70,15 @@ each can be unlinked on its own.
 
 ## Decided (December 2026)
 
-1. **The registry backup** moves to a local copy of the profile list next to
-   the databases, updated on every change.
+1. **The registry backup** moves into the databases themselves. Each
+   profile's database holds its own entry: name, account, colour, tags and
+   the account's password hash (its Sheet ID is already there). Every change
+   to the profile list also updates the entries it touches; an account
+   password change updates each of that account's profiles. If
+   `users_registry.yaml` is missing or broken, the app rebuilds it by reading
+   every database in `data/`. admin keeps its entry in `admin.db`; an account
+   with no profiles yet has nothing to recover. Losing the whole `data`
+   folder still needs a backup of the folder.
 2. **A new profile** waits for the next link, and the desktop says so: "1 new
    profile isn't on your phone yet: link it".
 3. **Admin's password hash** is not sent to the phone: admin login is off
@@ -79,6 +86,6 @@ each can be unlinked on its own.
 4. **Built in three stacked PRs**, privacy first:
    1. the account in the link, and only that account's profiles and reader
       keys on the phone (from the link, not the phone list Sheet);
-   2. the Config-tab updates between links, the local registry backup, and
-      removing the phone list Sheet with its keys;
+   2. the Config-tab updates between links, the registry entries in each
+      database, and removing the phone list Sheet with its keys;
    3. several phones, each with its own accounts.
