@@ -98,7 +98,6 @@ fun HomeScreen(
     onStart: () -> Unit,
     onStop: () -> Unit,
     onOpenDashboard: () -> Unit,
-    onPickKey: () -> Unit,
 ) {
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -285,7 +284,7 @@ fun HomeScreen(
             text = {
                 Text(
                     "Deletes every profile stored on this phone and reads it all again from the Sheets. " +
-                        "Nothing in Google Sheets changes, and your Google key stays. " +
+                        "Nothing in Google Sheets changes, and your Google keys stay. " +
                         "Without a connection, nothing is deleted.",
                 )
             },
@@ -362,7 +361,7 @@ fun HomeScreen(
                 onRefresh = { runData("Up to date with Google Sheets.") { PyHost.refresh() } },
                 onRebuild = { confirmRebuild = true },
             )
-            SecurityCard(status, onPickKey = onPickKey)
+            SecurityCard(status)
             if (update == null) AppVersionCard(updateState, now, onCheck = { checkForUpdate(quiet = false) })
         }
     }
@@ -730,14 +729,13 @@ private fun ProfileRow(profile: Profile) {
 }
 
 @Composable
-private fun SecurityCard(status: DataStatus?, onPickKey: () -> Unit) {
+private fun SecurityCard(status: DataStatus?) {
     Section("Security") {
         val missing = status?.hasKey == false
         SettingRow(
-            R.drawable.ic_key, "Google key",
-            if (missing) "Missing. Choose your read-only service account key (.json)"
-            else "View-only, stored encrypted by this phone",
-            if (missing) "Add" else "Replace", onPickKey,
+            R.drawable.ic_key, "Google keys",
+            if (missing) "Missing. Link this phone to the desktop: it sends each profile's read-only key"
+            else "View-only, one per Sheet, from the desktop. Stored encrypted by this phone",
         )
     }
 }
@@ -779,7 +777,7 @@ private fun AppVersionCard(state: UpdateState, now: Long, onCheck: () -> Unit) {
 }
 
 @Composable
-private fun SettingRow(icon: Int, title: String, text: String, action: String, onClick: () -> Unit) {
+private fun SettingRow(icon: Int, title: String, text: String, action: String? = null, onClick: () -> Unit = {}) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(painterResource(icon), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(14.dp))
@@ -787,7 +785,7 @@ private fun SettingRow(icon: Int, title: String, text: String, action: String, o
             Text(title, fontWeight = FontWeight.Medium)
             Muted(text)
         }
-        TextButton(onClick = onClick) { Text(action) }
+        if (action != null) TextButton(onClick = onClick) { Text(action) }
     }
 }
 

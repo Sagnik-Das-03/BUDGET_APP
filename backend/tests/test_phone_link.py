@@ -16,7 +16,7 @@ from sqlalchemy import select
 
 from app.core import db
 from app.money import currency
-from app.security import credentials_crypto
+from app.security import credentials_crypto, keys
 from app.api import account_view
 from app.models import SyncStatus, Transaction, TransactionType
 from app.phone_link import desktop, entry, host, queue, wire
@@ -103,8 +103,10 @@ def desk(tmp_path, monkeypatch):
         reg.set_tenant_account(name, account)
         reg.set_spreadsheet_id(name, sheet)
     reg.set_active("Ravi")
-    for module in (desktop, scheduler, account_view, profiles):
+    for module in (desktop, scheduler, account_view, profiles, keys):
         monkeypatch.setattr(module, "registry", reg)
+    monkeypatch.setattr(credentials_crypto, "CREDENTIALS_DIR", tmp_path / "credentials")
+    monkeypatch.setattr(desktop, "_phone_readers", {})
     monkeypatch.setattr(credentials_crypto, "_KEY_PATH", tmp_path / "key")
     monkeypatch.setattr(credentials_crypto, "_fernet", None)
     monkeypatch.setattr(desktop, "_LINK_PATH", tmp_path / "link")
@@ -272,6 +274,57 @@ def test_nothing_readable_crosses_the_wifi(pair):
     assert all(set(m) == {"id", "n", "c"} for m in pair[2:])
     assert "Secret" not in json.dumps(pair) and to["keys"].root.hex() not in json.dumps(pair)
     assert b"root" not in desktop._LINK_PATH.read_bytes()
+
+
+def _key(email: str) -> str:
+    return json.dumps({"type": "service_account", "project_id": "p", "private_key": "made-up", "client_email": email})
+
+
+def test_the_phone_gets_each_profiles_reader_key_and_no_writer(pair, monkeypatch):
+    """Reader keys go to the linked phone inside the link's encryption, once;
+    a writer key never does, and unlinking drops them."""
+    held, takes = {}, []
+
+    class Readers:
+        @staticmethod
+        def take(readers):
+            takes.append(readers)
+            held.clear()
+            held.update(readers)
+
+        hash = staticmethod(lambda: wire.readers_hash(held))
+
+    monkeypatch.setattr(host, "_readers", Readers)
+    with db.session_for("Asha-HDFC.db") as s:
+        settings = AppSettingRepository(s)
+        settings.set(keys.READER_PATH_KEY, keys.save("Asha-HDFC.reader", _key("asha-reader@example.invalid")))
+        settings.set(CREDENTIALS_PATH_KEY, keys.save("Asha-HDFC", _key("asha-writer@example.invalid")))
+        s.commit()
+    keys.save(keys.LIST_READER, _key("list-reader@example.invalid"))
+    keys.save(keys.LIST_WRITER, _key("list-writer@example.invalid"))
+
+    to = linked(pair)
+    desktop._call(to)
+    assert held == {"list": _key("list-reader@example.invalid"), "profiles": {"Asha-HDFC": _key("asha-reader@example.invalid")}}
+    assert "writer" not in json.dumps(held)
+    assert "reader@" not in json.dumps(pair)  # sealed on the way
+    desktop._call(to)
+    assert len(takes) == 1  # the phone holds them already
+
+    host.unlink()
+    assert held == {"list": None, "profiles": {}}
+
+
+def test_no_key_stands_in_for_another(desk, monkeypatch):
+    """There is no default key: a profile without its own writer doesn't
+    sync, whatever else is stored; the phone list has its own writer."""
+    monkeypatch.setattr(scheduler, "GoogleSheetsService", lambda path: path)
+    assert scheduler.phone_list_sheets() is None
+    keys.save(keys.LIST_WRITER, _key("list-writer@example.invalid"))
+    assert scheduler.phone_list_sheets().endswith("phone_list.writer.enc")
+    ravi = desk.get_user("Ravi")
+    assert profiles.status([ravi])[0]["state"] == "not_configured"
+    assert scheduler.sync_profile("Ravi") is None
 
 
 def test_a_key_swapped_on_the_way_is_caught(pair, monkeypatch):

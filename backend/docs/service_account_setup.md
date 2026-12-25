@@ -37,24 +37,14 @@ so it never touches the broad `idenza-vm` compute credential. This takes about
 
 ## 5. Wire it into the app
 
-The simplest way: in your own profile, open **Settings > Google Sheets sync**
-and upload the JSON file. It's stored encrypted, for that profile only, and you
-can delete the download afterwards. Then set the spreadsheet ID there too (step
-6) instead of in `.env`.
+In the profile it belongs to, open **Settings > Google Sheets sync** and upload
+the JSON file as its **Writer key**. It's stored encrypted, for that profile
+only, and you can delete the download afterwards. There is no default key: a
+profile without a writer key of its own doesn't sync.
 
-To share one key between every profile that has none of its own, use `.env`:
-
-1. Move the downloaded JSON file somewhere outside this project folder, e.g.
-   `C:\Users\<you>\.budget_tracker\credentials.json` - keeping credentials out
-   of any folder that might later become a git repo is worth the small
-   inconvenience.
-2. Open `budget_tracker\backend\.env` (copy from `.env.example` if it doesn't exist yet)
-   and set:
-   ```
-   GOOGLE_SERVICE_ACCOUNT_KEY_PATH=C:\Users\<you>\.budget_tracker\credentials.json
-   ```
-3. Note the service account's email - it's the `client_email` field in the JSON
-   file, something like `budget-tracker-bot@your-project.iam.gserviceaccount.com`.
+Note the service account's email - it's shown there, and it's the
+`client_email` field in the JSON file, something like
+`budget-tracker-bot@your-project.iam.gserviceaccount.com`.
 
 ## 6. Create the spreadsheet yourself and share it
 
@@ -84,14 +74,21 @@ isn't shared with the service account yet).
 
 If the key is ever exposed: **APIs & Services > Credentials**, open the service
 account, **Keys** tab, delete the old key, create a new one, and upload it in
-Settings (or update `.env`, wherever the old one was).
+Settings where the old one was.
 Deleting the key immediately revokes it - no separate "disconnect" step needed.
 
-## The phone app's key
+## The phone app's keys
 
-The Android app uses a **second** service account, so a lost phone can never
-change your Sheets. Repeat steps 3 and 4 with another name (e.g.
-`budget-tracker-phone`), then share the manifest spreadsheet and each profile's
-spreadsheet with its email as **Viewer**, not Editor. Copy the JSON file to the
-phone, choose it in the app under **Security > Google key**, and delete the
-file. The app keeps it encrypted. See [the phone app](../../docs/phone.md).
+The phone only reads, so it gets **reader** keys, never a writer: a lost phone
+can never change your Sheets. For each profile, repeat steps 3 and 4 with
+another name (e.g. `budget-tracker-phone`; one reader may serve several
+profiles), share that profile's spreadsheet with its email as **Viewer**, and
+upload it in that profile's Settings as its **Reader key**.
+
+The phone list Sheet (`VIEWER_MANIFEST_SPREADSHEET_ID`) has its own two keys,
+uploaded in the same place: a **Phone list writer** (Editor on that Sheet) and a
+**Phone list reader** (Viewer).
+
+The desktop hands the reader keys to the phone when it's linked over Wi-Fi,
+inside the link's own encryption; nothing is copied to the phone by hand. The
+phone keeps them encrypted. See [the phone app](../../docs/phone.md).

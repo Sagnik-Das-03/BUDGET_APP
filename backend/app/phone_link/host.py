@@ -41,11 +41,14 @@ _switched_on = threading.Event()
 _pairing: Optional[dict] = None
 _last_contact = 0.0
 _on_wifi = True
+_readers = None
 
 
-def setup(store=None, name: Optional[Callable[[], str]] = None) -> None:
-    global _store, _name
-    _store, _name = store or _store, name or _name
+def setup(store=None, name: Optional[Callable[[], str]] = None, readers=None) -> None:
+    """`readers`: where the reader keys the desktop sends go - take(dict)
+    keeps them, hash() says which are held (viewers.py on the phone)."""
+    global _store, _name, _readers
+    _store, _name, _readers = store or _store, name or _name, readers or _readers
 
 
 def _current() -> Optional[dict]:
@@ -135,6 +138,8 @@ def unlink() -> None:
         _current()
         _store.clear()
         _link, _last_contact = None, 0.0
+        if _readers:
+            _readers.take({"list": None, "profiles": {}})  # they came from that desktop
         switch_off()
 
 
@@ -246,7 +251,12 @@ def _exchange(request: dict) -> dict:
     _last_contact = time.time()
     _active_until = max(_active_until, _last_contact + STAY_SECONDS)
     answers = request.get("answers")
-    return {"name": wire.clean_name(_name()), "items": queue.exchange(answers if isinstance(answers, dict) else {})}
+    if _readers and isinstance(request.get("readers"), dict):
+        _readers.take(request["readers"])
+    answer = {"name": wire.clean_name(_name()), "items": queue.exchange(answers if isinstance(answers, dict) else {})}
+    if _readers:
+        answer["readers"] = _readers.hash()
+    return answer
 
 
 def answer_probe(data: bytes, port: int) -> Optional[bytes]:

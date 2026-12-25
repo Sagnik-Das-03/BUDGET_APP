@@ -34,10 +34,6 @@ class Settings(BaseSettings):
             env_file_encoding = "utf-8"
             extra = "ignore"
 
-    # Shared fallback only - a user with no service account key of their own
-    # (Settings -> Google Sheets sync -> upload credentials) uses this one.
-    # Not read anywhere else at request time once a user has their own.
-    google_service_account_key_path: str = ""
     sync_interval_seconds: int = 45
     # For the whole app, whatever the number of profiles: see app/sheets/adapter.py,
     # which keeps it between 10 and 100.
@@ -85,4 +81,3 @@ class Settings(BaseSettings):
 settings = Settings()
 if UNDER_TEST:  # not even from the shell's own environment
     settings.viewer_manifest_spreadsheet_id = ""
-    settings.google_service_account_key_path = ""

@@ -76,7 +76,7 @@ if not exist "%APK%" (
 )
 
 REM -r replaces the app and keeps its data. Never uninstall to get past an
-REM error: that erases the accounts and the Google key saved on the phone.
+REM error: that erases the accounts and the Google keys saved on the phone.
 echo.
 echo [3/3] Installing. Keep the phone unlocked, it may ask you to allow this...
 "%ADB%" -s "%PHONE%" install -r "%APK%"

@@ -14,9 +14,8 @@ from app.money import transfers
 from app.models import Transaction
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
-from app.sheets.adapter import GoogleSheetsService
 from app.sync.reports import apply_password_resets_from_backup
-from app.sync.scheduler import publish_viewer_manifest
+from app.sync.scheduler import phone_list_sheets, publish_viewer_manifest
 from app.security.user_registry import ADMIN_USERNAME, registry
 
 router = APIRouter(prefix="/api/users", tags=["users"])
@@ -386,9 +385,9 @@ def reset_passwords_from_sheets():
     the equivalent `reset-passwords` CLI command."""
     if not settings.viewer_manifest_spreadsheet_id:
         raise HTTPException(503, "VIEWER_MANIFEST_SPREADSHEET_ID is not set in .env - nothing to read resets from.")
-    if not settings.google_service_account_key_path:
-        raise HTTPException(503, "GOOGLE_SERVICE_ACCOUNT_KEY_PATH is not set in .env - can't read the backup.")
-    sheets = GoogleSheetsService(settings.google_service_account_key_path)
+    sheets = phone_list_sheets()
+    if sheets is None:
+        raise HTTPException(503, "The phone list Sheet has no writer key: upload one in Settings > Google Sheets sync.")
     reset = apply_password_resets_from_backup(sheets, settings.viewer_manifest_spreadsheet_id)
     if reset:
         publish_viewer_manifest()

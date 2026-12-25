@@ -102,6 +102,12 @@ def _phone_screen() -> None:
             print("SCREEN " + host.status_json(), flush=True)
 
 
+def readers(*profiles: str) -> dict:
+    """Reader keys, as the linked desktop sends them: made up, never Google's."""
+    key = json.dumps({"type": "service_account", "private_key": "made-up", "client_email": "reader@example.invalid"})
+    return {"list": key, "profiles": {name: key for name in profiles or ("Asha-HDFC", "Asha-SBI", "Ravi")}}
+
+
 def main(port: int, home: str) -> None:
     os.environ["BUDGET_TRACKER_HOME"] = home
     os.environ["READ_ONLY_MODE"] = "true"
@@ -113,8 +119,8 @@ def main(port: int, home: str) -> None:
     import server
     import viewers
     fake = FakeSheets(tabs())
-    viewers._google_key = "fake"
-    viewers._sheets_client = lambda: fake
+    viewers.GoogleSheetsService = lambda key_text: fake
+    viewers.Readers.take(readers())
     viewers.refresh_all()
     threading.Thread(target=_phone_screen, daemon=True).start()
     server.start_server(host="127.0.0.1", port=port)

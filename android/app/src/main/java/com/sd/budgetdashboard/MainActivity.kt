@@ -3,7 +3,6 @@ package com.sd.budgetdashboard
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Color
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -50,26 +49,8 @@ class MainActivity : FragmentActivity() {
     private val dashboard by lazy { Dashboard(this) }
     private var dashboardOpen by mutableStateOf(false)
 
-    // Registered on the activity, not in the UI: picking a file pauses it,
-    // which locks the screen and discards whatever was showing.
-    private val pickKey = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) lifecycleScope.launch {
-            message = withContext(Dispatchers.IO) { storeKey(uri) }
-        }
-    }
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
-    private fun storeKey(uri: Uri): String = try {
-        // A real key is about 2 KB; don't read someone's video into memory.
-        val text = contentResolver.openInputStream(uri)?.use { it.reader().buffered().readLimited(64 * 1024) }
-            ?: error("Couldn't open that file")
-        PyHost.start(this) // the process may have been restarted behind the picker
-        PyHost.setGoogleKey(this, text)
-        "Google key saved, encrypted. You can delete the original file now."
-    } catch (e: Exception) {
-        Log.w("MainActivity", "Key not stored: ${e.javaClass.simpleName}")
-        e.userMessage()
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -108,7 +89,6 @@ class MainActivity : FragmentActivity() {
                         onStart = { startServer() },
                         onStop = { ServerService.stop(this) },
                         onOpenDashboard = { dashboardOpen = true },
-                        onPickKey = { pickKey.launch(arrayOf("*/*")) },
                     )
                 }
             }
@@ -168,16 +148,5 @@ class MainActivity : FragmentActivity() {
                 .setAllowedAuthenticators(allowed)
                 .build(),
         )
-    }
-}
-
-private fun java.io.Reader.readLimited(max: Int): String {
-    val out = StringBuilder()
-    val buffer = CharArray(4096)
-    while (true) {
-        val n = read(buffer)
-        if (n < 0) return out.toString()
-        out.append(buffer, 0, n)
-        require(out.length <= max) { "That file isn't a Google service account key." }
     }
 }

@@ -163,23 +163,6 @@ export function Settings() {
     onSuccess: () => invalidate('syncConfig'),
   });
 
-  const uploadCredentials = useMutation({
-    mutationFn: (json: string) => api.uploadCredentials(json),
-    onSuccess: () => invalidate('syncConfig'),
-  });
-  const clearCredentials = useMutation({
-    mutationFn: () => api.clearCredentials(),
-    onSuccess: () => invalidate('syncConfig'),
-  });
-  const credentialsFileRef = useRef<HTMLInputElement>(null);
-  function onCredentialsFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = ''; // allow re-selecting the same file later
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => uploadCredentials.mutate(String(reader.result));
-    reader.readAsText(file);
-  }
 
   const [goalInput, setGoalInput] = useState('');
   useEffect(() => {
@@ -535,48 +518,40 @@ export function Settings() {
           <CardDescription className="space-y-0.5">
             <div>
               Credentials: {config.data?.credentials_configured
-                ? (config.data.has_own_credentials ? '✓ your own service account key' : '✓ using the shared default key')
-                : '✗ not configured — see docs/service_account_setup.md'}
+                ? '✓ this profile\'s own writer key'
+                : '✗ no writer key: this profile doesn\'t sync — see docs/service_account_setup.md'}
             </div>
             <div>Sync interval: every {config.data?.sync_interval_seconds}s</div>
             <div>
-              This is per-profile, not per-account - every profile needs its OWN spreadsheet ID and
-              (optionally) its own service account key below, even ones under the same account as this one.
+              This is per-profile, not per-account - every profile needs its OWN spreadsheet ID and its
+              own keys below, even ones under the same account as this one. There is no default key.
             </div>
           </CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-wrap items-center gap-2.5 border-b pb-4">
-          <Label className="text-sm">Service account key</Label>
-          <input
-            ref={credentialsFileRef} type="file" accept="application/json,.json" className="hidden"
-            onChange={onCredentialsFile}
-          />
-          <Button
-            variant="outline" size="sm" disabled={uploadCredentials.isPending}
-            onClick={() => credentialsFileRef.current?.click()}
-          >
-            {uploadCredentials.isPending ? 'Uploading…' : 'Choose file…'}
-          </Button>
-          {config.data?.has_own_credentials && (
-            <Button size="sm" variant="outline" disabled={clearCredentials.isPending} onClick={() => clearCredentials.mutate()}>
-              Revert to shared default
-            </Button>
-          )}
-          <span className="text-sm text-muted-foreground">
-            {config.data?.credentials_configured ? (
-              <>
-                Currently using: <span className="font-medium text-foreground">{config.data.credentials_client_email ?? '(unknown)'}</span>
-                {!config.data.has_own_credentials && ' (shared default)'}
-              </>
-            ) : 'Not configured'}
-          </span>
-          {uploadCredentials.isError && <span className="w-full text-sm text-destructive">{(uploadCredentials.error as Error).message}</span>}
-          <span className="w-full text-xs text-muted-foreground">
-            Upload the JSON key file downloaded from Google Cloud Console for this profile's own service
-            account - leave unset to use the shared default from .env instead. See
-            docs/service_account_setup.md for creating one.
-          </span>
-        </CardContent>
+        <KeyRow
+          label="Writer key" email={config.data?.credentials_client_email ?? null}
+          upload={api.uploadCredentials} clear={api.clearCredentials}
+          help="This profile's own service account key, with Editor access to its Sheet: the desktop syncs with it."
+        />
+        <KeyRow
+          label="Reader key" email={config.data?.reader_client_email ?? null}
+          upload={api.uploadReaderCredentials} clear={api.clearReaderCredentials}
+          help="A second service account with Viewer access to this profile's Sheet. The linked phone gets it and reads the Sheet with it."
+        />
+        {config.data?.phone_list?.configured && (
+          <>
+            <KeyRow
+              label="Phone list writer" email={config.data.phone_list.writer_client_email}
+              upload={(json) => api.uploadPhoneListCredentials('writer', json)} clear={() => api.clearPhoneListCredentials('writer')}
+              help="For the one Sheet that lists the profiles for the phone (VIEWER_MANIFEST_SPREADSHEET_ID), with Editor access. Used for nothing else."
+            />
+            <KeyRow
+              label="Phone list reader" email={config.data.phone_list.reader_client_email}
+              upload={(json) => api.uploadPhoneListCredentials('reader', json)} clear={() => api.clearPhoneListCredentials('reader')}
+              help="Viewer access to that Sheet. The linked phone gets it to learn which profiles there are."
+            />
+          </>
+        )}
         <CardContent className="flex flex-wrap items-center gap-2.5 border-b pb-4">
           <Label htmlFor="spreadsheet-id-input" className="text-sm">Spreadsheet ID</Label>
           <Input
@@ -1039,5 +1014,45 @@ export function Settings() {
 
       {confirmDialog}
     </div>
+  );
+}
+
+/** One Google key: upload a downloaded JSON key file, or remove it. Shows whose it is. */
+function KeyRow({ label, email, upload, clear, help }: {
+  label: string;
+  email: string | null;
+  upload: (json: string) => Promise<unknown>;
+  clear: () => Promise<unknown>;
+  help: string;
+}) {
+  const queryClient = useQueryClient();
+  const done = () => queryClient.invalidateQueries({ queryKey: ['syncConfig'] });
+  const save = useMutation({ mutationFn: upload, onSuccess: done });
+  const remove = useMutation({ mutationFn: clear, onSuccess: done });
+  const fileRef = useRef<HTMLInputElement>(null);
+  function onFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // allow re-selecting the same file later
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => save.mutate(String(reader.result));
+    reader.readAsText(file);
+  }
+  return (
+    <CardContent className="flex flex-wrap items-center gap-2.5 border-b pb-4">
+      <Label className="text-sm">{label}</Label>
+      <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={onFile} />
+      <Button variant="outline" size="sm" disabled={save.isPending} onClick={() => fileRef.current?.click()}>
+        {save.isPending ? 'Uploading…' : email ? 'Replace…' : 'Choose file…'}
+      </Button>
+      {email && (
+        <Button size="sm" variant="outline" disabled={remove.isPending} onClick={() => remove.mutate()}>Remove</Button>
+      )}
+      <span className="text-sm text-muted-foreground">
+        {email ? <>Using: <span className="font-medium text-foreground">{email}</span></> : 'None'}
+      </span>
+      {save.isError && <span className="w-full text-sm text-destructive">{(save.error as Error).message}</span>}
+      <span className="w-full text-xs text-muted-foreground">{help}</span>
+    </CardContent>
   );
 }

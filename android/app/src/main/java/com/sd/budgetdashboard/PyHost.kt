@@ -55,36 +55,21 @@ object PyHost {
             Python.start(AndroidPlatform(context.applicationContext))
         }
         if (!keyHandedOver) {
-            KeyVault.load(context, KeyVault.GOOGLE)?.let { module("viewers").callAttr("set_google_key", it) }
+            KeyVault.delete(context, KeyVault.GOOGLE) // one key for every Sheet: gone, each Sheet has its own now
+            KeyVault.load(context, KeyVault.READERS)?.let { module("viewers").callAttr("load_readers", it) }
             keyHandedOver = true
         }
     }
 
     private fun module(name: String): PyObject = Python.getInstance().getModule(name)
 
-    /**
-     * Earlier versions kept a plain copy of the Google key in a folder
-     * Chaquopy wipes when an updated app first starts Python. Rescue it
-     * before that happens, straight into the vault.
-     */
+    /** Earlier versions kept a plain copy of a Google key here: never used now, so deleted. */
     private fun adoptOldFiles(context: Context) {
-        val old = File(context.filesDir, "chaquopy/AssetFinder/app")
         try {
-            val key = File(old, "dashboard_credentials.json")
-            if (key.exists()) {
-                if (!KeyVault.exists(context, KeyVault.GOOGLE)) KeyVault.save(context, KeyVault.GOOGLE, key.readText())
-                key.delete()
-            }
+            File(context.filesDir, "chaquopy/AssetFinder/app/dashboard_credentials.json").delete()
         } catch (e: Exception) {
-            Log.e("PyHost", "Couldn't carry over the previous version's files", e)
+            Log.e("PyHost", "Couldn't delete the previous version's key file", e)
         }
-    }
-
-
-    /** Checks the file first: a wrong one throws and leaves the stored key alone. */
-    fun setGoogleKey(context: Context, text: String) {
-        module("viewers").callAttr("set_google_key", text)
-        KeyVault.save(context, KeyVault.GOOGLE, text)
     }
 
     /** Blocks until stopServer(). */

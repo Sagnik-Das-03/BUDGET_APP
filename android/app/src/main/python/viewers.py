@@ -58,10 +58,13 @@ from app.security.user_registry import ADMIN_USERNAME, registry
 logger = logging.getLogger("budget_dashboard.viewers")
 
 
-# The read-only Google key, in memory only. On disk it exists solely as
-# KeyVault.kt's copy, encrypted by the phone's own keystore; Kotlin hands it
-# over each time the process starts.
-_google_key: Optional[str] = None
+# The read-only Google keys, one per Sheet, all from the linked desktop
+# (app/security/keys.py there): "list" for the phone list Sheet, and each
+# profile's own by name. There is no default key. In memory only; on disk
+# they exist solely as KeyVault.kt's copy, encrypted by the phone's own
+# keystore, and Kotlin hands them over each time the process starts.
+_readers: dict = {"list": None, "profiles": {}}
+_save_readers = None  # link_glue.py: keeps them in the KeyVault
 
 # One pull or rebuild at a time, whoever asked: the timer, or a button.
 _refresh_lock = threading.Lock()
@@ -230,23 +233,47 @@ def _db_file_for(name: str) -> str:
     return f"viewer_{name}.db"
 
 
-def set_google_key(text: str) -> str:
-    """Returns the key's account email; raises ValueError if it isn't a
-    service account key, so a wrong file is refused before it's stored."""
-    global _google_key
+def _is_key(text) -> bool:
     try:
         info = json.loads(text)
-        email = info["client_email"]
-        if info["type"] != "service_account" or not info["private_key"]:
-            raise KeyError
+        return info["type"] == "service_account" and bool(info["private_key"]) and bool(info["client_email"])
     except (ValueError, KeyError, TypeError):
-        raise ValueError("That file isn't a Google service account key.") from None
-    _google_key = text
-    return email
+        return False
 
 
-def _sheets_client() -> Optional[GoogleSheetsService]:
-    return GoogleSheetsService(key_text=_google_key) if _google_key else None
+class Readers:
+    """What the desktop link (app/phone_link/host.py) hands the keys to."""
+
+    @staticmethod
+    def take(readers: dict) -> None:
+        """Keeps the ones that are service account keys; a wrong one is left out."""
+        global _readers
+        profiles = readers.get("profiles") if isinstance(readers.get("profiles"), dict) else {}
+        kept = {"list": readers.get("list") if _is_key(readers.get("list")) else None,
+                "profiles": {name: text for name, text in profiles.items() if isinstance(name, str) and _is_key(text)}}
+        if kept != _readers:
+            _readers = kept
+            if _save_readers:
+                _save_readers(json.dumps(kept))
+
+    @staticmethod
+    def hash() -> str:
+        from app.phone_link import wire
+        return wire.readers_hash(_readers)
+
+
+def load_readers(text: str) -> None:
+    """Kotlin, at start: the keys kept in the KeyVault."""
+    try:
+        Readers.take(json.loads(text))
+    except (ValueError, AttributeError):
+        logger.warning("The stored reader keys couldn't be read")
+
+
+def _sheets_client(name: Optional[str] = None) -> Optional[GoogleSheetsService]:
+    """The phone list's reader, or the named profile's own."""
+    text = _readers["list"] if name is None else _readers["profiles"].get(name)
+    return GoogleSheetsService(key_text=text) if text else None
 
 
 def list_viewers() -> list[str]:
@@ -270,7 +297,7 @@ def status_json() -> str:
             pass  # mid-rebuild: the file is being replaced
         profiles.append({"name": name, "account": users[name].get("account") or "", "transactions": count,
                          "bytes": db_file_size(users[name]["db_file"])})
-    return json.dumps({**_status, "has_key": _google_key is not None, "profiles": profiles})
+    return json.dumps({**_status, "has_key": _readers["list"] is not None, "profiles": profiles})
 
 
 def _registry_from_manifest(rows: list[list[str]], admin_hash: str) -> dict:
@@ -390,9 +417,9 @@ def refresh_viewer_data(name: str) -> None:
     spreadsheet_id = (registry.get_user(name) or {}).get("spreadsheet_id")
     if not spreadsheet_id:
         raise ValueError(f"Unknown viewer {name!r} - call refresh_manifest() first")
-    sheets = _sheets_client()
+    sheets = _sheets_client(name)
     if sheets is None:
-        return
+        raise NoReaderKey(name)
     db_file = _db_file_for(name)
     create_empty_db(db_file)  # idempotent - safe even if this viewer already has one
     raw_rows = sheets.get_rows(spreadsheet_id, "Transactions")
@@ -453,21 +480,30 @@ def get_request_session(name: str):
         session.close()
 
 
+class NoReaderKey(Exception):
+    pass
+
+
 def _pull_everyone() -> None:
-    failed = []
+    failed, no_key = [], []
     for name in list_viewers():
         try:
             refresh_viewer_data(name)
+        except NoReaderKey:
+            no_key.append(name)
         except Exception:
             logger.exception("Failed to refresh viewer %r", name)
             failed.append(name)
-    _status["error"] = f"Couldn't read: {', '.join(failed)}" if failed else ""
+    errors = ([f"Couldn't read: {', '.join(failed)}"] if failed else []) + \
+        ([f"No reader key for {', '.join(no_key)}: add one in that profile's Settings on the desktop."] if no_key else [])
+    _status["error"] = " ".join(errors)
+    failed += no_key
     if len(failed) < len(list_viewers()):
         _status["last_refresh"] = time.time()
 
 
-_NO_KEY = "No Google key yet - add one under Security."
-_NO_SHEET = "Couldn't reach Google Sheets - check the connection and the Google key."
+_NO_KEY = "No Google keys yet - link this phone to the desktop to get them."
+_NO_SHEET = "Couldn't reach Google Sheets - check the connection and the phone list's reader key."
 _EMPTY = "The desktop published no profiles - kept the ones here. Open the desktop app to publish them again."
 
 
@@ -483,7 +519,7 @@ def refresh_all() -> None:
     with _refresh_lock:
         _status["busy"] = "refresh"
         try:
-            if _google_key is None:
+            if _readers["list"] is None:
                 _status["error"] = _NO_KEY
                 return
             try:
@@ -502,13 +538,13 @@ def refresh_all() -> None:
 
 def rebuild_all() -> None:
     """Throws away every pulled profile and reads it all from the Sheets
-    again. Only copies are lost: nothing is ever edited here. The Google key and
+    again. Only copies are lost: nothing is ever edited here. The Google keys and
     browser logins stay. The Sheet is read FIRST, so
     with no connection this changes nothing and says why."""
     with _refresh_lock:
         _status["busy"] = "rebuild"
         try:
-            if _google_key is None:
+            if _readers["list"] is None:
                 raise RuntimeError(_NO_KEY)
             if not refresh_manifest():
                 raise RuntimeError(_NO_SHEET + " Nothing was deleted.")

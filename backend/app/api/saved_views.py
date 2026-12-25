@@ -47,7 +47,7 @@ def delete_view(view_id: int, session: Session = Depends(get_session)):
     # tab behind, a cosmetic issue not worth failing/retrying this delete over.
     if sheet_gid is not None:
         try:
-            path = scheduler.credentials_path_or_default()
+            path = scheduler.own_key_path()
             spreadsheet_id = scheduler.get_spreadsheet_id()
             if path and spreadsheet_id:
                 GoogleSheetsService(path).delete_sheet(spreadsheet_id, sheet_gid)
