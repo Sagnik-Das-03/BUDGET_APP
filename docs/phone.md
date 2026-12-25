@@ -263,7 +263,7 @@ branch inside the application code itself:
   process-wide in `app/sheets/adapter.py` regardless of how many viewers are
   refreshing.
 - **One login, no LAN password.** Every browser, the phone's own app
-  included, logs in with its account (or a profile's own password) before
+  included, logs in with its account before
   any `/api/` call gets through: `app/security/one_login.py`, the same gate
   the desktop puts in front of other devices. An account or profile without
   a password of its own, or with the setup password, isn't let in. Wrong

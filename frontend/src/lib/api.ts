@@ -260,14 +260,6 @@ export const api = {
   // ---------- users ----------
   listUsers: () => request<AppUser[]>('/api/users'),
   getUserStats: () => request<UserStats>('/api/users/stats'),
-  createUser: (opts: { username: string; password: string; seedDemoData?: boolean; adminPassword?: string }) =>
-    request<AppUser>('/api/users', {
-      method: 'POST',
-      body: JSON.stringify({
-        username: opts.username, password: opts.password,
-        seed_demo_data: opts.seedDemoData ?? false, admin_password: opts.adminPassword || null,
-      }),
-    }),
   activateUser: async (username: string, password?: string) => {
     const user = await request<AppUser>(`/api/users/${encodeURIComponent(username)}/activate`, {
       method: 'POST', body: JSON.stringify({ password: password || null }),
@@ -374,13 +366,6 @@ export const api = {
   setUserPassword: (username: string, newPassword: string, oldPassword?: string) =>
     request<{ updated: boolean }>(`/api/users/${encodeURIComponent(username)}/set_password`, {
       method: 'POST', body: JSON.stringify({ new_password: newPassword, old_password: oldPassword || null }),
-    }),
-  // Admin's reset for a user who forgot their own password - unlike
-  // setUserPassword, this needs the ADMIN account's password, not the
-  // target user's old one.
-  clearUserPassword: (username: string, adminPassword?: string) =>
-    request<{ updated: boolean }>(`/api/users/${encodeURIComponent(username)}/clear_password`, {
-      method: 'POST', body: JSON.stringify({ admin_password: adminPassword || null }),
     }),
 
   // ---------- appearance ----------

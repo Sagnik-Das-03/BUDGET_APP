@@ -1,4 +1,3 @@
-import uuid
 from typing import Optional
 
 from fastapi import APIRouter, Body, Cookie, HTTPException, Request, Response
@@ -7,12 +6,9 @@ from sqlalchemy import func, select
 
 from app.security import one_login
 from app.security.account_session import TOKEN_TTL_SECONDS, verify_token
-from app.core.db import create_empty_db, db_file_size, delete_db_file, session_for, switch_active_db
-from app.imports.demo_data import seed_demo_data
+from app.core.db import db_file_size, delete_db_file, session_for, switch_active_db
 from app.money import transfers
 from app.models import Transaction
-from app.repositories.accounts import AccountRepository
-from app.repositories.categories import CategoryRepository
 from app.security.user_registry import ADMIN_USERNAME, registry
 
 router = APIRouter(prefix="/api/users", tags=["users"])
@@ -36,16 +32,6 @@ class UserOut(BaseModel):
     # Set here so the frontend never compares usernames to "admin" itself.
     is_admin: bool = False
 
-
-class CreateUserIn(BaseModel):
-    username: str = Field(min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$")
-    password: str = Field(min_length=4, max_length=128)
-    seed_demo_data: bool = False
-    # Only required/checked once an "admin" user exists AND has a password of
-    # its own set - see _require_admin(). Bootstrapping a fresh install (no
-    # admin yet, or an admin with no password configured) stays open, the
-    # same "not locked until deliberately configured" rule as user passwords.
-    admin_password: Optional[str] = None
 
 
 class ActivateIn(BaseModel):
@@ -177,40 +163,6 @@ def user_stats():
     )
 
 
-@router.post("", response_model=UserOut)
-def create_user(payload: CreateUserIn):
-    _require_admin(payload.admin_password)
-    if registry.exists(payload.username):
-        raise HTTPException(409, f"User {payload.username!r} already exists")
-
-    # Opaque, never derived from the username - renaming a user (see
-    # rename_user below) only ever touches the registry's display name,
-    # never a file on disk, and a username collision after a rename/delete
-    # can never collide with an old file left over from a different user.
-    db_file = f"{uuid.uuid4().hex}.db"
-    # Seeded via a throwaway engine bound to the new file - this must NOT
-    # touch the currently active user's engine/session, since creating a
-    # user is not the same as switching into it.
-    create_empty_db(db_file)
-    with session_for(db_file) as session:
-        try:
-            CategoryRepository(session).ensure_defaults()
-            AccountRepository(session).ensure_default()
-            if payload.seed_demo_data:
-                seed_demo_data(session)
-            session.commit()
-        except Exception:
-            session.rollback()
-            raise
-
-    registry.add_user(payload.username, db_file, payload.password)
-    return UserOut(
-        username=payload.username, is_active=registry.get_active() == payload.username,
-        db_size_bytes=db_file_size(db_file), has_password=True,
-        is_admin=payload.username == ADMIN_USERNAME,
-    )
-
-
 @router.post("/{username}/activate", response_model=UserOut)
 def activate_user(
     username: str, request: Request, response: Response, payload: ActivateIn = ActivateIn(),
@@ -232,6 +184,9 @@ def activate_user(
     if owning_account:
         if verify_token(account_session) != owning_account:
             raise HTTPException(403, f"Log in to account {owning_account!r} first")
+    elif username != ADMIN_USERNAME:
+        # Every profile is in an account now; only admin has a password of its own.
+        raise HTTPException(409, f"{username} isn't in an account, so it can't be opened.")
     else:
         if one_login.other_device() and not one_login.fit_for_other_devices(
                 (registry.get_user(username) or {}).get("password_hash"), payload.password or ""):
@@ -269,8 +224,9 @@ def activate_user(
 
 @router.post("/{username}/set_password")
 def set_password(username: str, payload: SetPasswordIn):
-    if not registry.exists(username):
-        raise HTTPException(404, f"User {username!r} not found")
+    """admin's own password: a profile logs in with its account's."""
+    if username != ADMIN_USERNAME:
+        raise HTTPException(409, "A profile uses its account's password: change it on Account settings.")
     old = payload.old_password or ""
     typed_password_ok(username, (registry.get_user(username) or {}).get("password_hash"), old,
                       lambda: registry.verify_password(username, old), wrong="Incorrect current password")
@@ -302,6 +258,9 @@ def rename_user(username: str, payload: RenameUserIn, account_session: Optional[
     if owning_account:
         if verify_token(account_session) != owning_account:
             raise HTTPException(403, f"Log in to account {owning_account!r} first")
+    elif username != ADMIN_USERNAME:
+        # Every profile is in an account now; only admin has a password of its own.
+        raise HTTPException(409, f"{username} isn't in an account, so it can't be opened.")
     else:
         _require_admin(payload.admin_password)
 
@@ -329,18 +288,6 @@ def set_tags(username: str, payload: SetTagsIn, account_session: Optional[str] =
         raise HTTPException(403, "Only the account a profile belongs to can change its tags.")
     registry.set_tags(username, payload.tags)
     return {"tags": registry.get_user(username).get("tags", [])}
-
-
-@router.post("/{username}/clear_password")
-def clear_password(username: str, admin_password: Optional[str] = Body(default=None, embed=True)):
-    """Admin's password-RESET for a user who forgot theirs - gated by the
-    admin account's own password (same check as create/delete), not by
-    knowing the target user's old password like set_password requires."""
-    _require_admin(admin_password)
-    if not registry.exists(username):
-        raise HTTPException(404, f"User {username!r} not found")
-    registry.clear_password(username)
-    return {"updated": True}
 
 
 @router.delete("/{username}")

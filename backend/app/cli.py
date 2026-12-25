@@ -10,7 +10,7 @@ from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
 from app.repositories.transactions import TransactionRepository
 from app.sync import scheduler
-from app.security.user_registry import registry
+from app.security.user_registry import ADMIN_USERNAME, registry
 from app.core.utils import period_key_for
 
 app = typer.Typer(help="Budget Tracker CLI")
@@ -90,18 +90,16 @@ def sync_now():
 
 
 @app.command("reset-password")
-def reset_password(name: str = typer.Argument(..., help="The account, profile or admin to give a new password"),
-                   profile: bool = typer.Option(False, "--profile", help="A profile, where an account has the same name")):
+def reset_password(name: str = typer.Argument(..., help="The account, or admin, to give a new password")):
     """Sets a new password for a forgotten one, admin's included, without the
     old one. Run on this computer: being able to run it is the check. The
     new password is asked for twice, never shown, and never in the command
-    line (so not in the shell history)."""
-    is_account = registry.get_account(name) is not None and not profile
-    if not is_account and not registry.exists(name):
-        typer.echo(f"No account or profile is called {name!r}.")
-        raise typer.Exit(1)
-    if not is_account and registry.account_for_tenant(name):
-        typer.echo(f"{name!r} logs in with its account's password: reset {registry.account_for_tenant(name)!r} instead.")
+    line (so not in the shell history). A profile logs in with its account's."""
+    is_account = registry.get_account(name) is not None
+    if not is_account and name != ADMIN_USERNAME:
+        owner = registry.account_for_tenant(name)
+        typer.echo(f"{name!r} logs in with its account's password: reset {owner!r} instead." if owner
+                   else f"No account is called {name!r}.")
         raise typer.Exit(1)
     password = typer.prompt("New password", hide_input=True, confirmation_prompt=True)
     if len(password) < 4:
@@ -111,7 +109,7 @@ def reset_password(name: str = typer.Argument(..., help="The account, profile or
         registry.set_account_password(name, password)
     else:
         registry.set_password(name, password)
-    typer.echo(f"New password set for {'account' if is_account else 'profile'} {name!r}.")
+    typer.echo(f"New password set for {'account' if is_account else 'admin'} {name!r}.")
 
 
 @app.command("import-legacy")
