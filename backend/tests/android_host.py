@@ -14,7 +14,6 @@ from datetime import date, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-MANIFEST = "manifest"
 
 
 def _transactions(seed: int) -> list[list[str]]:
@@ -41,21 +40,8 @@ def _txn_id(i: int) -> str:
     return f"TXN-{d.year}-{i + 1:06d}"
 
 
-def tabs(with_accounts: bool = True) -> dict:
-    from app.security.user_registry import _hash_password
-    asha, ravi, admin = (_hash_password(p) for p in ("asha-pw", "ravi-pw", "admin-pw"))
-    viewers = [["Name", "Spreadsheet ID", "Password Hash", "Account"],
-               ["Asha-HDFC", "s1", asha, "Asha"], ["Asha-SBI", "s2", asha, "Asha"], ["Ravi", "s3", ravi]]
-    if not with_accounts:
-        viewers = [row[:3] for row in viewers]
+def tabs() -> dict:
     return {
-        (MANIFEST, "Viewers"): viewers,
-        # What the desktop picked for each profile in Settings; Ravi's row is
-        # from an older desktop, without those columns.
-        (MANIFEST, "Registry Backup"): [["Username", "DB File", "Password Hash", "Spreadsheet ID", "Color", "Tags"],
-                                        ["admin", "admin.db", admin, ""],
-                                        ["Asha-HDFC", "a1.db", "", "s1", "#9b59b6", '["family", "salary"]'],
-                                        ["Asha-SBI", "a2.db", "", "s2", "", ""], ["Ravi", "r.db", "", "s3"]],
         **{(f"s{i}", "Transactions"): _transactions(i) for i in (1, 2, 3)},
         # Asha chose dollars for one profile, chart colours, a balance and a
         # transfer to her other profile; the others' desktop is older and says nothing.
@@ -102,16 +88,29 @@ def _phone_screen() -> None:
             print("SCREEN " + host.status_json(), flush=True)
 
 
-def readers(*profiles: str) -> dict:
-    """Reader keys, as the linked desktop sends them: made up, never Google's."""
+def registry(*accounts: str) -> dict:
+    """The profile list, as the linked desktop sends it for the phone's
+    accounts (app/security/keys.py's for_phone): with the colour and tags
+    picked in Settings for one of them."""
+    from app.security.user_registry import _hash_password
+    accounts = accounts or ("Asha", "Ravi")
+    profiles = [{"username": "Asha-HDFC", "spreadsheet_id": "s1", "account": "Asha", "color": "#9b59b6", "tags": ["family", "salary"]},
+                {"username": "Asha-SBI", "spreadsheet_id": "s2", "account": "Asha", "color": "", "tags": []},
+                {"username": "Ravi", "spreadsheet_id": "s3", "account": "Ravi", "color": "", "tags": []}]
+    return {"accounts": [{"username": a, "password_hash": _hash_password(f"{a.lower()}-pw")} for a in accounts],
+            "profiles": [p for p in profiles if p["account"] in accounts]}
+
+
+def readers(*profiles: str, accounts: tuple = ()) -> dict:
+    """What the linked desktop sends: the profile list and reader keys, made
+    up, never Google's."""
     key = json.dumps({"type": "service_account", "private_key": "made-up", "client_email": "reader@example.invalid"})
-    return {"list": key, "profiles": {name: key for name in profiles or ("Asha-HDFC", "Asha-SBI", "Ravi")}}
+    return {"registry": registry(*accounts), "profiles": {name: key for name in profiles or ("Asha-HDFC", "Asha-SBI", "Ravi")}}
 
 
 def main(port: int, home: str) -> None:
     os.environ["BUDGET_TRACKER_HOME"] = home
     os.environ["READ_ONLY_MODE"] = "true"
-    os.environ["VIEWER_MANIFEST_SPREADSHEET_ID"] = MANIFEST
     os.environ["BUDGET_TRACKER_FRONTEND_DIST"] = str(ROOT / "frontend" / "dist")
     # backend/app first: the phone's folder holds its own (possibly older) copy.
     sys.path[:0] = [str(ROOT / "backend"), str(ROOT / "android" / "app" / "src" / "main" / "python")]

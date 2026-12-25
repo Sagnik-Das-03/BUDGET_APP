@@ -51,8 +51,17 @@ function Linked({ data }: { data: PhoneInbox }) {
   const search = useInboxAction(api.phoneSearch);
   const stop = useInboxAction(api.phoneStop);
   const unlink = useInboxAction(api.phoneUnlink);
+  const addMine = useInboxAction(api.phoneAddMyAccount);
+  const removeMine = useInboxAction(api.phoneRemoveMyAccount);
   const { confirm, dialog } = useConfirmDialog();
-  const error = search.error ?? unlink.error;
+  const error = search.error ?? unlink.error ?? addMine.error ?? removeMine.error;
+
+  async function askRemoveMine() {
+    const yes = await confirm('Your profiles and their keys leave the phone the next time it connects. Other accounts on it stay.', {
+      title: `Take your account off ${data.phone}?`, confirmLabel: 'Take it off',
+    });
+    if (yes) removeMine.mutate();
+  }
 
   async function askUnlink() {
     const yes = await confirm("It can't send anything here until you link it again. What already arrived stays.", {
@@ -72,11 +81,27 @@ function Linked({ data }: { data: PhoneInbox }) {
               : data.looking ? PROBLEM[data.error] ?? 'Looking for it…'
               : 'Not looking. Press the button here and on the phone when you want to send something.'}
           </p>
+          {data.on_phone ? (
+            <p className="text-sm text-muted-foreground">
+              Your account is on this phone.{' '}
+              {data.not_on_phone.length > 0 && (
+                <span className="text-foreground">
+                  {data.not_on_phone.length === 1 ? '1 new profile isn\'t' : `${data.not_on_phone.length} new profiles aren't`} on
+                  it yet ({data.not_on_phone.join(', ')}): connect the phone to send {data.not_on_phone.length === 1 ? 'it' : 'them'}.
+                </span>
+              )}
+            </p>
+          ) : (
+            <p className="text-sm text-muted-foreground">Your account isn't on this phone: it shows none of your profiles.</p>
+          )}
           {error && <p className="text-sm text-destructive">{(error as Error).message}</p>}
         </div>
         {data.looking
           ? <Button variant="outline" onClick={() => stop.mutate()}>Stop</Button>
           : <Button disabled={search.isPending} onClick={() => search.mutate()}><Search className="size-4" /> Look for phone</Button>}
+        {data.on_phone
+          ? <Button variant="ghost" disabled={removeMine.isPending} onClick={askRemoveMine}>Take my account off</Button>
+          : <Button variant="outline" disabled={addMine.isPending} onClick={() => addMine.mutate()}>Add my account to this phone</Button>}
         <Button variant="ghost" className="text-destructive" disabled={unlink.isPending} onClick={askUnlink}>Unlink</Button>
       </CardContent>
       {dialog}

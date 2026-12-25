@@ -1,7 +1,8 @@
 # Plan: a phone sees only its own accounts
 
-**Status: planned, not built (December 2026).** Decided with the owner;
-see *Decided* at the end.
+**Status: PR 1 (the account in the link, scoped profiles and keys) built;
+PR 2 and PR 3 planned (December 2026).** Decided with the owner; see
+*Decided* at the end.
 
 ## Why
 

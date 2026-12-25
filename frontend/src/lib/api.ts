@@ -512,6 +512,8 @@ export const api = {
   phoneLinkQrConfirm: (code: string) =>
     request<PhoneInbox>('/api/phone_inbox/link/qr/confirm', { method: 'POST', body: JSON.stringify({ code }) }),
   phoneUnlink: () => request<PhoneInbox>('/api/phone_inbox/unlink', { method: 'POST' }),
+  phoneAddMyAccount: () => request<PhoneInbox>('/api/phone_inbox/link/account', { method: 'POST' }),
+  phoneRemoveMyAccount: () => request<PhoneInbox>('/api/phone_inbox/link/account', { method: 'DELETE' }),
   phoneImportFile: (file: File) => {
     const body = new FormData();
     body.append('file', file);

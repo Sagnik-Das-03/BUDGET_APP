@@ -148,8 +148,8 @@ def test_admin_and_docs_are_off_on_the_phone(base):
 
 
 def test_settings_picked_on_the_desktop_reach_the_phone(base):
-    """Through the Sheets: the profile colour and tags (Registry Backup), and
-    the chart colours, balances, transfers and dismissed alerts (Config)."""
+    """The profile colour and tags (through the link), and, through the
+    Sheets, the chart colours, balances, transfers and dismissed alerts (Config)."""
     asha = Browser(base)
     asha.log_in("Asha", "asha-pw", "Asha-HDFC")
     profiles = {p["name"]: p for p in asha.get("/api/account_view?range=all_time")[1]["profiles"]}
@@ -228,25 +228,29 @@ def test_trash_comes_from_the_sheet(base):
     assert len(b.get("/api/transactions/trash")[1]) == 1
 
 
-_MANIFEST_CHECK = """
+_LINK_LIST_CHECK = """
 import os, sys
 sys.path[:0] = [r"{root}/backend", r"{root}/android/app/src/main/python"]
-os.environ.update(BUDGET_TRACKER_HOME=r"{home}", READ_ONLY_MODE="true", VIEWER_MANIFEST_SPREADSHEET_ID="m")
+os.environ.update(BUDGET_TRACKER_HOME=r"{home}", READ_ONLY_MODE="true")
 import viewers
-build = viewers._registry_from_manifest
-def users(rows): return {{u["username"]: u for u in build(rows, "")["users"]}}
+build = viewers._registry_from_link
+def users(listed): return {{u["username"]: u for u in build(listed)["users"]}}
+acct = [{{"username": "Sam", "password_hash": "h"}}]
 
-# An older desktop's manifest has no Account column: every profile still gets a login.
-old = build([["Name", "Spreadsheet ID", "Password Hash"], ["Ravi", "s", "h"]], "")
-assert old["accounts"] == [{{"username": "Ravi", "password_hash": "h"}}] and old["active"] is None
+# Only profiles of an account that came with the list: nothing else gets a login.
+u = users({{"accounts": acct, "profiles": [{{"username": "Sam-SBI", "spreadsheet_id": "s", "account": "Sam"}},
+                                         {{"username": "Other", "spreadsheet_id": "s", "account": "Ravi"}}]}})
+assert list(u) == ["admin", "Sam-SBI"] and u["Sam-SBI"]["account"] == "Sam"
+assert build({{"accounts": acct, "profiles": []}})["accounts"] == acct
 
-# A standalone profile must not be opened by a same-named account's password.
-u = users([[], ["Sam", "s1", "own"], ["Sam-SBI", "s2", "acct", "Sam"]])
-assert "account" not in u["Sam"] and u["Sam"]["password_hash"] == "own" and u["Sam-SBI"]["account"] == "Sam"
+# Names become file names, and "admin" is never a sent profile, nor has a password here.
+assert list(users({{"accounts": acct, "profiles": [{{"username": n, "spreadsheet_id": "s", "account": "Sam"}} for n in ("../evil", "admin")]}})) == ["admin"]
+assert "password_hash" not in users({{}})["admin"]
 
-# Names become file names, and "admin" is never a published profile.
-assert list(users([[], ["../evil", "s", ""], ["admin", "s", ""]])) == ["admin"]
-assert "password_hash" not in users([[]])["admin"]
+# A colour must be a colour and tags a list of text.
+u = users({{"accounts": acct, "profiles": [{{"username": "Sam-SBI", "spreadsheet_id": "s", "account": "Sam",
+                                           "color": "red;", "tags": "x"}}]}})
+assert "color" not in u["Sam-SBI"] and "tags" not in u["Sam-SBI"]
 
 # A transfer comes with what it counted as before, so Savings stays savings on
 # the phone; an older desktop's tab has no such column.
@@ -264,14 +268,14 @@ with session_for("links.db") as s:
 _REBUILD_CHECK = """
 import json, os, sys, threading, time, urllib.request
 sys.path[:0] = [r"{root}/backend", r"{root}/android/app/src/main/python"]
-os.environ.update(BUDGET_TRACKER_HOME=r"{home}", READ_ONLY_MODE="true", VIEWER_MANIFEST_SPREADSHEET_ID="manifest")
+os.environ.update(BUDGET_TRACKER_HOME=r"{home}", READ_ONLY_MODE="true")
 sys.dont_write_bytecode = True
 import server, viewers
 from tests.android_host import FakeSheets, readers, tabs
 def status(): return json.loads(viewers.status_json())
 
 viewers.refresh_all()
-assert "No Google keys" in status()["error"] and not status()["has_key"]
+assert "link this phone" in status()["error"] and not status()["has_key"]
 fake = FakeSheets(tabs())
 viewers.GoogleSheetsService = lambda key_text: fake
 # A wrong key is left out; a profile without its own reader isn't read.
@@ -295,17 +299,23 @@ else: raise AssertionError("rebuilt while offline")
 assert [p["transactions"] for p in status()["profiles"]] == counts
 fake.get_rows = real
 
-# The desktop publishing an empty list (once: a test with its throwaway
-# registry) keeps the profiles here, says so, and deletes nothing.
-viewers_tab = fake.data[("manifest", "Viewers")]
-fake.data[("manifest", "Viewers")] = viewers_tab[:1]
+# Keys saved by the version before (no list in them) still refresh what's here.
+viewers.load_readers(json.dumps({{"list": None, "profiles": readers()["profiles"]}}))
+fake.data[("s3", "Transactions")].append(fake.data[("s3", "Transactions")][1][:])
+fake.data[("s3", "Transactions")][-1][0] = "TXN-NEW-000001"
 viewers.refresh_all()
-assert [p["transactions"] for p in status()["profiles"]] == counts and "published no profiles" in status()["error"]
-try: viewers.rebuild_all()
-except RuntimeError as e: assert "published no profiles" in str(e)
-else: raise AssertionError("rebuilt from an empty list")
+assert [p["transactions"] for p in status()["profiles"]] == [59, 59, 60] and "link this phone" in status()["error"]
+del fake.data[("s3", "Transactions")][-1]
+viewers.Readers.take(readers())
+viewers.rebuild_all()
 assert [p["transactions"] for p in status()["profiles"]] == counts
-fake.data[("manifest", "Viewers")] = viewers_tab
+
+# Taking an account off the phone takes its profiles off at once.
+viewers.Readers.take(readers("Asha-HDFC", "Asha-SBI", accounts=("Asha",)))
+assert [p["name"] for p in status()["profiles"]] == ["Asha-HDFC", "Asha-SBI"]
+viewers.Readers.take(readers())
+viewers.refresh_all()
+assert [p["transactions"] for p in status()["profiles"]] == counts
 
 # Online: local leftovers go, the Sheet's rows come back.
 stray = viewers.BASE_DIR / "data" / "viewer_Gone.db"; stray.write_bytes(b"x")
@@ -344,6 +354,6 @@ def test_rebuild_and_stop(tmp_path):
     assert done.returncode == 0, done.stderr
 
 
-def test_manifest_to_registry(tmp_path):
-    subprocess.run([sys.executable, "-c", _MANIFEST_CHECK.format(root=ROOT.as_posix(), home=tmp_path.as_posix())],
+def test_the_list_from_the_link_to_registry(tmp_path):
+    subprocess.run([sys.executable, "-c", _LINK_LIST_CHECK.format(root=ROOT.as_posix(), home=tmp_path.as_posix())],
                    check=True, capture_output=True, text=True)
