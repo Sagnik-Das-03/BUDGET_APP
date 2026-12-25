@@ -42,8 +42,9 @@ the JSON file as its **Writer key**. It's stored encrypted, for that profile
 only, and you can delete the download afterwards. There is no default key: a
 profile without a writer key doesn't sync.
 
-**One key for a whole account:** under **Account keys** in the same place,
-upload it as the **Account writer** instead. Every profile of that account
+**One key for a whole account:** on the **Account** page (left menu, or
+**Account settings** in the profile switcher), upload it as the **Writer**
+under **Google keys** instead. Every profile of that account
 uses it straight away, in place of its own, and so does a profile added
 later; replacing it changes all of them at once. Share each of those
 profiles' spreadsheets with its email as **Editor**. Removing it leaves them
@@ -91,7 +92,7 @@ can never change your Sheets. For each profile, repeat steps 3 and 4 with
 another name (e.g. `budget-tracker-phone`; one reader may serve several
 profiles), share that profile's spreadsheet with its email as **Viewer**, and
 upload it in that profile's Settings as its **Reader key**, or once as the
-**Account reader** for every profile of the account (shared as **Viewer**
+**Reader** on the **Account** page for every profile of the account (shared as **Viewer**
 with each of their spreadsheets). Profiles of other accounts are never
 touched.
 

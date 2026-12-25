@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Check, Loader2, Pencil, Plus, Tag, Trash2, X } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Check, Loader2, Tag, Trash2, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { fmtMoney, numberStyle, setNumberStyle, sheetUrl, type NumberStyle } from '../lib/format';
 import { useCapabilities } from '../lib/useCapabilities';
@@ -18,11 +18,8 @@ import { ColorSwatchInput } from '@/components/ColorSwatchInput';
 import { CategoryGroupsCard } from '@/components/CategoryGroupsCard';
 import { CustomKpisCard } from '@/components/CustomKpisCard';
 import { BalancesSettings } from '@/components/BalancesSettings';
-import { ProfileColorPicker } from '@/components/ProfileColorPicker';
 import { MostUsedPages } from '@/components/MostUsedPages';
 import { SETTINGS_TABS, SettingsTabs } from '@/components/SettingsTabs';
-import { colorsFor } from '../lib/profileColors';
-import { useIsDark } from '@/lib/useIsDark';
 import { KeyRow } from '@/components/KeyRow';
 
 // Lets pasting the whole Sheet URL work exactly like pasting the bare ID -
@@ -64,17 +61,6 @@ export function Settings() {
   const setTab = (id: string) => setParams((p) => { p.set('tab', id); return p; }, { replace: true });
 
   const activeUser = users.data?.find((u) => u.is_active);
-  // Only meaningful once activeUser.account is set - that tenant's own
-  // password is dropped/ignored at switch time (see app/api/users.py's
-  // activate_user), so this reads whether the ACCOUNT itself has one yet.
-  const accountMe = useQuery({
-    queryKey: ['accountMe'], queryFn: () => api.accountMe(), retry: false, enabled: !!activeUser?.account,
-  });
-  const isDark = useIsDark();
-  // In All profiles' order (by name), so an automatic colour here is the one shown there.
-  const profileColor = colorsFor(
-    [...(accountMe.data?.tenants ?? [])].sort((a, b) => a.username.localeCompare(b.username, undefined, { sensitivity: 'base' }))
-      .map((t) => ({ name: t.username, color: t.color, color_slot: t.color_slot })), isDark);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newAccountPassword, setNewAccountPassword] = useState('');
   const setPassword = useMutation({
@@ -85,58 +71,6 @@ export function Settings() {
       setNewAccountPassword('');
     },
   });
-  const [currentAccountPassword, setCurrentAccountPassword] = useState('');
-  const [newAccountLoginPassword, setNewAccountLoginPassword] = useState('');
-  const setAccountPassword = useMutation({
-    mutationFn: () => api.accountSetPassword(activeUser!.account!, newAccountLoginPassword, currentAccountPassword || undefined),
-    onSuccess: () => {
-      invalidate('accountMe');
-      setCurrentAccountPassword('');
-      setNewAccountLoginPassword('');
-    },
-  });
-
-  // Adding/renaming a PROFILE under your own account, and editing the
-  // ACTIVE profile's own tags - all self-service, no admin password needed
-  // (see app/api/account_login.py's create_tenant and app/api/users.py's
-  // rename_user, both gated by the account_session cookie this browser
-  // already carries once logged in).
-  const [newProfileUsername, setNewProfileUsername] = useState('');
-  const addProfile = useMutation({
-    mutationFn: () => api.createTenant(activeUser!.account!, newProfileUsername.trim()),
-    onSuccess: () => {
-      invalidate('users');
-      invalidate('userStats');
-      invalidate('accountMe');
-      setNewProfileUsername('');
-    },
-  });
-
-  const [renamingProfile, setRenamingProfile] = useState<string | null>(null);
-  const [renameProfileValue, setRenameProfileValue] = useState('');
-  const renameProfile = useMutation({
-    mutationFn: ({ username, newUsername }: { username: string; newUsername: string }) => api.renameUser(username, newUsername),
-    onSuccess: () => {
-      invalidate('users');
-      invalidate('userStats');
-      invalidate('accountMe');
-      setRenamingProfile(null);
-    },
-  });
-  function startRenameProfile(username: string) {
-    setRenamingProfile(username);
-    setRenameProfileValue(username);
-    renameProfile.reset();
-  }
-  function submitRenameProfile(username: string) {
-    const next = renameProfileValue.trim();
-    if (!next || next === username) {
-      setRenamingProfile(null);
-      return;
-    }
-    renameProfile.mutate({ username, newUsername: next });
-  }
-
   const [tagsValue, setTagsValue] = useState('');
   const [editingOwnTags, setEditingOwnTags] = useState(false);
   const setOwnTags = useMutation({
@@ -324,42 +258,15 @@ export function Settings() {
           <CardHeader>
             <CardTitle>Account — {activeUser.account}</CardTitle>
             <CardDescription>
-              {accountMe.data?.has_password
-                ? `Change the login password for account "${activeUser.account}" - shared by every tenant under it.`
-                : `Account "${activeUser.account}" has no password yet - anyone with access to this computer can log into it and switch between all its tenants. Set one to require it.`}
+              Its password, its profiles and the Google keys they share are on the{' '}
+              <Link className="underline" to="/account-settings">Account</Link> page.
             </CardDescription>
           </CardHeader>
-          <CardContent className="flex flex-wrap items-end gap-2.5">
-            {accountMe.data?.has_password && (
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="current-account-password">Current password</Label>
-                <Input
-                  id="current-account-password" type="password" className="w-48"
-                  value={currentAccountPassword} onChange={(e) => setCurrentAccountPassword(e.target.value)}
-                />
-              </div>
-            )}
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="new-account-login-password">New password</Label>
-              <Input
-                id="new-account-login-password" type="password" className="w-48"
-                value={newAccountLoginPassword} onChange={(e) => setNewAccountLoginPassword(e.target.value)}
-              />
-            </div>
-            <Button
-              disabled={newAccountLoginPassword.length < 4 || setAccountPassword.isPending}
-              onClick={() => setAccountPassword.mutate()}
-            >
-              {accountMe.data?.has_password ? 'Change password' : 'Set password'}
-            </Button>
-            {setAccountPassword.isSuccess && <span className="text-sm text-green-600">Saved.</span>}
-            {setAccountPassword.isError && <span className="text-sm text-destructive">{(setAccountPassword.error as Error).message}</span>}
-          </CardContent>
         </Card>
       ) : (
         <Card>
           <CardHeader>
-            <CardTitle>Account{activeUser ? ` — ${activeUser.username}` : ''}</CardTitle>
+            <CardTitle>Password{activeUser ? ` — ${activeUser.username}` : ''}</CardTitle>
             <CardDescription>
               {activeUser?.has_password
                 ? 'Change the password for this profile. You need the current one to set a new one.'
@@ -398,76 +305,11 @@ export function Settings() {
       {activeUser?.account && (
         <Card>
           <CardHeader>
-            <CardTitle>My profiles ({activeUser.account})</CardTitle>
-            <CardDescription>
-              Every profile under your account with its colour on All profiles and in the charts, and this
-              one's own tags - organizational labels only, shown in the switcher.
-            </CardDescription>
+            <CardTitle>Tags — {activeUser.username}</CardTitle>
+            <CardDescription>Labels for this profile, shown in the switcher and on All profiles.</CardDescription>
           </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              {(accountMe.data?.tenants ?? []).map((t) => (
-                <div key={t.username} className="flex items-center justify-between rounded-md border px-3 py-2">
-                  {renamingProfile === t.username ? (
-                    <div className="flex items-center gap-1">
-                      <Input
-                        autoFocus value={renameProfileValue} className="h-7 w-40" disabled={renameProfile.isPending}
-                        onChange={(e) => setRenameProfileValue(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') submitRenameProfile(t.username);
-                          if (e.key === 'Escape') setRenamingProfile(null);
-                        }}
-                      />
-                      <Button
-                        variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-foreground"
-                        disabled={renameProfile.isPending} onClick={() => submitRenameProfile(t.username)} aria-label="Save new name"
-                      >
-                        {renameProfile.isPending ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
-                      </Button>
-                      <Button
-                        variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-destructive"
-                        disabled={renameProfile.isPending} onClick={() => setRenamingProfile(null)} aria-label="Cancel rename"
-                      >
-                        <X className="size-3.5" />
-                      </Button>
-                    </div>
-                  ) : (
-                    <span className="flex items-center gap-2 text-sm font-medium">
-                      <ProfileColorPicker profile={t.username} picked={t.color} shown={profileColor(t.username)} />
-                      {t.username}
-                      {t.is_active && <Badge variant="secondary">active</Badge>}
-                    </span>
-                  )}
-                  {renamingProfile !== t.username && (
-                    <Button
-                      variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-foreground"
-                      onClick={() => startRenameProfile(t.username)} aria-label={`Rename ${t.username}`}
-                    >
-                      <Pencil className="size-3.5" />
-                    </Button>
-                  )}
-                </div>
-              ))}
-              {renameProfile.isError && <p className="text-xs text-destructive">{(renameProfile.error as Error).message}</p>}
-            </div>
-
-            <div className="flex items-end gap-2">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="new-profile-username">Add a profile</Label>
-                <Input
-                  id="new-profile-username" className="w-48" placeholder="Username"
-                  value={newProfileUsername} onChange={(e) => setNewProfileUsername(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter' && newProfileUsername.trim()) addProfile.mutate(); }}
-                />
-              </div>
-              <Button disabled={!newProfileUsername.trim() || addProfile.isPending} onClick={() => addProfile.mutate()}>
-                <Plus className="size-4" />Add
-              </Button>
-            </div>
-            {addProfile.isError && <p className="text-xs text-destructive">{(addProfile.error as Error).message}</p>}
-
-            <div className="border-t pt-4">
-              <Label className="mb-1.5 block text-sm">Tags for {activeUser.username}</Label>
+          <CardContent>
+            <div>
               {editingOwnTags ? (
                 <div className="flex items-center gap-1">
                   <Input
@@ -525,30 +367,10 @@ export function Settings() {
             <div>Sync interval: every {config.data?.sync_interval_seconds}s</div>
             <div>
               Every profile needs its own spreadsheet ID. Keys can be set once for the whole account
-              (Account keys), or per profile below. There is no default key.
+              on the Account page, or per profile below. There is no default key.
             </div>
           </CardDescription>
         </CardHeader>
-        {config.data?.account && <>
-          <CardContent className="pb-1 pt-1">
-            <h3 className="text-sm font-semibold">Account keys — {config.data.account}</h3>
-            <p className="text-xs text-muted-foreground">
-              Set once: every profile in {config.data.account} uses them straight away, in place of its own, and so does
-              a profile added later. Replacing one changes all of them. Share each profile's Sheet with these keys.
-            </p>
-          </CardContent>
-          <KeyRow
-            label="Account writer" email={config.data.account_keys?.writer ?? null}
-            upload={(json) => api.uploadAccountCredentials('writer', json)} clear={() => api.clearAccountCredentials('writer')}
-            help="Editor access to every Sheet of this account's profiles: the desktop syncs them with it. Removing it leaves them with no writer key."
-          />
-          <KeyRow
-            label="Account reader" email={config.data.account_keys?.reader ?? null}
-            upload={(json) => api.uploadAccountCredentials('reader', json)} clear={() => api.clearAccountCredentials('reader')}
-            help="Viewer access to the same Sheets: the linked phone gets it to read them. Removing it leaves them with no reader key."
-          />
-          <CardContent className="pb-1 pt-1"><h3 className="text-sm font-semibold">This profile</h3></CardContent>
-        </>}
         <KeyRow
           label="Writer key" email={config.data?.credentials_client_email ?? null}
           upload={api.uploadCredentials} clear={api.clearCredentials}

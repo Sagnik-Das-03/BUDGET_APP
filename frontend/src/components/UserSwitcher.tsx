@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Check, ChevronsUpDown, LogOut, User as UserIcon } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Check, ChevronsUpDown, LogOut, Settings2, User as UserIcon } from 'lucide-react';
 import { api } from '../lib/api';
 import { useCapabilities } from '../lib/useCapabilities';
 import { SheetLink } from './SheetLink';
@@ -33,7 +34,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 // only difference here is logging out: it closes the open profile too.
 export function UserSwitcher() {
   const queryClient = useQueryClient();
-  const { readOnly } = useCapabilities();
+  const { readOnly, has } = useCapabilities();
   const users = useQuery({ queryKey: ['users'], queryFn: () => api.listUsers() });
   const loginAccounts = useQuery({ queryKey: ['loginAccounts'], queryFn: () => api.listLoginAccounts() });
   // 401 just means "no account logged in yet this session" - not worth
@@ -164,7 +165,7 @@ export function UserSwitcher() {
                     {isLoggedIn ? (
                       <>
                         {(accountMe.data?.tenants ?? []).length === 0 ? (
-                          <p className="text-xs italic text-muted-foreground">No profiles yet - add one from Settings.</p>
+                          <p className="text-xs italic text-muted-foreground">No profiles yet - add one on the Account page.</p>
                         ) : (
                           accountMe.data!.tenants.map((t) => {
                             const sheet = sheets.data?.find((s) => s.name === t.username)?.spreadsheet_id;
@@ -184,6 +185,12 @@ export function UserSwitcher() {
                               </div>
                             );
                           })
+                        )}
+                        {has('account_settings') && (
+                          <Link to="/account-settings" onClick={() => setOpen(false)}
+                            className="flex items-center gap-1.5 px-1.5 py-1 text-xs text-muted-foreground hover:text-foreground">
+                            <Settings2 className="size-3" />Account settings
+                          </Link>
                         )}
                         <button
                           type="button"

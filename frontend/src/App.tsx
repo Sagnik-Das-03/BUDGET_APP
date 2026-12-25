@@ -15,6 +15,7 @@ import { Settings } from './pages/Settings';
 import { Admin } from './pages/Admin';
 import { Login } from './pages/Login';
 import { AccountView } from './pages/AccountView';
+import { AccountSettings } from './pages/AccountSettings';
 import { UndoProvider } from './lib/undo';
 import { Phone } from './pages/Phone';
 import { Queue } from './pages/Queue';
@@ -128,6 +129,7 @@ function AppShell() {
             {has('ai') && <Route path="/training" element={<RequireLoginGate><Training /></RequireLoginGate>} />}
             {has('compare') && <Route path="/compare" element={<RequireLoginGate><RequireNonAdmin><Compare /></RequireNonAdmin></RequireLoginGate>} />}
             {has('trash') && <Route path="/trash" element={<RequireLoginGate><RequireNonAdmin><Trash /></RequireNonAdmin></RequireLoginGate>} />}
+            {has('account_settings') && <Route path="/account-settings" element={<RequireLoginGate><RequireNonAdmin><AccountSettings /></RequireNonAdmin></RequireLoginGate>} />}
             {has('settings') && <Route path="/settings" element={<RequireLoginGate><RequireNonAdmin><Settings /></RequireNonAdmin></RequireLoginGate>} />}
             <Route path="/admin" element={<RequireLoginGate><RequireAdmin><Admin /></RequireAdmin></RequireLoginGate>} />
             {has('import') && <Route path="/import" element={<RequireLoginGate><RequireNonAdmin><Import /></RequireNonAdmin></RequireLoginGate>} />}

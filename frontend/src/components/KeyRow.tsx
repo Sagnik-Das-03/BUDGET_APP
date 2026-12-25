@@ -1,11 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
+import { Link } from 'react-router-dom';
 import { CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 
 /** One Google key: upload a downloaded JSON key file, or remove it. Shows whose it is.
- * `heldBy`: the key is the account's (named), so it's changed under Account keys, not here. */
+ * `heldBy`: the key is the account's (named), so it's changed on the Account page, not here. */
 export function KeyRow({ label, email, upload, clear, help, heldBy = null }: {
   label: string;
   email: string | null;
@@ -33,7 +34,8 @@ export function KeyRow({ label, email, upload, clear, help, heldBy = null }: {
       <CardContent className="flex flex-wrap items-center gap-2.5 border-b pb-4">
         <Label className="text-sm">{label}</Label>
         <span className="text-sm text-muted-foreground">
-          {heldBy}'s: <span className="font-medium text-foreground">{email}</span>. Change it under Account keys.
+          {heldBy}'s: <span className="font-medium text-foreground">{email}</span>. Change it on the{' '}
+          <Link className="underline" to="/account-settings">Account</Link> page.
         </span>
       </CardContent>
     );

@@ -26,6 +26,7 @@ calendar:   { desktop: true, android: true,  routes: [/api/transactions/days] } 
 compare:    { desktop: true, android: true }                                                  # Compare page
 trash:      { desktop: true, android: true,  routes: [/api/transactions/trash] }              # Trash page
 settings:   { desktop: true, android: true }                                                  # Settings page (view-only on the phone)
+account_settings: { desktop: true, android: false, needs_writing: true }                      # Account page: password, profiles, account keys
 sync_logs:  { desktop: true, android: true,  routes: [/api/sync/logs] }                       # Sync Logs drawer
 usage:      { desktop: true, android: false, routes: [/api/usage] }                           # Most used pages, in Settings
 ai:         { desktop: true, android: false, routes: [/api/llm] }                             # Ask, Explain, Quick add, AI search (local models)
