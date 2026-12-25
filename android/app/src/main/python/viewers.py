@@ -246,8 +246,6 @@ class Readers:
     """What the desktop link (app/phone_link/host.py) hands the profile list
     and keys to."""
 
-    can = ["registry"]  # tells the desktop: the profile list comes from the link, not the phone list Sheet
-
     @staticmethod
     def take(readers: dict) -> None:
         """Keeps the keys that are service account keys (a wrong one is left
@@ -372,10 +370,11 @@ def _write_registry(data: dict) -> None:
             delete_db_file(path.name)
 
 
-def refresh_viewer_data(name: str) -> None:
+def refresh_viewer_data(name: str) -> Optional[dict]:
     """Pulls one viewer's Transactions sheet into their own local SQLite
     file - via session_for(), NOT switch_active_db(), so refreshing in the
-    background never disturbs whichever viewer is currently being served."""
+    background never disturbs whichever viewer is currently being served.
+    Returns the Config tab's Profile row, if it has one (_profile_updates)."""
     spreadsheet_id = (registry.get_user(name) or {}).get("spreadsheet_id")
     if not spreadsheet_id:
         raise ValueError(f"Unknown viewer {name!r} - not in the list the desktop sent")
@@ -402,6 +401,53 @@ def refresh_viewer_data(name: str) -> None:
         if config_rows:
             _apply_config(session, config_rows)
             session.commit()
+    for row in config_rows:
+        if row and row[0].strip() == "Profile" and len(row) >= 2:
+            try:
+                found = json.loads(row[1])
+            except ValueError:
+                return None
+            return {**found, "spreadsheet_id": spreadsheet_id} if isinstance(found, dict) else None
+    return None
+
+
+def _profile_updates(found: list[dict]) -> bool:
+    """What each profile's own Config tab says about it (a rename, a colour,
+    tags, a new password), applied to the list the desktop sent, matched by
+    Sheet. Only to a profile already on it and in the same account: a Config
+    tab never adds a profile or moves it to another account. A rename moves
+    its copy and key along. Returns whether anything changed."""
+    listed = _readers["registry"]
+    if not listed:
+        return False
+    changed = False
+    for f in found:
+        entry = next((p for p in listed.get("profiles") or [] if p.get("spreadsheet_id") == f.get("spreadsheet_id")), None)
+        if entry is None or f.get("account") != entry.get("account"):
+            continue
+        name, color, tags, hash_ = f.get("name"), f.get("color"), f.get("tags"), f.get("password_hash")
+        if isinstance(name, str) and name != entry["username"] and registry_name_ok(name) and name != ADMIN_USERNAME \
+                and not any(p.get("username") == name for p in listed["profiles"]):
+            old = entry["username"]
+            if old in _readers["profiles"]:
+                _readers["profiles"][name] = _readers["profiles"].pop(old)
+            _session_factories.pop(old, None)
+            src, dst = BASE_DIR / "data" / _db_file_for(old), BASE_DIR / "data" / _db_file_for(name)
+            if src.exists() and not dst.exists():
+                delete_db_file(_db_file_for(name))  # its -wal/-shm leftovers, if any
+                os.replace(src, dst)
+            entry["username"], changed = name, True
+        if isinstance(color, str) and color != entry.get("color") and (not color or re.fullmatch(r"#[0-9A-Fa-f]{6}", color)):
+            entry["color"], changed = color, True
+        if isinstance(tags, list) and all(isinstance(x, str) for x in tags) and tags != entry.get("tags"):
+            entry["tags"], changed = tags, True
+        account = next((a for a in listed.get("accounts") or [] if a.get("username") == entry.get("account")), None)
+        if account is not None and isinstance(hash_, str) and re.fullmatch(r"[0-9a-f]+:[0-9a-f]+", hash_) \
+                and hash_ != account.get("password_hash"):
+            account["password_hash"], changed = hash_, True
+    if changed and _save_readers:
+        _save_readers(json.dumps(_readers))
+    return changed
 
 
 _session_factories: dict[str, object] = {}
@@ -447,15 +493,19 @@ class NoReaderKey(Exception):
 
 
 def _pull_everyone() -> None:
-    failed, no_key = [], []
+    failed, no_key, found = [], [], []
     for name in list_viewers():
         try:
-            refresh_viewer_data(name)
+            profile = refresh_viewer_data(name)
+            if profile:
+                found.append(profile)
         except NoReaderKey:
             no_key.append(name)
         except Exception:
             logger.exception("Failed to refresh viewer %r", name)
             failed.append(name)
+    if _profile_updates(found):
+        _apply_list()
     errors = ([f"Couldn't read: {', '.join(failed)}"] if failed else []) + \
         ([f"No reader key for {', '.join(no_key)}: add one in that profile's Settings on the desktop."] if no_key else [])
     _status["error"] = " ".join(errors)

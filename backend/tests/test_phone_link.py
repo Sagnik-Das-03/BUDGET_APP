@@ -106,7 +106,7 @@ def desk(tmp_path, monkeypatch):
     for module in (desktop, scheduler, account_view, profiles, keys):
         monkeypatch.setattr(module, "registry", reg)
     monkeypatch.setattr(credentials_crypto, "CREDENTIALS_DIR", tmp_path / "credentials")
-    for name in ("_phone_readers", "_phone_can", "_phone_has"):
+    for name in ("_phone_readers", "_phone_has"):
         monkeypatch.setattr(desktop, name, {})
     monkeypatch.setattr(credentials_crypto, "_KEY_PATH", tmp_path / "key")
     monkeypatch.setattr(credentials_crypto, "_fernet", None)
@@ -289,7 +289,6 @@ def _key(email: str) -> str:
 
 class PhoneReaders:
     """The phone's side of the keys (viewers.Readers there), kept in memory."""
-    can = ["registry"]
 
     def __init__(self):
         self.held, self.takes = {}, []
@@ -304,15 +303,13 @@ class PhoneReaders:
 
 
 def _with_keys():
-    """Asha-HDFC and Ravi each with a reader and a writer; the phone list's too."""
+    """Asha-HDFC and Ravi each with a reader and a writer."""
     for name in ("Asha-HDFC", "Ravi"):
         with db.session_for(f"{name}.db") as s:
             settings = AppSettingRepository(s)
             settings.set(keys.READER_PATH_KEY, keys.save(f"{name}.reader", _key(f"{name.lower()}-reader@example.invalid")))
             settings.set(CREDENTIALS_PATH_KEY, keys.save(name, _key(f"{name.lower()}-writer@example.invalid")))
             s.commit()
-    keys.save(keys.LIST_READER, _key("list-reader@example.invalid"))
-    keys.save(keys.LIST_WRITER, _key("list-writer@example.invalid"))
 
 
 def test_the_phone_gets_its_accounts_profiles_and_readers_only(pair, monkeypatch):
@@ -328,13 +325,18 @@ def test_the_phone_gets_its_accounts_profiles_and_readers_only(pair, monkeypatch
     assert phone.held["profiles"] == {"Asha-HDFC": _key("asha-hdfc-reader@example.invalid")}
     assert [p["username"] for p in phone.held["registry"]["profiles"]] == ["Asha-HDFC", "Asha-SBI-new"]
     assert [a["username"] for a in phone.held["registry"]["accounts"]] == ["Asha"]
-    assert "list" not in phone.held  # it takes the list from the link: no phone list key
+    assert set(phone.held) == {"registry", "profiles"}
     assert "Ravi" not in json.dumps(phone.held) and "writer" not in json.dumps(phone.held)
     assert "reader@" not in json.dumps(pair) and "Asha-SBI-new" not in json.dumps(pair)  # sealed on the way
     exchange()
     assert len(phone.takes) == 1  # the phone holds them already
     assert desktop.phone_view("Asha") == {"on_phone": True, "not_on_phone": []}
     assert desktop.phone_view("Ravi") == {"on_phone": False, "not_on_phone": []}
+
+    # A trashed account's profiles and password don't go to the phone.
+    keys.registry.soft_delete_account("Asha")
+    assert keys.for_phone(["Asha"]) == {"profiles": {}, "registry": {"accounts": [], "profiles": []}}
+    keys.registry.restore_account("Asha")
 
     host.unlink()
     assert phone.held == {"registry": None, "profiles": {}}
@@ -369,19 +371,6 @@ def test_each_account_puts_itself_on_the_phone(pair, monkeypatch):
     assert desktop.phone_view("Ravi")["on_phone"] is False
 
 
-def test_an_older_phone_still_gets_the_phone_list_key(pair, monkeypatch):
-    """A phone not yet updated reads the profile list from the phone list
-    Sheet: it keeps getting that Sheet's reader until it says it takes the
-    list from the link."""
-    phone = PhoneReaders()
-    phone.can = []
-    monkeypatch.setattr(host, "_readers", phone)
-    _with_keys()
-    linked(pair)
-    exchange()
-    assert phone.held["list"] == _key("list-reader@example.invalid")
-
-
 def test_a_link_from_before_accounts_sends_nothing_new(pair, monkeypatch):
     """A link made before it recorded its account: the phone keeps what it
     has until an account adds itself, rather than getting everyone's."""
@@ -414,11 +403,11 @@ def test_a_reader_for_the_whole_account_stays_in_that_account(desk):
 
 def test_no_key_stands_in_for_another(desk, monkeypatch):
     """There is no default key: a profile without its own writer doesn't
-    sync, whatever else is stored; the phone list has its own writer."""
+    sync, whatever else is stored."""
     monkeypatch.setattr(scheduler, "GoogleSheetsService", lambda path: path)
-    assert scheduler.phone_list_sheets() is None
-    keys.save(keys.LIST_WRITER, _key("list-writer@example.invalid"))
-    assert scheduler.phone_list_sheets().endswith("phone_list.writer.enc")
+    with db.session_for("Asha-HDFC.db") as s:
+        AppSettingRepository(s).set(CREDENTIALS_PATH_KEY, keys.save("Asha-HDFC", _key("asha-writer@example.invalid")))
+        s.commit()
     ravi = desk.get_user("Ravi")
     assert profiles.status([ravi])[0]["state"] == "not_configured"
     assert scheduler.sync_profile("Ravi") is None
@@ -687,7 +676,6 @@ def test_every_hour_the_profiles_that_are_not_open_sync_too(desk, monkeypatch):
     monkeypatch.setattr(scheduler, "BackgroundScheduler", Scheduler)
     monkeypatch.setattr(scheduler, "_load_settings_for_active_user", lambda: None)
     monkeypatch.setattr(scheduler, "_scheduler", None)
-    monkeypatch.setattr(scheduler.db, "REGISTRY_WAS_BOOTSTRAPPED", True)
     scheduler.start(others=profiles.sync_others)
     assert jobs["sync_others"] == (profiles.sync_others, 3600)
 
@@ -971,3 +959,25 @@ def test_qr_code_rules(pair, monkeypatch):
     monkeypatch.setattr(desktop, "_post", lambda *a: pytest.fail("called nobody"))
     desktop.unlink()
     assert desktop.status()["phone"] == ""
+
+
+def test_the_config_tab_carries_the_profile_for_the_phone(desk, monkeypatch):
+    """Name, account, colour, tags and the account's password, from the entry
+    the profile's database keeps: what the phone needs between links."""
+    from app.security import registry_copy
+    from app.sync import reports
+    monkeypatch.setattr(registry_copy, "_written", {})
+    desk.after_save = lambda data: registry_copy.write(data, db._db_path_for)
+
+    def profile_row():
+        with db.session_for("Asha-HDFC.db") as s:
+            grid = reports._config_grid(s)[0]
+        return json.loads(next(r[1] for r in grid if r and r[0] == "Profile"))
+
+    desk.set_color("Asha-HDFC", "#12ab9f")
+    row = profile_row()
+    assert (row["name"], row["account"], row["color"]) == ("Asha-HDFC", "Asha", "#12AB9F")
+    assert row["password_hash"] == desk.get_account("Asha")["password_hash"]
+    desk.set_account_password("Asha", "new-pw")
+    assert profile_row()["password_hash"] == desk.get_account("Asha")["password_hash"]
+    assert "Ravi" not in json.dumps(profile_row())

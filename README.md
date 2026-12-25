@@ -17,7 +17,7 @@ edit too. An Android app shows the same dashboard on your phone.
 | [First-time setup](#first-time-setup) | [Everyday use](#everyday-use) |
 | [The phone app](docs/phone.md) | [Connecting Google Sheets](backend/docs/service_account_setup.md) |
 | [Design notes and limits](docs/design.md) | [For developers](#for-developers) |
-| [Planned: Google sign-in](docs/plans/google-sign-in.md) | |
+| [The command line](docs/cli.md) | [Planned: Google sign-in](docs/plans/google-sign-in.md) |
 
 ## Features
 
@@ -138,6 +138,7 @@ its configuration.
   python -m app.cli category add "Pets" --color "#e87ba4"
   python -m app.cli category list
   ```
+  All commands, password reset included: [the command line](docs/cli.md).
 - **AI training**: open **AI training** and press **Start training**. Each round teaches the
   profile which words mean which category, so that searches, Ask and quick add know
   them at once. The admin can train any profile from the same page.

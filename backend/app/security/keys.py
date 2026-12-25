@@ -6,14 +6,9 @@ the phone read every Sheet with one key.
   (app/sync/scheduler.py, CREDENTIALS_PATH_KEY in the profile's database).
 - reader, per profile: the phone reads that profile's Sheet with it. The
   desktop only keeps it to hand to the linked phone.
-- the phone list's writer and reader: for the one Sheet that lists the
-  profiles for the phone and backs up the profile list
-  (settings.viewer_manifest_spreadsheet_id). The whole app's, so set by the
-  admin (the Admin page), not by a profile.
 
 All are stored encrypted under data/credentials/. Profile names never hold
-a dot, so "<name>.reader.enc" and "phone_list.*.enc" can't meet a writer's
-"<name>.enc"."""
+a dot, so "<name>.reader.enc" can't meet a writer's "<name>.enc"."""
 import json
 from pathlib import Path
 from typing import Optional
@@ -25,8 +20,6 @@ from app.security.credentials_crypto import encrypt_text, read_service_account_t
 from app.security.user_registry import ADMIN_USERNAME, registry
 
 READER_PATH_KEY = "reader_credentials_path"  # in a profile's own database
-LIST_WRITER = "phone_list.writer"
-LIST_READER = "phone_list.reader"
 
 
 def check(text: str) -> dict:
@@ -90,12 +83,10 @@ def give_reader_to_account(username: str, text: str) -> list[str]:
     return given
 
 
-def for_phone(accounts: list[str], with_list: bool) -> dict:
+def for_phone(accounts: list[str]) -> dict:
     """What a linked phone gets, for ITS accounts only: each account's name
     and password hash, each of their profiles (name, Sheet, colour, tags) and
-    each profile's own reader key. Never another account's. `with_list`: also
-    the phone list's reader, for a phone too old to take the profile list
-    from the link (it still reads the phone list Sheet)."""
+    each profile's own reader key. Never another account's."""
     owned = [a for a in accounts if registry.get_account(a)]
     entries, readers = [], {}
     for user in registry.list_users():
@@ -118,7 +109,4 @@ def for_phone(accounts: list[str], with_list: bool) -> dict:
            "registry": {"accounts": [{"username": a, "password_hash": registry.get_account(a).get("password_hash", "")}
                                      for a in owned],
                         "profiles": entries}}
-    if with_list:
-        list_reader = stored(LIST_READER)
-        out["list"] = read_service_account_text(list_reader) if list_reader else None
     return out

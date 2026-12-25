@@ -159,8 +159,7 @@ flat superuser role, and the *only* one that manages Accounts themselves.
   (`data/credentials/<username>.enc`, validated as a real service-account
   JSON - `type`, `client_email`, `private_key` - then saved encrypted); a
   profile with no key of its own doesn't sync: there is no default key. Its
-  reader key (`<username>.reader.enc`) and the phone list's two keys go to
-  the linked phone only (`app/security/keys.py`). Both are cached in memory and reloaded
+  reader key (`<username>.reader.enc`) goes to the linked phone only (`app/security/keys.py`). Both are cached in memory and reloaded
   by `reload_for_active_user()` on every switch - this exists because of a
   real near-incident: before this fix, switching to a demo profile inherited
   the previous profile's cached spreadsheet id, which would have pushed the

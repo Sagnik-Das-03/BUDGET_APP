@@ -17,12 +17,11 @@ from app.security.auth import is_admin_profile_active, require_admin_profile, re
 from app.core.config import settings
 from app.core import db
 from app.core.features import FEATURES, check_routes, disabled_feature_for
-from app.core.db import init_db, session_scope, switch_active_db
+from app.core.db import init_db, session_scope
 from app.llm.router import llm_router
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
 from app.sync import profiles as profile_sync, scheduler
-from app.sync.reports import recover_registry_after_fresh_bootstrap
 from app.security.user_registry import registry
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -180,30 +179,11 @@ def on_startup() -> None:
     init_db()
     _ensure_defaults()
 
-    # users_registry.yaml was missing ENTIRELY this run (not just missing a
-    # few users), so the engine above is bound to a bare, just-created
-    # "admin" placeholder - try recovering the REAL registry from the
-    # Sheets backup before settling for that placeholder. Best-effort: any
-    # failure (no network, nothing configured, backup tab doesn't exist
-    # yet) just leaves the placeholder in place, exactly like today.
-    if db.REGISTRY_WAS_BOOTSTRAPPED and settings.viewer_manifest_spreadsheet_id \
-            and scheduler.phone_list_sheets() is not None:
-        try:
-            sheets = scheduler.phone_list_sheets()
-            restored = recover_registry_after_fresh_bootstrap(sheets, settings.viewer_manifest_spreadsheet_id)
-            if restored:
-                logger.warning("Recovered registry from Sheets backup on fresh bootstrap: %s", restored)
-                new_active = registry.get_active()
-                new_db_file = registry.get_db_file(new_active) if new_active else None
-                # Only rebind if recovery actually changed who's active (it
-                # can, since removing the bare admin placeholder clears
-                # `active` until the next restored entry claims it) -
-                # switch_active_db() re-runs init_db() for the new file too.
-                if new_db_file and new_db_file != "admin.db":
-                    switch_active_db(new_db_file)
-                    _ensure_defaults()
-        except Exception:
-            logger.exception("Registry recovery from Sheets failed - continuing with the bare admin placeholder")
+    # Each profile's database keeps its registry entry, to rebuild a lost
+    # users_registry.yaml from (app/core/db.py at start); written on every
+    # change, and once here for anything not written yet.
+    if not settings.read_only_mode:
+        registry.keep_copies()
 
     # The Android host runs its OWN pull-only refresh loop (see
     # android/app/src/main/python/viewers.py) instead of this bidirectional

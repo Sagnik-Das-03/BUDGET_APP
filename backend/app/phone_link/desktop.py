@@ -49,7 +49,6 @@ _session: Optional[dict] = None  # {"until", "last_seen", "error"}
 _pairing: Optional[dict] = None
 _nearby: dict[str, dict] = {}    # address -> {"name", "port"}, from the last look
 _phone_readers: dict[str, str] = {}  # link id -> which reader keys that phone said it holds
-_phone_can: dict[str, list] = {}     # link id -> what that phone said it takes ("registry": the profile list)
 _phone_has: dict[str, set] = {}      # link id -> the profiles it holds, once it confirmed them
 
 
@@ -279,7 +278,7 @@ def phone_view(account: str) -> dict:
     held = _phone_has.get(link["keys"].id)
     if held is None:
         return {"on_phone": True, "not_on_phone": []}
-    mine = google_keys.for_phone([account], with_list=False)["registry"]["profiles"]
+    mine = google_keys.for_phone([account])["registry"]["profiles"]
     return {"on_phone": True, "not_on_phone": sorted(p["username"] for p in mine if p["username"] not in held)}
 
 
@@ -349,12 +348,8 @@ def _call(link: dict) -> None:
     # account's: sent inside the link's own encryption, only when the phone
     # doesn't hold these already. A link from before accounts were in it
     # gets nothing new (and keeps what it has) until an account adds itself.
-    # Nor does a phone before its first answer since this app started: only
-    # then is it known whether it's too old to take the profile list from the
-    # link, and so needs the phone list Sheet's key.
     link_id, accounts = link["keys"].id, link.get("accounts") or []
-    can = _phone_can.get(link_id)
-    readers = google_keys.for_phone(accounts, with_list="registry" not in can) if accounts and can is not None else None
+    readers = google_keys.for_phone(accounts) if accounts else None
     if readers is not None and _phone_readers.get(link_id) != wire.readers_hash(readers):
         message["readers"] = readers
     try:
@@ -372,7 +367,6 @@ def _call(link: dict) -> None:
         _keep(link)
     _named(link, answer.get("name"))
     _phone_readers[link_id] = answer.get("readers")
-    _phone_can[link_id] = answer.get("can") if isinstance(answer.get("can"), list) else []
     if readers is not None and answer.get("readers") == wire.readers_hash(readers):
         _phone_has[link_id] = {p["username"] for p in readers["registry"]["profiles"]}
     _collect(answer, sent)

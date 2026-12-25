@@ -29,7 +29,6 @@ from app.repositories.transactions import TransactionRepository
 from app.sheets import formatting, mapping
 from app.sheets.adapter import GoogleSheetsService
 from app.sync import periods as periods_mod
-from app.security.user_registry import ADMIN_USERNAME, registry
 from app.core.utils import month_label_for, period_key_for, week_key_for, year_key_for
 
 # Kept in sync by hand with app/api/appearance.py's DEFAULT_PALETTE - this is
@@ -528,6 +527,26 @@ def config_tab_if_changed(session: Session, sheets: GoogleSheetsService, spreads
     return True
 
 
+def _profile_cell(session: Session) -> str:
+    """This profile's name, account, colour, tags and the password its phone
+    login takes (the account's, or its own), from the registry entry its
+    database keeps (app/security/registry_copy.py): read by the phone with
+    this profile's own reader key, so a rename, a colour or a new password
+    reaches it without linking again."""
+    from app.security import registry_copy
+    try:
+        kept = json.loads(AppSettingRepository(session).get(registry_copy.KEY) or "{}")
+    except ValueError:
+        kept = {}
+    user, account = kept.get("user") or {}, kept.get("account") or {}
+    if not user.get("username"):
+        return ""
+    return json.dumps({"name": user["username"], "account": user.get("account") or "",
+                       "color": user.get("color") or "", "tags": user.get("tags") or [],
+                       "password_hash": (account if user.get("account") else user).get("password_hash") or ""},
+                      ensure_ascii=False, sort_keys=True)
+
+
 def _config_grid(session: Session) -> tuple[list[list], list[tuple[int, int]], list[tuple[int, int, int, int]]]:
     """Exports the config that otherwise only lives in the local database -
     each category's color/counts_as_expense/is_essential flags, per-category
@@ -541,7 +560,8 @@ def _config_grid(session: Session) -> tuple[list[list], list[tuple[int, int]], l
 
     # These come before any section: an older phone skips what it finds there.
     grid: list[list] = [["App Configuration"], [NOTE], ["Currency", currency.get(session).code],
-                        ["Not Recurring", json.dumps(recurring.ignored(session), ensure_ascii=False)], []]
+                        ["Not Recurring", json.dumps(recurring.ignored(session), ensure_ascii=False)],
+                        ["Profile", _profile_cell(session)], []]
     header_rows0: list[tuple[int, int]] = []
 
     # Sections before Category Groups: an older phone skips everything up to
@@ -625,211 +645,6 @@ def _config_grid(session: Session) -> tuple[list[list], list[tuple[int, int]], l
     for v in session.scalars(select(SavedView)):
         grid.append([v.name, v.filters])
     return grid, header_rows0, currency_ranges
-
-
-def regenerate_viewer_manifest(sheets: GoogleSheetsService, manifest_spreadsheet_id: str) -> None:
-    """Publishes every onboarded user's name + spreadsheet_id + password hash
-    to a dedicated tab in a SEPARATE spreadsheet
-    (settings.viewer_manifest_spreadsheet_id) - the only way the Android
-    read-only host learns which viewers exist (see android/app/src/main/
-    python/viewers.py's refresh_manifest()); the phone has no "add viewer"
-    UI of its own, onboarding a person only ever happens here on desktop.
-    Excludes the admin profile (no financial data of its own, nothing to
-    view) and anyone without a spreadsheet_id set yet (nothing to pull).
-    Takes no `session`/user-database `spreadsheet_id` - this reads the
-    registry (all users), not one user's own database.
-
-    The password hash (PBKDF2-HMAC-SHA256, salted - see
-    user_registry.py's _hash_password) is published as-is, never the
-    plaintext - same reasoning as storing it in the registry in the first
-    place. The Account column lets the phone show the same account login
-    the desktop has; phones built before it existed ignore it and use the
-    hash per profile. A profile whose account is in the trash is left out
-    entirely, matching the desktop, where that account can't be logged into.
-
-    A tenant that belongs to an Account (see UserRegistry.
-    set_tenant_account) has no password_hash of its OWN anymore - its own
-    account's login replaces it on desktop (app/api/users.py's
-    activate_user) - so it is published with that ACCOUNT's password hash
-    instead, applied uniformly to every tenant it owns. A tenant with neither (account-less, no password, or an account
-    with no password of its own yet) published an empty string, and the
-    phone then requires none to switch to them either, mirroring
-    UserRegistry.verify_password's own "no password = open" behavior."""
-    grid: list[list] = []
-    header_rows0 = [(len(grid), 4)]
-    grid.append(["Name", "Spreadsheet ID", "Password Hash", "Account"])
-    for u in registry.list_users():
-        if u["username"] == ADMIN_USERNAME:
-            continue
-        account = registry.get_account(u["account"]) if u.get("account") else None
-        if u.get("account") and account is None:
-            continue
-        spreadsheet_id = u.get("spreadsheet_id") or _recover_spreadsheet_id_from_own_db(u)
-        if not spreadsheet_id:
-            continue
-        password_hash = u.get("password_hash", "")
-        if account is not None:
-            password_hash = account.get("password_hash", "")
-        grid.append([u["username"], spreadsheet_id, password_hash, u.get("account") or ""])
-    _rewrite_tab(sheets, manifest_spreadsheet_id, "Viewers", grid, header_rows0, [], [])
-
-
-def _recover_spreadsheet_id_from_own_db(user_entry: dict) -> Optional[str]:
-    """This denormalized copy (see UserRegistry.set_spreadsheet_id's
-    docstring) exists purely so regenerate_viewer_manifest doesn't have to
-    open every user's own database - but it CAN drift out of sync with the
-    real source of truth (that user's own app_settings row), silently
-    dropping them from the Viewers tab even though sync works fine for them
-    on desktop (a real incident, not hypothetical - this is what fixed
-    "Android only showing one viewer" once already). Falls back to reading
-    their own database directly, and heals the registry so this doesn't
-    have to run again for them."""
-    from app.core.db import session_for
-    from app.repositories.app_settings import SPREADSHEET_ID_KEY, AppSettingRepository
-
-    db_file = user_entry.get("db_file")
-    if not db_file:
-        return None
-    try:
-        with session_for(db_file) as session:
-            spreadsheet_id = AppSettingRepository(session).get(SPREADSHEET_ID_KEY)
-    except Exception:
-        return None
-    if spreadsheet_id:
-        registry.set_spreadsheet_id(user_entry["username"], spreadsheet_id)
-    return spreadsheet_id
-
-
-def _tags_cell(row: list) -> list[str]:
-    """The Tags column of a Registry Backup row: a JSON list, or nothing."""
-    try:
-        tags = json.loads(row[5]) if len(row) >= 6 and row[5] else []
-    except ValueError:
-        return []
-    return [t for t in tags if isinstance(t, str) and t.strip()] if isinstance(tags, list) else []
-
-
-def regenerate_registry_backup(sheets: GoogleSheetsService, manifest_spreadsheet_id: str) -> None:
-    """A disaster-recovery backup of the WHOLE registry (users_registry.yaml)
-    to a second tab in the same manifest spreadsheet - unlike the "Viewers"
-    tab above, this includes EVERY user (admin included) and every field
-    needed to reconstruct a working registry entry (db_file, password_hash),
-    not just who's Android-viewable. users_registry.yaml is the one piece
-    of desktop state with no other backup: each user's own .db file
-    functions as its own Sheets-backed backup (see restore_registry_from_
-    backup()'s docstring for why that's NOT true of the registry itself).
-    Called from the same trigger points as regenerate_viewer_manifest()
-    (see app/sync/scheduler.py's publish_viewer_manifest())."""
-    grid: list[list] = []
-    header_rows0 = [(len(grid), 6)]
-    # Also where the phone takes each profile's colour and tags from.
-    grid.append(["Username", "DB File", "Password Hash", "Spreadsheet ID", "Color", "Tags"])
-    for u in registry.list_users():
-        grid.append([u["username"], u["db_file"], u.get("password_hash", ""), u.get("spreadsheet_id", ""), u.get("color", ""),
-                     json.dumps(u["tags"], ensure_ascii=False) if u.get("tags") else ""])
-    _rewrite_tab(sheets, manifest_spreadsheet_id, "Registry Backup", grid, header_rows0, [], [])
-
-
-def restore_registry_from_backup(sheets: GoogleSheetsService, manifest_spreadsheet_id: str) -> list[str]:
-    """Disaster recovery for a lost/corrupted users_registry.yaml: reads
-    the "Registry Backup" tab (see regenerate_registry_backup() above) and
-    re-adds any username missing from the CURRENT registry, pointing at
-    their ORIGINAL db_file - this reattaches an orphaned .db file (which
-    survives on disk even when the registry listing it is gone) rather
-    than creating a new empty one, and restores their password hash as-is
-    (never re-hashed - see UserRegistry.restore_entry()). Never touches or
-    overwrites an entry that already exists. Returns the usernames it
-    actually restored, so a caller (e.g. the CLI) can report what happened.
-
-    This is the backup users_registry.yaml itself has never had: each
-    user's OWN data is already safe (it's just a mirror of their Google
-    Sheet, re-pullable), but the registry mapping "which username owns
-    which .db file, with which password" exists ONLY in that one local
-    JSON file until this backup existed."""
-    rows = sheets.get_rows(manifest_spreadsheet_id, "Registry Backup")
-    restored = []
-    for row in rows[1:]:  # row 0 is the header
-        if len(row) < 2 or not row[0] or not row[1]:
-            continue
-        username, db_file = row[0], row[1]
-        if registry.exists(username):
-            continue
-        entry = {"username": username, "db_file": db_file}
-        if len(row) >= 3 and row[2]:
-            entry["password_hash"] = row[2]
-        if len(row) >= 4 and row[3]:
-            entry["spreadsheet_id"] = row[3]
-        if len(row) >= 5 and re.fullmatch(r"#[0-9A-Fa-f]{6}", row[4] or ""):
-            entry["color"] = row[4].upper()
-        tags = _tags_cell(row)
-        if tags:
-            entry["tags"] = tags
-        registry.restore_entry(entry)
-        restored.append(username)
-    return restored
-
-
-def recover_registry_after_fresh_bootstrap(sheets: GoogleSheetsService, manifest_spreadsheet_id: str) -> list[str]:
-    """Called once, only by app/main.py's on_startup() when app/core/db.py's
-    REGISTRY_WAS_BOOTSTRAPPED is True - i.e. users_registry.yaml was missing
-    ENTIRELY this run (UserRegistry.ensure_admin_exists() just created a
-    bare placeholder), not merely missing a few users (that's
-    restore_registry_from_backup()'s job as-is, already safe to call
-    anytime since it never touches an existing entry).
-
-    That placeholder's own bare "admin" entry (no password, no spreadsheet)
-    would otherwise block restoring the REAL admin row from the backup -
-    restore_registry_from_backup() never overwrites an existing entry - so
-    it's removed first, but ONLY if it's still in that exact just-
-    bootstrapped shape (the only user, no password, no spreadsheet) AND the
-    Sheets backup actually has its own admin row to replace it with. A
-    deliberately-configured admin with no password by choice is never at
-    risk: this only ever runs once, in the same startup tick the bare
-    placeholder was created.
-
-    Returns the usernames restored - app/main.py checks this to decide
-    whether the engine needs rebinding, since removing admin here can
-    change which user restore_registry_from_backup() lands on as active."""
-    rows = sheets.get_rows(manifest_spreadsheet_id, "Registry Backup")
-    sheet_has_admin_row = any(row and row[0] == ADMIN_USERNAME and len(row) >= 2 and row[1] for row in rows[1:])
-    admin = registry.get_user(ADMIN_USERNAME)
-    is_bare_bootstrap_admin = (
-        admin is not None and not admin.get("password_hash") and not admin.get("spreadsheet_id")
-        and len(registry.list_users()) == 1
-    )
-    if sheet_has_admin_row and is_bare_bootstrap_admin:
-        registry.remove_user(ADMIN_USERNAME)
-    return restore_registry_from_backup(sheets, manifest_spreadsheet_id)
-
-
-def apply_password_resets_from_backup(sheets: GoogleSheetsService, manifest_spreadsheet_id: str) -> list[str]:
-    """Password reset via the Sheet, not a local file edit: clear a user's
-    Password Hash cell in the "Registry Backup" tab (by hand, in Sheets) and
-    run this to clear it locally too - the profile goes back to the open
-    "no password set" state (see UserRegistry.verify_password's docstring),
-    same as any profile that's never had one, and a new password can be set
-    through Settings as usual. Deliberately the opposite of
-    restore_registry_from_backup()'s "never touch an existing entry" rule -
-    that one is disaster recovery for a LOST registry; this one is a
-    deliberate, explicit action gated by nothing but edit access to the
-    backup sheet, so it only ever acts on an explicit blank cell, never on
-    a missing row or a sheet read/parse failure.
-
-    Local-only: does NOT republish the backup tab afterward - it already
-    shows no password for this user (that's what triggered the reset), so
-    there's nothing to push back. Returns the usernames actually reset."""
-    rows = sheets.get_rows(manifest_spreadsheet_id, "Registry Backup")
-    reset = []
-    for row in rows[1:]:  # row 0 is the header
-        if not row or not row[0]:
-            continue
-        username = row[0]
-        sheet_hash = row[2] if len(row) >= 3 else ""
-        if sheet_hash or not registry.exists(username) or not registry.has_password(username):
-            continue
-        registry.clear_password(username)
-        reset.append(username)
-    return reset
 
 
 def regenerate_all(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str,

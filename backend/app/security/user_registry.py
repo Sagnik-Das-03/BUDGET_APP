@@ -2,6 +2,7 @@ import functools
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 import secrets
@@ -13,6 +14,8 @@ from typing import Callable, Optional
 import yaml
 
 from app.core.config import BASE_DIR
+
+logger = logging.getLogger(__name__)
 
 REGISTRY_PATH = BASE_DIR / "data" / "users_registry.yaml"
 # Where this file used to live, back when it was JSON - _load() migrates it
@@ -75,6 +78,10 @@ class UserRegistry:
     def __init__(self, path: Path = REGISTRY_PATH):
         self.path = path
         self._active_resolver: Optional[Callable[[], Optional[str]]] = None
+        # Called with the new contents after every write: app/core/db.py
+        # keeps each profile's entry in its own database with it
+        # (app/security/registry_copy.py), to rebuild this file from.
+        self.after_save: Optional[Callable[[dict], None]] = None
 
     def _exists(self) -> bool:
         """Whether a registry already exists in EITHER format - used by
@@ -123,6 +130,17 @@ class UserRegistry:
                 f.flush()
                 os.fsync(f.fileno())
             os.replace(tmp, self.path)
+            self.keep_copies(data)
+
+    def keep_copies(self, data: Optional[dict] = None) -> None:
+        """Hands the registry to after_save; a copy that can't be written
+        never fails the change itself."""
+        if self.after_save is None:
+            return
+        try:
+            self.after_save(self._load() if data is None else data)
+        except Exception:
+            logger.exception("Couldn't keep the registry copies")
 
     def list_users(self) -> list[dict]:
         return self._load()["users"]
@@ -217,24 +235,6 @@ class UserRegistry:
         self._save(data)
 
     @_writes
-    def restore_entry(self, entry: dict) -> None:
-        """Re-adds a user entry EXACTLY as given, including an already-
-        hashed password_hash - for disaster recovery only (see
-        app/sync/reports.py's restore_registry_from_backup), never for
-        normal user creation (use add_user(), which hashes a real
-        plaintext password itself; this would double-hash it). A no-op
-        guard against clobbering: refuses if that username already exists,
-        same as add_user()."""
-        username = entry["username"]
-        data = self._load()
-        if any(u["username"] == username for u in data["users"]):
-            raise ValueError(f"User {username!r} already exists")
-        data["users"].append(entry)
-        if not data.get("active"):
-            data["active"] = username
-        self._save(data)
-
-    @_writes
     def rename_user(self, old_username: str, new_username: str) -> None:
         """Changes only the display name - db_file is an opaque identifier
         (see app/api/users.py's create_user(), which no longer derives it
@@ -298,9 +298,8 @@ class UserRegistry:
         """Denormalized copy of this user's spreadsheet id - the real source
         of truth is their own app_settings row (see app/sync/scheduler.py's
         set_spreadsheet_id(), which calls this too), kept here so listing
-        every user's spreadsheet (app/sync/reports.py's
-        regenerate_viewer_manifest) never has to open each user's own
-        database just to read one setting."""
+        every user's spreadsheet (what the linked phone gets,
+        app/security/keys.py) never has to open each user's own database."""
         data = self._load()
         for u in data["users"]:
             if u["username"] == username:
@@ -488,12 +487,10 @@ class UserRegistry:
         financial profile nobody has created yet. Create your own profile
         from the Admin page from there.
 
-        Returns True if this call actually created a fresh file (the
-        registry was missing entirely, not just missing some users) - see
-        app/core/db.py's REGISTRY_WAS_BOOTSTRAPPED and app/main.py's on_startup,
-        which use this to decide whether to attempt recovering the REAL
-        registry from the Sheets backup before settling for this bare
-        placeholder."""
+        Runs after app/core/db.py has tried rebuilding a lost registry from
+        the entries the databases keep (app/security/registry_copy.py), so
+        this only happens when there was nothing to rebuild from. Returns
+        True if this call created a fresh file."""
         if self._exists():
             return False
         self._save({"active": ADMIN_USERNAME, "users": [{"username": ADMIN_USERNAME, "db_file": f"{ADMIN_USERNAME}.db"}]})

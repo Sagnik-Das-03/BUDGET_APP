@@ -6,7 +6,7 @@ data/logs/app-<day>.log (one file per day, kept for 30 days), so a stop that
 came from nowhere leaves a trace.
 
     python -m app.core.keeper           keep it running (what login starts)
-    python -m app.core.keeper stop      stop both, until the next login or `on`
+    python -m app.core.keeper stop      stop both, until the next login or a plain start
     python -m app.core.keeper status
 """
 import os

@@ -7,13 +7,9 @@ which can only view it. The one thing you can add there is its queue.
 ## Setup
 
 1. Create reader service accounts (steps 3-4 of
-   [Connecting Google Sheets](../backend/docs/service_account_setup.md)) and a
-   small, separate spreadsheet to act as the phone list (the viewer manifest).
-2. Share each profile's spreadsheet as **Viewer** with its reader, and the
-   phone list as **Editor** with its writer and **Viewer** with its reader.
-3. Set `VIEWER_MANIFEST_SPREADSHEET_ID` in `backend/.env` to the phone list's
-   id. In each profile's Settings on the desktop, upload its **Reader key**.
-   On the **Admin** page, set the phone list's **Writer** and **Reader**.
+   [Connecting Google Sheets](../backend/docs/service_account_setup.md)).
+2. Share each profile's spreadsheet as **Viewer** with its reader.
+3. In each profile's Settings on the desktop, upload its **Reader key**.
 4. No key is copied to the phone or built into the APK: the desktop sends the
    reader keys when you link the phone over Wi-Fi (step 6).
 5. Build the APK: `tools.bat` > *4 Install on the phone*
@@ -277,9 +273,11 @@ branch inside the application code itself:
   names, spreadsheet ids, colours, tags and password hashes (never the
   password, never admin's) whenever they changed, over the link; `viewers.py`
   turns them into the phone's profile list. The app's Data card only lists
-  them. The desktop still publishes the old phone list Sheet
-  (`regenerate_viewer_manifest()`) for phones not yet updated; it goes in the
-  next release.
+  them. Between links, each profile's own Config tab carries its name,
+  colour, tags and its account's password hash (the *Profile* row,
+  `app/sync/reports.py`), read with that profile's reader key: a rename, a
+  colour or a new password reaches the phone without linking again. It only
+  changes a profile the link already sent, in the same account.
 - **Built with [Chaquopy](https://chaquo.com/chaquopy/)**, which embeds a
   real CPython 3.13 inside the Android app - the server runs inside a
   foreground `Service` (survives backgrounding) bound to `0.0.0.0:8000`, so

@@ -10,7 +10,6 @@ import { Label } from '@/components/ui/label';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { KeyRow } from '@/components/KeyRow';
 
 function fmtBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -36,7 +35,6 @@ export function Admin() {
   });
   const [treeViewMode, setTreeViewMode] = useState<'tree' | 'list'>('tree');
   const [adminPassword, setAdminPassword] = useState('');
-  const config = useQuery({ queryKey: ['syncConfig'], queryFn: api.syncConfig });
 
   const [newAccountUsername, setNewAccountUsername] = useState('');
 
@@ -347,7 +345,7 @@ export function Admin() {
           <Card className="p-4">
             <Label htmlFor="admin-authorize-pw" className="text-sm font-semibold">Authorize</Label>
             <p className="mb-3 mt-1 text-xs text-muted-foreground">
-              Required to create or delete a user, or set the phone list keys, if a password is set (see "Admin password").
+              Required to create or delete a user, if a password is set (see "Admin password").
             </p>
             <Input
               id="admin-authorize-pw"
@@ -357,28 +355,6 @@ export function Admin() {
               onChange={(e) => setAdminPassword(e.target.value)}
             />
           </Card>
-
-          {config.data?.phone_list?.configured && (
-            <Card className="gap-0 py-2">
-              <h2 className="px-6 pt-2 text-sm font-semibold">Phone list keys</h2>
-              <p className="px-6 pb-2 text-xs text-muted-foreground">
-                For the one Sheet that tells the phone which profiles exist. The whole app's, not a profile's:
-                each profile sets its own writer and reader in Settings. Needs the admin password above.
-              </p>
-              <KeyRow
-                label="Writer" email={config.data.phone_list.writer_client_email}
-                upload={(json) => api.uploadPhoneListCredentials('writer', json, adminPassword || undefined)}
-                clear={() => api.clearPhoneListCredentials('writer', adminPassword || undefined)}
-                help="Editor access to the phone list Sheet. The desktop publishes the profile list with it."
-              />
-              <KeyRow
-                label="Reader" email={config.data.phone_list.reader_client_email}
-                upload={(json) => api.uploadPhoneListCredentials('reader', json, adminPassword || undefined)}
-                clear={() => api.clearPhoneListCredentials('reader', adminPassword || undefined)}
-                help="Viewer access to it. The linked phone gets it to learn which profiles there are."
-              />
-            </Card>
-          )}
 
           <Card className="p-4">
             <h2 className="mb-1 text-sm font-semibold">Create a new account</h2>

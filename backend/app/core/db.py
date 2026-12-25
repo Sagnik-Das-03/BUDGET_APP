@@ -1,3 +1,4 @@
+import logging
 import os
 import threading
 from contextlib import contextmanager
@@ -8,8 +9,11 @@ from typing import Optional
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
-from app.core.config import BASE_DIR
+from app.core.config import BASE_DIR, settings
+from app.security import registry_copy
 from app.security.user_registry import ADMIN_USERNAME, registry
+
+logger = logging.getLogger(__name__)
 
 # Historical: the username the original single-user install's database was
 # migrated under, the one time that ever happened for this install. Only
@@ -54,26 +58,25 @@ def delete_db_file(db_file: str) -> None:
             candidate.unlink()
 
 
-# True only for the one process that found users_registry.yaml missing
-# entirely at startup and bootstrapped a bare placeholder for it - app/main.py's
-# on_startup() checks this to decide whether to attempt recovering the REAL
-# registry from the Sheets backup before settling for that placeholder.
-REGISTRY_WAS_BOOTSTRAPPED: bool = False
-
 
 def _initial_db_path() -> Path:
     """Which SQLite file this process opens at startup: the active user from
     the registry, bootstrapping the registry with just the `admin` profile
     on a truly fresh install (no registry file yet) - see
     UserRegistry.ensure_admin_exists."""
-    global REGISTRY_WAS_BOOTSTRAPPED
-    REGISTRY_WAS_BOOTSTRAPPED = registry.ensure_admin_exists()
+    # Lost or broken: rebuilt from the entries each database keeps.
+    restored = registry_copy.rebuild(registry.path, registry.path.parent)
+    if restored:
+        logger.warning("Rebuilt the profile list from the databases: %d profiles", len(restored))
+    registry.ensure_admin_exists()
     active = registry.get_active()
     db_file = registry.get_db_file(active) if active else None
     return _db_path_for(db_file or f"{ADMIN_USERNAME}.db")
 
 
 engine = create_engine(f"sqlite:///{_initial_db_path()}", connect_args={"check_same_thread": False})
+if not settings.read_only_mode:  # the phone's list comes from the desktop, never from these
+    registry.after_save = lambda data: registry_copy.write(data, _db_path_for)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 
