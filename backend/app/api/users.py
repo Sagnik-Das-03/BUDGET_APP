@@ -329,9 +329,10 @@ def set_tags(username: str, payload: SetTagsIn, account_session: Optional[str] =
     UserRegistry.set_tags); an empty list clears them entirely."""
     if not registry.exists(username):
         raise HTTPException(404, f"User {username!r} not found")
-    # Another device: only its own account's profiles.
+    # Another device: only the profile it has open, or its own account's.
     owner = registry.account_for_tenant(username)
-    if one_login.other_device() and (not owner or verify_token(account_session) != owner):
+    if one_login.other_device() and one_login.request_profile() != username \
+            and (not owner or verify_token(account_session) != owner):
         raise HTTPException(403, "Only the account a profile belongs to can change its tags.")
     registry.set_tags(username, payload.tags)
     publish_viewer_manifest()  # the phone takes them from there
