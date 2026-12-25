@@ -22,17 +22,10 @@ import { MostUsedPages } from '@/components/MostUsedPages';
 import { SETTINGS_TABS, SettingsTabs } from '@/components/SettingsTabs';
 import { KeyRow } from '@/components/KeyRow';
 import { ScopeNote } from '@/components/ScopeNote';
+import { extractSpreadsheetId } from '../lib/sheetId';
 import { useProfileColors } from '../lib/useProfileColors';
 import { setFinancialYear, useFinancialYear } from '../lib/yearKind';
 
-// Lets pasting the whole Sheet URL work exactly like pasting the bare ID -
-// the ID is always the path segment right after "/d/". Anything that
-// doesn't match (already a bare ID, or some other string) passes through
-// unchanged rather than being mangled.
-function extractSpreadsheetId(input: string): string {
-  const match = input.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
-  return match ? match[1] : input;
-}
 
 const NUMBER_STYLES: { value: NumberStyle; label: string; example?: string }[] = [
   { value: 'currency', label: 'As the currency does' },

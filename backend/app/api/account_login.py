@@ -22,7 +22,9 @@ from app.api.users import _require_admin, typed_password_ok
 from app.core.db import create_empty_db, db_file_size, delete_db_file, session_for
 from app.imports.demo_data import seed_demo_data
 from app.repositories.accounts import AccountRepository
+from app.repositories.app_settings import SPREADSHEET_ID_KEY, AppSettingRepository
 from app.repositories.categories import CategoryRepository
+from app.sync import scheduler
 from app.security.user_registry import registry
 
 router = APIRouter(prefix="/api/account", tags=["account"])
@@ -58,6 +60,11 @@ class RenameAccountIn(BaseModel):
 class CreateTenantIn(BaseModel):
     username: str = Field(min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$")
     seed_demo_data: bool = False
+    # All optional (Account settings > Add a profile): left out, the currency
+    # is the account's, the colour automatic and there's no Sheet yet.
+    currency: Optional[str] = Field(default=None, max_length=8)
+    color: Optional[str] = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
+    spreadsheet_id: str = Field(default="", max_length=200, pattern=r"^[A-Za-z0-9_-]*$")
 
 
 class TenantCreatedOut(BaseModel):
@@ -145,8 +152,14 @@ def create_tenant(username: str, payload: CreateTenantIn, account_session: Optio
     otherwise mirrors (same empty-db bootstrap)."""
     if verify_token(account_session) != username:
         raise HTTPException(403, f"Log in to account {username!r} first")
-    if registry.exists(payload.username):
+    if any(u["username"] == payload.username for u in registry.list_users(include_trashed=True)):
         raise HTTPException(409, f"User {payload.username!r} already exists")
+    if payload.currency and payload.currency not in currency.CURRENCIES:
+        raise HTTPException(400, f"Unknown currency {payload.currency!r}")
+    if payload.spreadsheet_id:
+        owner = scheduler.sheet_owner(payload.username, payload.spreadsheet_id)
+        if owner:
+            raise HTTPException(409, f"This Sheet belongs to the profile {owner}. Each profile needs its own Sheet.")
 
     db_file = f"{uuid.uuid4().hex}.db"
     create_empty_db(db_file)
@@ -154,7 +167,9 @@ def create_tenant(username: str, payload: CreateTenantIn, account_session: Optio
         try:
             CategoryRepository(session).ensure_defaults()
             AccountRepository(session).ensure_default()
-            currency.set_in(session, currency.for_new_profile(username).code)
+            currency.set_in(session, payload.currency or currency.for_new_profile(username).code)
+            if payload.spreadsheet_id:
+                AppSettingRepository(session).set(SPREADSHEET_ID_KEY, payload.spreadsheet_id)
             if payload.seed_demo_data:
                 seed_demo_data(session)
             session.commit()
@@ -164,6 +179,10 @@ def create_tenant(username: str, payload: CreateTenantIn, account_session: Optio
 
     registry.add_user(payload.username, db_file)
     registry.set_tenant_account(payload.username, username)
+    if payload.spreadsheet_id:
+        registry.set_spreadsheet_id(payload.username, payload.spreadsheet_id)
+    if payload.color:
+        registry.set_color(payload.username, payload.color)
     keys.apply_account_keys(username)  # the account's keys, from the start
     return TenantCreatedOut(username=payload.username, db_size_bytes=db_file_size(db_file))
 
@@ -213,7 +232,7 @@ def permanently_delete_account(username: str, admin_password: Optional[str] = fa
     if not account.get("deleted_at"):
         raise HTTPException(409, "Soft-delete this account first, then permanently delete it from the trash")
 
-    tenants = registry.tenants_for_account(username)
+    tenants = registry.tenants_for_account(username, include_trashed=True)
     for t in tenants:
         delete_db_file(t["db_file"])
         registry.remove_user(t["username"])

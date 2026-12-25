@@ -813,7 +813,14 @@ export interface ProfileSync {
   spreadsheet_id: string | null;
   synced_at: string | null;
   error: string;
+  /** Whose writer and reader it uses: the account's, its own, or none. */
+  keys: { writer: KeyOwner; reader: KeyOwner };
 }
+
+export type KeyOwner = 'account' | 'own' | null;
+
+/** A profile in its account's trash (Account settings). */
+export interface TrashedProfile { name: string; trashed_at: string }
 
 interface QueuedTransaction {
   id: string;

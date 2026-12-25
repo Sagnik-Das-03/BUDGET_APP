@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils';
 const GOOD = 'text-emerald-600 dark:text-emerald-400';
 const WAIT = 'text-amber-600 dark:text-amber-400';
 
-function describe(p: ProfileSync): { text: string; tone: string; Icon: typeof Clock; spin?: boolean } {
+export function describe(p: ProfileSync): { text: string; tone: string; Icon: typeof Clock; spin?: boolean } {
   const changes = `${p.waiting} change${p.waiting === 1 ? '' : 's'} to send`;
   if (p.state === 'not_configured') return { text: 'No Google Sheet', tone: 'text-muted-foreground', Icon: MinusCircle };
   if (p.state === 'syncing') return { text: 'Syncing…', tone: 'text-muted-foreground', Icon: Loader2, spin: true };

@@ -142,8 +142,11 @@ class UserRegistry:
         except Exception:
             logger.exception("Couldn't keep the registry copies")
 
-    def list_users(self) -> list[dict]:
-        return self._load()["users"]
+    def list_users(self, include_trashed: bool = False) -> list[dict]:
+        """Profiles moved to the trash (trash_user) are left out unless asked
+        for: nothing opens, syncs or sends them, but their names stay taken."""
+        users = self._load()["users"]
+        return users if include_trashed else [u for u in users if not u.get("trashed_at")]
 
     def set_active_resolver(self, fn: Optional[Callable[[], Optional[str]]]) -> None:
         """Lets a host decide who is active per REQUEST instead of per
@@ -459,8 +462,30 @@ class UserRegistry:
         u = self.get_user(username)
         return u.get("account") if u else None
 
-    def tenants_for_account(self, account_username: str) -> list[dict]:
-        return [u for u in self.list_users() if u.get("account") == account_username]
+    def tenants_for_account(self, account_username: str, include_trashed: bool = False) -> list[dict]:
+        return [u for u in self.list_users(include_trashed) if u.get("account") == account_username]
+
+    @_writes
+    def trash_user(self, username: str) -> None:
+        """Hides a profile everywhere, keeping its file: restore_user brings it
+        back. Not the profile open on this computer."""
+        data = self._load()
+        user = next((u for u in data["users"] if u["username"] == username and not u.get("trashed_at")), None)
+        if not user:
+            raise ValueError(f"User {username!r} not found")
+        if data.get("active") == username:
+            raise ValueError(f"{username!r} is open on this computer")
+        user["trashed_at"] = datetime.now(timezone.utc).isoformat()
+        self._save(data)
+
+    @_writes
+    def restore_user(self, username: str) -> None:
+        data = self._load()
+        user = next((u for u in data["users"] if u["username"] == username and u.get("trashed_at")), None)
+        if not user:
+            raise ValueError(f"{username!r} isn't in the trash")
+        user.pop("trashed_at", None)
+        self._save(data)
 
     @_writes
     def set_tenant_account(self, username: str, account_username: str) -> None:

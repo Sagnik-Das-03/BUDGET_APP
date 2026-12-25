@@ -17,6 +17,7 @@ from app.core.db import session_for
 from app.models import Category
 from app.sync import profiles
 from app.security.user_registry import registry
+from app.security import keys
 from app.core.utils import period_key_for
 
 router = APIRouter(prefix="/api/account_view", tags=["account view"])
@@ -149,6 +150,39 @@ def set_color(payload: ColorIn, account: str = fastapi.Depends(logged_in_account
 @router.get("/sync")
 def sync_status(account: str = fastapi.Depends(logged_in_account)):
     return profiles.status(_own(account))
+
+
+class ProfileIn(BaseModel):
+    profile: str
+
+
+@router.get("/trash")
+def trashed_profiles(account: str = fastapi.Depends(logged_in_account)):
+    """The account's profiles in the trash, newest first (Account settings)."""
+    out = [{"name": u["username"], "trashed_at": u["trashed_at"]}
+           for u in registry.tenants_for_account(account, include_trashed=True) if u.get("trashed_at")]
+    return sorted(out, key=lambda r: r["trashed_at"], reverse=True)
+
+
+@router.post("/trash")
+def trash_profile(payload: ProfileIn, account: str = fastapi.Depends(logged_in_account)):
+    """Hides one of the account's profiles everywhere, keeping its file. Not
+    the one open in this tab, nor the one open on this computer."""
+    if payload.profile not in {u["username"] for u in _own(account)}:
+        raise HTTPException(404, "Not one of this account's profiles.")
+    if payload.profile in (registry.get_active(), registry.stored_active()):
+        raise HTTPException(409, f"{payload.profile} is open: switch to another profile first.")
+    registry.trash_user(payload.profile)
+    return trashed_profiles(account)
+
+
+@router.post("/restore")
+def restore_profile(payload: ProfileIn, account: str = fastapi.Depends(logged_in_account)):
+    if payload.profile not in {r["name"] for r in trashed_profiles(account)}:
+        raise HTTPException(404, "Not in this account's trash.")
+    registry.restore_user(payload.profile)
+    keys.apply_account_keys(account)  # a key set or changed while it was away
+    return trashed_profiles(account)
 
 
 @router.post("/sync")
