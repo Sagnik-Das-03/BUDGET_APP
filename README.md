@@ -102,6 +102,9 @@ edit too. An Android app shows the same dashboard on your phone.
    itself if it ever stops. Why it stopped goes to
    `backend/data/logs/keeper-<day>.log`, and what the app prints to
    `app-<day>.log`, one file a day, kept for 30 days.
+   When a new version lands on `master` in this folder (a release merged and
+   pulled), it restarts the app on it by itself, half a minute later. It only
+   follows `master`: with another branch checked out it keeps what runs.
    `run.bat` still works: it rebuilds the website and just opens the app.
    Choose *off* there to stop it and keep it stopped.
 6. **To stop**: close the console window or press Ctrl+C in it. `run.bat`
