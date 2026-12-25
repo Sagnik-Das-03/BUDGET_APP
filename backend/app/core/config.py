@@ -60,12 +60,6 @@ class Settings(BaseSettings):
     # read-only middleware. Never set on desktop/Docker, where it stays
     # False and that middleware is a no-op.
     read_only_mode: bool = False
-    # A separate, dedicated spreadsheet (not any single user's own) that
-    # regenerate_viewer_manifest() publishes {username, spreadsheet_id} rows
-    # to - the only way the Android host learns which viewers exist (see
-    # android/app/src/main/python/viewers.py). Empty = manifest publishing
-    # is a no-op, so this feature is entirely opt-in.
-    viewer_manifest_spreadsheet_id: str = ""
 
     @property
     def lite_llm_dir(self) -> Path:
@@ -79,5 +73,3 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
-if UNDER_TEST:  # not even from the shell's own environment
-    settings.viewer_manifest_spreadsheet_id = ""

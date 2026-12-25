@@ -1,7 +1,9 @@
 # Plan: a phone sees only its own accounts
 
-**Status: PR 1 (the account in the link, scoped profiles and keys) built;
-PR 2 and PR 3 planned (December 2026).** Decided with the owner; see
+**Status: PR 1 (v1.45) and PR 2 built: the account in the link, the
+Config-tab updates, the registry kept in each database, the phone list Sheet
+gone (password reset is now `reset-password` on the command line, see
+[the command line](../cli.md)). PR 3 (several phones) planned (December 2026).** Decided with the owner; see
 *Decided* at the end.
 
 ## Why

@@ -14,7 +14,6 @@ from app.core.db import get_session
 from app.repositories.app_settings import AppSettingRepository
 from app.repositories.sync import SyncRepository
 from app.repositories.transactions import TransactionRepository
-from app.api.users import _require_admin
 from app.sync import profiles as profile_sync, scheduler
 from app.security.user_registry import registry
 
@@ -78,11 +77,6 @@ def config(session: Session = Depends(get_session)):
         "credentials_client_email": keys.email(scheduler.own_key_path()),
         "reader_client_email": keys.email(AppSettingRepository(session).get(keys.READER_PATH_KEY)),
         "account": registry.account_for_tenant(registry.get_active() or ""),
-        "phone_list": {
-            "configured": bool(settings.viewer_manifest_spreadsheet_id),
-            "writer_client_email": keys.email(keys.stored(keys.LIST_WRITER)),
-            "reader_client_email": keys.email(keys.stored(keys.LIST_READER)),
-        },
         "google_spreadsheet_id": scheduler.get_spreadsheet_id(),
         "sync_interval_seconds": scheduler.get_interval(),
         "sync_interval_default": settings.sync_interval_seconds,
@@ -164,49 +158,6 @@ def upload_reader_credentials(payload: ReaderIn, session: Session = Depends(get_
 def clear_reader_credentials(session: Session = Depends(get_session)):
     AppSettingRepository(session).clear(keys.READER_PATH_KEY)
     session.commit()
-    return {"client_email": None}
-
-
-_LIST_KEYS = {"writer": keys.LIST_WRITER, "reader": keys.LIST_READER}
-
-
-def _list_key(role: str) -> str:
-    if one_login.other_device():
-        raise HTTPException(403, "The phone list's keys are set on this computer only.")
-    if role not in _LIST_KEYS:
-        raise HTTPException(404, "No such key")
-    return _LIST_KEYS[role]
-
-
-class PhoneListKeyIn(CredentialsIn):
-    admin_password: Optional[str] = None
-
-
-class AdminIn(BaseModel):
-    admin_password: Optional[str] = None
-
-
-@router.post("/phone_list_credentials/{role}")
-def upload_phone_list_credentials(role: str, payload: PhoneListKeyIn):
-    """The phone list Sheet's own keys: the writer publishes the profile
-    list there, the reader goes to the linked phone. Used for nothing else.
-    The whole app's, not a profile's: set by the admin (the Admin page)."""
-    name = _list_key(role)
-    _require_admin(payload.admin_password)
-    parsed = _checked(payload)
-    keys.save(name, payload.credentials_json)
-    if role == "writer":
-        scheduler.publish_viewer_manifest()
-    return {"client_email": parsed["client_email"]}
-
-
-@router.delete("/phone_list_credentials/{role}")
-def clear_phone_list_credentials(role: str, payload: AdminIn = Body(default=AdminIn())):
-    name = _list_key(role)
-    _require_admin(payload.admin_password)
-    path = keys.stored(name)
-    if path:
-        Path(path).unlink()
     return {"client_email": None}
 
 

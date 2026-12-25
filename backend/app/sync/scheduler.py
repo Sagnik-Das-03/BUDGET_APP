@@ -20,7 +20,6 @@ from app.repositories.accounts import AccountRepository
 from app.sheets.adapter import GoogleSheetsService, limit_wait_seconds
 from app.sync import periods as periods_mod
 from app.sync.engine import REPORTS_PAUSED, STEPS, compact_and_sort, run_sync_cycle
-from app.sync.reports import regenerate_registry_backup, regenerate_viewer_manifest
 from app.security import keys
 from app.security.user_registry import REGISTRY_PATH, registry
 from typing import Callable, Optional
@@ -173,12 +172,6 @@ def _sheets_client() -> Optional[GoogleSheetsService]:
     if not path:
         return None
     return GoogleSheetsService(path)
-
-
-def phone_list_sheets() -> Optional[GoogleSheetsService]:
-    """The phone list Sheet's writer, uploaded for that Sheet alone."""
-    path = keys.stored(keys.LIST_WRITER)
-    return GoogleSheetsService(path) if path else None
 
 
 def run_once() -> dict:
@@ -428,37 +421,7 @@ def set_spreadsheet_id(spreadsheet_id: str) -> str:
     active = registry.get_active()
     if active:
         registry.set_spreadsheet_id(active, spreadsheet_id)
-    publish_viewer_manifest()
     return spreadsheet_id
-
-
-def publish_viewer_manifest() -> None:
-    """Best-effort - a publish failure (network hiccup, manifest not
-    configured yet) must never block the change (user created/removed,
-    password set, spreadsheet id changed) that triggered it. No-op when
-    settings.viewer_manifest_spreadsheet_id is empty (entirely opt-in).
-
-    Publishes BOTH tabs this one spreadsheet holds: "Viewers" (what the
-    Android host reads - excludes admin/no-spreadsheet users) and
-    "Registry Backup" (disaster recovery for users_registry.yaml itself -
-    see app/sync/reports.py's restore_registry_from_backup, includes
-    everyone). One spreadsheet, one setting, two purposes - not worth a
-    second setting just to separate them."""
-    if not settings.viewer_manifest_spreadsheet_id:
-        return
-    if registry.path != REGISTRY_PATH:
-        # Only this install's own list goes to the phone: a stand-in (what a
-        # test uses) once replaced every profile there with its own few.
-        logger.warning("Not publishing the viewer manifest from %s: not this install's registry", registry.path)
-        return
-    try:
-        sheets = phone_list_sheets()
-        if sheets is None:
-            return
-        regenerate_viewer_manifest(sheets, settings.viewer_manifest_spreadsheet_id)
-        regenerate_registry_backup(sheets, settings.viewer_manifest_spreadsheet_id)
-    except Exception:
-        logger.exception("Failed to publish the viewer manifest / registry backup")
 
 
 def get_credentials_path() -> str:
@@ -572,12 +535,6 @@ def start(others: Optional[Callable[[], None]] = None) -> None:
     if others is not None:
         _scheduler.add_job(others, "interval", seconds=OTHERS_EVERY_SECONDS, id="sync_others", max_instances=1,
                            coalesce=True, next_run_time=datetime.now() + timedelta(minutes=2))
-    # Once per start, so a manifest written by an older version picks up new
-    # columns without waiting for someone to edit a profile. Skipped on a
-    # just-bootstrapped registry: publishing that bare placeholder would
-    # overwrite the very backup it should be recovered from.
-    if not db.REGISTRY_WAS_BOOTSTRAPPED:
-        _scheduler.add_job(publish_viewer_manifest, id="publish_manifest")
     _scheduler.start()
     logger.info("Sync scheduler started (interval=%ss)", _current_interval)
 

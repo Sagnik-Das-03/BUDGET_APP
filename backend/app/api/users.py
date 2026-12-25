@@ -7,15 +7,12 @@ from sqlalchemy import func, select
 
 from app.security import one_login
 from app.security.account_session import TOKEN_TTL_SECONDS, verify_token
-from app.core.config import settings
 from app.core.db import create_empty_db, db_file_size, delete_db_file, session_for, switch_active_db
 from app.imports.demo_data import seed_demo_data
 from app.money import transfers
 from app.models import Transaction
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
-from app.sync.reports import apply_password_resets_from_backup
-from app.sync.scheduler import phone_list_sheets, publish_viewer_manifest
 from app.security.user_registry import ADMIN_USERNAME, registry
 
 router = APIRouter(prefix="/api/users", tags=["users"])
@@ -207,7 +204,6 @@ def create_user(payload: CreateUserIn):
             raise
 
     registry.add_user(payload.username, db_file, payload.password)
-    publish_viewer_manifest()
     return UserOut(
         username=payload.username, is_active=registry.get_active() == payload.username,
         db_size_bytes=db_file_size(db_file), has_password=True,
@@ -279,7 +275,6 @@ def set_password(username: str, payload: SetPasswordIn):
     typed_password_ok(username, (registry.get_user(username) or {}).get("password_hash"), old,
                       lambda: registry.verify_password(username, old), wrong="Incorrect current password")
     registry.set_password(username, payload.new_password)
-    publish_viewer_manifest()
     return {"updated": True}
 
 
@@ -315,7 +310,6 @@ def rename_user(username: str, payload: RenameUserIn, account_session: Optional[
     except ValueError as e:
         raise HTTPException(409, str(e)) from e
     transfers.profile_renamed(username, payload.new_username)
-    publish_viewer_manifest()
     return {"renamed": True, "username": payload.new_username}
 
 
@@ -334,7 +328,6 @@ def set_tags(username: str, payload: SetTagsIn, account_session: Optional[str] =
             and (not owner or verify_token(account_session) != owner):
         raise HTTPException(403, "Only the account a profile belongs to can change its tags.")
     registry.set_tags(username, payload.tags)
-    publish_viewer_manifest()  # the phone takes them from there
     return {"tags": registry.get_user(username).get("tags", [])}
 
 
@@ -347,7 +340,6 @@ def clear_password(username: str, admin_password: Optional[str] = Body(default=N
     if not registry.exists(username):
         raise HTTPException(404, f"User {username!r} not found")
     registry.clear_password(username)
-    publish_viewer_manifest()
     return {"updated": True}
 
 
@@ -367,28 +359,4 @@ def delete_user(username: str, admin_password: Optional[str] = Body(default=None
     # becoming an orphaned file with no registry entry pointing at it.
     delete_db_file(db_file)
     registry.remove_user(username)
-    publish_viewer_manifest()
     return {"deleted": True}
-
-
-@router.post("/reset_passwords_from_sheets")
-def reset_passwords_from_sheets():
-    """Password reset via Sheets, not a password: clear a user's Password
-    Hash cell in the "Registry Backup" tab (see app/sync/reports.py's
-    apply_password_resets_from_backup) and call this - it clears that
-    password locally too, same effect as clear_password() above but reached
-    without knowing ANY password. Deliberately not gated by _require_admin()
-    - that's the exact lock this exists to recover from when it's ADMIN's
-    own password that's forgotten (clear_password on admin itself needs
-    admin's current password, which is the one thing you don't have). The
-    real gate is edit access to the backup spreadsheet, same trust level as
-    the equivalent `reset-passwords` CLI command."""
-    if not settings.viewer_manifest_spreadsheet_id:
-        raise HTTPException(503, "VIEWER_MANIFEST_SPREADSHEET_ID is not set in .env - nothing to read resets from.")
-    sheets = phone_list_sheets()
-    if sheets is None:
-        raise HTTPException(503, "The phone list Sheet has no writer key: upload one in Settings > Google Sheets sync.")
-    reset = apply_password_resets_from_backup(sheets, settings.viewer_manifest_spreadsheet_id)
-    if reset:
-        publish_viewer_manifest()
-    return {"reset": reset}

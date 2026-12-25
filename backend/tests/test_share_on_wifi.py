@@ -308,7 +308,6 @@ def test_a_tab_in_another_profile_syncs_that_profile(shared, tabs, monkeypatch):
     for name in ("_current_spreadsheet_id", "_current_credentials_path", "_current_interval", "_status",
                  "_settings_engine", "_generation"):
         monkeypatch.setattr(scheduler, name, getattr(scheduler, name))
-    monkeypatch.setattr(scheduler, "publish_viewer_manifest", lambda: None)
     one, two = tabs
     one.headers["x-profile-token"] = one.call("POST", "/api/users/Asha-SBI/activate", {})[1]["tab_token"]
     two.headers["x-profile-token"] = two.call("POST", "/api/users/Asha-HDFC/activate", {})[1]["tab_token"]
@@ -339,8 +338,7 @@ def test_a_tab_in_another_profile_syncs_that_profile(shared, tabs, monkeypatch):
 
 
 def test_another_device_sets_no_key_beyond_its_profile(shared):
-    """A reader for the whole account, and the phone list's keys, are set on
-    this computer only."""
+    """A reader for the whole account is set on this computer only."""
     import json as _json
     key = _json.dumps({"type": "service_account", "project_id": "p", "private_key": "made-up",
                        "client_email": "reader@example.invalid"})
@@ -350,29 +348,6 @@ def test_another_device_sets_no_key_beyond_its_profile(shared):
     body = {"credentials_json": key, "whole_account": True}
     assert ravi.call("POST", "/api/sync/reader_credentials", body)[0] == 403
     assert ravi.call("POST", "/api/sync/reader_credentials", {**body, "whole_account": False})[0] == 200  # its own: fine
-    for role in ("writer", "reader"):
-        assert ravi.call("POST", f"/api/sync/phone_list_credentials/{role}", {"credentials_json": key})[0] == 403
-
-
-def test_the_phone_list_keys_are_the_admins(shared):
-    """The phone list Sheet's keys are the whole app's: only with the admin
-    password, and never from another device."""
-    import json as _json
-    key = _json.dumps({"type": "service_account", "project_id": "p", "private_key": "made-up",
-                       "client_email": "list@example.invalid"})
-    registry.set_password("admin", "admin-pw")
-    here = Device(HERE)
-    for role in ("writer", "reader"):
-        path = f"/api/sync/phone_list_credentials/{role}"
-        assert here.call("POST", path, {"credentials_json": key})[0] == 403
-        assert here.call("POST", path, {"credentials_json": key, "admin_password": "wrong"})[0] in (401, 403)
-        assert here.call("POST", path, {"credentials_json": key, "admin_password": "admin-pw"})[0] == 200
-        assert here.call("DELETE", path, {})[0] == 403
-        assert here.call("DELETE", path, {"admin_password": "admin-pw"})[0] == 200
-    phone = Device(PHONE)
-    assert phone.login("Ravi", "ravi-pw") == 200 and phone.call("POST", "/api/users/Ravi/activate", {})[0] == 200
-    body = {"credentials_json": key, "admin_password": "admin-pw"}
-    assert phone.call("POST", "/api/sync/phone_list_credentials/writer", body)[0] == 403
 
 
 def test_another_device_tags_only_its_own_profiles(shared):

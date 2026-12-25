@@ -731,7 +731,6 @@ export interface SyncConfig {
   // The account this profile belongs to, if any.
   account: string | null;
   // The Sheet that lists the profiles for the phone: its own two keys.
-  phone_list: { configured: boolean; writer_client_email: string | null; reader_client_email: string | null };
   google_spreadsheet_id: string;
   sync_interval_seconds: number;
   sync_interval_default: number;

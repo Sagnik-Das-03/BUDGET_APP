@@ -22,7 +22,6 @@ from app.core.db import create_empty_db, db_file_size, delete_db_file, session_f
 from app.imports.demo_data import seed_demo_data
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
-from app.sync.scheduler import publish_viewer_manifest
 from app.security.user_registry import registry
 
 router = APIRouter(prefix="/api/account", tags=["account"])
@@ -132,7 +131,6 @@ def rename_account(username: str, payload: RenameAccountIn):
         registry.rename_account(username, payload.new_username)
     except ValueError as e:
         raise HTTPException(409, str(e)) from e
-    publish_viewer_manifest()
     return {"renamed": True, "username": payload.new_username}
 
 
@@ -164,7 +162,6 @@ def create_tenant(username: str, payload: CreateTenantIn, account_session: Optio
 
     registry.add_user(payload.username, db_file)
     registry.set_tenant_account(payload.username, username)
-    publish_viewer_manifest()
     return TenantCreatedOut(username=payload.username, db_size_bytes=db_file_size(db_file))
 
 
@@ -186,7 +183,6 @@ def delete_account(username: str, admin_password: Optional[str] = fastapi.Body(d
         raise HTTPException(409, "Can't delete an account with the currently active profile - switch to another profile first")
 
     registry.soft_delete_account(username)
-    publish_viewer_manifest()
     return {"deleted": True}
 
 
@@ -196,7 +192,6 @@ def restore_account(username: str, admin_password: Optional[str] = fastapi.Body(
     if not registry.get_account(username, include_deleted=True):
         raise HTTPException(404, f"Account {username!r} not found")
     registry.restore_account(username)
-    publish_viewer_manifest()
     return {"restored": True}
 
 
@@ -220,7 +215,6 @@ def permanently_delete_account(username: str, admin_password: Optional[str] = fa
         delete_db_file(t["db_file"])
         registry.remove_user(t["username"])
     registry.remove_account(username)
-    publish_viewer_manifest()
     return {"deleted": True, "profiles_deleted": len(tenants)}
 
 
@@ -286,9 +280,4 @@ def set_password(username: str, payload: AccountSetPasswordIn):
     typed_password_ok(username, (registry.get_account(username) or {}).get("password_hash"), old,
                       lambda: registry.verify_account_password(username, old), wrong="Incorrect current password")
     registry.set_account_password(username, payload.new_password)
-    # Every tenant this account owns is published to Android's manifest
-    # using THIS password now (see app/sync/reports.py's
-    # regenerate_viewer_manifest) - republish immediately rather than
-    # waiting for some other, unrelated admin action to trigger it.
-    publish_viewer_manifest()
     return {"updated": True}

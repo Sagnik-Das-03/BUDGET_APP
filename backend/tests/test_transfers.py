@@ -373,19 +373,6 @@ def test_a_profile_keeps_the_colour_picked_in_settings(two, monkeypatch):
     assert colors() == {"Asha-HDFC": "#12AB9F", "Asha-SBI": None}
     assert {t.username: t.color for t in _account_out("Asha").tenants}["Asha-HDFC"] == "#12AB9F"  # Settings reads it
 
-    # Kept in the profile list's backup, and back after a restore.
-    written = {}
-    monkeypatch.setattr(reports, "_rewrite_tab", lambda sheets, sid, tab, grid, *a: written.update({tab: grid}))
-    reports.regenerate_registry_backup(None, "manifest")
-    grid = written["Registry Backup"]
-    assert grid[0][4] == "Color" and [r[4] for r in grid if r[0] == "Asha-HDFC"] == ["#12AB9F"]
-
-    class Backup:
-        def get_rows(self, sid, tab):
-            return grid + [["Lost", "lost.db", "", "", "#00AA11"]]
-    assert reports.restore_registry_from_backup(Backup(), "manifest") == ["Lost"]
-    assert registry.get_user("Lost")["color"] == "#00AA11"
-
     set_color(ColorIn(profile="Asha-HDFC", color=None), account="Asha")
     assert colors()["Asha-HDFC"] is None
     with pytest.raises(HTTPException):  # another account's profile

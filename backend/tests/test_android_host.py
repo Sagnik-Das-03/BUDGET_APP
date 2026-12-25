@@ -317,6 +317,27 @@ viewers.Readers.take(readers())
 viewers.refresh_all()
 assert [p["transactions"] for p in status()["profiles"]] == counts
 
+# Between links, each profile's own Config tab brings a rename, a colour and
+# a new password; it never adds a profile or moves one to another account.
+from app.security.user_registry import _hash_password, registry
+config = fake.data[("s1", "Config")]
+def profile_row(**row): config.insert(4, ["Profile", json.dumps(row)])
+profile_row(name="Asha-Main", account="Asha", color="#00AA11", tags=["home"], password_hash=_hash_password("new-pw"))
+fake.data[("s3", "Config")] = [["App Configuration"], ["Profile", json.dumps({{"name": "Ravi", "account": "Asha", "password_hash": _hash_password("x")}})], []]
+fake.data[("s2", "Config")] = [["App Configuration"], ["Profile", json.dumps({{"name": "Ravi", "account": "Asha"}})], []]
+viewers.refresh_all()
+mine = {{u["username"]: u for u in registry.list_users()}}
+assert [p["name"] for p in status()["profiles"]] == ["Asha-Main", "Asha-SBI", "Ravi"]
+assert [p["transactions"] for p in status()["profiles"]] == counts  # the copy moved with the name
+assert (mine["Asha-Main"]["color"], mine["Asha-Main"]["tags"]) == ("#00AA11", ["home"])
+assert registry.verify_account_password("Asha", "new-pw") and registry.verify_account_password("Ravi", "ravi-pw")
+assert mine["Ravi"]["account"] == "Ravi" and mine["Asha-SBI"]["account"] == "Asha"  # a name already taken stays
+del config[4]
+profile_row(name="Asha-HDFC", account="Asha", color="", tags=["family", "salary"], password_hash=_hash_password("asha-pw"))
+viewers.refresh_all()
+assert [p["name"] for p in status()["profiles"]] == ["Asha-HDFC", "Asha-SBI", "Ravi"]
+del config[4]; del fake.data[("s3", "Config")]; del fake.data[("s2", "Config")]
+
 # Online: local leftovers go, the Sheet's rows come back.
 stray = viewers.BASE_DIR / "data" / "viewer_Gone.db"; stray.write_bytes(b"x")
 fake.data[("s3", "Transactions")] = fake.data[("s3", "Transactions")][:4]

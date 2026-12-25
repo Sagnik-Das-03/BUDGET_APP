@@ -256,7 +256,6 @@ def _exchange(request: dict) -> dict:
     answer = {"name": wire.clean_name(_name()), "items": queue.exchange(answers if isinstance(answers, dict) else {})}
     if _readers:
         answer["readers"] = _readers.hash()
-        answer["can"] = list(getattr(_readers, "can", []))  # "registry": takes the profile list from the link
     return answer
 
 

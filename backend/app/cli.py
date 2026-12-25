@@ -10,7 +10,6 @@ from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
 from app.repositories.transactions import TransactionRepository
 from app.sync import scheduler
-from app.sync.reports import apply_password_resets_from_backup, restore_registry_from_backup
 from app.security.user_registry import registry
 from app.core.utils import period_key_for
 
@@ -90,50 +89,29 @@ def sync_now():
     typer.echo(result)
 
 
-@app.command("restore-registry")
-def restore_registry():
-    """Disaster recovery for a lost/corrupted backend/data/users_registry.yaml:
-    re-adds any user missing from it using the "Registry Backup" tab
-    (see app/sync/reports.py's regenerate_registry_backup/
-    restore_registry_from_backup) - reattaches their ORIGINAL .db file
-    (which survives on disk even when the registry listing it is gone)
-    rather than creating a new empty one. Never touches an entry that
-    already exists, so this is always safe to re-run."""
-    if not settings.viewer_manifest_spreadsheet_id:
-        typer.echo("VIEWER_MANIFEST_SPREADSHEET_ID is not set in .env - nothing to restore from.")
+@app.command("reset-password")
+def reset_password(name: str = typer.Argument(..., help="The account, profile or admin to give a new password"),
+                   profile: bool = typer.Option(False, "--profile", help="A profile, where an account has the same name")):
+    """Sets a new password for a forgotten one, admin's included, without the
+    old one. Run on this computer: being able to run it is the check. The
+    new password is asked for twice, never shown, and never in the command
+    line (so not in the shell history)."""
+    is_account = registry.get_account(name) is not None and not profile
+    if not is_account and not registry.exists(name):
+        typer.echo(f"No account or profile is called {name!r}.")
         raise typer.Exit(1)
-    sheets = scheduler.phone_list_sheets()
-    if sheets is None:
-        typer.echo("The phone list Sheet has no writer key: upload one in Settings > Google Sheets sync.")
+    if not is_account and registry.account_for_tenant(name):
+        typer.echo(f"{name!r} logs in with its account's password: reset {registry.account_for_tenant(name)!r} instead.")
         raise typer.Exit(1)
-    restored = restore_registry_from_backup(sheets, settings.viewer_manifest_spreadsheet_id)
-    if restored:
-        typer.echo(f"Restored {len(restored)} user(s): {', '.join(restored)}")
+    password = typer.prompt("New password", hide_input=True, confirmation_prompt=True)
+    if len(password) < 4:
+        typer.echo("At least 4 characters, as in Settings.")
+        raise typer.Exit(1)
+    if is_account:
+        registry.set_account_password(name, password)
     else:
-        typer.echo("Nothing to restore - every backed-up user is already in the registry.")
-
-
-@app.command("reset-passwords")
-def reset_passwords():
-    """Password reset via Sheets, not a local file edit: clear a user's
-    Password Hash cell in the "Registry Backup" tab by hand (in Google
-    Sheets), then run this - it clears that same password locally, putting
-    the profile back to the open "no password set" state so a fresh one can
-    be set from Settings. Only acts where the Sheet cell is blank AND the
-    local registry still has a password for that user, so this is always
-    safe to re-run (nothing left to reset = no-op)."""
-    if not settings.viewer_manifest_spreadsheet_id:
-        typer.echo("VIEWER_MANIFEST_SPREADSHEET_ID is not set in .env - nothing to read resets from.")
-        raise typer.Exit(1)
-    sheets = scheduler.phone_list_sheets()
-    if sheets is None:
-        typer.echo("The phone list Sheet has no writer key: upload one in Settings > Google Sheets sync.")
-        raise typer.Exit(1)
-    reset = apply_password_resets_from_backup(sheets, settings.viewer_manifest_spreadsheet_id)
-    if reset:
-        typer.echo(f"Reset {len(reset)} user(s): {', '.join(reset)} - set a new password for them in Settings.")
-    else:
-        typer.echo("Nothing to reset - no blank Password Hash cell matches a user who still has one locally.")
+        registry.set_password(name, password)
+    typer.echo(f"New password set for {'account' if is_account else 'profile'} {name!r}.")
 
 
 @app.command("import-legacy")

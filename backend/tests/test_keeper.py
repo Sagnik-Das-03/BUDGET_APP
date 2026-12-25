@@ -40,7 +40,7 @@ def wait_for(check, seconds: float) -> bool:
 def test_it_comes_back_by_itself_and_stops_on_purpose(tmp_path):
     port = free_port()
     env = {**os.environ, "BUDGET_TRACKER_HOME": str(tmp_path), "APP_PORT": str(port), "SHARE_ON_WIFI": "false",
-           "LITE_LLM_MODELS_DIR": str(tmp_path), "VIEWER_MANIFEST_SPREADSHEET_ID": ""}
+           "LITE_LLM_MODELS_DIR": str(tmp_path)}
     from app.core.keeper import hidden
     # Started the way login starts it: no window, no console to close.
     keeper = subprocess.Popen(hidden([sys.executable, "-m", "app.core.keeper"]), cwd=BACKEND, env=env)
