@@ -505,8 +505,8 @@ def regenerate_config_tab(session: Session, sheets: GoogleSheetsService, spreads
     _rewrite_tab(sheets, spreadsheet_id, "Config", grid, header_rows0, currency_ranges, [],
                  currency.get(session).sheet_pattern)
     AppSettingRepository(session).set(CONFIG_WRITTEN_KEY, _config_fingerprint(spreadsheet_id, session, grid))
-    session.commit()
-    _config_written_this_run.add(spreadsheet_id)  # as each report tab: held open, it would lock out a change made meanwhile
+    session.commit()  # as each report tab: held open, it would lock out a change made meanwhile
+    _config_written_this_run.add(spreadsheet_id)
 
 
 def _config_fingerprint(spreadsheet_id: str, session: Session, grid: list[list]) -> str:

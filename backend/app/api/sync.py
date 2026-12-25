@@ -104,7 +104,10 @@ def config():
 def set_spreadsheet_id(payload: SpreadsheetIdIn):
     """Sets (or, given an empty string, clears) the Google Sheet this user
     syncs to. Per-user, not global - see app/sync/scheduler.py."""
-    effective = scheduler.set_spreadsheet_id(payload.spreadsheet_id)
+    try:
+        effective = scheduler.set_spreadsheet_id(payload.spreadsheet_id)
+    except scheduler.SheetTaken as e:
+        raise HTTPException(409, str(e)) from None
     return {"google_spreadsheet_id": effective}
 
 

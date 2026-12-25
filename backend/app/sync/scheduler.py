@@ -184,9 +184,13 @@ def run_once() -> dict:
     """Runs a single sync cycle synchronously and returns its summary. Safe to call
     from the scheduler, the CLI, or the 'Sync Now' API endpoint - only one runs at a
     time (guarded by _sync_lock) so concurrent triggers can't race each other."""
-    if not is_credentials_configured() or not _current_spreadsheet_id or not syncs(registry.stored_active(), _current_spreadsheet_id):
+    if not is_credentials_configured() or not _current_spreadsheet_id:
         _set_status(state="not_configured")
         return {"error": "Google Sheets isn't configured for this user - set a Spreadsheet ID in Settings."}
+    owner = sheet_owner(registry.stored_active(), _current_spreadsheet_id)
+    if owner:
+        _set_status(state="not_configured")
+        return {"error": f"Not synced: this Sheet belongs to the profile {owner}. Set this profile's own Sheet in Settings."}
 
     if not _sync_lock.acquire(blocking=False):
         _open_profile_waiting.set()
@@ -246,14 +250,23 @@ def run_soon() -> None:
     _scheduler.modify_job("sync_cycle", next_run_time=datetime.now(timezone.utc))
 
 
+def sheet_owner(username: Optional[str], spreadsheet_id: str) -> Optional[str]:
+    """The other profile whose entry in the profile list names this Sheet,
+    if any. A Sheet belongs to that profile; another database that names it
+    too never syncs with it. admin's database kept a profile's Sheet from
+    the first setup, and syncing every profile each hour then wrote admin's
+    near-empty settings over that profile's Config tab: the phone lost its
+    transfers, budgets and colours."""
+    return next((u["username"] for u in registry.list_users()
+                 if u["username"] != username and u.get("spreadsheet_id") == spreadsheet_id), None)
+
+
 def syncs(username: Optional[str], spreadsheet_id: str) -> bool:
-    """A Sheet belongs to the profile whose entry in the profile list names
-    it; another database that names it too never syncs with it. admin's
-    database kept a profile's Sheet from the first setup, and syncing every
-    profile each hour then wrote admin's near-empty settings over that
-    profile's Config tab: the phone lost its transfers, budgets and colours."""
-    return not any(u["username"] != username and u.get("spreadsheet_id") == spreadsheet_id
-                   for u in registry.list_users())
+    return sheet_owner(username, spreadsheet_id) is None
+
+
+class SheetTaken(ValueError):
+    pass
 
 
 def sync_profile(username: str) -> Optional[str]:
@@ -393,9 +406,13 @@ def get_spreadsheet_id() -> str:
 def set_spreadsheet_id(spreadsheet_id: str) -> str:
     """Sets (or clears, given "") the spreadsheet id for whichever user is
     CURRENTLY active - never any other user's. This is the only place a
-    spreadsheet id is written outside the one-time legacy migration below."""
+    spreadsheet id is written. Refuses a Sheet another profile already has:
+    two profiles naming one Sheet would stop both from syncing."""
     global _current_spreadsheet_id
     spreadsheet_id = spreadsheet_id.strip()
+    owner = sheet_owner(registry.get_active(), spreadsheet_id) if spreadsheet_id else None
+    if owner:
+        raise SheetTaken(f"This Sheet belongs to the profile {owner}. Each profile needs its own Sheet.")
     with session_scope() as session:
         repo = AppSettingRepository(session)
         if spreadsheet_id:

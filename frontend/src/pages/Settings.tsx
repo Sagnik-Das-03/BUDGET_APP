@@ -590,6 +590,7 @@ export function Settings() {
             Save
           </Button>
           {saveSpreadsheetId.isSuccess && <span className="text-sm text-green-600">Saved.</span>}
+          {saveSpreadsheetId.isError && <span className="w-full text-sm text-destructive">{(saveSpreadsheetId.error as Error).message}</span>}
           {config.data?.google_spreadsheet_id && (
             <a
               href={sheetUrl(config.data.google_spreadsheet_id)}
