@@ -1,7 +1,7 @@
 # Plan: a phone sees only its own accounts
 
-**Status: planned, not built (December 2026).** The decisions below need the
-owner's yes; the open questions at the end are not settled.
+**Status: planned, not built (December 2026).** Decided with the owner;
+see *Decided* at the end.
 
 ## Why
 
@@ -68,15 +68,17 @@ each can be unlinked on its own.
 - An old phone (no account in the link) is treated as linked to the account of
   whoever links it next; until then it keeps what it has and gets nothing new.
 
-## Open questions
+## Decided (December 2026)
 
-1. **The registry backup.** The phone list Sheet also holds a backup of the
-   desktop's profile list, used if `users_registry.yaml` is lost. Replace it
-   with a local backup next to the databases, or put each profile's own entry
-   in its Config tab?
-2. **New profiles waiting for a link.** Acceptable, or should the desktop
-   offer a reminder ("2 new profiles aren't on your phone yet")?
-3. **Admin's password hash.** The phone took it from the backup tab. Admin
-   login is off on the phone, so it can probably just go. Confirm.
-4. **Build order.** Account in the link and scoped keys first (the privacy
-   part), then the Config-tab updates, then several phones; or all at once?
+1. **The registry backup** moves to a local copy of the profile list next to
+   the databases, updated on every change.
+2. **A new profile** waits for the next link, and the desktop says so: "1 new
+   profile isn't on your phone yet: link it".
+3. **Admin's password hash** is not sent to the phone: admin login is off
+   there.
+4. **Built in three stacked PRs**, privacy first:
+   1. the account in the link, and only that account's profiles and reader
+      keys on the phone (from the link, not the phone list Sheet);
+   2. the Config-tab updates between links, the local registry backup, and
+      removing the phone list Sheet with its keys;
+   3. several phones, each with its own accounts.
