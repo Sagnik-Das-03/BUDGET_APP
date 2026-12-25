@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, Loader2, Pencil, Plus, Smartphone, X } from 'lucide-react';
+import { Smartphone } from 'lucide-react';
 import { api } from '../lib/api';
 import { colorsFor } from '../lib/profileColors';
 import { useIsDark } from '@/lib/useIsDark';
@@ -9,10 +9,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
 import { KeyRow } from '@/components/KeyRow';
-import { ProfileColorPicker } from '@/components/ProfileColorPicker';
-import { TagsEditor } from '@/components/TagsEditor';
+import { ProfilesHealth } from '@/components/ProfilesHealth';
 import { ScopeNote } from '@/components/ScopeNote';
 import { PhoneLinkCard } from '@/components/PhoneLink';
 import { usePhoneInbox } from '../lib/usePhoneInbox';
@@ -46,25 +44,6 @@ export function AccountSettings() {
     mutationFn: () => api.accountSetPassword(account!, newPassword, currentPassword || undefined),
     onSuccess: () => { invalidate('accountMe'); setCurrentPassword(''); setNewPassword(''); },
   });
-
-  // Adding and renaming a profile of your own account: no admin password,
-  // the account login this browser carries is the check.
-  const [newProfile, setNewProfile] = useState('');
-  const addProfile = useMutation({
-    mutationFn: () => api.createTenant(account!, newProfile.trim()),
-    onSuccess: () => { invalidate('users'); invalidate('userStats'); invalidate('accountMe'); setNewProfile(''); },
-  });
-  const [renaming, setRenaming] = useState<string | null>(null);
-  const [renameValue, setRenameValue] = useState('');
-  const rename = useMutation({
-    mutationFn: ({ username, newUsername }: { username: string; newUsername: string }) => api.renameUser(username, newUsername),
-    onSuccess: () => { invalidate('users'); invalidate('userStats'); invalidate('accountMe'); setRenaming(null); },
-  });
-  function submitRename(username: string) {
-    const next = renameValue.trim();
-    if (!next || next === username) return setRenaming(null);
-    rename.mutate({ username, newUsername: next });
-  }
 
   if (users.isPending) return null;
   if (!account) {
@@ -118,63 +97,13 @@ export function AccountSettings() {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Profiles</CardTitle>
-          <CardDescription>Each with its colour on All profiles and in the charts, and its tags (click to edit).</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            {(accountMe.data?.tenants ?? []).map((t) => (
-              <div key={t.username} className="flex items-center justify-between rounded-md border px-3 py-2">
-                {renaming === t.username ? (
-                  <div className="flex items-center gap-1">
-                    <Input autoFocus value={renameValue} className="h-7 w-40" disabled={rename.isPending}
-                      onChange={(e) => setRenameValue(e.target.value)}
-                      onKeyDown={(e) => { if (e.key === 'Enter') submitRename(t.username); if (e.key === 'Escape') setRenaming(null); }} />
-                    <Button variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-foreground"
-                      disabled={rename.isPending} onClick={() => submitRename(t.username)} aria-label="Save new name">
-                      {rename.isPending ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
-                    </Button>
-                    <Button variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-destructive"
-                      disabled={rename.isPending} onClick={() => setRenaming(null)} aria-label="Cancel rename">
-                      <X className="size-3.5" />
-                    </Button>
-                  </div>
-                ) : (
-                  <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                    <ProfileColorPicker profile={t.username} picked={t.color} shown={profileColor(t.username)} />
-                    {t.username}
-                    {t.is_active && <Badge variant="secondary">open</Badge>}
-                    <TagsEditor profile={t.username} tags={tagsOf(t.username)} />
-                  </span>
-                )}
-                {renaming !== t.username && (
-                  <Button variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-foreground"
-                    onClick={() => { setRenaming(t.username); setRenameValue(t.username); rename.reset(); }} aria-label={`Rename ${t.username}`}>
-                    <Pencil className="size-3.5" />
-                  </Button>
-                )}
-              </div>
-            ))}
-            {rename.isError && <p className="text-xs text-destructive">{(rename.error as Error).message}</p>}
-          </div>
-          <div className="flex items-end gap-2">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="new-profile-username">Add a profile</Label>
-              <Input id="new-profile-username" className="w-48" placeholder="Name"
-                value={newProfile} onChange={(e) => setNewProfile(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter' && newProfile.trim()) addProfile.mutate(); }} />
-            </div>
-            <Button disabled={!newProfile.trim() || addProfile.isPending} onClick={() => addProfile.mutate()}>
-              <Plus className="size-4" />Add
-            </Button>
-          </div>
-          {addProfile.isError && <p className="text-xs text-destructive">{(addProfile.error as Error).message}</p>}
-        </CardContent>
-      </Card>
+      <ProfilesHealth
+        account={account} tenants={accountMe.data?.tenants ?? []} colorOf={profileColor} tagsOf={tagsOf}
+        phone={has('phone_inbox') ? phone.data : undefined}
+        keyEmails={{ writer: config.data?.account_keys?.writer ?? null, reader: config.data?.account_keys?.reader ?? null }}
+      />
 
-      <Card>
+      <Card id="google-keys">
         <CardHeader>
           <CardTitle>Google keys</CardTitle>
           <CardDescription>

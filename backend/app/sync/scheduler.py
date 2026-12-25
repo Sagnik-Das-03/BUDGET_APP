@@ -250,8 +250,8 @@ def sheet_owner(username: Optional[str], spreadsheet_id: str) -> Optional[str]:
     too never syncs with it. admin's database kept a profile's Sheet from
     the first setup, and syncing every profile each hour then wrote admin's
     near-empty settings over that profile's Config tab: the phone lost its
-    transfers, budgets and colours."""
-    return next((u["username"] for u in registry.list_users()
+    transfers, budgets and colours. A profile in the trash keeps its Sheet."""
+    return next((u["username"] for u in registry.list_users(include_trashed=True)
                  if u["username"] != username and u.get("spreadsheet_id") == spreadsheet_id), None)
 
 

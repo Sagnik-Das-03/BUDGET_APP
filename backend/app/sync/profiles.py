@@ -5,6 +5,7 @@ a time, and tried again until it works, also after a restart."""
 import logging
 import threading
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Iterable, Optional
 
 from app.core.config import BASE_DIR
@@ -15,6 +16,7 @@ from app.repositories.sync import SyncRepository
 from app.repositories.transactions import TransactionRepository
 from app.sync import scheduler
 from app.security.user_registry import registry
+from app.security import keys
 
 logger = logging.getLogger("budget_tracker.profile_sync")
 
@@ -109,6 +111,12 @@ def sync_others() -> None:
     sync_soon(names)
 
 
+def _whose(path: Optional[str], account: Optional[str], role: str) -> Optional[str]:
+    if not path or not Path(path).is_file():
+        return None
+    return "account" if account and path == keys.account_key(account, role) else "own"
+
+
 def status(profiles: list[dict]) -> list[dict]:
     """For registry entries: where each one's sync is."""
     open_profile, out = registry.stored_active(), []  # the one the scheduled sync covers
@@ -120,6 +128,8 @@ def status(profiles: list[dict]) -> list[dict]:
             configured = bool(spreadsheet_id and scheduler.usable_key(settings.get(CREDENTIALS_PATH_KEY))) \
                 and scheduler.syncs(name, spreadsheet_id)
             waiting = TransactionRepository(session).count_waiting()[0]
+            # Whose writer and reader it uses: the account's, its own, or none.
+            used = {role: _whose(settings.get(setting), user.get("account"), role) for role, setting in keys.ROLES.items()}
             before = SyncRepository(session).transactions_synced_at(spreadsheet_id) if spreadsheet_id else None
         with _lock:
             row = dict(_state.get(name) or {"state": "idle", "error": "", "synced_at": None})
@@ -133,7 +143,8 @@ def status(profiles: list[dict]) -> list[dict]:
         row["synced_at"] = before or row["synced_at"]  # also known after a restart
         if not configured:
             row["state"] = "not_configured"
-        out.append({"name": name, "waiting": waiting, "spreadsheet_id": spreadsheet_id if configured else None, **row})
+        out.append({"name": name, "waiting": waiting, "spreadsheet_id": spreadsheet_id if configured else None,
+                    "keys": used, **row})
     return out
 
 

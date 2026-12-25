@@ -3,7 +3,7 @@ import type {
   BudgetSuggestion, CategoryGroup, Forecast, KpiDefinition, SpendingDays, KpiFormat, KpiPreview, KpiValue, Merchant, RecurringList, KpiVariable,
   CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow, CurrencySetting,
   EssentialSplit, Highlights, ImportCommitResult, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
-  MonthlyBreakdownRow, NearbyPhone, PhoneInbox, PhoneQueue, ProfileSync, QuickAddResult, RecurringIncomeSuggestion, SavedView, SavingsGoalProgress, SavingsStreak,
+  MonthlyBreakdownRow, NearbyPhone, PhoneInbox, PhoneQueue, ProfileSync, QuickAddResult, TrashedProfile, RecurringIncomeSuggestion, SavedView, SavingsGoalProgress, SavingsStreak,
   SearchParseResult, SplitPart, SpendConcentration, SpendingPattern, SyncConfig, SyncLogEntry, SyncStatus, Totals, Training, Transaction,
   TransferCandidates, TransferSuggestion, TrashedTransaction, UnusualSpend, TrendForRange, UserStats, ViewFilters,
 } from './types';
@@ -339,10 +339,19 @@ export const api = {
     }),
   // Adding a PROFILE under an account - only works once logged into it this
   // session (the browser's own account_session cookie), no admin password.
-  createTenant: (account: string, username: string, seedDemoData?: boolean) =>
+  createTenant: (account: string, username: string,
+    more: { seedDemoData?: boolean; currency?: string; color?: string; spreadsheetId?: string } = {}) =>
     request<{ username: string; db_size_bytes: number }>(`/api/account/${encodeURIComponent(account)}/tenants`, {
-      method: 'POST', body: JSON.stringify({ username, seed_demo_data: seedDemoData ?? false }),
+      method: 'POST', body: JSON.stringify({
+        username, seed_demo_data: more.seedDemoData ?? false, currency: more.currency || null,
+        color: more.color || null, spreadsheet_id: more.spreadsheetId ?? '',
+      }),
     }),
+  trashedProfiles: () => request<TrashedProfile[]>('/api/account_view/trash'),
+  trashProfile: (profile: string) =>
+    request<TrashedProfile[]>('/api/account_view/trash', { method: 'POST', body: JSON.stringify({ profile }) }),
+  restoreProfile: (profile: string) =>
+    request<TrashedProfile[]>('/api/account_view/restore', { method: 'POST', body: JSON.stringify({ profile }) }),
   accountSetPassword: (username: string, newPassword: string, oldPassword?: string) =>
     request<{ updated: boolean }>(`/api/account/${encodeURIComponent(username)}/set_password`, {
       method: 'POST', body: JSON.stringify({ new_password: newPassword, old_password: oldPassword || null }),
