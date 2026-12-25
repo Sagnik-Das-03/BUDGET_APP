@@ -83,7 +83,9 @@ The phone only reads, so it gets **reader** keys, never a writer: a lost phone
 can never change your Sheets. For each profile, repeat steps 3 and 4 with
 another name (e.g. `budget-tracker-phone`; one reader may serve several
 profiles), share that profile's spreadsheet with its email as **Viewer**, and
-upload it in that profile's Settings as its **Reader key**.
+upload it in that profile's Settings as its **Reader key**. Tick **Use for all
+my profiles in <account>** to store it for that account's other profiles that
+have none yet, in one go; profiles of other accounts are never touched.
 
 The phone list Sheet (`VIEWER_MANIFEST_SPREADSHEET_ID`) has its own two keys,
 uploaded in the same place: a **Phone list writer** (Editor on that Sheet) and a

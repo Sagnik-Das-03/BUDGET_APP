@@ -464,9 +464,9 @@ export const api = {
     }),
   clearCredentials: () =>
     request<{ configured: boolean }>('/api/sync/credentials', { method: 'DELETE' }),
-  uploadReaderCredentials: (credentialsJson: string) =>
-    request<{ client_email: string }>('/api/sync/reader_credentials', {
-      method: 'POST', body: JSON.stringify({ credentials_json: credentialsJson }),
+  uploadReaderCredentials: (credentialsJson: string, wholeAccount = false) =>
+    request<{ client_email: string; also: string[] }>('/api/sync/reader_credentials', {
+      method: 'POST', body: JSON.stringify({ credentials_json: credentialsJson, whole_account: wholeAccount }),
     }),
   clearReaderCredentials: () => request<{ client_email: null }>('/api/sync/reader_credentials', { method: 'DELETE' }),
   uploadPhoneListCredentials: (role: 'writer' | 'reader', credentialsJson: string) =>

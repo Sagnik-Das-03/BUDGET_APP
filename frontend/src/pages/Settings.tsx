@@ -536,6 +536,7 @@ export function Settings() {
         <KeyRow
           label="Reader key" email={config.data?.reader_client_email ?? null}
           upload={api.uploadReaderCredentials} clear={api.clearReaderCredentials}
+          account={config.data?.account ?? null}
           help="A second service account with Viewer access to this profile's Sheet. The linked phone gets it and reads the Sheet with it."
         />
         {config.data?.phone_list?.configured && (
@@ -1018,16 +1019,20 @@ export function Settings() {
 }
 
 /** One Google key: upload a downloaded JSON key file, or remove it. Shows whose it is. */
-function KeyRow({ label, email, upload, clear, help }: {
+function KeyRow({ label, email, upload, clear, help, account = null }: {
   label: string;
   email: string | null;
-  upload: (json: string) => Promise<unknown>;
+  upload: (json: string, wholeAccount: boolean) => Promise<unknown>;
   clear: () => Promise<unknown>;
   help: string;
+  // Offers "use for all my profiles": that account's, never another's.
+  account?: string | null;
 }) {
   const queryClient = useQueryClient();
   const done = () => queryClient.invalidateQueries({ queryKey: ['syncConfig'] });
-  const save = useMutation({ mutationFn: upload, onSuccess: done });
+  const [wholeAccount, setWholeAccount] = useState(false);
+  const save = useMutation({ mutationFn: (json: string) => upload(json, account !== null && wholeAccount), onSuccess: done });
+  const also = (save.data as { also?: string[] } | undefined)?.also;
   const remove = useMutation({ mutationFn: clear, onSuccess: done });
   const fileRef = useRef<HTMLInputElement>(null);
   function onFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -1051,6 +1056,17 @@ function KeyRow({ label, email, upload, clear, help }: {
       <span className="text-sm text-muted-foreground">
         {email ? <>Using: <span className="font-medium text-foreground">{email}</span></> : 'None'}
       </span>
+      {account && (
+        <label className="flex w-full items-center gap-2 text-sm">
+          <input type="checkbox" checked={wholeAccount} onChange={(e) => setWholeAccount(e.target.checked)} />
+          Use for all my profiles in {account} that don't have one yet
+        </label>
+      )}
+      {also && (
+        <span className="w-full text-sm text-green-600">
+          {also.length ? `Also set for ${also.join(', ')}.` : `No other profile in ${account} needed one.`}
+        </span>
+      )}
       {save.isError && <span className="w-full text-sm text-destructive">{(save.error as Error).message}</span>}
       <span className="w-full text-xs text-muted-foreground">{help}</span>
     </CardContent>

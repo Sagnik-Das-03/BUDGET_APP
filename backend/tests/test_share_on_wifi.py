@@ -338,6 +338,22 @@ def test_a_tab_in_another_profile_syncs_that_profile(shared, tabs, monkeypatch):
     assert scheduler._current_spreadsheet_id == "" and scheduler._settings_engine is db.engine
 
 
+def test_another_device_sets_no_key_beyond_its_profile(shared):
+    """A reader for the whole account, and the phone list's keys, are set on
+    this computer only."""
+    import json as _json
+    key = _json.dumps({"type": "service_account", "project_id": "p", "private_key": "made-up",
+                       "client_email": "reader@example.invalid"})
+    ravi = Device(PHONE)
+    assert ravi.login("Ravi", "ravi-pw") == 200
+    assert ravi.call("POST", "/api/users/Ravi/activate", {})[0] == 200
+    body = {"credentials_json": key, "whole_account": True}
+    assert ravi.call("POST", "/api/sync/reader_credentials", body)[0] == 403
+    assert ravi.call("POST", "/api/sync/reader_credentials", {**body, "whole_account": False})[0] == 200  # its own: fine
+    for role in ("writer", "reader"):
+        assert ravi.call("POST", f"/api/sync/phone_list_credentials/{role}", {"credentials_json": key})[0] == 403
+
+
 def test_another_device_tags_only_its_own_profiles(shared):
     ravi = Device(PHONE)
     assert ravi.login("Ravi", "ravi-pw") == 200
