@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { QrCode, Search, Smartphone } from 'lucide-react';
 import { api } from '../lib/api';
-import type { NearbyPhone, PhoneInbox } from '../lib/types';
+import type { LinkedPhone, NearbyPhone, PhoneInbox } from '../lib/types';
 import { useConfirmDialog } from '../lib/useConfirmDialog';
 import { PhoneRadar } from './PhoneRadar';
 import { Button } from '@/components/ui/button';
@@ -17,62 +17,77 @@ const LOOKS = 12; // about 20 seconds
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 const PROBLEM: Record<string, string> = {
-  'not found': 'Not found yet. In the Budget Tracker app on the phone, start the server and tap "Look for desktop". Both have to be on the same Wi-Fi.',
-  refused: 'The phone is there, but refused. Tap "Look for desktop" in its app. If it was unlinked there, unlink it here too and link it again.',
+  'not found': 'Not found yet. In the Budget Tracker app on the phone, start the server and tap "Look" under Devices, Desktop. Both have to be on the same Wi-Fi.',
+  refused: 'The phone is there, but refused. Tap "Look" in its app. If it was unlinked there, unlink it here too and link it again.',
   failed: 'Something went wrong while collecting. Trying again.',
 };
 
-/** The linked phone with its account buttons, or how to link one. */
+const MAX_PHONES = 10;
+
+/** Each linked phone with its account buttons, and how to link one (more). */
 export function PhoneLinkCard({ data }: { data: PhoneInbox }) {
-  // Said after an unlink the phone didn't hear: it still shows its profiles.
-  const [unheard, setUnheard] = useState<string | null>(null);
-  if (data.phone) return <Linked data={data} onUnheard={setUnheard} />;
+  // After an unlink: the phone didn't hear it, or other accounts keep it.
+  const [notice, setNotice] = useState<React.ReactNode>(null);
   return (
     <>
-      {unheard && (
+      {notice && (
         <Card className="border-amber-500/50">
-          <CardContent className="text-sm">
-            <b>{unheard} wasn't reached.</b> It still shows its profiles and keeps their reader keys until you tap
-            <b> Unlink</b> in its Budget Tracker app.
-          </CardContent>
+          <CardContent className="text-sm">{notice}</CardContent>
         </Card>
       )}
-      <LinkPhone data={data} />
+      {data.phones.length > 0 && <LinkedPhones data={data} onNotice={setNotice} />}
+      {data.phones.length < MAX_PHONES && <LinkPhone data={data} another={data.phones.length > 0} />}
     </>
   );
 }
 
-/** The queue's view of the link: is the phone there, and look for it. */
+function news(data: PhoneInbox, phone: LinkedPhone) {
+  return phone.nearby ? 'Connected. What you send from it shows up here.'
+    : data.looking ? PROBLEM[phone.error] ?? 'Looking for it…'
+    : 'Not looking. Press Look for phone here and on the phone when you want to send something.';
+}
+
+/** The queue's view of the links: is each phone there, and look for them. */
 export function PhoneConnection({ data }: { data: PhoneInbox }) {
   const search = useInboxAction(api.phoneSearch);
   const stop = useInboxAction(api.phoneStop);
   return (
     <Card>
-      <CardContent className="flex flex-wrap items-center gap-4">
-        <PhoneRadar icon={Smartphone} looking={data.looking} found={data.nearby} />
-        <div className="min-w-0 flex-1 basis-60">
-          <div className="font-semibold">{data.phone}</div>
-          <p className="text-sm text-muted-foreground">
-            {data.nearby ? 'Connected. What you send from the phone shows up here.'
-              : data.looking ? PROBLEM[data.error] ?? 'Looking for it…'
-              : 'Not looking. Press the button here and on the phone when you want to send something.'}
-          </p>
-          {search.error && <p className="text-sm text-destructive">{(search.error as Error).message}</p>}
+      <CardContent className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-4">
+          <PhoneRadar icon={Smartphone} looking={data.looking} found={data.nearby} />
+          <div className="min-w-0 flex-1 basis-60">
+            <div className="font-semibold">{data.phones.length === 1 ? data.phone : `${data.phones.length} phones`}</div>
+            {data.phones.length === 1 && <p className="text-sm text-muted-foreground">{news(data, data.phones[0])}</p>}
+            {search.error && <p className="text-sm text-destructive">{(search.error as Error).message}</p>}
+          </div>
+          <LookButton data={data} search={search} stop={stop} />
         </div>
-        {data.looking
-          ? <Button variant="outline" onClick={() => stop.mutate()}>Stop</Button>
-          : <Button disabled={search.isPending} onClick={() => search.mutate()}><Search className="size-4" /> Look for phone</Button>}
+        {data.phones.length > 1 && data.phones.map((p) => (
+          <div key={p.id} className="flex items-baseline gap-2 border-t pt-2 text-sm">
+            <span className="font-medium">{p.name}</span>
+            <span className="text-muted-foreground">{news(data, p)}</span>
+          </div>
+        ))}
       </CardContent>
     </Card>
   );
 }
 
-function useInboxAction(action: () => Promise<PhoneInbox>) {
+function LookButton({ data, search, stop }: { data: PhoneInbox; search: InboxAction; stop: InboxAction }) {
+  return data.looking
+    ? <Button variant="outline" onClick={() => stop.mutate()}>Stop</Button>
+    : <Button disabled={search.isPending} onClick={() => search.mutate()}><Search className="size-4" /> Look for phone</Button>;
+}
+
+type InboxAction = ReturnType<typeof useInboxAction<void>>;
+
+function useInboxAction<V = void>(action: (v: V) => Promise<PhoneInbox>) {
   const queryClient = useQueryClient();
   return useMutation({ mutationFn: action, onSuccess: (d) => queryClient.setQueryData(['phoneInbox'], d) });
 }
 
-function Linked({ data, onUnheard }: { data: PhoneInbox; onUnheard: (phone: string) => void }) {
+function LinkedPhones({ data, onNotice }: { data: PhoneInbox; onNotice: (notice: React.ReactNode) => void }) {
   const search = useInboxAction(api.phoneSearch);
   const stop = useInboxAction(api.phoneStop);
   const unlink = useInboxAction(api.phoneUnlink);
@@ -80,64 +95,76 @@ function Linked({ data, onUnheard }: { data: PhoneInbox; onUnheard: (phone: stri
   const removeMine = useInboxAction(api.phoneRemoveMyAccount);
   const { confirm, dialog } = useConfirmDialog();
   const error = search.error ?? unlink.error ?? addMine.error ?? removeMine.error;
+  const busy = unlink.isPending || addMine.isPending || removeMine.isPending;
 
-  async function askRemoveMine() {
+  async function askRemoveMine(phone: LinkedPhone) {
     const yes = await confirm('Your profiles and their keys leave the phone the next time it connects. Other accounts on it stay.', {
-      title: `Take your account off ${data.phone}?`, confirmLabel: 'Take it off',
+      title: `Take your account off ${phone.name}?`, confirmLabel: 'Take it off',
     });
-    if (yes) removeMine.mutate();
+    if (yes) removeMine.mutate(phone.id);
   }
 
-  async function askUnlink() {
-    const yes = await confirm("It can't send anything here until you link it again. What already arrived stays. If the phone can't be reached now, unlink it in its app too.", {
-      title: `Unlink ${data.phone}?`, confirmLabel: 'Unlink',
-    });
+  async function askUnlink(phone: LinkedPhone) {
+    const yes = await confirm(
+      "It can't send anything here until you link it again. What already arrived stays. If other accounts are on it, only yours comes off. If the phone can't be reached now, unlink it in its app too.",
+      { title: `Unlink ${phone.name}?`, confirmLabel: 'Unlink' },
+    );
     if (!yes) return;
-    // Awaited, not a mutate callback: this card is gone as soon as the phone is.
-    const d = await unlink.mutateAsync().catch(() => null);
-    if (d && d.phone_told === false) onUnheard(data.phone);
+    // Awaited, not a mutate callback: this row is gone as soon as the phone is.
+    const d = await unlink.mutateAsync(phone.id).catch(() => null);
+    if (!d) return;
+    if (d.phones.some((p) => p.id === phone.id)) {
+      onNotice(<><b>Your account is off {phone.name}.</b> Other accounts still use it, so it stays linked for them.</>);
+    } else if (d.phone_told === false) {
+      onNotice(<><b>{phone.name} wasn't reached.</b> It still shows its profiles and keeps their reader keys until you tap
+        <b> Unlink</b> in its Budget Tracker app.</>);
+    } else onNotice(null);
   }
 
   return (
     <Card>
-      <CardContent className="flex flex-wrap items-center gap-4">
-        <PhoneRadar icon={Smartphone} looking={data.looking} found={data.nearby} />
-        <div className="min-w-0 flex-1 basis-60">
-          <div className="font-semibold">{data.phone}</div>
-          <p className="text-sm text-muted-foreground">
-            {data.nearby ? 'Connected. What you send from the phone shows up here.'
-              : data.looking ? PROBLEM[data.error] ?? 'Looking for it…'
-              : 'Not looking. Press the button here and on the phone when you want to send something.'}
-          </p>
-          {data.on_phone ? (
-            <p className="text-sm text-muted-foreground">
-              Your account is on this phone.{' '}
-              {data.not_on_phone.length > 0 && (
-                <span className="text-foreground">
-                  {data.not_on_phone.length === 1 ? '1 new profile isn\'t' : `${data.not_on_phone.length} new profiles aren't`} on
-                  it yet ({data.not_on_phone.join(', ')}): connect the phone to send {data.not_on_phone.length === 1 ? 'it' : 'them'}.
-                </span>
-              )}
-            </p>
-          ) : (
-            <p className="text-sm text-muted-foreground">Your account isn't on this phone: it shows none of your profiles.</p>
-          )}
-          {error && <p className="text-sm text-destructive">{(error as Error).message}</p>}
+      <CardContent className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-4">
+          <PhoneRadar icon={Smartphone} looking={data.looking} found={data.nearby} />
+          <div className="min-w-0 flex-1 basis-60">
+            <div className="font-semibold">{data.phones.length === 1 ? 'Linked phone' : `${data.phones.length} linked phones`}</div>
+            <p className="text-sm text-muted-foreground">Each phone shows the accounts that added themselves to it.</p>
+          </div>
+          <LookButton data={data} search={search} stop={stop} />
         </div>
-        {data.looking
-          ? <Button variant="outline" onClick={() => stop.mutate()}>Stop</Button>
-          : <Button disabled={search.isPending} onClick={() => search.mutate()}><Search className="size-4" /> Look for phone</Button>}
-        {data.on_phone
-          ? <Button variant="ghost" disabled={removeMine.isPending} onClick={askRemoveMine}>Take my account off</Button>
-          : <Button variant="outline" disabled={addMine.isPending} onClick={() => addMine.mutate()}>Add my account to this phone</Button>}
-        <Button variant="ghost" className="text-destructive" disabled={unlink.isPending} onClick={askUnlink}>Unlink</Button>
+        {data.phones.map((phone) => (
+          <div key={phone.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-3">
+            <div className="min-w-0 flex-1 basis-60">
+              <div className="font-medium">{phone.name}</div>
+              <p className="text-sm text-muted-foreground">{news(data, phone)}</p>
+              {phone.on_phone ? (
+                <p className="text-sm text-muted-foreground">
+                  Your account is on it.{' '}
+                  {phone.not_on_phone.length > 0 && (
+                    <span className="text-foreground">
+                      {phone.not_on_phone.length === 1 ? '1 new profile isn\'t' : `${phone.not_on_phone.length} new profiles aren't`} on
+                      it yet ({phone.not_on_phone.join(', ')}): connect the phone to send {phone.not_on_phone.length === 1 ? 'it' : 'them'}.
+                    </span>
+                  )}
+                </p>
+              ) : (
+                <p className="text-sm text-muted-foreground">Your account isn't on it: it shows none of your profiles.</p>
+              )}
+            </div>
+            {phone.on_phone
+              ? <Button variant="ghost" disabled={busy} onClick={() => askRemoveMine(phone)}>Take my account off</Button>
+              : <Button variant="outline" disabled={busy} onClick={() => addMine.mutate(phone.id)}>Add my account</Button>}
+            <Button variant="ghost" className="text-destructive" disabled={busy} onClick={() => askUnlink(phone)}>Unlink</Button>
+          </div>
+        ))}
+        {error && <p className="text-sm text-destructive">{(error as Error).message}</p>}
       </CardContent>
       {dialog}
     </Card>
   );
 }
 
-function LinkPhone({ data }: { data: PhoneInbox }) {
+function LinkPhone({ data, another }: { data: PhoneInbox; another: boolean }) {
   const queryClient = useQueryClient();
   const [looking, setLooking] = useState(false);
   const [phones, setPhones] = useState<NearbyPhone[]>([]);
@@ -182,10 +209,10 @@ function LinkPhone({ data }: { data: PhoneInbox }) {
         <div className="flex flex-wrap items-center gap-4">
           <PhoneRadar icon={Smartphone} looking={looking} found={false} />
           <div className="min-w-0 flex-1 basis-60">
-            <div className="font-semibold">Link your phone</div>
+            <div className="font-semibold">{another ? 'Link another phone' : 'Link your phone'}</div>
             <p className="text-sm text-muted-foreground">
               Scan a QR code with the phone: works on any Wi-Fi, or none. Or, on a Wi-Fi where they can see each other, start the
-              server in the phone app, tap "Link a desktop" and look for it here. You only do this once.
+              server in the phone app, tap "Find on this Wi-Fi" and look for it here. You only do this once per phone.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -312,7 +339,7 @@ function CompareNumbers({ linking, onEnd }: { linking: { name: string; code: str
     try {
       while (live.current) {
         const d = await api.phoneLinkConfirm();
-        if (d.phone) {
+        if (!d.linking) { // linked: the pairing is over
           onEnd('');
           queryClient.setQueryData(['phoneInbox'], d);
           return;

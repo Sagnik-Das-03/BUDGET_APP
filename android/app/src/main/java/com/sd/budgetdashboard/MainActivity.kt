@@ -38,7 +38,13 @@ class MainActivity : FragmentActivity() {
         /** Set just before this app opens a screen of its own over itself
          *  (the QR scanner): the next pause doesn't re-lock. */
         @Volatile var keepUnlockedOnce = false
+
+        /** Longer than a scan takes: away this long, it asks again anyway. */
+        private const val SCAN_GRACE_MS = 60_000L
     }
+
+    // When the scanner skipped the lock (onPause): 0 when it didn't.
+    private var keptUnlockedAt = 0L
 
     // Re-locks whenever the app leaves the foreground (see onPause) - a
     // banking-app-style re-prompt, not just a one-time gate at process start.
@@ -114,6 +120,9 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
+        // Home pressed from the scanner and back much later: not a scan any more.
+        if (keptUnlockedAt > 0 && System.currentTimeMillis() - keptUnlockedAt > SCAN_GRACE_MS) unlocked = false
+        keptUnlockedAt = 0L
         if (!unlocked) authenticate()
     }
 
@@ -126,8 +135,10 @@ class MainActivity : FragmentActivity() {
         super.onPause()
         // The QR scanner opens over this app: re-locking then would swap the
         // home screen for the lock screen and drop the scanned code.
-        if (keepUnlockedOnce) keepUnlockedOnce = false
-        else unlocked = false // onStart asks again next time
+        if (keepUnlockedOnce) {
+            keepUnlockedOnce = false
+            keptUnlockedAt = System.currentTimeMillis()
+        } else unlocked = false // onStart asks again next time
         dashboard.saveLogin()
     }
 

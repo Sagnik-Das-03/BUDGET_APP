@@ -835,9 +835,21 @@ interface QueuedTransaction {
 }
 
 /** The desktop's side of the phone queue (backend/app/phone_link/desktop.py). */
+/** One linked phone, and the logged-in account's place on it. */
+export interface LinkedPhone {
+  id: string;
+  name: string;
+  nearby: boolean;
+  error: string;
+  on_phone: boolean;
+  not_on_phone: string[];
+}
+
 export interface PhoneInbox {
-  /** Its name, or '' when none is linked. */
+  /** The first linked phone's name, or '' when none is linked. */
   phone: string;
+  /** Every linked phone, oldest first. */
+  phones: LinkedPhone[];
   looking: boolean;
   nearby: boolean;
   error: string;

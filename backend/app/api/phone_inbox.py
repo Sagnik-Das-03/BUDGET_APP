@@ -1,7 +1,7 @@
-"""On the desktop: the linked phone, and what it sent that waits for a yes."""
+"""On the desktop: the linked phones, and what they sent that waits for a yes."""
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Body, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from app.api.account_view import logged_in_account
@@ -25,8 +25,16 @@ class DecisionsIn(BaseModel):
     decisions: list[Decision]
 
 
+# Which linked phone (its link id, from `phones`); none: the first one.
+PhoneId = Body(default=None, embed=True, max_length=64)
+
+
 def _view(account: str) -> dict:
-    return {**desktop.status(), **desktop.phone_view(account), **desktop.waiting_for(account)}
+    """Each phone's news (status) and this account's place on it (phone_view), side by side."""
+    news, mine = desktop.status(), desktop.phone_view(account)
+    by_id = {p["id"]: p for p in news["phones"]}
+    return {**news, **mine, "phones": [{**by_id.get(p["id"], {}), **p} for p in mine["phones"]],
+            **desktop.waiting_for(account)}
 
 
 def _try(action, *args):
@@ -119,21 +127,22 @@ def link_cancel(account: str = Depends(logged_in_account)):
 
 
 @router.post("/link/account")
-def add_my_account(account: str = Depends(logged_in_account)):
-    """Puts the logged-in account on the linked phone. Only itself."""
-    _try(desktop.add_account, account)
+def add_my_account(phone: Optional[str] = PhoneId, account: str = Depends(logged_in_account)):
+    """Puts the logged-in account on that phone. Only itself."""
+    _try(desktop.add_account, account, phone)
     return _view(account)
 
 
 @router.delete("/link/account")
-def remove_my_account(account: str = Depends(logged_in_account)):
-    desktop.remove_account(account)
+def remove_my_account(phone: Optional[str] = PhoneId, account: str = Depends(logged_in_account)):
+    desktop.remove_account(account, phone)
     return _view(account)
 
 
 @router.post("/unlink")
-def unlink(account: str = Depends(logged_in_account)):
-    """`phone_told`: False when the phone wasn't reached; it keeps its profiles
+def unlink(phone: Optional[str] = PhoneId, account: str = Depends(logged_in_account)):
+    """With other accounts on that phone, only takes this account off it.
+    `phone_told`: False when the phone wasn't reached; it keeps its profiles
     until it's unlinked in its own app."""
-    told = desktop.unlink()
+    told = desktop.unlink(account, phone)
     return {**_view(account), "phone_told": told}

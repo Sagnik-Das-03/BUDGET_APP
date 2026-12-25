@@ -174,8 +174,12 @@ How it's kept safe (`backend/app/phone_link/`):
   has its own id, and stays open on the phone until the desktop's answer arrives.
 
 Not found? Guest networks and some routers keep devices apart. Use *Enter its
-address* on the desktop with the address the phone app shows. One phone can be
-linked at a time.
+address* on the desktop with the address the phone app shows.
+
+Up to 10 phones can be linked to one desktop, each with its own accounts:
+*Link another phone* on Account settings adds one and never replaces another.
+Unlink on a phone other accounts also use only takes your account off it; the
+phone is unlinked when the last account leaves.
 
 ### When the Wi-Fi keeps them apart: send it as a file
 
