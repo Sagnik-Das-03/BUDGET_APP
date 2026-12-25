@@ -69,19 +69,8 @@ spreadsheet, create it yourself:
    **Editor** access, and uncheck "Notify people" (it's a bot, not a person)
 3. Copy the spreadsheet ID out of its URL:
    `https://docs.google.com/spreadsheets/d/`**`THIS_PART`**`/edit`
-4. Enter it in **Settings > Google Sheets sync**. For the very first
-   profile only, you can set it in `budget_tracker\backend\.env` instead:
-   ```
-   GOOGLE_SPREADSHEET_ID=<the ID you copied>
-   OWNER_EMAIL=you@gmail.com
-   ```
-   (`OWNER_EMAIL` isn't used for sharing in this flow since you already own the
-   sheet - it's kept for reference/future features.)
-
-(If you're on a Google Workspace account instead, the service account may be
-able to create its own spreadsheet - leaving `GOOGLE_SPREADSHEET_ID` blank will
-attempt that first and only falls back to needing the steps above if it's
-refused.)
+4. Enter it in **Settings > Google Sheets sync**, in the profile it belongs
+   to. Each profile has its own Sheet; there is no default one.
 
 ## 7. Run a sync
 

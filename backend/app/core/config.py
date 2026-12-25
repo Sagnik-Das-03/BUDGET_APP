@@ -38,12 +38,6 @@ class Settings(BaseSettings):
     # (Settings -> Google Sheets sync -> upload credentials) uses this one.
     # Not read anywhere else at request time once a user has their own.
     google_service_account_key_path: str = ""
-    # Legacy - only ever consulted once, to migrate the original single-user
-    # setup's spreadsheet into that SAME user's own per-user setting (see
-    # app/sync/scheduler.py's _migrate_legacy_spreadsheet_id). Every user's
-    # actual spreadsheet id lives in their own database from then on -
-    # configure/change it from Settings, not here.
-    google_spreadsheet_id: str = ""
     sync_interval_seconds: int = 45
     # For the whole app, whatever the number of profiles: see app/sheets/adapter.py,
     # which keeps it between 10 and 100.

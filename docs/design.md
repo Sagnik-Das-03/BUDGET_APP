@@ -164,9 +164,8 @@ flat superuser role, and the *only* one that manages Accounts themselves.
   real near-incident: before this fix, switching to a demo profile inherited
   the previous profile's cached spreadsheet id, which would have pushed the
   demo profile's synthetic transactions into the real Google Sheet on the
-  next sync tick. `GOOGLE_SPREADSHEET_ID` in `.env` is now only ever
-  consulted once, to migrate the original setup's spreadsheet into that same
-  profile's own setting - never applied to any other/new profile.
+  next sync tick. There is no default Sheet in `.env`: one was copied into
+  `admin` and later wrote admin's near-empty data over a profile's Sheet.
 - **The Admin page** (`/admin` - while signed in as `admin`, the only nav items
   are this and Docs, since that tenant is never a financial one) shows every
   Account and its profiles as a tree (with live disk usage - `GET
