@@ -40,7 +40,7 @@ export function PhoneRequestDialog() {
           <span className="flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground">
             <Smartphone className="size-7" />
           </span>
-          <DialogTitle>{data?.phone || 'Your phone'}</DialogTitle>
+          <DialogTitle>{data?.phones.length === 1 ? data.phone : 'Your phone'}</DialogTitle>
           <DialogDescription>
             wants to add {items.length === 1 ? 'a transaction' : `${items.length} transactions`} to {profiles.join(', ')}
           </DialogDescription>

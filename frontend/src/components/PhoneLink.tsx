@@ -80,14 +80,9 @@ function LookButton({ data, search, stop }: { data: PhoneInbox; search: InboxAct
     : <Button disabled={search.isPending} onClick={() => search.mutate()}><Search className="size-4" /> Look for phone</Button>;
 }
 
-type InboxAction = ReturnType<typeof useInboxAction>;
+type InboxAction = ReturnType<typeof useInboxAction<void>>;
 
-function useInboxAction(action: () => Promise<PhoneInbox>) {
-  const queryClient = useQueryClient();
-  return useMutation({ mutationFn: action, onSuccess: (d) => queryClient.setQueryData(['phoneInbox'], d) });
-}
-
-function usePhoneAction(action: (phone: string) => Promise<PhoneInbox>) {
+function useInboxAction<V = void>(action: (v: V) => Promise<PhoneInbox>) {
   const queryClient = useQueryClient();
   return useMutation({ mutationFn: action, onSuccess: (d) => queryClient.setQueryData(['phoneInbox'], d) });
 }
@@ -95,9 +90,9 @@ function usePhoneAction(action: (phone: string) => Promise<PhoneInbox>) {
 function LinkedPhones({ data, onNotice }: { data: PhoneInbox; onNotice: (notice: React.ReactNode) => void }) {
   const search = useInboxAction(api.phoneSearch);
   const stop = useInboxAction(api.phoneStop);
-  const unlink = usePhoneAction(api.phoneUnlink);
-  const addMine = usePhoneAction(api.phoneAddMyAccount);
-  const removeMine = usePhoneAction(api.phoneRemoveMyAccount);
+  const unlink = useInboxAction(api.phoneUnlink);
+  const addMine = useInboxAction(api.phoneAddMyAccount);
+  const removeMine = useInboxAction(api.phoneRemoveMyAccount);
   const { confirm, dialog } = useConfirmDialog();
   const error = search.error ?? unlink.error ?? addMine.error ?? removeMine.error;
   const busy = unlink.isPending || addMine.isPending || removeMine.isPending;

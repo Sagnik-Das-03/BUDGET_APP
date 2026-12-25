@@ -1107,3 +1107,30 @@ def test_a_link_saved_before_several_phones_still_reads(desk):
         {"root": root.hex(), "name": "Pixel", "host": "", "port": wire.PORT, "accounts": ["Asha"]})))
     (link,) = desktop._read_links()
     assert link["name"] == "Pixel" and link["keys"].root == root and link["accounts"] == ["Asha"]
+
+
+def test_phones_are_called_side_by_side(desk, monkeypatch):
+    """Called in turn, two phones away (seconds of timeouts each) made the
+    one that was there miss NEARBY_SECONDS and show as not connected."""
+    links = [desktop._read_link(_fake_phone(name, ["Asha"])) for name in ("Pixel", "Galaxy", "Nokia")]
+
+    def slow(link):
+        time.sleep(0.6)
+        if link["name"] != "Pixel":
+            raise OSError("away")
+    monkeypatch.setattr(desktop, "_call", slow)
+    session = {"seen": {}, "errors": {}}
+    start = time.monotonic()
+    desktop._round(session, links)
+    assert time.monotonic() - start < 1.5
+    assert list(session["seen"]) == [links[0]["keys"].id]
+    assert [session["errors"][l["keys"].id] for l in links] == ["", "not found", "not found"]
+
+
+def test_the_phone_page_gets_each_phones_news_and_place(desk):
+    """status() and phone_view() both give `phones`; the page needs them joined."""
+    from app.api import phone_inbox
+    one, two = _fake_phone("Pixel", ["Asha"]), _fake_phone("Galaxy", [])
+    phones = phone_inbox._view("Asha")["phones"]
+    assert [(p["id"], p["name"], p["on_phone"], p["nearby"], p["error"]) for p in phones] == \
+        [(one, "Pixel", True, False, ""), (two, "Galaxy", False, False, "")]

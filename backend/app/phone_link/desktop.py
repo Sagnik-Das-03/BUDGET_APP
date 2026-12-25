@@ -376,22 +376,34 @@ def _run_session(session: dict) -> None:
                 _session = None
                 return
         _wake.clear()
-        for link in links:  # each phone in turn; one that isn't there doesn't hold up the rest
-            error = ""
-            try:
-                _call(link)
-            except OSError:
-                error = "not found"
-            except Refused:
-                error = "refused"
-            except Exception:
-                logger.exception("Couldn't collect from a phone")
-                error = "failed"
-            with _lock:
-                session["errors"][link["keys"].id] = error
-                if not error:
-                    session["seen"][link["keys"].id] = time.time()
+        _round(session, links)
         _wake.wait(CALL_EVERY)
+
+
+def _round(session: dict, links: list[dict]) -> None:
+    """Every phone at once: one that's away (seconds of timeouts) doesn't
+    make the others miss NEARBY_SECONDS."""
+    def call(link: dict) -> None:
+        error = ""
+        try:
+            _call(link)
+        except OSError:
+            error = "not found"
+        except Refused:
+            error = "refused"
+        except Exception:
+            logger.exception("Couldn't collect from a phone")
+            error = "failed"
+        with _lock:
+            session["errors"][link["keys"].id] = error
+            if not error:
+                session["seen"][link["keys"].id] = time.time()
+
+    calls = [threading.Thread(target=call, args=(link,), name="phone-call", daemon=True) for link in links]
+    for thread in calls:
+        thread.start()
+    for thread in calls:
+        thread.join()
 
 
 def _call(link: dict) -> None:
