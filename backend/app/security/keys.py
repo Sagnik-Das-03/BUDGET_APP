@@ -6,15 +6,20 @@ the phone read every Sheet with one key.
   (app/sync/scheduler.py, CREDENTIALS_PATH_KEY in the profile's database).
 - reader, per profile: the phone reads that profile's Sheet with it. The
   desktop only keeps it to hand to the linked phone.
+- an account's writer and reader: when set, every profile of that account
+  uses them, in place of its own (set_account_key). Stored once; each
+  profile's setting points at that one file, so replacing it changes them
+  all at once, and a profile added to the account later gets it too.
 
-All are stored encrypted under data/credentials/. Profile names never hold
-a dot, so "<name>.reader.enc" can't meet a writer's "<name>.enc"."""
+All are stored encrypted under data/credentials/. Profile and account names
+never hold a dot, so "<name>.reader.enc" and "account.<name>.<role>.enc"
+can't meet a writer's "<name>.enc"."""
 import json
 from pathlib import Path
 from typing import Optional
 
 from app.core.db import session_for
-from app.repositories.app_settings import SPREADSHEET_ID_KEY, AppSettingRepository
+from app.repositories.app_settings import CREDENTIALS_PATH_KEY, SPREADSHEET_ID_KEY, AppSettingRepository
 from app.security import credentials_crypto
 from app.security.credentials_crypto import encrypt_text, read_service_account_text
 from app.security.user_registry import ADMIN_USERNAME, registry
@@ -60,27 +65,78 @@ def email(path: Optional[str]) -> Optional[str]:
         return None
 
 
-def give_reader_to_account(username: str, text: str) -> list[str]:
-    """Stores this reader key for the other profiles of `username`'s own
-    account that have none yet; their names. Never another account's
-    profiles, and never one that has a reader of its own already."""
-    account = registry.account_for_tenant(username)
+ROLES = {"writer": CREDENTIALS_PATH_KEY, "reader": READER_PATH_KEY}  # which setting in a profile's database
+
+
+def _account_key_name(account: str, role: str) -> str:
+    return f"account.{account}.{role}"
+
+
+def account_key(account: Optional[str], role: str) -> Optional[str]:
+    """The path of the account's own writer or reader, if it has one."""
+    return stored(_account_key_name(account, role)) if account else None
+
+
+def apply_account_keys(account: Optional[str]) -> list[str]:
+    """Points every profile of the account at the account's keys; the
+    profiles that changed. Called when a key is set and when a profile joins
+    the account. Their own keys stay on disk, unused."""
     if not account:
         return []
-    given = []
+    paths = {setting: account_key(account, role) for role, setting in ROLES.items()}
+    changed = []
     for user in registry.tenants_for_account(account):
-        name = user["username"]
-        if name == username or not user.get("db_file"):
+        if not user.get("db_file") or user["username"] == ADMIN_USERNAME:
             continue
         with session_for(user["db_file"]) as session:
             settings = AppSettingRepository(session)
-            held = settings.get(READER_PATH_KEY)
-            if held and Path(held).exists():
-                continue
-            settings.set(READER_PATH_KEY, save(f"{name}.reader", text))
+            moved = False
+            for setting, path in paths.items():
+                if path and settings.get(setting) != path:
+                    settings.set(setting, path)
+                    moved = True
             session.commit()
-        given.append(name)
-    return given
+        if moved:
+            changed.append(user["username"])
+    return changed
+
+
+def set_account_key(account: str, role: str, text: str) -> list[str]:
+    """Stores the account's writer or reader and gives it to every profile of
+    the account at once, in place of their own; the profiles that changed."""
+    save(_account_key_name(account, role), text)
+    return apply_account_keys(account)
+
+
+def clear_account_key(account: str, role: str) -> list[str]:
+    """Takes the account's key away: its profiles have no such key until one
+    is set again (their old own keys aren't brought back). The profiles
+    that lost it."""
+    path = account_key(account, role)
+    if not path:
+        return []
+    cleared = []
+    for user in registry.tenants_for_account(account):
+        if not user.get("db_file"):
+            continue
+        with session_for(user["db_file"]) as session:
+            settings = AppSettingRepository(session)
+            if settings.get(ROLES[role]) == path:
+                settings.clear(ROLES[role])
+                cleared.append(user["username"])
+            session.commit()
+    Path(path).unlink(missing_ok=True)
+    return cleared
+
+
+def rename_account_keys(old: str, new: str) -> None:
+    """An account renamed: its key files follow, and its profiles with them."""
+    for role in ROLES:
+        path = account_key(old, role)
+        if path:
+            target = credentials_crypto.CREDENTIALS_DIR / f"{_account_key_name(new, role)}.enc"
+            Path(path).replace(target)
+    apply_account_keys(new)
 
 
 def for_phone(accounts: list[str]) -> dict:

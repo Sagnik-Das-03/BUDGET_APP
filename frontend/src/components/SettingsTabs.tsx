@@ -8,9 +8,10 @@ export const SETTINGS_TABS = [
   { id: 'sync', label: 'Sync', onPhone: false },
   { id: 'budgets', label: 'Budgets & goal', onPhone: true },
   { id: 'categories', label: 'Categories & KPIs', onPhone: true },
-  { id: 'appearance', label: 'Appearance', onPhone: true },
+  { id: 'appearance', label: 'Appearance', onPhone: false },
   { id: 'accounts', label: 'Accounts & balances', onPhone: true },
-  { id: 'data', label: 'Data & usage', onPhone: false },
+  { id: 'data', label: 'Data', onPhone: false },
+  { id: 'device', label: 'This device', onPhone: true },
 ];
 
 export function SettingsTabs({ tabs, active, onChange }: {

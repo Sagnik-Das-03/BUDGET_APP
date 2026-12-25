@@ -8,6 +8,7 @@ no further password prompt (app/api/users.py's activate_user checks the
 session cookie this sets, not a per-tenant password, for any tenant with an
 `account` field)."""
 import uuid
+from pathlib import Path
 from typing import Optional
 
 import fastapi
@@ -15,7 +16,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from app.money import currency
-from app.security import one_login
+from app.security import keys, one_login
 from app.security.account_session import TOKEN_TTL_SECONDS, create_token, verify_token
 from app.api.users import _require_admin, typed_password_ok
 from app.core.db import create_empty_db, db_file_size, delete_db_file, session_for
@@ -131,6 +132,7 @@ def rename_account(username: str, payload: RenameAccountIn):
         registry.rename_account(username, payload.new_username)
     except ValueError as e:
         raise HTTPException(409, str(e)) from e
+    keys.rename_account_keys(username, payload.new_username)
     return {"renamed": True, "username": payload.new_username}
 
 
@@ -162,6 +164,7 @@ def create_tenant(username: str, payload: CreateTenantIn, account_session: Optio
 
     registry.add_user(payload.username, db_file)
     registry.set_tenant_account(payload.username, username)
+    keys.apply_account_keys(username)  # the account's keys, from the start
     return TenantCreatedOut(username=payload.username, db_size_bytes=db_file_size(db_file))
 
 
@@ -214,6 +217,10 @@ def permanently_delete_account(username: str, admin_password: Optional[str] = fa
     for t in tenants:
         delete_db_file(t["db_file"])
         registry.remove_user(t["username"])
+    for role in keys.ROLES:
+        path = keys.account_key(username, role)
+        if path:
+            Path(path).unlink(missing_ok=True)
     registry.remove_account(username)
     return {"deleted": True, "profiles_deleted": len(tenants)}
 

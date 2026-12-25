@@ -77,6 +77,8 @@ def config(session: Session = Depends(get_session)):
         "credentials_client_email": keys.email(scheduler.own_key_path()),
         "reader_client_email": keys.email(AppSettingRepository(session).get(keys.READER_PATH_KEY)),
         "account": registry.account_for_tenant(registry.get_active() or ""),
+        "account_keys": {role: keys.email(keys.account_key(registry.account_for_tenant(registry.get_active() or ""), role))
+                         for role in keys.ROLES},
         "google_spreadsheet_id": scheduler.get_spreadsheet_id(),
         "sync_interval_seconds": scheduler.get_interval(),
         "sync_interval_default": settings.sync_interval_seconds,
@@ -114,6 +116,7 @@ def upload_credentials(payload: CredentialsIn):
     username = registry.get_active()
     if not username:
         raise HTTPException(409, "No active user")
+    _not_the_accounts(username, "writer")
     scheduler.set_credentials_path(keys.save(username, payload.credentials_json))
     return {"configured": True, "client_email": parsed["client_email"]}
 
@@ -122,6 +125,7 @@ def upload_credentials(payload: CredentialsIn):
 def clear_credentials():
     """Stops the active user's syncing: there is no default key. Doesn't
     delete their uploaded key file, just stops using it."""
+    _not_the_accounts(registry.get_active() or "", "writer")
     scheduler.clear_credentials_path()
     return {"configured": scheduler.is_credentials_configured()}
 
@@ -133,32 +137,66 @@ def _checked(payload: CredentialsIn) -> dict:
         raise HTTPException(400, str(e)) from None
 
 
-class ReaderIn(CredentialsIn):
-    # Also for the other profiles of this profile's account that have none.
-    whole_account: bool = False
+def _not_the_accounts(username: str, role: str) -> None:
+    """A profile whose account has this key uses the account's: changed only
+    there, so one profile can't drift from the rest."""
+    account = registry.account_for_tenant(username)
+    if keys.account_key(account, role):
+        raise HTTPException(409, f"This profile uses {account}'s {role} key: change it under Account keys.")
 
 
 @router.post("/reader_credentials")
-def upload_reader_credentials(payload: ReaderIn, session: Session = Depends(get_session)):
+def upload_reader_credentials(payload: CredentialsIn, session: Session = Depends(get_session)):
     """The active profile's reader key: the linked phone reads this profile's
     Sheet with it (app/security/keys.py). Give it Viewer access to the Sheet."""
     parsed = _checked(payload)
     username = registry.get_active()
     if not username:
         raise HTTPException(409, "No active user")
-    if payload.whole_account and one_login.other_device():
-        raise HTTPException(403, "A key for the whole account is set on this computer only.")
+    _not_the_accounts(username, "reader")
     AppSettingRepository(session).set(keys.READER_PATH_KEY, keys.save(f"{username}.reader", payload.credentials_json))
     session.commit()
-    also = keys.give_reader_to_account(username, payload.credentials_json) if payload.whole_account else []
-    return {"client_email": parsed["client_email"], "also": also}
+    return {"client_email": parsed["client_email"]}
 
 
 @router.delete("/reader_credentials")
 def clear_reader_credentials(session: Session = Depends(get_session)):
+    _not_the_accounts(registry.get_active() or "", "reader")
     AppSettingRepository(session).clear(keys.READER_PATH_KEY)
     session.commit()
     return {"client_email": None}
+
+
+def _account_for_keys(role: str) -> str:
+    """The open profile's account, for its account keys: from this computer
+    only, like everything that reaches past one profile."""
+    if role not in keys.ROLES:
+        raise HTTPException(404, "No such key")
+    if one_login.other_device():
+        raise HTTPException(403, "Account keys are set on this computer only.")
+    account = registry.account_for_tenant(registry.get_active() or "")
+    if not account:
+        raise HTTPException(409, "This profile isn't in an account.")
+    return account
+
+
+@router.post("/account_credentials/{role}")
+def upload_account_credentials(role: str, payload: CredentialsIn):
+    """The account's writer or reader: every profile of the account uses it at
+    once, in place of its own, and so do profiles added to it later."""
+    account = _account_for_keys(role)
+    parsed = _checked(payload)
+    changed = keys.set_account_key(account, role, payload.credentials_json)
+    scheduler.refresh_open_key()
+    return {"client_email": parsed["client_email"], "profiles": changed}
+
+
+@router.delete("/account_credentials/{role}")
+def clear_account_credentials(role: str):
+    account = _account_for_keys(role)
+    cleared = keys.clear_account_key(account, role)
+    scheduler.refresh_open_key()
+    return {"client_email": None, "profiles": cleared}
 
 
 @router.post("/interval")

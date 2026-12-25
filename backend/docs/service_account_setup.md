@@ -40,7 +40,15 @@ so it never touches the broad `idenza-vm` compute credential. This takes about
 In the profile it belongs to, open **Settings > Google Sheets sync** and upload
 the JSON file as its **Writer key**. It's stored encrypted, for that profile
 only, and you can delete the download afterwards. There is no default key: a
-profile without a writer key of its own doesn't sync.
+profile without a writer key doesn't sync.
+
+**One key for a whole account:** on the **Account** page (left menu, or
+the settings icon by the account name in the profile switcher), upload it as the **Writer**
+under **Google keys** instead. Every profile of that account
+uses it straight away, in place of its own, and so does a profile added
+later; replacing it changes all of them at once. Share each of those
+profiles' spreadsheets with its email as **Editor**. Removing it leaves them
+with no writer key. Account keys are set on this computer only.
 
 Note the service account's email - it's shown there, and it's the
 `client_email` field in the JSON file, something like
@@ -83,9 +91,10 @@ The phone only reads, so it gets **reader** keys, never a writer: a lost phone
 can never change your Sheets. For each profile, repeat steps 3 and 4 with
 another name (e.g. `budget-tracker-phone`; one reader may serve several
 profiles), share that profile's spreadsheet with its email as **Viewer**, and
-upload it in that profile's Settings as its **Reader key**. Tick **Use for all
-my profiles in <account>** to store it for that account's other profiles that
-have none yet, in one go; profiles of other accounts are never touched.
+upload it in that profile's Settings as its **Reader key**, or once as the
+**Reader** on the **Account** page for every profile of the account (shared as **Viewer**
+with each of their spreadsheets). Profiles of other accounts are never
+touched.
 
 The desktop hands the reader keys to the phone when it's linked over Wi-Fi,
 inside the link's own encryption; nothing is copied to the phone by hand. The

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { NavLink } from 'react-router-dom';
 import {
   AlertTriangle, ArrowLeftRight, BookOpen, GitCompare, GraduationCap, Layers, LayoutDashboard, ListPlus, Menu, Repeat,
-  ShieldCheck, Settings, Smartphone, Trash2, Upload, type LucideIcon,
+  ShieldCheck, Settings, Smartphone, Trash2, Upload, UserCog, type LucideIcon,
 } from 'lucide-react';
 import type { Feature } from '@/lib/types';
 import { api } from '@/lib/api';
@@ -30,6 +30,7 @@ const LINKS: { to: string; label: string; icon: LucideIcon; end?: boolean; featu
   { to: '/training', label: 'AI training', icon: GraduationCap, feature: 'ai' },
   { to: '/conflicts', label: 'Conflicts', icon: AlertTriangle, feature: 'conflicts' },
   { to: '/trash', label: 'Trash', icon: Trash2, feature: 'trash' },
+  { to: '/account-settings', label: 'Account', icon: UserCog, feature: 'account_settings' },
   { to: '/settings', label: 'Settings', icon: Settings, feature: 'settings' },
 ];
 

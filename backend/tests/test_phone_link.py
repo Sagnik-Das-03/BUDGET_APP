@@ -387,18 +387,54 @@ def test_a_link_from_before_accounts_sends_nothing_new(pair, monkeypatch):
     assert set(phone.held["profiles"]) == {"Asha-HDFC"}
 
 
-def test_a_reader_for_the_whole_account_stays_in_that_account(desk):
-    """"Use for all my profiles": the open profile's account only, and never
-    over a reader a profile has already."""
-    def reader(name):
-        with db.session_for(f"{name}.db") as s:
-            return keys.email(AppSettingRepository(s).get(keys.READER_PATH_KEY))
+def test_account_keys_reach_every_profile_of_that_account_at_once(desk, monkeypatch):
+    """Set once for the account: each of its profiles uses it in place of its
+    own, a replacement reaches all of them, a profile added later gets it,
+    and nothing reaches another account."""
+    from fastapi import HTTPException
 
-    assert keys.give_reader_to_account("Asha-HDFC", _key("asha-reader@example.invalid")) == ["Asha-SBI-new"]
-    assert reader("Asha-SBI-new") == "asha-reader@example.invalid"
-    assert reader("Ravi") is None  # another account
-    assert keys.give_reader_to_account("Asha-HDFC", _key("other@example.invalid")) == []
-    assert reader("Asha-SBI-new") == "asha-reader@example.invalid"
+    from app.api import sync as sync_api
+    monkeypatch.setattr(sync_api, "registry", desk)
+
+    def key(name, setting=CREDENTIALS_PATH_KEY):
+        with db.session_for(f"{name}.db") as s:
+            return keys.email(AppSettingRepository(s).get(setting))
+
+    with db.session_for("Asha-HDFC.db") as s:  # its own key before
+        AppSettingRepository(s).set(CREDENTIALS_PATH_KEY, keys.save("Asha-HDFC", _key("own@example.invalid")))
+        s.commit()
+    assert keys.set_account_key("Asha", "writer", _key("asha-writer@example.invalid")) == ["Asha-HDFC", "Asha-SBI-new"]
+    assert key("Asha-HDFC") == key("Asha-SBI-new") == "asha-writer@example.invalid"  # the account's wins
+    assert key("Ravi") is None
+    assert keys.set_account_key("Asha", "writer", _key("new-writer@example.invalid")) == []  # same file...
+    assert key("Asha-HDFC") == key("Asha-SBI-new") == "new-writer@example.invalid"  # ...so all of them at once
+
+    keys.set_account_key("Asha", "reader", _key("asha-reader@example.invalid"))
+    assert set(keys.for_phone(["Asha"])["profiles"]) == {"Asha-HDFC", "Asha-SBI-new"}
+
+    # A profile added to the account later.
+    db.create_empty_db("Asha-Card.db")
+    desk.add_user("Asha-Card", "Asha-Card.db")
+    desk.set_tenant_account("Asha-Card", "Asha")
+    assert keys.apply_account_keys("Asha") == ["Asha-Card"]
+    assert key("Asha-Card") == "new-writer@example.invalid" and key("Asha-Card", keys.READER_PATH_KEY) == "asha-reader@example.invalid"
+
+    # Changed under Account keys only, not one profile at a time.
+    with pytest.raises(HTTPException) as refused:
+        sync_api._not_the_accounts("Asha-HDFC", "writer")
+    assert refused.value.status_code == 409
+    sync_api._not_the_accounts("Ravi", "writer")  # no account key: its own is fine
+
+    # Renamed account: the keys follow.
+    desk.rename_account("Asha", "Asha2")
+    keys.rename_account_keys("Asha", "Asha2")
+    assert keys.account_key("Asha", "writer") is None and key("Asha-HDFC") == "new-writer@example.invalid"
+    assert keys.account_key("Asha2", "writer")
+
+    # Taken away: its profiles have no writer, their old own key isn't brought back.
+    assert sorted(keys.clear_account_key("Asha2", "writer")) == ["Asha-Card", "Asha-HDFC", "Asha-SBI-new"]
+    assert key("Asha-HDFC") is None and keys.account_key("Asha2", "writer") is None
+    assert key("Asha-HDFC", keys.READER_PATH_KEY) == "asha-reader@example.invalid"
 
 
 def test_no_key_stands_in_for_another(desk, monkeypatch):
