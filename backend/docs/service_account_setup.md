@@ -43,7 +43,7 @@ only, and you can delete the download afterwards. There is no default key: a
 profile without a writer key doesn't sync.
 
 **One key for a whole account:** on the **Account** page (left menu, or
-**Account settings** in the profile switcher), upload it as the **Writer**
+the settings icon by the account name in the profile switcher), upload it as the **Writer**
 under **Google keys** instead. Every profile of that account
 uses it straight away, in place of its own, and so does a profile added
 later; replacing it changes all of them at once. Share each of those

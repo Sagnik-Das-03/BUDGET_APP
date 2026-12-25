@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { Check, Loader2, Tag, Trash2, X } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { Trash2, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { fmtMoney, numberStyle, setNumberStyle, sheetUrl, type NumberStyle } from '../lib/format';
 import { useCapabilities } from '../lib/useCapabilities';
@@ -21,6 +21,9 @@ import { BalancesSettings } from '@/components/BalancesSettings';
 import { MostUsedPages } from '@/components/MostUsedPages';
 import { SETTINGS_TABS, SettingsTabs } from '@/components/SettingsTabs';
 import { KeyRow } from '@/components/KeyRow';
+import { ScopeNote } from '@/components/ScopeNote';
+import { useProfileColors } from '../lib/useProfileColors';
+import { setFinancialYear, useFinancialYear } from '../lib/yearKind';
 
 // Lets pasting the whole Sheet URL work exactly like pasting the bare ID -
 // the ID is always the path segment right after "/d/". Anything that
@@ -55,12 +58,13 @@ export function Settings() {
 
   // One group of cards at a time: the page had grown to a long scroll. The
   // tab is in the address (?tab=budgets), so a link can open the right one.
-  const tabs = SETTINGS_TABS.filter((t) => !readOnly || t.onPhone);
+  const activeUser = users.data?.find((u) => u.is_active);
+  const tabs = SETTINGS_TABS.filter((t) => (!readOnly || t.onPhone) && !(t.id === 'profile' && activeUser?.account));
   const [params, setParams] = useSearchParams();
   const tab = tabs.find((t) => t.id === params.get('tab'))?.id ?? tabs[0].id;
   const setTab = (id: string) => setParams((p) => { p.set('tab', id); return p; }, { replace: true });
-
-  const activeUser = users.data?.find((u) => u.is_active);
+  const { active: profileTint } = useProfileColors();
+  const fy = useFinancialYear();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newAccountPassword, setNewAccountPassword] = useState('');
   const setPassword = useMutation({
@@ -71,24 +75,6 @@ export function Settings() {
       setNewAccountPassword('');
     },
   });
-  const [tagsValue, setTagsValue] = useState('');
-  const [editingOwnTags, setEditingOwnTags] = useState(false);
-  const setOwnTags = useMutation({
-    mutationFn: (tags: string[]) => api.setUserTags(activeUser!.username, tags),
-    onSuccess: () => {
-      invalidate('users');
-      setEditingOwnTags(false);
-    },
-  });
-  function startEditOwnTags() {
-    setTagsValue((activeUser?.tags ?? []).join(', '));
-    setEditingOwnTags(true);
-    setOwnTags.reset();
-  }
-  function submitOwnTags() {
-    setOwnTags.mutate(tagsValue.split(',').map((t) => t.trim()).filter(Boolean));
-  }
-
   const [spreadsheetIdInput, setSpreadsheetIdInput] = useState('');
   useEffect(() => {
     setSpreadsheetIdInput(config.data?.google_spreadsheet_id ?? '');
@@ -243,27 +229,26 @@ export function Settings() {
 
   return (
     <div className="flex flex-col gap-8">
-      <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
+      <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
+        Settings
+        {activeUser && !activeUser.is_admin && <>
+          <span className="font-normal text-muted-foreground">—</span>
+          {profileTint && <span className="size-3 rounded-full" style={{ background: profileTint }} />}
+          <span>{activeUser.username}</span>
+        </>}
+      </h1>
       {readOnly && (
         <p className="-mt-6 text-sm text-muted-foreground">
           How this profile is set up, live from Google Sheets. Changing it happens in the main app.
         </p>
       )}
       <SettingsTabs tabs={tabs} active={tab} onChange={setTab} />
+      {tab === 'device' ? <div className="-mt-5"><ScopeNote kind="device" /></div>
+        : activeUser && !activeUser.is_admin && <div className="-mt-5"><ScopeNote kind="profile" name={activeUser.username} /></div>}
 
       {!readOnly && <>
       {tab === 'profile' && <>
-      {activeUser?.account ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Account — {activeUser.account}</CardTitle>
-            <CardDescription>
-              Its password, its profiles and the Google keys they share are on the{' '}
-              <Link className="underline" to="/account-settings">Account</Link> page.
-            </CardDescription>
-          </CardHeader>
-        </Card>
-      ) : (
+      {!activeUser?.account && (
         <Card>
           <CardHeader>
             <CardTitle>Password{activeUser ? ` — ${activeUser.username}` : ''}</CardTitle>
@@ -302,56 +287,6 @@ export function Settings() {
         </Card>
       )}
 
-      {activeUser?.account && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Tags — {activeUser.username}</CardTitle>
-            <CardDescription>Labels for this profile, shown in the switcher and on All profiles.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div>
-              {editingOwnTags ? (
-                <div className="flex items-center gap-1">
-                  <Input
-                    autoFocus value={tagsValue} className="h-7 w-48" disabled={setOwnTags.isPending}
-                    placeholder="family, work, ..."
-                    onChange={(e) => setTagsValue(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') submitOwnTags();
-                      if (e.key === 'Escape') setEditingOwnTags(false);
-                    }}
-                  />
-                  <Button
-                    variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-foreground"
-                    disabled={setOwnTags.isPending} onClick={submitOwnTags} aria-label="Save tags"
-                  >
-                    {setOwnTags.isPending ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
-                  </Button>
-                  <Button
-                    variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-destructive"
-                    disabled={setOwnTags.isPending} onClick={() => setEditingOwnTags(false)} aria-label="Cancel editing tags"
-                  >
-                    <X className="size-3.5" />
-                  </Button>
-                </div>
-              ) : (
-                <button type="button" className="flex flex-wrap items-center gap-1 text-left" onClick={startEditOwnTags}>
-                  {(activeUser.tags.length > 0)
-                    ? activeUser.tags.map((t) => (
-                      <Badge key={t} variant="outline" className="text-[10px] font-normal text-muted-foreground">{t}</Badge>
-                    ))
-                    : (
-                      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground/60 hover:text-muted-foreground">
-                        <Tag className="size-3" /> Add tags
-                      </span>
-                    )}
-                </button>
-              )}
-              {setOwnTags.isError && <p className="mt-1 text-xs text-destructive">{(setOwnTags.error as Error).message}</p>}
-            </div>
-          </CardContent>
-        </Card>
-      )}
       </>}
 
       {tab === 'sync' && <>
@@ -361,7 +296,7 @@ export function Settings() {
           <CardDescription className="space-y-0.5">
             <div>
               Credentials: {config.data?.credentials_configured
-                ? '✓ this profile\'s own writer key'
+                ? (config.data.account_keys?.writer ? `✓ ${config.data.account}'s writer key` : '✓ this profile\'s own writer key')
                 : '✗ no writer key: this profile doesn\'t sync — see docs/service_account_setup.md'}
             </div>
             <div>Sync interval: every {config.data?.sync_interval_seconds}s</div>
@@ -644,23 +579,6 @@ export function Settings() {
       </>}
 
       {tab === 'appearance' && <>
-      <Card>
-        <CardHeader>
-          <CardTitle>Number style</CardTitle>
-          <CardDescription>How large amounts are written in this browser. Charts use the same: L and Cr, or M and B.</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-wrap gap-2">
-          {NUMBER_STYLES.map(({ value, label, example }) => (
-            <Button
-              key={value} variant="outline" size="sm" aria-pressed={numberStyle() === value} onClick={() => setNumberStyle(value)}
-              className="aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-accent-foreground dark:aria-pressed:bg-accent"
-            >
-              {label}{example && <span className="font-normal text-muted-foreground">{example}</span>}
-            </Button>
-          ))}
-        </CardContent>
-      </Card>
-
       {!readOnly && currency.data &&
       <Card>
         <CardHeader>
@@ -839,7 +757,38 @@ export function Settings() {
       </>}
       </>}
 
-      {tab === 'data' && <>
+      {tab === 'device' && <>
+      <Card>
+        <CardHeader>
+          <CardTitle>Number style</CardTitle>
+          <CardDescription>How large amounts are written. Charts use the same: L and Cr, or M and B.</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap gap-2">
+          {NUMBER_STYLES.map(({ value, label, example }) => (
+            <Button
+              key={value} variant="outline" size="sm" aria-pressed={numberStyle() === value} onClick={() => setNumberStyle(value)}
+              className="aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-accent-foreground dark:aria-pressed:bg-accent"
+            >
+              {label}{example && <span className="font-normal text-muted-foreground">{example}</span>}
+            </Button>
+          ))}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Years in charts</CardTitle>
+          <CardDescription>Count years January to December, or as financial years (April to March). The same switch is on the charts.</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap gap-2">
+          {([[false, 'Calendar year'], [true, 'Financial year']] as const).map(([value, label]) => (
+            <Button
+              key={label} variant="outline" size="sm" aria-pressed={fy === value} onClick={() => setFinancialYear(value)}
+              className="aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-accent-foreground dark:aria-pressed:bg-accent"
+            >{label}</Button>
+          ))}
+        </CardContent>
+      </Card>
       {has('usage') && <MostUsedPages />}
       </>}
 

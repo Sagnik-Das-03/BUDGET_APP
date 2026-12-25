@@ -152,14 +152,23 @@ export function UserSwitcher() {
             const isExpanded = expandedAccount === a.username;
             return (
               <div key={a.username}>
-                <button
-                  type="button"
-                  className="flex w-full items-center justify-between rounded px-2 py-1.5 text-xs hover:bg-accent/50"
-                  onClick={() => toggleAccount(a.username)}
-                >
-                  <span className="font-medium">{a.username}</span>
-                  {isLoggedIn && <Badge variant="outline" className="h-4 px-1.5 text-[9px] font-normal">logged in</Badge>}
-                </button>
+                <div className="flex items-center gap-0.5">
+                  <button
+                    type="button"
+                    className="flex min-w-0 flex-1 items-center justify-between rounded px-2 py-1.5 text-xs hover:bg-accent/50"
+                    onClick={() => toggleAccount(a.username)}
+                  >
+                    <span className="font-medium">{a.username}</span>
+                    {isLoggedIn && <Badge variant="outline" className="h-4 px-1.5 text-[9px] font-normal">logged in</Badge>}
+                  </button>
+                  {isLoggedIn && has('account_settings') && (
+                    <Link to="/account-settings" onClick={() => setOpen(false)} title={`${a.username}'s settings`}
+                      aria-label={`${a.username}'s settings`}
+                      className="rounded p-1 text-muted-foreground hover:bg-accent/50 hover:text-foreground">
+                      <Settings2 className="size-3.5" />
+                    </Link>
+                  )}
+                </div>
                 {isExpanded && (
                   <div className="ml-2 mt-0.5 flex flex-col gap-1 border-l py-1 pl-2">
                     {isLoggedIn ? (
@@ -185,12 +194,6 @@ export function UserSwitcher() {
                               </div>
                             );
                           })
-                        )}
-                        {has('account_settings') && (
-                          <Link to="/account-settings" onClick={() => setOpen(false)}
-                            className="flex items-center gap-1.5 px-1.5 py-1 text-xs text-muted-foreground hover:text-foreground">
-                            <Settings2 className="size-3" />Account settings
-                          </Link>
                         )}
                         <button
                           type="button"

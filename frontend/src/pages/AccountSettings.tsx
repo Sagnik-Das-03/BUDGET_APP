@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, Loader2, Pencil, Plus, X } from 'lucide-react';
+import { Check, Loader2, Pencil, Plus, Smartphone, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { colorsFor } from '../lib/profileColors';
 import { useIsDark } from '@/lib/useIsDark';
@@ -12,6 +12,9 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { KeyRow } from '@/components/KeyRow';
 import { ProfileColorPicker } from '@/components/ProfileColorPicker';
+import { TagsEditor } from '@/components/TagsEditor';
+import { ScopeNote } from '@/components/ScopeNote';
+import { useCapabilities } from '../lib/useCapabilities';
 
 /** What belongs to the logged-in account rather than one profile: its
  *  password, its profiles and the Google keys they all use. Settings holds
@@ -25,6 +28,10 @@ export function AccountSettings() {
   const account = activeUser?.account ?? null;
   const accountMe = useQuery({ queryKey: ['accountMe'], queryFn: () => api.accountMe(), retry: false, enabled: !!account });
   const isDark = useIsDark();
+  const { has } = useCapabilities();
+  const phone = useQuery({ queryKey: ['phoneInbox'], queryFn: api.phoneInbox, enabled: !!account && has('phone_inbox') });
+  const tagsOf = (name: string) => users.data?.find((u) => u.username === name)?.tags ?? [];
+  const profileNames = (accountMe.data?.tenants ?? []).map((t) => t.username).join(', ');
   // In All profiles' order (by name), so an automatic colour here is the one shown there.
   const profileColor = colorsFor(
     [...(accountMe.data?.tenants ?? [])].sort((a, b) => a.username.localeCompare(b.username, undefined, { sensitivity: 'base' }))
@@ -72,8 +79,9 @@ export function AccountSettings() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Account — {account}</h1>
-        <p className="text-sm text-muted-foreground">
-          Shared by every profile in {account}. What only one profile has is in <Link className="underline" to="/settings">Settings</Link>.
+        <ScopeNote kind="account" name={account} />
+        <p className="mt-1 text-sm text-muted-foreground">
+          What only the open profile has is in <Link className="underline" to="/settings">Settings</Link>.
         </p>
       </div>
 
@@ -110,7 +118,7 @@ export function AccountSettings() {
       <Card>
         <CardHeader>
           <CardTitle>Profiles</CardTitle>
-          <CardDescription>Each with its colour on All profiles and in the charts.</CardDescription>
+          <CardDescription>Each with its colour on All profiles and in the charts, and its tags (click to edit).</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
@@ -131,10 +139,11 @@ export function AccountSettings() {
                     </Button>
                   </div>
                 ) : (
-                  <span className="flex items-center gap-2 text-sm font-medium">
+                  <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
                     <ProfileColorPicker profile={t.username} picked={t.color} shown={profileColor(t.username)} />
                     {t.username}
                     {t.is_active && <Badge variant="secondary">open</Badge>}
+                    <TagsEditor profile={t.username} tags={tagsOf(t.username)} />
                   </span>
                 )}
                 {renaming !== t.username && (
@@ -173,15 +182,34 @@ export function AccountSettings() {
         </CardHeader>
         <KeyRow
           label="Writer" email={config.data?.account_keys?.writer ?? null}
+          used={config.data?.account_keys?.writer ? profileNames : undefined}
           upload={(json) => api.uploadAccountCredentials('writer', json)} clear={() => api.clearAccountCredentials('writer')}
           help="Editor access to every Sheet of this account's profiles: the desktop syncs them with it. Removing it leaves them with no writer key."
         />
         <KeyRow
           label="Reader" email={config.data?.account_keys?.reader ?? null}
+          used={config.data?.account_keys?.reader ? profileNames : undefined}
           upload={(json) => api.uploadAccountCredentials('reader', json)} clear={() => api.clearAccountCredentials('reader')}
           help="Viewer access to the same Sheets: the linked phone gets it to read them. Removing it leaves them with no reader key."
         />
       </Card>
+
+      {has('phone_inbox') && phone.data && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2"><Smartphone className="size-4" />Phone</CardTitle>
+            <CardDescription>
+              {!phone.data.phone
+                ? 'No phone is linked to this computer.'
+                : phone.data.on_phone
+                  ? `${account}'s profiles are on ${phone.data.phone}.`
+                  : `${account}'s profiles aren't on ${phone.data.phone}.`}
+              {phone.data.phone && phone.data.not_on_phone.length > 0 && ` Not there yet: ${phone.data.not_on_phone.join(', ')}.`}
+              {' '}<Link className="underline" to="/phone">Open Phone</Link>
+            </CardDescription>
+          </CardHeader>
+        </Card>
+      )}
     </div>
   );
 }
