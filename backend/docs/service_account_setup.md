@@ -87,9 +87,10 @@ upload it in that profile's Settings as its **Reader key**. Tick **Use for all
 my profiles in <account>** to store it for that account's other profiles that
 have none yet, in one go; profiles of other accounts are never touched.
 
-The phone list Sheet (`VIEWER_MANIFEST_SPREADSHEET_ID`) has its own two keys,
-uploaded in the same place: a **Phone list writer** (Editor on that Sheet) and a
-**Phone list reader** (Viewer).
+The phone list Sheet (`VIEWER_MANIFEST_SPREADSHEET_ID`) belongs to the whole
+app, not a profile, so the admin sets its two keys on the **Admin** page (with
+the admin password): a **Writer** (Editor on that Sheet) and a **Reader**
+(Viewer).
 
 The desktop hands the reader keys to the phone when it's linked over Wi-Fi,
 inside the link's own encryption; nothing is copied to the phone by hand. The

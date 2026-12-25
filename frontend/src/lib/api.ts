@@ -469,12 +469,14 @@ export const api = {
       method: 'POST', body: JSON.stringify({ credentials_json: credentialsJson, whole_account: wholeAccount }),
     }),
   clearReaderCredentials: () => request<{ client_email: null }>('/api/sync/reader_credentials', { method: 'DELETE' }),
-  uploadPhoneListCredentials: (role: 'writer' | 'reader', credentialsJson: string) =>
+  uploadPhoneListCredentials: (role: 'writer' | 'reader', credentialsJson: string, adminPassword?: string) =>
     request<{ client_email: string }>(`/api/sync/phone_list_credentials/${role}`, {
-      method: 'POST', body: JSON.stringify({ credentials_json: credentialsJson }),
+      method: 'POST', body: JSON.stringify({ credentials_json: credentialsJson, admin_password: adminPassword || null }),
     }),
-  clearPhoneListCredentials: (role: 'writer' | 'reader') =>
-    request<{ client_email: null }>(`/api/sync/phone_list_credentials/${role}`, { method: 'DELETE' }),
+  clearPhoneListCredentials: (role: 'writer' | 'reader', adminPassword?: string) =>
+    request<{ client_email: null }>(`/api/sync/phone_list_credentials/${role}`, {
+      method: 'DELETE', body: JSON.stringify({ admin_password: adminPassword || null }),
+    }),
   syncNow: () => request('/api/sync/now', { method: 'POST' }),
   setSheetSortDirection: (descending: boolean) =>
     request<{ sheet_sort_descending: boolean }>('/api/sync/sort_direction', { method: 'POST', body: JSON.stringify({ descending }) }),
