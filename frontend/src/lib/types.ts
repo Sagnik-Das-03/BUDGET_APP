@@ -728,6 +728,8 @@ export interface SyncConfig {
   credentials_client_email: string | null;
   // The key the linked phone reads this profile's Sheet with.
   reader_client_email: string | null;
+  // The account this profile belongs to, if any.
+  account: string | null;
   // The Sheet that lists the profiles for the phone: its own two keys.
   phone_list: { configured: boolean; writer_client_email: string | null; reader_client_email: string | null };
   google_spreadsheet_id: string;

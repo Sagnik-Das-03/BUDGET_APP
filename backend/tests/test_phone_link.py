@@ -315,6 +315,20 @@ def test_the_phone_gets_each_profiles_reader_key_and_no_writer(pair, monkeypatch
     assert held == {"list": None, "profiles": {}}
 
 
+def test_a_reader_for_the_whole_account_stays_in_that_account(desk):
+    """"Use for all my profiles": the open profile's account only, and never
+    over a reader a profile has already."""
+    def reader(name):
+        with db.session_for(f"{name}.db") as s:
+            return keys.email(AppSettingRepository(s).get(keys.READER_PATH_KEY))
+
+    assert keys.give_reader_to_account("Asha-HDFC", _key("asha-reader@example.invalid")) == ["Asha-SBI-new"]
+    assert reader("Asha-SBI-new") == "asha-reader@example.invalid"
+    assert reader("Ravi") is None  # another account
+    assert keys.give_reader_to_account("Asha-HDFC", _key("other@example.invalid")) == []
+    assert reader("Asha-SBI-new") == "asha-reader@example.invalid"
+
+
 def test_no_key_stands_in_for_another(desk, monkeypatch):
     """There is no default key: a profile without its own writer doesn't
     sync, whatever else is stored; the phone list has its own writer."""

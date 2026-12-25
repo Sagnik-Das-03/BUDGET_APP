@@ -74,6 +74,7 @@ def config(session: Session = Depends(get_session)):
         "has_own_credentials": scheduler.has_own_credentials(),
         "credentials_client_email": keys.email(scheduler.own_key_path()),
         "reader_client_email": keys.email(AppSettingRepository(session).get(keys.READER_PATH_KEY)),
+        "account": registry.account_for_tenant(registry.get_active() or ""),
         "phone_list": {
             "configured": bool(settings.viewer_manifest_spreadsheet_id),
             "writer_client_email": keys.email(keys.stored(keys.LIST_WRITER)),
@@ -135,17 +136,25 @@ def _checked(payload: CredentialsIn) -> dict:
         raise HTTPException(400, str(e)) from None
 
 
+class ReaderIn(CredentialsIn):
+    # Also for the other profiles of this profile's account that have none.
+    whole_account: bool = False
+
+
 @router.post("/reader_credentials")
-def upload_reader_credentials(payload: CredentialsIn, session: Session = Depends(get_session)):
+def upload_reader_credentials(payload: ReaderIn, session: Session = Depends(get_session)):
     """The active profile's reader key: the linked phone reads this profile's
     Sheet with it (app/security/keys.py). Give it Viewer access to the Sheet."""
     parsed = _checked(payload)
     username = registry.get_active()
     if not username:
         raise HTTPException(409, "No active user")
+    if payload.whole_account and one_login.other_device():
+        raise HTTPException(403, "A key for the whole account is set on this computer only.")
     AppSettingRepository(session).set(keys.READER_PATH_KEY, keys.save(f"{username}.reader", payload.credentials_json))
     session.commit()
-    return {"client_email": parsed["client_email"]}
+    also = keys.give_reader_to_account(username, payload.credentials_json) if payload.whole_account else []
+    return {"client_email": parsed["client_email"], "also": also}
 
 
 @router.delete("/reader_credentials")

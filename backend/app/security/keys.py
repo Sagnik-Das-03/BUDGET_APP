@@ -66,6 +66,29 @@ def email(path: Optional[str]) -> Optional[str]:
         return None
 
 
+def give_reader_to_account(username: str, text: str) -> list[str]:
+    """Stores this reader key for the other profiles of `username`'s own
+    account that have none yet; their names. Never another account's
+    profiles, and never one that has a reader of its own already."""
+    account = registry.account_for_tenant(username)
+    if not account:
+        return []
+    given = []
+    for user in registry.tenants_for_account(account):
+        name = user["username"]
+        if name == username or not user.get("db_file"):
+            continue
+        with session_for(user["db_file"]) as session:
+            settings = AppSettingRepository(session)
+            held = settings.get(READER_PATH_KEY)
+            if held and Path(held).exists():
+                continue
+            settings.set(READER_PATH_KEY, save(f"{name}.reader", text))
+            session.commit()
+        given.append(name)
+    return given
+
+
 def readers_for_phone() -> dict:
     """What the linked phone gets: the phone list's reader key and each
     profile's own, by name. Only profiles that have one."""
