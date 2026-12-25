@@ -267,18 +267,21 @@ sys.path[:0] = [r"{root}/backend", r"{root}/android/app/src/main/python"]
 os.environ.update(BUDGET_TRACKER_HOME=r"{home}", READ_ONLY_MODE="true", VIEWER_MANIFEST_SPREADSHEET_ID="manifest")
 sys.dont_write_bytecode = True
 import server, viewers
-from tests.android_host import FakeSheets, tabs
+from tests.android_host import FakeSheets, readers, tabs
 def status(): return json.loads(viewers.status_json())
 
 viewers.refresh_all()
-assert "No Google key" in status()["error"]
-for bad in ("not json", "[]", '{{"type": "authorized_user"}}'):
-    try: viewers.set_google_key(bad)
-    except ValueError as e: assert "service account" in str(e)
-    else: raise AssertionError(bad)
-
+assert "No Google keys" in status()["error"] and not status()["has_key"]
 fake = FakeSheets(tabs())
-viewers._google_key, viewers._sheets_client = "fake", lambda: fake
+viewers.GoogleSheetsService = lambda key_text: fake
+# A wrong key is left out; a profile without its own reader isn't read.
+viewers.Readers.take({{**readers("Asha-HDFC", "Asha-SBI"), "profiles": {{**readers("Asha-HDFC", "Asha-SBI")["profiles"], "Ravi": "not a key"}}}})
+viewers.refresh_all()
+assert [p["transactions"] for p in status()["profiles"]] == [59, 59, 0]
+assert "No reader key for Ravi" in status()["error"]
+held = viewers.Readers.hash()
+viewers.Readers.take(readers())
+assert viewers.Readers.hash() != held
 viewers.refresh_all()
 counts = [p["transactions"] for p in status()["profiles"]]
 assert counts == [59, 59, 59] and not status()["error"]

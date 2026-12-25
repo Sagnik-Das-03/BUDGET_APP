@@ -91,12 +91,9 @@ def _profile_data(entry: dict) -> dict:
         if "app_settings" in names:
             st = AppSettingRepository(s)
             own_key = st.get(CREDENTIALS_PATH_KEY)
-            shared = settings.google_service_account_key_path
             if own_key and Path(own_key).exists():
                 out["key"] = "own"
                 out["key_file"] = Path(own_key).name
-            elif shared and Path(shared).exists():
-                out["key"] = "shared"
             out["spreadsheet"] = out["spreadsheet"] or bool(st.get(SPREADSHEET_ID_KEY))
             interval = st.get(SYNC_INTERVAL_KEY)
             out["sync_interval"] = int(interval) if interval and interval.isdigit() else None

@@ -21,7 +21,6 @@ from app.core.db import init_db, session_scope, switch_active_db
 from app.llm.router import llm_router
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
-from app.sheets.adapter import GoogleSheetsService
 from app.sync import profiles as profile_sync, scheduler
 from app.sync.reports import recover_registry_after_fresh_bootstrap
 from app.security.user_registry import registry
@@ -188,9 +187,9 @@ def on_startup() -> None:
     # failure (no network, nothing configured, backup tab doesn't exist
     # yet) just leaves the placeholder in place, exactly like today.
     if db.REGISTRY_WAS_BOOTSTRAPPED and settings.viewer_manifest_spreadsheet_id \
-            and settings.google_service_account_key_path:
+            and scheduler.phone_list_sheets() is not None:
         try:
-            sheets = GoogleSheetsService(settings.google_service_account_key_path)
+            sheets = scheduler.phone_list_sheets()
             restored = recover_registry_after_fresh_bootstrap(sheets, settings.viewer_manifest_spreadsheet_id)
             if restored:
                 logger.warning("Recovered registry from Sheets backup on fresh bootstrap: %s", restored)

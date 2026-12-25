@@ -14,9 +14,7 @@ PERIOD_TAB_SORT_DIRECTION_KEY = "period_tab_sort_direction"  # "desc" (default) 
 SPREADSHEET_ID_KEY = "spreadsheet_id"
 # Per-user - path to THIS user's own uploaded service account key file (see
 # app/api/sync.py's /credentials endpoint), under data/credentials/. Empty
-# means "no key of their own" - scheduler falls back to the shared default
-# from .env (GOOGLE_SERVICE_ACCOUNT_KEY_PATH) in that case, so the original
-# single-user setup keeps working without anyone uploading anything.
+# means the profile doesn't sync: there is no default key (app/security/keys.py).
 CREDENTIALS_PATH_KEY = "credentials_path"
 
 

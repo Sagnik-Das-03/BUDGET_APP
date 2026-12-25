@@ -464,6 +464,17 @@ export const api = {
     }),
   clearCredentials: () =>
     request<{ configured: boolean }>('/api/sync/credentials', { method: 'DELETE' }),
+  uploadReaderCredentials: (credentialsJson: string) =>
+    request<{ client_email: string }>('/api/sync/reader_credentials', {
+      method: 'POST', body: JSON.stringify({ credentials_json: credentialsJson }),
+    }),
+  clearReaderCredentials: () => request<{ client_email: null }>('/api/sync/reader_credentials', { method: 'DELETE' }),
+  uploadPhoneListCredentials: (role: 'writer' | 'reader', credentialsJson: string) =>
+    request<{ client_email: string }>(`/api/sync/phone_list_credentials/${role}`, {
+      method: 'POST', body: JSON.stringify({ credentials_json: credentialsJson }),
+    }),
+  clearPhoneListCredentials: (role: 'writer' | 'reader') =>
+    request<{ client_email: null }>(`/api/sync/phone_list_credentials/${role}`, { method: 'DELETE' }),
   syncNow: () => request('/api/sync/now', { method: 'POST' }),
   setSheetSortDirection: (descending: boolean) =>
     request<{ sheet_sort_descending: boolean }>('/api/sync/sort_direction', { method: 'POST', body: JSON.stringify({ descending }) }),

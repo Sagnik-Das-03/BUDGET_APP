@@ -155,11 +155,12 @@ flat superuser role, and the *only* one that manages Accounts themselves.
 - **Google Sheets sync is per-profile on both axes - spreadsheet AND
   credentials - even across profiles under the same Account.** (`app/
   sync/scheduler.py`). Each profile has its own `spreadsheet_id` and,
-  optionally, its own uploaded service account key
+  its own uploaded writer key
   (`data/credentials/<username>.enc`, validated as a real service-account
   JSON - `type`, `client_email`, `private_key` - then saved encrypted); a
-  profile with no key of its own falls back to the shared default in `.env`
-  (`GOOGLE_SERVICE_ACCOUNT_KEY_PATH`). Both are cached in memory and reloaded
+  profile with no key of its own doesn't sync: there is no default key. Its
+  reader key (`<username>.reader.enc`) and the phone list's two keys go to
+  the linked phone only (`app/security/keys.py`). Both are cached in memory and reloaded
   by `reload_for_active_user()` on every switch - this exists because of a
   real near-incident: before this fix, switching to a demo profile inherited
   the previous profile's cached spreadsheet id, which would have pushed the

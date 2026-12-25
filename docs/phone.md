@@ -1,24 +1,21 @@
 # The phone app
 
 The Android app hosts the same dashboard on your phone, view-only, for any
-device on your Wi-Fi. It reads your Google Sheets with a key that can only view
-them. The one thing you can add there is its queue.
+device on your Wi-Fi. It reads each Google Sheet with that Sheet's own key,
+which can only view it. The one thing you can add there is its queue.
 
 ## Setup
 
-1. Create a second Google Cloud service account (steps 3-4 of
-   [Connecting Google Sheets](../backend/docs/service_account_setup.md), same as
-   the desktop one), and a small,
-   separate spreadsheet to act as the viewer manifest.
-2. Share the manifest spreadsheet as **Editor** with your desktop sync's
-   service account and as **Viewer** with this new one; share each person's
-   own spreadsheet as **Viewer** with the new account too.
-3. Set `VIEWER_MANIFEST_SPREADSHEET_ID` in `backend/.env` to that manifest
-   spreadsheet's id, and set each onboarded user's spreadsheet id from
-   Settings on desktop as usual - both automatically publish to the
-   manifest from then on.
-4. Download the new service account's key (a `.json` file) and copy it to the
-   phone. You add it in the app in step 6; it's never built into the APK.
+1. Create reader service accounts (steps 3-4 of
+   [Connecting Google Sheets](../backend/docs/service_account_setup.md)) and a
+   small, separate spreadsheet to act as the phone list (the viewer manifest).
+2. Share each profile's spreadsheet as **Viewer** with its reader, and the
+   phone list as **Editor** with its writer and **Viewer** with its reader.
+3. Set `VIEWER_MANIFEST_SPREADSHEET_ID` in `backend/.env` to the phone list's
+   id. In each profile's Settings on the desktop, upload its **Reader key**;
+   upload the **Phone list writer** and **Phone list reader** there too.
+4. No key is copied to the phone or built into the APK: the desktop sends the
+   reader keys when you link the phone over Wi-Fi (step 6).
 5. Build the APK: `tools.bat` > *4 Install on the phone*
    (`scripts\install_phone.bat`, also installs it on the phone connected by
    USB, keeping its data), or open `android/` in Android Studio, or run
@@ -27,8 +24,7 @@ them. The one thing you can add there is its queue.
    the current code. `install_phone.bat` installs the signed release build,
    the same one GitHub carries (see [Updates](#updates)).
 6. Install it if you haven't yet, unlock it (biometric/
-   PIN), add the key under Security > Google key (then delete the file from
-   the phone), start the server, then visit `http://<phone's LAN IP>:8000`
+   PIN), link it to the desktop (it then gets the reader keys), start the server, then visit `http://<phone's LAN IP>:8000`
    (shown with a Copy button) from any device on the same network and log in
    to the same account as on the desktop. That's the only password: there's
    no separate one for the Wi-Fi. Onboarded profiles show up automatically
@@ -62,7 +58,7 @@ same key as the app already on the phone. The key and its password are in
 `%USERPROFILE%\.budget-tracker-signing\` (or `BUDGET_SIGNING_DIR`), never in
 the repo. **Back up that folder** somewhere safe and private: without it, no
 new version can replace the app, and the only way back is to uninstall it,
-which erases the accounts, the desktop link and the Google key on the phone.
+which erases the accounts, the desktop link and the Google keys on the phone.
 Builds without the folder use Android's own debug key, and release builds stop
 with a message.
 
@@ -90,13 +86,14 @@ which has its own Stop button), and:
   *Clear history* empties it. *Block* refuses a device by its network
   address until you unblock it, even after a restart.
 - *Refresh* reads the Sheets now; *Rebuild* deletes every profile stored on
-  the phone and reads it all again. The Google key stays,
+  the phone and reads it all again. The Google keys stay,
   and nothing is deleted if Google can't be reached.
 - *Theme* (the icon at the top) - System, Light or Dark for this screen. It
   follows the phone until you pick one. The dashboard has the same three
   choices, top right, kept per browser.
-- *Security* - add or replace the Google key. The
-  key is encrypted by the phone's keystore (`KeyVault.kt`).
+- *Security* - whether the phone holds the Google keys. They come from the
+  linked desktop, one reader per Sheet, and are encrypted by the phone's
+  keystore (`KeyVault.kt`). Unlinking drops them.
 
 ## Queue on the phone, accept on the desktop
 
@@ -159,7 +156,8 @@ How it's kept safe (`backend/app/phone_link/`):
 - **Encrypted with keys only those two have**, agreed while linking. The same
   number on both screens means nobody sat in between. The key is stored
   encrypted on both; either side can *Unlink*.
-- **The phone's Google key stays view-only.** The queue never touches a Sheet:
+- **The phone's Google keys stay view-only.** Only reader keys cross the link,
+  sealed like everything else on it. The queue never touches a Sheet:
   the desktop adds the transaction, and the phone sees it on its next refresh.
 - **Nothing is added twice or lost** if the connection drops halfway: each entry
   has its own id, and stays open on the phone until the desktop's answer arrives.

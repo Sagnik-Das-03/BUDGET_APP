@@ -27,6 +27,7 @@ from app.repositories.categories import CategoryRepository
 from app.repositories.transactions import TransactionRepository
 from app.schemas import TransactionIn
 from app.sync.profiles import sync_soon
+from app.security import keys as google_keys
 from app.security.user_registry import registry
 
 logger = logging.getLogger("budget_tracker.phone_link")
@@ -47,6 +48,7 @@ _wake = threading.Event()
 _session: Optional[dict] = None  # {"until", "last_seen", "error"}
 _pairing: Optional[dict] = None
 _nearby: dict[str, dict] = {}    # address -> {"name", "port"}, from the last look
+_phone_readers: dict[str, str] = {}  # link id -> which reader keys that phone said it holds
 
 
 # ---------- the link ----------
@@ -301,6 +303,11 @@ def _run_session(session: dict) -> None:
 def _call(link: dict) -> None:
     sent = _unsent_answers()
     message = {"op": "exchange", "answers": sent}
+    # Each profile's reader key and the phone list's: sent, inside the
+    # link's own encryption, only when the phone doesn't hold these already.
+    readers = google_keys.readers_for_phone()
+    if _phone_readers.get(link["keys"].id) != wire.readers_hash(readers):
+        message["readers"] = readers
     try:
         if not link["host"]:
             raise OSError("not found yet")  # linked by QR code, never seen on the Wi-Fi
@@ -315,6 +322,7 @@ def _call(link: dict) -> None:
         answer = _say(link, message)
         _keep(link)
     _named(link, answer.get("name"))
+    _phone_readers[link["keys"].id] = answer.get("readers")
     _collect(answer, sent)
 
 

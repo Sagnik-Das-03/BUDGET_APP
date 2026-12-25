@@ -21,6 +21,7 @@ from app.sheets.adapter import GoogleSheetsService, limit_wait_seconds
 from app.sync import periods as periods_mod
 from app.sync.engine import REPORTS_PAUSED, STEPS, compact_and_sort, run_sync_cycle
 from app.sync.reports import regenerate_registry_backup, regenerate_viewer_manifest
+from app.security import keys
 from app.security.user_registry import REGISTRY_PATH, registry
 from typing import Callable, Optional
 
@@ -67,10 +68,8 @@ _current_tab_sort_descending: bool = True  # overridden from DB (if set) in star
 # user's real Google Sheet using stale, previously-loaded settings.
 _current_spreadsheet_id: str = ""
 # The ACTIVE USER's own uploaded service account key path, if they have one -
-# same refresh discipline as the spreadsheet id above. Empty means "use the
-# shared default from .env" (credentials_path_or_default() below), not "no
-# credentials" - that's what keeps the original single-user setup working
-# without anyone having to re-upload anything.
+# same refresh discipline as the spreadsheet id above. Empty means no key:
+# there is no default one (see app/security/keys.py).
 _current_credentials_path: str = ""
 
 
@@ -151,18 +150,14 @@ def _settings() -> dict:
             "spreadsheet_id": sheet or user.get("spreadsheet_id") or "", "credentials_path": key or ""}
 
 
-def credentials_path_or_default() -> Optional[str]:
-    """The active user's own key file if they've uploaded one, else the
-    shared default from .env - None if neither exists."""
+def own_key_path() -> Optional[str]:
+    """The active user's own key file, if they've uploaded one."""
     return usable_key(_settings()["credentials_path"])
 
 
 def usable_key(own: Optional[str]) -> Optional[str]:
-    if own and Path(own).exists():
-        return own
-    if settings.google_service_account_key_path and Path(settings.google_service_account_key_path).exists():
-        return settings.google_service_account_key_path
-    return None
+    """A profile's own key, if its file is there. There is no default key."""
+    return own if own and Path(own).exists() else None
 
 
 def has_own_credentials() -> bool:
@@ -170,14 +165,20 @@ def has_own_credentials() -> bool:
 
 
 def is_credentials_configured() -> bool:
-    return credentials_path_or_default() is not None
+    return own_key_path() is not None
 
 
 def _sheets_client() -> Optional[GoogleSheetsService]:
-    path = credentials_path_or_default()
+    path = own_key_path()
     if not path:
         return None
     return GoogleSheetsService(path)
+
+
+def phone_list_sheets() -> Optional[GoogleSheetsService]:
+    """The phone list Sheet's writer, uploaded for that Sheet alone."""
+    path = keys.stored(keys.LIST_WRITER)
+    return GoogleSheetsService(path) if path else None
 
 
 def run_once() -> dict:
@@ -451,7 +452,7 @@ def publish_viewer_manifest() -> None:
         logger.warning("Not publishing the viewer manifest from %s: not this install's registry", registry.path)
         return
     try:
-        sheets = _sheets_client()
+        sheets = phone_list_sheets()
         if sheets is None:
             return
         regenerate_viewer_manifest(sheets, settings.viewer_manifest_spreadsheet_id)
@@ -479,8 +480,8 @@ def set_credentials_path(path: str) -> None:
 
 
 def clear_credentials_path() -> None:
-    """Reverts the active user to the shared default credentials (.env),
-    if any - does NOT delete the uploaded key file itself, just stops
+    """Stops the active user's syncing with their key: there is no default
+    to fall back to. Does NOT delete the uploaded key file itself, just stops
     pointing at it, in case they want to switch back later."""
     global _current_credentials_path
     with session_scope() as session:
@@ -488,7 +489,7 @@ def clear_credentials_path() -> None:
     if open_here():
         _current_credentials_path = ""
         _start_fresh_status()
-    logger.info("Reverted the active user to the shared default credentials")
+    logger.info("Removed the active user's own credentials")
 
 
 def _recover_spreadsheet_id_from_registry(session) -> Optional[str]:

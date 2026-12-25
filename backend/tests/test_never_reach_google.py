@@ -22,7 +22,7 @@ def test_tests_get_an_empty_home_of_their_own():
 
 def test_no_real_sheet_is_named():
     assert config.settings.viewer_manifest_spreadsheet_id == ""
-    assert config.settings.google_service_account_key_path == ""
+    assert not hasattr(config.settings, "google_service_account_key_path")  # there is no default key
 
 
 def test_a_real_sheets_client_cannot_be_built():
@@ -35,7 +35,7 @@ def test_only_this_installs_registry_is_published(tmp_path, monkeypatch):
     never published."""
     called = []
     monkeypatch.setattr(config.settings, "viewer_manifest_spreadsheet_id", "manifest")
-    monkeypatch.setattr(scheduler, "_sheets_client", lambda: object())
+    monkeypatch.setattr(scheduler, "phone_list_sheets", lambda: object())
     monkeypatch.setattr(scheduler, "regenerate_viewer_manifest", lambda *a: called.append("viewers"))
     monkeypatch.setattr(scheduler, "regenerate_registry_backup", lambda *a: called.append("backup"))
     monkeypatch.setattr(scheduler.registry, "path", tmp_path / "users_registry.yaml")

@@ -1,4 +1,4 @@
-import json
+from pathlib import Path
 from datetime import timezone
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -7,8 +7,9 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.features import FEATURES
-from app.security.credentials_crypto import CREDENTIALS_DIR, encrypt_text, read_service_account_text
+from app.security import keys, one_login
 from app.core.db import get_session
+from app.repositories.app_settings import AppSettingRepository
 from app.repositories.sync import SyncRepository
 from app.repositories.transactions import TransactionRepository
 from app.sync import profiles as profile_sync, scheduler
@@ -61,34 +62,23 @@ def status(session: Session = Depends(get_session)):
     return out
 
 
-def _configured_client_email() -> str | None:
-    """Which service account is actually in effect right now, read straight
-    from the key file itself rather than tracked separately anywhere - so
-    this can never drift from the real answer. Settings shows this
-    persistently (not just right after an upload succeeds), since
-    "has_own_credentials: true" alone doesn't say WHICH key that is, and
-    that's exactly the ambiguity that matters once several profiles each
-    have their own."""
-    path = scheduler.credentials_path_or_default()
-    if not path:
-        return None
-    try:
-        return json.loads(read_service_account_text(path)).get("client_email")
-    except (OSError, json.JSONDecodeError):
-        return None
-
-
 @router.get("/config")
-def config():
+def config(session: Session = Depends(get_session)):
     """Non-secret config for the Settings page - never returns the key
-    content or file path themselves, just whether credentials are configured
-    and whose (this user's own upload, or the shared .env default). The
-    spreadsheet id is per-user (whoever is currently active), NOT the global
-    .env value - see app/sync/scheduler.py for why that distinction matters."""
+    content or file path themselves, just whether each key is there and
+    whose it is (its service account's email, read from the key file
+    itself, so it can't drift). The spreadsheet id is per-user (whoever is
+    currently active) - see app/sync/scheduler.py."""
     return {
         "credentials_configured": scheduler.is_credentials_configured(),
         "has_own_credentials": scheduler.has_own_credentials(),
-        "credentials_client_email": _configured_client_email(),
+        "credentials_client_email": keys.email(scheduler.own_key_path()),
+        "reader_client_email": keys.email(AppSettingRepository(session).get(keys.READER_PATH_KEY)),
+        "phone_list": {
+            "configured": bool(settings.viewer_manifest_spreadsheet_id),
+            "writer_client_email": keys.email(keys.stored(keys.LIST_WRITER)),
+            "reader_client_email": keys.email(keys.stored(keys.LIST_READER)),
+        },
         "google_spreadsheet_id": scheduler.get_spreadsheet_id(),
         "sync_interval_seconds": scheduler.get_interval(),
         "sync_interval_default": settings.sync_interval_seconds,
@@ -122,33 +112,78 @@ def upload_credentials(payload: CredentialsIn):
     encrypted ciphertext (see app.security.credentials_crypto), and naming it .json
     just invited editors/tools to try to parse it as JSON and flag it as
     broken."""
-    try:
-        parsed = json.loads(payload.credentials_json)
-    except json.JSONDecodeError as e:
-        raise HTTPException(400, f"Not valid JSON: {e}") from e
-    if not isinstance(parsed, dict) or parsed.get("type") != "service_account":
-        raise HTTPException(400, "Not a service account key file (missing \"type\": \"service_account\")")
-    for field in ("client_email", "private_key", "project_id"):
-        if not parsed.get(field):
-            raise HTTPException(400, f"Not a service account key file (missing {field!r})")
-
+    parsed = _checked(payload)
     username = registry.get_active()
     if not username:
         raise HTTPException(409, "No active user")
-    CREDENTIALS_DIR.mkdir(parents=True, exist_ok=True)
-    path = CREDENTIALS_DIR / f"{username}.enc"
-    path.write_bytes(encrypt_text(payload.credentials_json))
-
-    scheduler.set_credentials_path(str(path))
+    scheduler.set_credentials_path(keys.save(username, payload.credentials_json))
     return {"configured": True, "client_email": parsed["client_email"]}
 
 
 @router.delete("/credentials")
 def clear_credentials():
-    """Reverts the active user to the shared .env default credentials, if
-    any - does not delete their uploaded key file, just stops using it."""
+    """Stops the active user's syncing: there is no default key. Doesn't
+    delete their uploaded key file, just stops using it."""
     scheduler.clear_credentials_path()
     return {"configured": scheduler.is_credentials_configured()}
+
+
+def _checked(payload: CredentialsIn) -> dict:
+    try:
+        return keys.check(payload.credentials_json)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+
+
+@router.post("/reader_credentials")
+def upload_reader_credentials(payload: CredentialsIn, session: Session = Depends(get_session)):
+    """The active profile's reader key: the linked phone reads this profile's
+    Sheet with it (app/security/keys.py). Give it Viewer access to the Sheet."""
+    parsed = _checked(payload)
+    username = registry.get_active()
+    if not username:
+        raise HTTPException(409, "No active user")
+    AppSettingRepository(session).set(keys.READER_PATH_KEY, keys.save(f"{username}.reader", payload.credentials_json))
+    session.commit()
+    return {"client_email": parsed["client_email"]}
+
+
+@router.delete("/reader_credentials")
+def clear_reader_credentials(session: Session = Depends(get_session)):
+    AppSettingRepository(session).clear(keys.READER_PATH_KEY)
+    session.commit()
+    return {"client_email": None}
+
+
+_LIST_KEYS = {"writer": keys.LIST_WRITER, "reader": keys.LIST_READER}
+
+
+def _list_key(role: str) -> str:
+    if one_login.other_device():
+        raise HTTPException(403, "The phone list's keys are set on this computer only.")
+    if role not in _LIST_KEYS:
+        raise HTTPException(404, "No such key")
+    return _LIST_KEYS[role]
+
+
+@router.post("/phone_list_credentials/{role}")
+def upload_phone_list_credentials(role: str, payload: CredentialsIn):
+    """The phone list Sheet's own keys: the writer publishes the profile
+    list there, the reader goes to the linked phone. Used for nothing else."""
+    name = _list_key(role)
+    parsed = _checked(payload)
+    keys.save(name, payload.credentials_json)
+    if role == "writer":
+        scheduler.publish_viewer_manifest()
+    return {"client_email": parsed["client_email"]}
+
+
+@router.delete("/phone_list_credentials/{role}")
+def clear_phone_list_credentials(role: str):
+    path = keys.stored(_list_key(role))
+    if path:
+        Path(path).unlink()
+    return {"client_email": None}
 
 
 @router.post("/interval")

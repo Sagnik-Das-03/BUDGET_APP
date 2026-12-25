@@ -183,5 +183,11 @@ def read_packet(data: bytes) -> dict:
     return packet if isinstance(packet, dict) and packet.get("app") == APP and isinstance(packet.get("n"), str) else {}
 
 
+def readers_hash(readers) -> str:
+    """Which reader keys a phone holds, without the keys: the desktop sends
+    them again only when this differs from its own."""
+    return hashlib.sha256(json.dumps(readers, sort_keys=True).encode()).hexdigest()
+
+
 def same(a, b: str) -> bool:
     return isinstance(a, str) and hmac.compare_digest(a.encode(), b.encode())

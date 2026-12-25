@@ -25,8 +25,10 @@ def install() -> None:
         seal = staticmethod(lambda key, nonce, data, context: bytes(LinkCrypto.seal(key, nonce, data, context)))
         open = staticmethod(lambda key, nonce, data, context: bytes(LinkCrypto.open(key, nonce, data, context)))
 
+    import viewers
+    viewers._save_readers = lambda text: KeyVault.save(context, KeyVault.READERS, text)
     wire.use_crypto(Crypto)
-    host.setup(Store, lambda: f"{Build.MODEL}")
+    host.setup(Store, lambda: f"{Build.MODEL}", readers=viewers.Readers)
 
 
 def _text(value):

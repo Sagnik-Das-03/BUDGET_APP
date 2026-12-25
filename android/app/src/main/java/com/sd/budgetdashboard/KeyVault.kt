@@ -12,14 +12,16 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * The app's secrets - the read-only Google service account key, and the key
- * shared with the linked desktop - each encrypted on disk with an AES-GCM key
+ * The app's secrets - the read-only Google service account keys the linked
+ * desktop sends (one per Sheet), and the key shared with that desktop - each
+ * encrypted on disk with an AES-GCM key
  * that lives in the phone's own keystore and can't be read out of it. The
  * files are useless on any other device, and the APK itself carries no key at
  * all. Decrypted only into memory, to hand to Python.
  */
 object KeyVault {
-    const val GOOGLE = "google_key"
+    const val GOOGLE = "google_key" // the one key picked on the phone before; deleted, there is no default
+    const val READERS = "reader_keys" // used by link_glue.py
     const val LINK = "desktop_link" // used by link_glue.py
 
     private const val ALIAS = "google_key"
