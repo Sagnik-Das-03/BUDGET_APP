@@ -14,6 +14,8 @@ import { KeyRow } from '@/components/KeyRow';
 import { ProfileColorPicker } from '@/components/ProfileColorPicker';
 import { TagsEditor } from '@/components/TagsEditor';
 import { ScopeNote } from '@/components/ScopeNote';
+import { PhoneLinkCard } from '@/components/PhoneLink';
+import { usePhoneInbox } from '../lib/usePhoneInbox';
 import { useCapabilities } from '../lib/useCapabilities';
 
 /** What belongs to the logged-in account rather than one profile: its
@@ -29,9 +31,10 @@ export function AccountSettings() {
   const accountMe = useQuery({ queryKey: ['accountMe'], queryFn: () => api.accountMe(), retry: false, enabled: !!account });
   const isDark = useIsDark();
   const { has } = useCapabilities();
-  const phone = useQuery({ queryKey: ['phoneInbox'], queryFn: api.phoneInbox, enabled: !!account && has('phone_inbox') });
+  const phone = usePhoneInbox();
   const tagsOf = (name: string) => users.data?.find((u) => u.username === name)?.tags ?? [];
-  const profileNames = (accountMe.data?.tenants ?? []).map((t) => t.username).join(', ');
+  const tenantNames = (accountMe.data?.tenants ?? []).map((t) => t.username);
+  const profileNames = tenantNames.length > 3 ? `all ${tenantNames.length} profiles` : tenantNames.join(', ');
   // In All profiles' order (by name), so an automatic colour here is the one shown there.
   const profileColor = colorsFor(
     [...(accountMe.data?.tenants ?? [])].sort((a, b) => a.username.localeCompare(b.username, undefined, { sensitivity: 'base' }))
@@ -195,20 +198,14 @@ export function AccountSettings() {
       </Card>
 
       {has('phone_inbox') && phone.data && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2"><Smartphone className="size-4" />Phone</CardTitle>
-            <CardDescription>
-              {!phone.data.phone
-                ? 'No phone is linked to this computer.'
-                : phone.data.on_phone
-                  ? `${account}'s profiles are on ${phone.data.phone}.`
-                  : `${account}'s profiles aren't on ${phone.data.phone}.`}
-              {phone.data.phone && phone.data.not_on_phone.length > 0 && ` Not there yet: ${phone.data.not_on_phone.join(', ')}.`}
-              {' '}<Link className="underline" to="/phone">Open Phone</Link>
-            </CardDescription>
-          </CardHeader>
-        </Card>
+        <section className="space-y-2">
+          <h2 className="flex items-center gap-2 text-base font-semibold"><Smartphone className="size-4" />Phone</h2>
+          <p className="text-sm text-muted-foreground">
+            The phone linked to this computer, and whether {account}'s profiles are on it. What it sends waits in
+            the <Link className="underline" to="/phone">Phone queue</Link>.
+          </p>
+          <PhoneLinkCard data={phone.data} />
+        </section>
       )}
     </div>
   );
