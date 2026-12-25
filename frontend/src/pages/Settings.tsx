@@ -23,6 +23,7 @@ import { MostUsedPages } from '@/components/MostUsedPages';
 import { SETTINGS_TABS, SettingsTabs } from '@/components/SettingsTabs';
 import { colorsFor } from '../lib/profileColors';
 import { useIsDark } from '@/lib/useIsDark';
+import { KeyRow } from '@/components/KeyRow';
 
 // Lets pasting the whole Sheet URL work exactly like pasting the bare ID -
 // the ID is always the path segment right after "/d/". Anything that
@@ -539,20 +540,6 @@ export function Settings() {
           account={config.data?.account ?? null}
           help="A second service account with Viewer access to this profile's Sheet. The linked phone gets it and reads the Sheet with it."
         />
-        {config.data?.phone_list?.configured && (
-          <>
-            <KeyRow
-              label="Phone list writer" email={config.data.phone_list.writer_client_email}
-              upload={(json) => api.uploadPhoneListCredentials('writer', json)} clear={() => api.clearPhoneListCredentials('writer')}
-              help="For the one Sheet that lists the profiles for the phone (VIEWER_MANIFEST_SPREADSHEET_ID), with Editor access. Used for nothing else."
-            />
-            <KeyRow
-              label="Phone list reader" email={config.data.phone_list.reader_client_email}
-              upload={(json) => api.uploadPhoneListCredentials('reader', json)} clear={() => api.clearPhoneListCredentials('reader')}
-              help="Viewer access to that Sheet. The linked phone gets it to learn which profiles there are."
-            />
-          </>
-        )}
         <CardContent className="flex flex-wrap items-center gap-2.5 border-b pb-4">
           <Label htmlFor="spreadsheet-id-input" className="text-sm">Spreadsheet ID</Label>
           <Input
@@ -1018,57 +1005,3 @@ export function Settings() {
   );
 }
 
-/** One Google key: upload a downloaded JSON key file, or remove it. Shows whose it is. */
-function KeyRow({ label, email, upload, clear, help, account = null }: {
-  label: string;
-  email: string | null;
-  upload: (json: string, wholeAccount: boolean) => Promise<unknown>;
-  clear: () => Promise<unknown>;
-  help: string;
-  // Offers "use for all my profiles": that account's, never another's.
-  account?: string | null;
-}) {
-  const queryClient = useQueryClient();
-  const done = () => queryClient.invalidateQueries({ queryKey: ['syncConfig'] });
-  const [wholeAccount, setWholeAccount] = useState(false);
-  const save = useMutation({ mutationFn: (json: string) => upload(json, account !== null && wholeAccount), onSuccess: done });
-  const also = (save.data as { also?: string[] } | undefined)?.also;
-  const remove = useMutation({ mutationFn: clear, onSuccess: done });
-  const fileRef = useRef<HTMLInputElement>(null);
-  function onFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = ''; // allow re-selecting the same file later
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => save.mutate(String(reader.result));
-    reader.readAsText(file);
-  }
-  return (
-    <CardContent className="flex flex-wrap items-center gap-2.5 border-b pb-4">
-      <Label className="text-sm">{label}</Label>
-      <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={onFile} />
-      <Button variant="outline" size="sm" disabled={save.isPending} onClick={() => fileRef.current?.click()}>
-        {save.isPending ? 'Uploading…' : email ? 'Replace…' : 'Choose file…'}
-      </Button>
-      {email && (
-        <Button size="sm" variant="outline" disabled={remove.isPending} onClick={() => remove.mutate()}>Remove</Button>
-      )}
-      <span className="text-sm text-muted-foreground">
-        {email ? <>Using: <span className="font-medium text-foreground">{email}</span></> : 'None'}
-      </span>
-      {account && (
-        <label className="flex w-full items-center gap-2 text-sm">
-          <input type="checkbox" checked={wholeAccount} onChange={(e) => setWholeAccount(e.target.checked)} />
-          Use for all my profiles in {account} that don't have one yet
-        </label>
-      )}
-      {also && (
-        <span className="w-full text-sm text-green-600">
-          {also.length ? `Also set for ${also.join(', ')}.` : `No other profile in ${account} needed one.`}
-        </span>
-      )}
-      {save.isError && <span className="w-full text-sm text-destructive">{(save.error as Error).message}</span>}
-      <span className="w-full text-xs text-muted-foreground">{help}</span>
-    </CardContent>
-  );
-}

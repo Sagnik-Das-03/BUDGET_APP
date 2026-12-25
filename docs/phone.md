@@ -12,8 +12,8 @@ which can only view it. The one thing you can add there is its queue.
 2. Share each profile's spreadsheet as **Viewer** with its reader, and the
    phone list as **Editor** with its writer and **Viewer** with its reader.
 3. Set `VIEWER_MANIFEST_SPREADSHEET_ID` in `backend/.env` to the phone list's
-   id. In each profile's Settings on the desktop, upload its **Reader key**;
-   upload the **Phone list writer** and **Phone list reader** there too.
+   id. In each profile's Settings on the desktop, upload its **Reader key**.
+   On the **Admin** page, set the phone list's **Writer** and **Reader**.
 4. No key is copied to the phone or built into the APK: the desktop sends the
    reader keys when you link the phone over Wi-Fi (step 6).
 5. Build the APK: `tools.bat` > *4 Install on the phone*
@@ -23,6 +23,9 @@ which can only view it. The one thing you can add there is its queue.
    and copy it and `backend/app/` in first, so the phone is always built from
    the current code. `install_phone.bat` installs the signed release build,
    the same one GitHub carries (see [Updates](#updates)).
+   Each release build opens its own APK and searches it for keys and private
+   data (`scripts/check_apk.py`): one that holds any is deleted and the build
+   stops.
 6. Install it if you haven't yet, unlock it (biometric/
    PIN), link it to the desktop (it then gets the reader keys), start the server, then visit `http://<phone's LAN IP>:8000`
    (shown with a Copy button) from any device on the same network and log in

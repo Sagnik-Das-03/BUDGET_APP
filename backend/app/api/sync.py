@@ -1,7 +1,9 @@
 from pathlib import Path
 from datetime import timezone
 
-from fastapi import APIRouter, Depends, HTTPException
+from typing import Optional
+
+from fastapi import APIRouter, Body, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -12,6 +14,7 @@ from app.core.db import get_session
 from app.repositories.app_settings import AppSettingRepository
 from app.repositories.sync import SyncRepository
 from app.repositories.transactions import TransactionRepository
+from app.api.users import _require_admin
 from app.sync import profiles as profile_sync, scheduler
 from app.security.user_registry import registry
 
@@ -175,11 +178,21 @@ def _list_key(role: str) -> str:
     return _LIST_KEYS[role]
 
 
+class PhoneListKeyIn(CredentialsIn):
+    admin_password: Optional[str] = None
+
+
+class AdminIn(BaseModel):
+    admin_password: Optional[str] = None
+
+
 @router.post("/phone_list_credentials/{role}")
-def upload_phone_list_credentials(role: str, payload: CredentialsIn):
+def upload_phone_list_credentials(role: str, payload: PhoneListKeyIn):
     """The phone list Sheet's own keys: the writer publishes the profile
-    list there, the reader goes to the linked phone. Used for nothing else."""
+    list there, the reader goes to the linked phone. Used for nothing else.
+    The whole app's, not a profile's: set by the admin (the Admin page)."""
     name = _list_key(role)
+    _require_admin(payload.admin_password)
     parsed = _checked(payload)
     keys.save(name, payload.credentials_json)
     if role == "writer":
@@ -188,8 +201,10 @@ def upload_phone_list_credentials(role: str, payload: CredentialsIn):
 
 
 @router.delete("/phone_list_credentials/{role}")
-def clear_phone_list_credentials(role: str):
-    path = keys.stored(_list_key(role))
+def clear_phone_list_credentials(role: str, payload: AdminIn = Body(default=AdminIn())):
+    name = _list_key(role)
+    _require_admin(payload.admin_password)
+    path = keys.stored(name)
     if path:
         Path(path).unlink()
     return {"client_email": None}

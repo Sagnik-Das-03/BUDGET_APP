@@ -147,13 +147,26 @@ val syncFrontend by tasks.registering(Sync::class) {
 }
 
 val syncBackend by tasks.registering(Sync::class) {
-    // Anything in that folder ends up readable in the APK. The key is added in
-    // the app instead (Security card), where the phone encrypts it.
+    // Anything in that folder ends up readable in the APK. Keys reach the
+    // phone from the linked desktop instead, where the phone encrypts them.
     val strayKey = file("src/main/python/dashboard_credentials.json")
     doFirst { check(!strayKey.exists()) { "Move $strayKey out of the app: it would be packed into the APK unencrypted." } }
-    from(repoRoot.resolve("backend/app")) { exclude("cli.py", "**/__pycache__") }
+    from(repoRoot.resolve("backend/app")) {
+        exclude("cli.py", "**/__pycache__")
+        exclude("**/data/**", "**/*.enc", "**/.env", "**/*.db", "**/.credentials_key") // never code: keys and data
+    }
     into("src/main/python/app")
 }
+
+// No APK leaves this build with a key or private data in it: each release APK
+// is opened and searched (scripts/check_apk.py), and one that fails is
+// deleted and stops the build. Whoever builds it.
+val checkReleaseApk by tasks.registering(Exec::class) {
+    dependsOn("packageRelease")
+    val apk = layout.buildDirectory.file("outputs/apk/release/app-release.apk")
+    commandLine("py", "-3.13", "-I", repoRoot.resolve("scripts/check_apk.py").path, apk.get().asFile.path, "--delete")
+}
+tasks.matching { it.name == "assembleRelease" }.configureEach { dependsOn(checkReleaseApk) }
 
 tasks.matching { it.name == "packageRelease" }.configureEach {
     doFirst { check(signingProps != null) { "No signing key in $signingDir (signing.properties). Restore it from your backup: a new key can't update the app on the phone." } }

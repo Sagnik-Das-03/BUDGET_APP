@@ -354,6 +354,27 @@ def test_another_device_sets_no_key_beyond_its_profile(shared):
         assert ravi.call("POST", f"/api/sync/phone_list_credentials/{role}", {"credentials_json": key})[0] == 403
 
 
+def test_the_phone_list_keys_are_the_admins(shared):
+    """The phone list Sheet's keys are the whole app's: only with the admin
+    password, and never from another device."""
+    import json as _json
+    key = _json.dumps({"type": "service_account", "project_id": "p", "private_key": "made-up",
+                       "client_email": "list@example.invalid"})
+    registry.set_password("admin", "admin-pw")
+    here = Device(HERE)
+    for role in ("writer", "reader"):
+        path = f"/api/sync/phone_list_credentials/{role}"
+        assert here.call("POST", path, {"credentials_json": key})[0] == 403
+        assert here.call("POST", path, {"credentials_json": key, "admin_password": "wrong"})[0] in (401, 403)
+        assert here.call("POST", path, {"credentials_json": key, "admin_password": "admin-pw"})[0] == 200
+        assert here.call("DELETE", path, {})[0] == 403
+        assert here.call("DELETE", path, {"admin_password": "admin-pw"})[0] == 200
+    phone = Device(PHONE)
+    assert phone.login("Ravi", "ravi-pw") == 200 and phone.call("POST", "/api/users/Ravi/activate", {})[0] == 200
+    body = {"credentials_json": key, "admin_password": "admin-pw"}
+    assert phone.call("POST", "/api/sync/phone_list_credentials/writer", body)[0] == 403
+
+
 def test_another_device_tags_only_its_own_profiles(shared):
     ravi = Device(PHONE)
     assert ravi.login("Ravi", "ravi-pw") == 200

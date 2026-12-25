@@ -8,7 +8,8 @@ the phone read every Sheet with one key.
   desktop only keeps it to hand to the linked phone.
 - the phone list's writer and reader: for the one Sheet that lists the
   profiles for the phone and backs up the profile list
-  (settings.viewer_manifest_spreadsheet_id).
+  (settings.viewer_manifest_spreadsheet_id). The whole app's, so set by the
+  admin (the Admin page), not by a profile.
 
 All are stored encrypted under data/credentials/. Profile names never hold
 a dot, so "<name>.reader.enc" and "phone_list.*.enc" can't meet a writer's
