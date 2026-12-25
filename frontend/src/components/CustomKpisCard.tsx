@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
+import { formulaKey } from '../lib/formulaKey';
 import { currencySymbol, fmtKpi } from '../lib/format';
 import { useConfirmDialog } from '../lib/useConfirmDialog';
 import type { KpiDefinition, KpiFormat, KpiPreview } from '../lib/types';
@@ -16,7 +17,7 @@ const EMPTY: Draft = { name: '', tokens: [], format: 'money', description: '' };
 const FORMATS: KpiFormat[] = ['money', 'pct_of_income', 'percent'];
 const formatLabel = (f: KpiFormat) => ({ money: `${currencySymbol()} amount`, pct_of_income: '% of income', percent: '%' })[f];
 
-// Offered while their groups exist and nothing has the same formula yet.
+// Offered while their groups exist and no KPI adds up the same yet, in any order.
 const READY_MADE: Omit<KpiDefinition, 'id'>[] = [
   { name: 'Fixed costs', formula: 'emi + insurance', format: 'money', description: 'What goes out every month whatever you do: EMI and insurance.' },
   { name: 'Fixed cost share', formula: '( emi + insurance ) / income', format: 'percent', description: 'How much of your income is already promised to EMI and insurance.' },
@@ -102,8 +103,8 @@ export function CustomKpisCard() {
   const notAShare = format === 'percent' && preview.data?.is_share === false;
   const ready = complete && !!draft.name.trim() && !notAShare;
 
-  const taken = new Set(kpis.data?.map((k) => formulaFromTokens(parseFormula(k.formula))));
-  const readyMade = READY_MADE.filter((k) => !taken.has(k.formula) && analyse(parseFormula(k.formula), known).complete);
+  const taken = new Set(kpis.data?.map((k) => formulaKey(k.formula)));
+  const readyMade = READY_MADE.filter((k) => !taken.has(formulaKey(k.formula)) && analyse(parseFormula(k.formula), known).complete);
 
   return (
     <Card ref={cardRef} id="custom-kpis">
