@@ -94,7 +94,7 @@ export function Queue() {
               <div className="min-w-0 flex-1 basis-40">
                 <div className="truncate font-semibold">{data.link.desktop || 'No desktop linked'}</div>
                 <p className="text-sm text-muted-foreground">
-                  {!data.link.desktop ? 'Open the Budget Tracker app on this phone and tap "Link a desktop". You only do this once.'
+                  {!data.link.desktop ? 'In the Budget Tracker app on this phone, open Devices and tap "Scan QR code". You only do this once.'
                     : connected ? 'Connected'
                     : looking ? 'Looking. Press "Look for phone" on the desktop too (Account settings or Phone queue).'
                     : 'Not looking'}

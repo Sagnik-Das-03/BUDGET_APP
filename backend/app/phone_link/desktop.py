@@ -1,7 +1,11 @@
 """The desktop's side. Nothing runs, and nothing is sent, until someone presses
 "Look for phone"; that starts one session, which ends by itself. Collected
 entries wait in an inbox file, so they can be answered with the phone long
-gone, and are added to a profile only when its account says so."""
+gone, and are added to a profile only when its account says so.
+
+Several phones can be linked, each with its own keys and its own accounts:
+a new link adds a phone, never replaces one, and an account controls only
+its own place on each phone."""
 import http.client
 import json
 import logging
@@ -36,6 +40,7 @@ SESSION_SECONDS = 300
 CALL_EVERY = 3
 PROBE_SECONDS = 0.8
 NEARBY_SECONDS = 12
+MAX_PHONES = 10
 DUPLICATE_DAYS = 2  # a bank often books a payment later
 KEEP_DONE_SECONDS = 400 * 24 * 3600
 
@@ -45,7 +50,7 @@ _inbox_file = JsonFile(BASE_DIR / "data" / "phone_inbox.json", {"items": {}})
 _lock = threading.RLock()        # the link and the session
 _inbox_lock = threading.RLock()  # the inbox file
 _wake = threading.Event()
-_session: Optional[dict] = None  # {"until", "last_seen", "error"}
+_session: Optional[dict] = None  # {"until", "seen": {link id: time}, "errors": {link id: str}}
 _pairing: Optional[dict] = None
 _nearby: dict[str, dict] = {}    # address -> {"name", "port"}, from the last look
 _phone_readers: dict[str, str] = {}  # link id -> which reader keys that phone said it holds
@@ -54,24 +59,51 @@ _phone_has: dict[str, set] = {}      # link id -> the profiles it holds, once it
 
 # ---------- the link ----------
 
-def _read_link() -> Optional[dict]:
+def _read_links() -> list[dict]:
+    """Every linked phone, oldest first. A file from before several phones
+    holds one link on its own."""
     from app.security.credentials_crypto import decrypt_bytes
     if not _LINK_PATH.exists():
-        return None
+        return []
     try:
         saved = json.loads(decrypt_bytes(_LINK_PATH.read_bytes()))
-        return {**saved, "keys": Keys(bytes.fromhex(saved["root"]))}
+        return [{**s, "keys": Keys(bytes.fromhex(s["root"]))} for s in saved.get("phones", [saved])]
     except Exception:
-        logger.exception("The stored phone link can't be read - link the phone again")
-        return None
+        logger.exception("The stored phone links can't be read - link the phones again")
+        return []
+
+
+def _read_link(phone: Optional[str] = None) -> Optional[dict]:
+    """That phone's link (by its link id); with none named, the first one."""
+    links = _read_links()
+    return next((l for l in links if phone is None or l["keys"].id == phone), None)
+
+
+def _write_links(links: list[dict]) -> None:
+    from app.security.credentials_crypto import encrypt_text
+    if not links:
+        _LINK_PATH.unlink(missing_ok=True)
+        return
+    _LINK_PATH.parent.mkdir(parents=True, exist_ok=True)
+    _LINK_PATH.write_bytes(encrypt_text(json.dumps({"phones": [
+        {"root": l["keys"].root.hex(), "name": l["name"], "host": l["host"], "port": l["port"],
+         "accounts": l.get("accounts", [])} for l in links]})))
 
 
 def _write_link(link: dict) -> None:
-    from app.security.credentials_crypto import encrypt_text
-    _LINK_PATH.parent.mkdir(parents=True, exist_ok=True)
-    _LINK_PATH.write_bytes(encrypt_text(json.dumps(
-        {"root": link["keys"].root.hex(), "name": link["name"], "host": link["host"], "port": link["port"],
-         "accounts": link.get("accounts", [])})))
+    """Keeps this phone's link: in its place if it's linked already, else as one more."""
+    links = _read_links()
+    ids = [l["keys"].id for l in links]
+    if link["keys"].id in ids:
+        links[ids.index(link["keys"].id)] = link
+    else:
+        links.append(link)
+    _write_links(links)
+
+
+def _room_for_one_more() -> None:
+    if len(_read_links()) >= MAX_PHONES:
+        raise ValueError(f"{MAX_PHONES} phones are linked already. Unlink one first.")
 
 
 # ---------- finding and calling ----------
@@ -164,6 +196,8 @@ def start_linking(address: str, account: str) -> None:
     phone = _nearby.get(address)
     if not phone:
         raise ValueError("That phone isn't there any more. Look for it again.")
+    with _lock:
+        _room_for_one_more()
     private, public = wire.crypto.new_key()
     mine = (public, secrets.token_bytes(16))
     theirs = _post(address, phone["port"], {"step": "hello", "commitment": wire.commitment(*mine)})
@@ -181,8 +215,7 @@ def start_qr(account: str) -> dict:
     the same number."""
     global _pairing
     with _lock:
-        if _read_link():
-            raise ValueError("A phone is linked already. Unlink it first.")
+        _room_for_one_more()
         secret = secrets.token_bytes(32)
         keys = wire.qr_keys(secret)
         # The phone's address comes later: the desktop finds it on the Wi-Fi, if ever.
@@ -225,7 +258,7 @@ def finish_linking() -> bool:
     with _lock:
         _write_link(pairing)
         _pairing = None
-    _collect(answer)
+    _collect(answer, phone=pairing["keys"].id)
     start_session()
     return True
 
@@ -247,53 +280,68 @@ def _tell_unlinked(other: Optional[dict]) -> bool:
     return False
 
 
-def add_account(account: str) -> None:
-    """The logged-in account puts itself on the linked phone. Only itself:
+def add_account(account: str, phone: Optional[str] = None) -> None:
+    """The logged-in account puts itself on a linked phone. Only itself:
     nobody adds another account's profiles to a phone."""
     with _lock:
-        link = _read_link()
+        link = _read_link(phone)
         if not link:
-            raise ValueError("No phone is linked.")
+            raise ValueError("That phone isn't linked.")
         if account not in link.get("accounts", []):
             _write_link({**link, "accounts": [*link.get("accounts", []), account]})
     _wake.set()
 
 
-def remove_account(account: str) -> None:
-    """The logged-in account takes itself off the linked phone: its profiles
+def remove_account(account: str, phone: Optional[str] = None) -> None:
+    """The logged-in account takes itself off a linked phone: its profiles
     and keys go from the phone at the next exchange."""
     with _lock:
-        link = _read_link()
+        link = _read_link(phone)
         if link and account in link.get("accounts", []):
             _write_link({**link, "accounts": [a for a in link["accounts"] if a != account]})
     _wake.set()
 
 
 def phone_view(account: str) -> dict:
-    """What the logged-in account may know about the phone: whether it's on
-    it, and which of its profiles the phone doesn't have yet (known once the
-    phone has answered since this app started). Never other accounts."""
+    """What the logged-in account may know about each phone: whether it's on
+    it, and which of its profiles that phone doesn't have yet (known once the
+    phone has answered since this app started). Never other accounts. The
+    top-level on_phone and not_on_phone sum up every phone."""
     with _lock:
-        link = _read_link()
-    if not link or account not in link.get("accounts", []):
-        return {"on_phone": False, "not_on_phone": []}
-    held = _phone_has.get(link["keys"].id)
-    if held is None:
-        return {"on_phone": True, "not_on_phone": []}
-    mine = google_keys.for_phone([account])["registry"]["profiles"]
-    return {"on_phone": True, "not_on_phone": sorted(p["username"] for p in mine if p["username"] not in held)}
+        links = _read_links()
+    mine = None
+    phones = []
+    for link in links:
+        on = account in link.get("accounts", [])
+        held = _phone_has.get(link["keys"].id) if on else None
+        if held is not None and mine is None:
+            mine = [p["username"] for p in google_keys.for_phone([account])["registry"]["profiles"]]
+        phones.append({"id": link["keys"].id, "name": link["name"], "on_phone": on,
+                       "not_on_phone": sorted(p for p in mine if p not in held) if held is not None else []})
+    return {"phones": phones, "on_phone": any(p["on_phone"] for p in phones),
+            "not_on_phone": sorted({n for p in phones for n in p["not_on_phone"]})}
 
 
-def unlink() -> bool:
-    """Forgets the phone here; whether the phone heard it too. One that
-    didn't keeps its link, profiles and reader keys until it's unlinked in
-    its own app."""
-    global _session
+def unlink(account: Optional[str] = None, phone: Optional[str] = None) -> bool:
+    """Whether the phone heard it. With other accounts still on that phone,
+    `account` only takes itself off it: one account doesn't cut the phone off
+    for the rest. Otherwise the phone is forgotten here; one that didn't hear
+    keeps its link, profiles and reader keys until it's unlinked in its own
+    app. No account (the CLI, tests): forgotten whoever is on it."""
     with _lock:
-        link, _session = _read_link(), None
-        _LINK_PATH.unlink(missing_ok=True)
+        link = _read_link(phone)
+        if not link:
+            return True
+        others = [a for a in link.get("accounts", []) if a != account]
+        if account is not None and others:
+            _write_link({**link, "accounts": others})
+            link = None
+        else:
+            _write_links([l for l in _read_links() if l["keys"].id != link["keys"].id])
+            if _session is not None:
+                _session["seen"].pop(link["keys"].id, None)
     _wake.set()
-    return _tell_unlinked(link)
+    return _tell_unlinked(link) if link else True
 
 
 # ---------- a session ----------
@@ -301,10 +349,10 @@ def unlink() -> bool:
 def start_session() -> None:
     global _session
     with _lock:
-        if not _read_link():
+        if not _read_links():
             raise ValueError("Link your phone first.")
         if _session is None:
-            _session = {"last_seen": 0.0, "error": ""}
+            _session = {"seen": {}, "errors": {}}
             threading.Thread(target=_run_session, args=(_session,), name="phone-session", daemon=True).start()
         _session["until"] = time.time() + SESSION_SECONDS
 
@@ -321,33 +369,33 @@ def _run_session(session: dict) -> None:
     global _session
     while True:
         with _lock:
-            link = _read_link()
+            links = _read_links()
             if _session is not session:
                 return
-            if not link or time.time() > session["until"]:
+            if not links or time.time() > session["until"]:
                 _session = None
                 return
         _wake.clear()
-        error, seen = "", False
-        try:
-            _call(link)
-            seen = True
-        except OSError:
-            error = "not found"
-        except Refused:
-            error = "refused"
-        except Exception:
-            logger.exception("Couldn't collect from the phone")
-            error = "failed"
-        with _lock:
-            session["error"] = error
-            if seen:
-                session["last_seen"] = time.time()
+        for link in links:  # each phone in turn; one that isn't there doesn't hold up the rest
+            error = ""
+            try:
+                _call(link)
+            except OSError:
+                error = "not found"
+            except Refused:
+                error = "refused"
+            except Exception:
+                logger.exception("Couldn't collect from a phone")
+                error = "failed"
+            with _lock:
+                session["errors"][link["keys"].id] = error
+                if not error:
+                    session["seen"][link["keys"].id] = time.time()
         _wake.wait(CALL_EVERY)
 
 
 def _call(link: dict) -> None:
-    sent = _unsent_answers()
+    sent = _unsent_answers(link["keys"].id)
     message = {"op": "exchange", "answers": sent}
     # The phone's accounts' profiles and reader keys, never another
     # account's: sent inside the link's own encryption, only when the phone
@@ -374,12 +422,13 @@ def _call(link: dict) -> None:
     _phone_readers[link_id] = answer.get("readers")
     if readers is not None and answer.get("readers") == wire.readers_hash(readers):
         _phone_has[link_id] = {p["username"] for p in readers["registry"]["profiles"]}
-    _collect(answer, sent)
+    _collect(answer, sent, link["keys"].id)
 
 
 def _keep(link: dict) -> None:
+    """Only while it's still linked: an unlink in the meantime wins."""
     with _lock:
-        if _LINK_PATH.exists():
+        if _read_link(link["keys"].id):
             _write_link(link)
 
 
@@ -390,15 +439,22 @@ def _named(link: dict, name) -> None:
 
 
 def status() -> dict:
+    """Each phone's news in `phones`; `phone`, `nearby` and `error` sum them up
+    (the first phone's name, any phone there, the first problem)."""
     with _lock:
-        link, session, pairing = _read_link(), _session, _pairing
+        links, session, pairing = _read_links(), _session, _pairing
         if pairing and time.time() > pairing["until"]:
             pairing = None
+        now = time.time()
+        phones = [{"id": l["keys"].id, "name": l["name"],
+                   "nearby": bool(session) and now - session["seen"].get(l["keys"].id, 0) < NEARBY_SECONDS,
+                   "error": session["errors"].get(l["keys"].id, "") if session else ""} for l in links]
         return {
-            "phone": link["name"] if link else "",
+            "phone": phones[0]["name"] if phones else "",
+            "phones": phones,
             "looking": session is not None,
-            "nearby": bool(session) and time.time() - session["last_seen"] < NEARBY_SECONDS,
-            "error": session["error"] if session else "",
+            "nearby": any(p["nearby"] for p in phones),
+            "error": next((p["error"] for p in phones if p["error"] and not p["nearby"]), ""),
             "linking": {"name": pairing["name"], "code": pairing["keys"].code} if pairing and not pairing.get("qr") else None,
         }
 
@@ -418,13 +474,16 @@ def _checked(transaction) -> Optional[dict]:
         return None
 
 
-def _unsent_answers() -> dict:
+def _unsent_answers(phone: str) -> dict:
+    """The answers that phone hasn't heard: to what it sent (or what came
+    before phones were told apart)."""
     with _inbox_lock:
-        return {i["id"]: i["state"] for i in _inbox_file.read()["items"].values() if i["state"] != "waiting"}
+        return {i["id"]: i["state"] for i in _inbox_file.read()["items"].values()
+                if i["state"] != "waiting" and i.get("phone") in (phone, "", None)}
 
 
-def _collect(answer: dict, told: Optional[dict] = None) -> int:
-    """How many are new."""
+def _collect(answer: dict, told: Optional[dict] = None, phone: str = "") -> int:
+    """How many are new. `phone`: the link id they came from."""
     with _inbox_lock:
         inbox = _inbox_file.read()
         items = inbox["items"]
@@ -441,7 +500,7 @@ def _collect(answer: dict, told: Optional[dict] = None) -> int:
                 continue
             transaction = _checked(row.get("transaction"))
             items[item_id] = {
-                "id": item_id, "account": str(row.get("account")), "profile": str(row.get("profile")),
+                "id": item_id, "phone": phone, "account": str(row.get("account")), "profile": str(row.get("profile")),
                 "spreadsheet_id": str(row.get("spreadsheet_id") or ""), "transaction": transaction,
                 "received_at": time.time(), "state": "waiting" if transaction else "declined",
             }
@@ -457,8 +516,8 @@ def _collect(answer: dict, told: Optional[dict] = None) -> int:
 def import_file(data: bytes) -> dict:
     """A queue the phone sent as a file. Its entries wait here like those that
     came over the Wi-Fi."""
-    link = _read_link()
-    if not link:
+    links = _read_links()
+    if not links:
         raise ValueError("Link your phone first: the file can only be opened with that link.")
     try:
         sealed = json.loads(data[:wire.FILE_LIMIT + 1]) if len(data) <= wire.FILE_LIMIT else None
@@ -466,14 +525,15 @@ def import_file(data: bytes) -> dict:
         sealed = None
     if not isinstance(sealed, dict) or sealed.get("app") != wire.FILE_APP:
         raise Refused("not a queue file")
-    if sealed.get("id") != link["keys"].id:
-        raise Refused("from another phone")
+    link = next((l for l in links if l["keys"].id == sealed.get("id")), None)
+    if not link:
+        raise Refused("from a phone that isn't linked")
     opened = link["keys"].open(wire.IN_A_FILE, sealed, answers="file")
     rows = opened.get("items")
     if not isinstance(rows, list):
         raise Refused("unreadable")
     _named(link, opened.get("name"))
-    new = _collect({"items": rows})
+    new = _collect({"items": rows}, phone=link["keys"].id)
     return {"new": new, "already": len(rows) - new}
 
 

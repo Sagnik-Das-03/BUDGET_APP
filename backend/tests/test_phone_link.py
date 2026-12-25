@@ -1,6 +1,7 @@
 """The phone's queue, end to end: the desktop's code in this process against
 the phone's real server in another, over real sockets."""
 import json
+import os
 import socket
 import subprocess
 import sys
@@ -330,8 +331,8 @@ def test_the_phone_gets_its_accounts_profiles_and_readers_only(pair, monkeypatch
     assert "reader@" not in json.dumps(pair) and "Asha-SBI-new" not in json.dumps(pair)  # sealed on the way
     exchange()
     assert len(phone.takes) == 1  # the phone holds them already
-    assert desktop.phone_view("Asha") == {"on_phone": True, "not_on_phone": []}
-    assert desktop.phone_view("Ravi") == {"on_phone": False, "not_on_phone": []}
+    assert {k: v for k, v in desktop.phone_view("Asha").items() if k != "phones"} == {"on_phone": True, "not_on_phone": []}
+    assert {k: v for k, v in desktop.phone_view("Ravi").items() if k != "phones"} == {"on_phone": False, "not_on_phone": []}
 
     # A trashed account's profiles and password don't go to the phone.
     keys.registry.soft_delete_account("Asha")
@@ -526,7 +527,7 @@ def test_what_the_phone_sends_is_checked_again(pair):
             for n, t in enumerate([coffee(amount=-5), coffee(amount=float("inf")), coffee(category=" "), coffee(date="x"), None, coffee()])]
     desktop._collect({"items": rows + [{"id": "../../x"}]})
     assert [i["id"] for i in desktop.waiting_for("Asha")["items"]] == [f"{5:032d}"]
-    assert len(desktop._unsent_answers()) == 5
+    assert len(desktop._unsent_answers("any phone")) == 5
 
 
 def test_a_probable_duplicate_is_pointed_out(pair):
@@ -623,7 +624,7 @@ def test_a_lost_reply_is_asked_for_again(pair, monkeypatch):
     monkeypatch.setattr(desktop, "_post", lost)
     with pytest.raises(OSError):
         desktop._call(to)
-    assert desktop._unsent_answers()
+    assert desktop._unsent_answers(to["keys"].id)
     monkeypatch.setattr(desktop, "_post", honest)
     desktop._call(to)
     assert not desktop._inbox_file.read()["items"] and queue.items_for("Asha")[0]["state"] == "declined"
@@ -907,7 +908,7 @@ def test_a_queue_file_is_opened_only_by_its_own_desktop(pair):
     desktop.unlink()
     host.switch_on()
     linked(pair)
-    with pytest.raises(Refused, match="another phone"):
+    with pytest.raises(Refused, match="isn't linked"):
         desktop.import_file(data)
     desktop.unlink()
     with pytest.raises(ValueError):
@@ -989,8 +990,8 @@ def test_qr_code_rules(pair, monkeypatch):
         desktop.finish_linking()  # nor does it count as a Wi-Fi link
     third = desktop.start_qr("Asha")
     desktop.finish_qr(third["code"])
-    with pytest.raises(ValueError):
-        desktop.start_qr("Asha")  # linked: unlink first
+    desktop.start_qr("Asha")  # linked: another phone can still be linked
+    desktop.cancel_linking()
     # Unlinking a phone the desktop never saw on the Wi-Fi doesn't try to call it.
     monkeypatch.setattr(desktop, "_post", lambda *a: pytest.fail("called nobody"))
     desktop.unlink()
@@ -1054,3 +1055,55 @@ def test_a_phone_that_missed_the_unlink_says_so_and_drops_what_it_held(pair, mon
 def test_an_unlink_the_phone_hears_says_so(pair):
     linked(pair)
     assert desktop.unlink() is True and host.status()["desktop"] == ""
+
+
+def _fake_phone(name, accounts, host_=""):
+    from app.phone_link.wire import Keys
+    link = {"keys": Keys(os.urandom(32)), "name": name, "host": host_, "port": wire.PORT, "accounts": accounts}
+    desktop._write_link(link)
+    return link["keys"].id
+
+
+def test_several_phones_link_side_by_side(desk):
+    """A new link replaced the one there, cutting off another account's phone."""
+    one = _fake_phone("Pixel", ["Asha"])
+    two = _fake_phone("Galaxy", ["Ravi"])
+    assert [l["name"] for l in desktop._read_links()] == ["Pixel", "Galaxy"]
+    assert [p["name"] for p in desktop.status()["phones"]] == ["Pixel", "Galaxy"]
+    view = desktop.phone_view("Ravi")
+    assert view["on_phone"] and [p["on_phone"] for p in view["phones"]] == [False, True]
+    desktop.start_qr("Asha")  # room for more: nothing is replaced
+    desktop.cancel_linking()
+    assert desktop._read_link(one)["accounts"] == ["Asha"] and desktop._read_link(two)
+
+    for n in range(desktop.MAX_PHONES - 2):
+        _fake_phone(f"Phone {n}", [])
+    with pytest.raises(ValueError, match="Unlink one first"):
+        desktop.start_qr("Asha")
+
+
+def test_an_account_unlinks_only_itself_from_a_shared_phone(desk):
+    """Any account's Unlink cut the phone off for every account on it."""
+    shared = _fake_phone("Pixel", ["Asha", "Ravi"])
+    assert desktop.unlink("Ravi", shared) is True
+    assert desktop._read_link(shared)["accounts"] == ["Asha"]  # Asha's phone keeps working
+    desktop.unlink("Asha", shared)  # the last one on it: the phone goes
+    assert desktop._read_links() == [] and not desktop._LINK_PATH.exists()
+
+
+def test_answers_go_back_to_the_phone_they_came_from(desk):
+    one, two = _fake_phone("Pixel", ["Asha"]), _fake_phone("Galaxy", ["Asha"])
+    row = lambda n: {"id": f"{n:032d}", "account": "Asha", "profile": "Asha-HDFC", "spreadsheet_id": "", "transaction": coffee()}
+    desktop._collect({"items": [row(1)]}, phone=one)
+    desktop._collect({"items": [row(2)]}, phone=two)
+    desktop.decide("Asha", [(f"{1:032d}", False, None), (f"{2:032d}", False, None)])
+    assert list(desktop._unsent_answers(one)) == [f"{1:032d}"] and list(desktop._unsent_answers(two)) == [f"{2:032d}"]
+
+
+def test_a_link_saved_before_several_phones_still_reads(desk):
+    from app.security.credentials_crypto import encrypt_text
+    root = os.urandom(32)
+    desktop._LINK_PATH.write_bytes(encrypt_text(json.dumps(
+        {"root": root.hex(), "name": "Pixel", "host": "", "port": wire.PORT, "accounts": ["Asha"]})))
+    (link,) = desktop._read_links()
+    assert link["name"] == "Pixel" and link["keys"].root == root and link["accounts"] == ["Asha"]
