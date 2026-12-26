@@ -56,7 +56,7 @@ def test_pull_reports_invalid_rows_without_importing_them(session, sheets):
         transaction_type="Expense", period_key="2026-09", notes=None, deleted=False,
     )
     bad_row = ["", "not-a-date", "Broken", "Shopping", "Primary", "abc", "Expense", "", "", ""]
-    sheets.clear_and_write(SPREADSHEET_ID, "Transactions", [mapping.HEADERS, good_row, bad_row])
+    sheets.overwrite(SPREADSHEET_ID, "Transactions", [mapping.HEADERS, good_row, bad_row])
 
     result = pull(session, sheets, SPREADSHEET_ID, sheets.get_rows(SPREADSHEET_ID, "Transactions"))
     session.commit()

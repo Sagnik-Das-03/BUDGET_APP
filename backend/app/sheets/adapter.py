@@ -2,6 +2,7 @@
 The rest of the app talks to GoogleSheetsService, never to googleapiclient directly.
 """
 import json
+import re
 import threading
 import time
 from dataclasses import dataclass
@@ -50,6 +51,27 @@ def calls_per_minute() -> int:
 
 # Rows in one request. A very large one can take Google longer than the timeout.
 BATCH_ROWS = 5000
+COLUMNS = 52  # A..AZ: wider than any tab the app writes
+LAST_COLUMN = "AZ"
+_TYPED = re.compile(r"-?\d+(\.\d+)?|\d{4}-\d{2}-\d{2}|TRUE|FALSE")
+
+
+def column_letter(n: int) -> str:
+    """1 -> A, 27 -> AA."""
+    out = ""
+    while n:
+        n, r = divmod(n - 1, 26)
+        out = chr(65 + r) + out
+    return out
+
+
+def as_typed(rows: list[list[Any]]) -> list[list[Any]]:
+    """What the app writes is taken as typed: numbers, ISO dates and
+    TRUE/FALSE stay numbers, dates and ticks for the Sheet's own sums and
+    sorting; any other text goes in as plain text (a leading '), so a
+    description like "=IMPORTXML(...)" or "1/2" is never run as a formula or
+    turned into a date. Sheets keeps the ' out of the value."""
+    return [[f"'{c}" if isinstance(c, str) and c and not _TYPED.fullmatch(c) else c for c in row] for row in rows]
 _call_times: list[float] = []
 _rate_lock = threading.Lock()
 _waiting_until: Optional[float] = None
@@ -231,7 +253,7 @@ class GoogleSheetsService:
             if left:
                 tried = True
                 values.append(spreadsheetId=spreadsheet_id, range=f"'{sheet_name}'!A1", valueInputOption="USER_ENTERED",
-                              insertDataOption="INSERT_ROWS", body={"values": left}).execute()
+                              insertDataOption="INSERT_ROWS", body={"values": as_typed(left)}).execute()
         if rows:
             with_retry(send)
 
@@ -240,23 +262,30 @@ class GoogleSheetsService:
         if not row_updates:
             return
         data = [
-            {"range": f"'{sheet_name}'!A{row_num}", "values": [values]}
+            {"range": f"'{sheet_name}'!A{row_num}", "values": as_typed([values])}
             for row_num, values in row_updates.items()
         ]
         body = {"valueInputOption": "USER_ENTERED", "data": data}
         with_retry(lambda: self._sheets.spreadsheets().values().batchUpdate(
             spreadsheetId=spreadsheet_id, body=body).execute())
 
-    def clear_and_write(self, spreadsheet_id: str, sheet_name: str, rows: list[list[Any]]) -> None:
-        """Full-tab regeneration used by report tabs (monthly/weekly/yearly/Dashboard) -
-        always rewritten wholesale from the DB, never incrementally patched."""
-        rng = f"'{sheet_name}'!A:Z"
-        with_retry(lambda: self._sheets.spreadsheets().values().clear(
-            spreadsheetId=spreadsheet_id, range=rng, body={}).execute())
-        for start in range(0, len(rows), BATCH_ROWS):
-            with_retry(lambda: self._sheets.spreadsheets().values().update(
-                spreadsheetId=spreadsheet_id, range=f"'{sheet_name}'!A{start + 1}",
-                valueInputOption="USER_ENTERED", body={"values": rows[start:start + BATCH_ROWS]}).execute())
+    def overwrite(self, spreadsheet_id: str, sheet_name: str, rows: list[list[Any]]) -> None:
+        """A whole tab's new content (the Transactions tab tidied, a report
+        tab redrawn): written over the old in one call, then only what's
+        left below and to the right is cleared. The tab is never empty in
+        between: if the write fails, the old content is still there (the
+        old clear-then-write could leave it blank)."""
+        width = max((len(r) for r in rows), default=0)
+        padded = [list(r) + [""] * (width - len(r)) for r in rows]  # "" empties an old cell beside a short row
+        values = self._sheets.spreadsheets().values()
+        if padded:
+            with_retry(lambda: values.update(
+                spreadsheetId=spreadsheet_id, range=f"'{sheet_name}'!A1",
+                valueInputOption="USER_ENTERED", body={"values": as_typed(padded)}).execute())
+        leftover = [f"'{sheet_name}'!A{len(padded) + 1}:{LAST_COLUMN}"]
+        if padded and width < COLUMNS:
+            leftover.append(f"'{sheet_name}'!{column_letter(width + 1)}1:{LAST_COLUMN}{len(padded)}")
+        with_retry(lambda: values.batchClear(spreadsheetId=spreadsheet_id, body={"ranges": leftover}).execute())
 
     # ---------- formatting / charts (human-readable reports) ----------
 

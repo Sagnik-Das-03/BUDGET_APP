@@ -36,8 +36,8 @@ class FakeGoogle:
         def run():
             self.appends += 1
             how = self.fail.pop(0) if self.fail else ""
-            if how != "lost":
-                self.rows += body["values"]
+            if how != "lost":  # like Sheets, a leading ' only marks text and isn't kept
+                self.rows += [[c[1:] if isinstance(c, str) and c.startswith("'") else c for c in r] for r in body["values"]]
             if how:
                 raise TimeoutError("timed out")
         return Call(run)

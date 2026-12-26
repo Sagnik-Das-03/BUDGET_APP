@@ -61,6 +61,9 @@ def _search_conditions(search: str) -> list:
     return conditions
 
 
+
+ID_HIGH_KEY = "txn_id_high"  # + _YYYY: the highest id ever given that year (next_id)
+
 class TransactionRepository:
     def __init__(self, session: Session):
         self.session = session
@@ -74,12 +77,25 @@ class TransactionRepository:
         return list(self.session.scalars(select(Transaction.transaction_id)))
 
     def next_id(self, year: int) -> str:
-        """The year's highest TXN-YYYY-NNNNNN plus one. The numbers are
-        zero-padded, so the largest id is the largest number: one indexed
-        lookup instead of reading every id for each new row."""
+        """The year's highest TXN-YYYY-NNNNNN plus one, never handed out
+        twice: the highest ever given is kept too (ID_HIGH_KEY), so an id
+        freed by deleting the newest transaction for good, which may still
+        be in an export, a backup or another device, isn't given again. The
+        numbers are zero-padded, so the largest id is the largest number:
+        one indexed lookup instead of reading every id for each new row."""
+        from app.repositories.app_settings import AppSettingRepository
         top = self.session.scalar(select(func.max(Transaction.transaction_id)).where(
             Transaction.transaction_id.op("GLOB")(f"TXN-{year:04d}-" + "[0-9]" * 6)))
-        return next_transaction_id([top] if top else [], year)
+        settings, key = AppSettingRepository(self.session), f"{ID_HIGH_KEY}_{year:04d}"
+        tid = next_transaction_id([x for x in (top, settings.get(key)) if x], year)
+        settings.set(key, tid)  # also what stops two new rows in one sync sharing an id
+        return tid
+
+    def sent_to_sheet(self) -> list[Transaction]:
+        """Every transaction the Sheet has had and should still have: sent at
+        least once, and nothing waiting to go."""
+        return list(self.session.scalars(select(Transaction).where(
+            Transaction.last_synced_at.is_not(None), Transaction.sync_status == SyncStatus.synced)))
 
     def list_pending_sync(self) -> list[Transaction]:
         """Deliberately does NOT filter out deleted_at rows - a soft-deleted

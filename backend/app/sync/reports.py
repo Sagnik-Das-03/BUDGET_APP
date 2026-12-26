@@ -157,7 +157,7 @@ def _rewrite_tab(sheets: GoogleSheetsService, spreadsheet_id: str, tab_name: str
         formatting.resize_request(sheet_id, max(len(grid) + 5, 40, *(s["anchor_row0"] + CHART_ROWS for s in chart_specs)),
                                   max(16, *(len(row) for row in grid))),
     ])
-    sheets.clear_and_write(spreadsheet_id, tab_name, grid)
+    sheets.overwrite(spreadsheet_id, tab_name, grid)
 
     reqs = [formatting.title_request(sheet_id, 0), formatting.freeze_row_request(sheet_id, 1)]
     for row0, ncols in header_rows0:

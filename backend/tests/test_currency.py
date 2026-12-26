@@ -110,7 +110,7 @@ def test_the_sheet_shows_it_and_keeps_the_numbers(session, sheets, monkeypatch):
 
 def test_a_tab_is_rewritten_when_only_the_currency_changed(session, sheets, monkeypatch):
     tabs = reports._ReportTabs(sheets, "currency-test", session)
-    monkeypatch.setattr(sheets, "clear_and_write", lambda *a: writes.append(a[1]))
+    monkeypatch.setattr(sheets, "overwrite", lambda *a: writes.append(a[1]))
     writes = []
     for _ in range(2):
         reports.regenerate_yearly_summary(session, tabs, "currency-test")

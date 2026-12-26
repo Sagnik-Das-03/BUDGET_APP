@@ -127,12 +127,12 @@ def test_nothing_is_sent_when_the_sheet_could_not_be_read(Session, sheets):
 
 def tabs_written(sheets, session):
     """Report tabs rewritten by one cycle."""
-    real, seen = sheets.clear_and_write, []
-    sheets.clear_and_write = lambda sid, tab, rows: (seen.append(tab), real(sid, tab, rows))
+    real, seen = sheets.overwrite, []
+    sheets.overwrite = lambda sid, tab, rows: (seen.append(tab), real(sid, tab, rows))
     try:
         run_sync_cycle(session, sheets, "s")
     finally:
-        sheets.clear_and_write = real
+        sheets.overwrite = real
     return [t for t in seen if t != "Transactions"]
 
 

@@ -84,7 +84,7 @@ class FakeGoogleSheetsService:
                 data.append([])
             data[idx] = list(values)
 
-    def clear_and_write(self, spreadsheet_id: str, sheet_name: str, rows: list[list]) -> None:
+    def overwrite(self, spreadsheet_id: str, sheet_name: str, rows: list[list]) -> None:
         self.values[sheet_name] = [list(r) for r in rows]
 
     # ---------- formatting / charts ----------
