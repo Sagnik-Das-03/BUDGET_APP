@@ -1,0 +1,49 @@
+# Installing Budget Tracker
+
+For Windows 10 or 11 (64-bit). You need nothing else: no Python, no Google
+account, no administrator password.
+
+1. **Download**
+   [BudgetTracker-Setup.exe](https://github.com/Sagnik-Das-03/BUDGET_APP/releases/latest/download/BudgetTracker-Setup.exe).
+2. **Open it.** Windows may show a blue box, "Windows protected your PC". It does
+   that for programs that haven't paid for a certificate. Choose **More info**, then
+   **Run anyway**, but only if you downloaded it from the link above.
+3. **Type your name.** Tick *Show me around with made-up data* to look around first:
+   that goes in a profile of its own, apart from yours.
+
+The app opens in your browser. Next time, open **Budget Tracker** from the Start menu.
+
+## First things to do
+
+- **Import** a bank statement (CSV or PDF), or add a transaction on **Transactions**.
+- The amounts start hidden: **Show numbers**, at the top of the Dashboard, shows them.
+- Set a password in **Account settings** if others use your computer. Until then the
+  password is empty.
+- Google Sheets is optional and takes longer to set up:
+  [Connecting Google Sheets](../backend/docs/service_account_setup.md).
+
+## Good to know
+
+- **Closing the browser doesn't stop it.** It keeps running quietly. To stop it,
+  use **Sync and close** in the app.
+- **Your data** is in `%LOCALAPPDATA%\BudgetTracker` on your computer. Nobody else
+  can see it, and nobody can get it back for you: copy that folder now and then, or
+  set a backup drive on the admin page.
+- **Updating:** download the setup file again and open it. Your data stays.
+- **Removing:** Windows Settings > Apps > Budget Tracker. Your data stays in the
+  folder above until you delete it yourself.
+- **Not in this version:** the local AI (Ask, and AI categories). It needs the
+  [setup from the code](../README.md#set-it-up-from-the-code).
+
+## If it doesn't start
+
+It says why in a small window. "Another program already uses port 8000": close that
+program, or change `APP_PORT` in `%LOCALAPPDATA%\BudgetTracker\.env`. Anything else is
+at the end of the newest `app-` file in `%LOCALAPPDATA%\BudgetTracker\data\logs`.
+
+## How the setup file is made
+
+`installer/build.py` puts the app, the built website and a Python of its own together,
+and `installer/budget-tracker.iss` makes one file of it. GitHub does both, then installs,
+uses, updates and removes the result on a clean Windows
+(`.github/workflows/installer.yml`). Publishing a release attaches the file to it.

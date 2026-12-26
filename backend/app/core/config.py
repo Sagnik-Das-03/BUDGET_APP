@@ -21,8 +21,18 @@ if UNDER_TEST:
 # can point this at Chaquopy's app-private storage instead of a sibling of
 # this file, which doesn't exist as a writable location on Android. Not read
 # anywhere by desktop/Docker, which never sets this env var.
-BASE_DIR = Path(os.environ["BUDGET_TRACKER_HOME"]) if os.environ.get("BUDGET_TRACKER_HOME") \
-    else Path(__file__).resolve().parents[2]
+def base_dir(backend: Path, env=os.environ) -> Path:
+    """Where .env, data/ and models/ live. Installed with the setup file
+    (installer/build.py leaves installed.txt beside backend/), that is a folder
+    of its own: updating or removing the program never touches the data."""
+    if env.get("BUDGET_TRACKER_HOME"):
+        return Path(env["BUDGET_TRACKER_HOME"])
+    if (backend.parent / "installed.txt").exists() and env.get("LOCALAPPDATA"):
+        return Path(env["LOCALAPPDATA"]) / "BudgetTracker"
+    return backend
+
+
+BASE_DIR = base_dir(Path(__file__).resolve().parents[2])
 
 
 class Settings(BaseSettings):
