@@ -170,6 +170,31 @@ def _padded(im, size):
     return out
 
 
+def title(picture: Path, text: str) -> None:
+    """A strip above the picture saying where it is from: added after the
+    comparison, and above the page, so it covers nothing."""
+    from PIL import Image, ImageDraw, ImageFont
+    with Image.open(picture) as im:
+        im = im.convert("RGB")
+    out = Image.new("RGB", (im.width, im.height + 40), (32, 33, 36))
+    out.paste(im, (0, 40))
+    ImageDraw.Draw(out).text((16, 9), text, fill="white", font=ImageFont.load_default(size=20))
+    out.save(picture)
+
+
+def where(ref: str | None = None) -> str:
+    """'master (abc1234)': the branch, and the commit it was at. In a pull
+    request's check GitHub names the branches (GITHUB_BASE_REF, GITHUB_HEAD_REF)."""
+    name = os.environ.get("GITHUB_BASE_REF" if ref else "GITHUB_HEAD_REF") or ref
+    if not name:
+        name = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=ROOT,
+                              capture_output=True, text=True).stdout.strip()
+    sha = os.environ.get("PR_HEAD_SHA", "") if not ref else ""
+    sha = sha or subprocess.run(["git", "rev-parse", f"{ref or 'HEAD'}^{{commit}}"], cwd=ROOT,
+                                capture_output=True, text=True).stdout.strip()
+    return f"{name} ({sha[:7]})" if sha else name
+
+
 def compare(before: Path, after: Path) -> bool:
     """True when the two pictures look different (or can't be compared)."""
     return changed_boxes(before, after) != []
@@ -380,10 +405,13 @@ def compare_with(ref: str, out: Path, server_python: Path) -> None:
             changed.append(name)
             for picture in (before, after):
                 mark(picture, boxes or [])
+            title(before, f"Before: {where(ref)}")
         else:
             same.append(name)
             before.unlink()
             after.unlink()
+    for name in changed + new:
+        title(out / f"{name}.png", f"After: {where()}")
     (out / "comment.md").write_text(comment(changed, new, same, before_ok), encoding="utf-8")
     print(f"Different: {changed + new or 'none'}; the same: {same or 'none'}")
 

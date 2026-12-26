@@ -55,6 +55,8 @@ jobs:
         run: |
           backend/.venv/bin/python scripts/screenshots.py shots --compare "${{ github.event.pull_request.base.sha }}"
           if [ -f shots/comment.md ]; then echo "taken=true" >> "$GITHUB_OUTPUT"; fi
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}  # the checkout itself is a merge commit
         id: shots
       # Shown in the comment itself: GitHub has no upload for a workflow's pictures,
       # so they go to the `screenshots` branch (only these pictures, one folder per

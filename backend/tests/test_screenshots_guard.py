@@ -150,3 +150,17 @@ def test_a_page_that_grew_is_boxed_from_where_it_changed(tmp_path):
     taller.paste((40, 90, 200), (20, 210, 280, 250))  # a new card at the bottom
     taller.save(tmp_path / "after.png")
     assert shots.changed_boxes(tmp_path / "before.png", tmp_path / "after.png") == [(20, 210, 280, 250)]
+
+
+def test_each_picture_says_which_branch_it_is_from(tmp_path, monkeypatch):
+    Image = pytest.importorskip("PIL.Image")
+    Image.new("RGB", (300, 200), "white").save(tmp_path / "after.png")
+    shots.title(tmp_path / "after.png", "After: feature/x (abc1234)")
+    with Image.open(tmp_path / "after.png") as im:
+        assert im.size == (300, 240)  # a strip above: the page itself untouched
+        assert im.getpixel((299, 239)) == (255, 255, 255)
+    monkeypatch.setenv("GITHUB_HEAD_REF", "feature/x")
+    monkeypatch.setenv("GITHUB_BASE_REF", "master")
+    monkeypatch.setenv("PR_HEAD_SHA", "abc1234def")
+    assert shots.where() == "feature/x (abc1234)"
+    assert shots.where("HEAD").startswith("master (")
