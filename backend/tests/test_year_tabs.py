@@ -29,12 +29,12 @@ def book(session, sheets, monkeypatch):
 
         def sync(self):
             """The report tabs it wrote."""
-            real, seen = sheets.clear_and_write, []
-            sheets.clear_and_write = lambda sid, tab, rows: (seen.append(tab), real(sid, tab, rows))
+            real, seen = sheets.overwrite, []
+            sheets.overwrite = lambda sid, tab, rows: (seen.append(tab), real(sid, tab, rows))
             try:
                 self.summary = run_sync_cycle(session, sheets, "s")
             finally:
-                sheets.clear_and_write = real
+                sheets.overwrite = real
             return [t for t in seen if t != "Transactions"]
 
         def dated(self):
@@ -109,12 +109,12 @@ def test_what_is_written_is_known_after_a_restart(book, session):
 
 def test_months_stay_when_the_year_was_not_written_completely(book, sheets, monkeypatch):
     book.separate_from("2026-10")
-    real = sheets.clear_and_write
-    monkeypatch.setattr(sheets, "clear_and_write", lambda sid, tab, rows: real(sid, tab, rows[:9] if tab == "2025" else rows))
+    real = sheets.overwrite
+    monkeypatch.setattr(sheets, "overwrite", lambda sid, tab, rows: real(sid, tab, rows[:9] if tab == "2025" else rows))
     book.sync()
     assert "2025 is missing rows" in book.summary["errors"][0]
     assert {f"2025-{m:02d}" for m in range(1, 13)} <= set(book.dated())
-    monkeypatch.setattr(sheets, "clear_and_write", real)
+    monkeypatch.setattr(sheets, "overwrite", real)
     book.sync()
     assert not book.summary["errors"] and book.dated() == ["2026-12", "2026-11", "2026-10", "2026", "2025"]
 

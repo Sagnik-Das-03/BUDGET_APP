@@ -19,7 +19,7 @@ def test_pull_is_idempotent_on_repeated_calls(session, sheets):
         category="Shopping", account="Primary", amount=250.0, transaction_type="Expense",
         period_key="2026-09", notes=None, deleted=False,
     )
-    sheets.clear_and_write(SPREADSHEET_ID, "Transactions", [mapping.HEADERS, row])
+    sheets.overwrite(SPREADSHEET_ID, "Transactions", [mapping.HEADERS, row])
 
     result1 = pull(session, sheets, SPREADSHEET_ID, sheets.get_rows(SPREADSHEET_ID, "Transactions"))
     session.commit()
@@ -48,7 +48,7 @@ def test_push_does_not_duplicate_when_retried_after_partial_failure(session, she
     session.commit()
 
     sheets.ensure_sheet(SPREADSHEET_ID, "Transactions")
-    sheets.clear_and_write(SPREADSHEET_ID, "Transactions", [mapping.HEADERS])
+    sheets.overwrite(SPREADSHEET_ID, "Transactions", [mapping.HEADERS])
 
     # simulate the crash: the row landed in Sheets, but mark_synced() never ran
     row = mapping.to_row(
@@ -145,7 +145,7 @@ def test_deleting_an_already_synced_transaction_pushes_the_deletion(session, she
     session.commit()
 
     sheets.ensure_sheet(SPREADSHEET_ID, "Transactions")
-    sheets.clear_and_write(SPREADSHEET_ID, "Transactions", [mapping.HEADERS])
+    sheets.overwrite(SPREADSHEET_ID, "Transactions", [mapping.HEADERS])
 
     # first sync cycle: pushes the new transaction, gets it onto the sheet as synced
     raw_rows = sheets.get_rows(SPREADSHEET_ID, "Transactions")
@@ -190,7 +190,7 @@ def test_permanently_deleted_transaction_is_not_resurrected_by_the_next_pull(ses
     transaction_id = txn.transaction_id
 
     sheets.ensure_sheet(SPREADSHEET_ID, "Transactions")
-    sheets.clear_and_write(SPREADSHEET_ID, "Transactions", [mapping.HEADERS])
+    sheets.overwrite(SPREADSHEET_ID, "Transactions", [mapping.HEADERS])
 
     # sync it onto the sheet, then delete + sync again so the sheet's row is
     # marked Deleted=TRUE and sync_status is back to synced (the state that

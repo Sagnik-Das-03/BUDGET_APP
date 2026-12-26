@@ -24,8 +24,8 @@ def _phone_constant(name: str) -> dict:
 
 def test_a_setting_alone_rewrites_the_config_tab(session, sheets, monkeypatch):
     writes = []
-    real = sheets.clear_and_write
-    monkeypatch.setattr(sheets, "clear_and_write", lambda sid, tab, rows: (writes.append(tab), real(sid, tab, rows)))
+    real = sheets.overwrite
+    monkeypatch.setattr(sheets, "overwrite", lambda sid, tab, rows: (writes.append(tab), real(sid, tab, rows)))
 
     run_sync_cycle(session, sheets, SPREADSHEET_ID)  # the first one writes every tab
     writes.clear()
@@ -60,7 +60,7 @@ def test_the_config_tab_has_the_sections_the_phone_reads(session, sheets, monkey
 def test_a_profile_never_syncs_with_another_profiles_sheet(session, sheets, monkeypatch):
     """Its data once reached another profile's Config tab, and the phone showed it there."""
     calls = []
-    for name in ("clear_and_write", "update_rows", "append_rows", "get_rows"):
+    for name in ("overwrite", "update_rows", "append_rows", "get_rows"):
         real = getattr(sheets, name)
         monkeypatch.setattr(sheets, name, lambda *a, _real=real, _name=name: (calls.append(_name), _real(*a))[1])
     AppSettingRepository(session).set(SPREADSHEET_ID_KEY, "its-own")
@@ -70,7 +70,7 @@ def test_a_profile_never_syncs_with_another_profiles_sheet(session, sheets, monk
     assert summary["errors"] == [engine_mod.WRONG_SHEET] and calls == []
 
     summary = run_sync_cycle(session, sheets, "its-own")
-    assert not summary["errors"] and "clear_and_write" in calls
+    assert not summary["errors"] and "overwrite" in calls
 
 
 def test_a_config_tab_changed_on_the_sheet_is_put_right_after_a_restart(session, sheets, monkeypatch):
@@ -79,7 +79,7 @@ def test_a_config_tab_changed_on_the_sheet_is_put_right_after_a_restart(session,
     monkeypatch.setattr(reports, "_config_written_this_run", set())
     run_sync_cycle(session, sheets, SPREADSHEET_ID)
     good = sheets.get_rows(SPREADSHEET_ID, "Config")
-    sheets.clear_and_write(SPREADSHEET_ID, "Config", [["App Configuration"], ["someone else's"]])
+    sheets.overwrite(SPREADSHEET_ID, "Config", [["App Configuration"], ["someone else's"]])
 
     run_sync_cycle(session, sheets, SPREADSHEET_ID)
     assert sheets.get_rows(SPREADSHEET_ID, "Config") != good  # same run: no Google call to look

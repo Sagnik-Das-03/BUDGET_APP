@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.money import currency
-from app.models import LogLevel, SavedView
+from app.models import LogLevel, SavedView, SyncStatus
 from app.repositories.accounts import AccountRepository
 from app.repositories.app_settings import SPREADSHEET_ID_KEY, AppSettingRepository
 from app.repositories.categories import CategoryRepository
@@ -53,7 +53,7 @@ def _ensure_transactions_sheet(session: Session, sheets: GoogleSheetsService, sp
     sheets.ensure_sheet(spreadsheet_id, TRANSACTIONS_SHEET)
     raw_rows = sheets.get_rows(spreadsheet_id, TRANSACTIONS_SHEET)
     if not raw_rows:
-        sheets.clear_and_write(spreadsheet_id, TRANSACTIONS_SHEET, [mapping.HEADERS])
+        sheets.overwrite(spreadsheet_id, TRANSACTIONS_SHEET, [mapping.HEADERS])
         reports_mod.format_transactions_header(sheets, spreadsheet_id)
         return [mapping.HEADERS]
     return raw_rows
@@ -67,15 +67,18 @@ def pull(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str,
     sync_repo = SyncRepository(session)
 
     data_rows = raw_rows[1:] if raw_rows else []
-    counts = {"created": 0, "updated": 0, "conflict": 0, "unchanged": 0, "errors": 0}
+    counts = {"created": 0, "updated": 0, "conflict": 0, "unchanged": 0, "errors": 0, "vanished": 0}
     id_to_row_number: dict[str, int] = {}
     rewrites: dict[int, list[str]] = {}
+    in_sheet: set[str] = set()  # every id seen, rows that didn't read included
 
     for offset, raw in enumerate(data_rows):
         row_number = offset + 2  # header is row 1
         if not any((c or "").strip() for c in raw):
             continue
         parsed, error = mapping.parse_row(row_number, raw)
+        if error and error.transaction_id:
+            in_sheet.add(error.transaction_id)
         if error:
             counts["errors"] += 1
             sync_repo.log(f"Row {row_number}: {error.reason}", LogLevel.warn,
@@ -83,6 +86,12 @@ def pull(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str,
             continue
 
         assigned_id = parsed.transaction_id
+        if assigned_id in id_to_row_number:
+            # A row copied with its id: a second transaction, not the first one
+            # overwritten. It gets an id of its own, written back to the Sheet.
+            sync_repo.log(f"Row {row_number} had the same id as row {id_to_row_number[assigned_id]}: given a new one",
+                          LogLevel.warn, {"row": row_number, "transaction_id": assigned_id})
+            assigned_id = None
         if not assigned_id:
             assigned_id = tx_repo.next_id(parsed.date.year)
             rewrites[row_number] = mapping.to_row(
@@ -92,6 +101,7 @@ def pull(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str,
                 notes=parsed.notes, deleted=parsed.deleted,
             )
         id_to_row_number[assigned_id] = row_number
+        in_sheet.add(assigned_id)
 
         category = cat_repo.add(parsed.category)
         account = acct_repo.resolve(parsed.account)
@@ -102,12 +112,29 @@ def pull(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str,
         )
         counts[action] = counts.get(action, 0) + 1
 
+    counts["vanished"] = _resend_vanished(tx_repo, sync_repo, in_sheet)
     session.commit()
 
     if rewrites:
         sheets.update_rows(spreadsheet_id, TRANSACTIONS_SHEET, rewrites)
 
     return {"counts": counts, "id_to_row_number": id_to_row_number}
+
+
+def _resend_vanished(tx_repo: TransactionRepository, sync_repo: SyncRepository, in_sheet: set[str]) -> int:
+    """Rows the app put in the Sheet that aren't there any more: deleted by
+    hand, or lost to a mistake in the Sheet. Nothing is deleted here because
+    of it; they're sent again with the push that follows, and the sync log
+    says so. To delete one, delete it in the app (or tick its Deleted cell)."""
+    gone = [t for t in tx_repo.sent_to_sheet() if t.transaction_id not in in_sheet]
+    for txn in gone:
+        txn.sync_status = SyncStatus.pending
+    if gone:
+        names = ", ".join(f"{t.date.isoformat()} {t.description}" for t in gone[:5])
+        sync_repo.log(f"{len(gone)} row{'s' if len(gone) != 1 else ''} had gone from the Sheet and {'were' if len(gone) != 1 else 'was'}"
+                      f" sent again: {names}{' and more' if len(gone) > 5 else ''}. To delete one, delete it in the app.",
+                      LogLevel.warn, {"transaction_ids": [t.transaction_id for t in gone[:50]]})
+    return len(gone)
 
 
 def clear_sheet_rows(sheets: GoogleSheetsService, spreadsheet_id: str, transaction_ids: set[str]) -> int:
@@ -150,7 +177,7 @@ def compact_and_sort(sheets: GoogleSheetsService, spreadsheet_id: str, descendin
     since a permanent delete - the only thing that actually creates a blank
     row - happens synchronously in its own endpoint, not through pull()/
     push(), so it wouldn't otherwise be noticed here. The read is cheap;
-    the full-tab CONTENT rewrite (clear_and_write of every row) only happens
+    the full-tab CONTENT rewrite (overwrite of every row) only happens
     when there's something to remove or reorder, to avoid burning write
     quota on a no-op cycle. Formatting (header/alignment/number format/text
     color, plus clearing any leftover conditional formatting) is cheap - one
@@ -180,7 +207,7 @@ def compact_and_sort(sheets: GoogleSheetsService, spreadsheet_id: str, descendin
 
     reordered = final_rows != non_blank
     if removed or reordered:
-        sheets.clear_and_write(spreadsheet_id, TRANSACTIONS_SHEET, [mapping.HEADERS] + final_rows)
+        sheets.overwrite(spreadsheet_id, TRANSACTIONS_SHEET, [mapping.HEADERS] + final_rows)
     return {"removed_blank": removed, "reordered": reordered}
 
 
