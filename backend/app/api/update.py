@@ -14,8 +14,16 @@ def _here(request: Request) -> bool:
 @router.get("")
 def update_status(request: Request):
     if not _here(request):  # another device neither sees nor starts it
-        return {"current": "", "latest": None, "step": "idle", "progress": 0.0, "error": None}
+        return {"current": "", "latest": None, "can_check": False, "step": "idle", "progress": 0.0, "error": None}
     return updater.status()
+
+
+@router.post("/check")
+def check_now(request: Request):
+    """"Check for updates": asks GitHub now, not at the next look."""
+    if not _here(request):
+        raise HTTPException(403, "Updates are only checked on the computer the app runs on.")
+    return updater.status(now=True)
 
 
 @router.post("")

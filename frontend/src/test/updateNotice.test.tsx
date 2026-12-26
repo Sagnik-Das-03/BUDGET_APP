@@ -5,10 +5,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { UpdateStatus } from '../lib/types';
 
 const idle: UpdateStatus = { current: 'v1.59', latest: 'v1.60', step: 'idle', progress: 0, error: null };
-const server = vi.hoisted(() => ({ status: null as unknown, down: false, started: 0 }));
+const server = vi.hoisted(() => ({ status: null as unknown, down: false, started: 0, checked: 0, published: null as string | null }));
 vi.mock('../lib/api', () => ({
   api: {
     updateStatus: async () => { if (server.down) throw new Error('closed'); return server.status; },
+    checkForUpdate: async () => { server.checked += 1; return { ...(server.status as object), latest: server.published }; },
     installUpdate: async () => { server.started += 1; server.status = { ...(server.status as object), step: 'downloading', progress: 0.4 }; },
   },
 }));
@@ -22,6 +23,17 @@ function show() {
 afterEach(cleanup);
 
 describe('UpdateNotice', () => {
+  it('offers Check for updates on an installed copy, and says when it is up to date', async () => {
+    Object.assign(server, { status: { ...idle, latest: null, can_check: true }, checked: 0, published: null });
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Check for updates' }));
+    expect(await screen.findByText('Up to date (v1.59)')).toBeTruthy();
+    server.published = 'v1.60';  // published since
+    fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }));
+    expect(await screen.findByRole('button', { name: 'Update' })).toBeTruthy();
+    expect(server.checked).toBe(2);
+  });
+
   it('shows nothing when there is nothing newer', async () => {
     server.status = { ...idle, latest: null };
     show();

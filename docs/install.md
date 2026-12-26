@@ -34,14 +34,15 @@ The app opens in your browser. Next time, open **Budget Tracker** from the Start
   stays. Opening a newer setup file does the same. The app asks GitHub every few hours
   and sends nothing about you; `CHECK_FOR_UPDATES=false` in
   `%LOCALAPPDATA%\BudgetTracker\.env` stops it.
-- **Removing:** Windows Settings > Apps > Budget Tracker. Your data stays in the
-  folder above until you delete it yourself.
+- **Removing:** Windows Settings > Apps > Budget Tracker. It removes the program
+  and its data in the folder above, after asking. A backup on another drive and
+  your Google Sheets are not touched. Updating never removes anything.
 - **Not in this version:** the local AI (Ask, and AI categories). It needs the
   [setup from the code](../README.md#set-it-up-from-the-code).
 
 ## If it doesn't start
 
-It says why in a small window. "Another program already uses port 8000": close that
+It says why in a small window. "Another program already uses port 8100": close that
 program, or change `APP_PORT` in `%LOCALAPPDATA%\BudgetTracker\.env`. Anything else is
 at the end of the newest `app-` file in `%LOCALAPPDATA%\BudgetTracker\data\logs`.
 

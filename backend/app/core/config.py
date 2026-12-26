@@ -1,3 +1,4 @@
+import hashlib
 import os
 import sys
 import tempfile
@@ -33,6 +34,21 @@ def base_dir(backend: Path, env=os.environ) -> Path:
 
 
 BASE_DIR = base_dir(Path(__file__).resolve().parents[2])
+# Installed with the setup file (installer/build.py leaves installed.txt beside backend/).
+INSTALLED = (Path(__file__).resolve().parents[3] / "installed.txt").exists()
+# Its own port, so it and a copy run from the code (8000) can both be open.
+INSTALLED_PORT = 8100
+
+
+def home_id(home: Path) -> str:
+    """Which copy of the app this is, by its data folder, without saying where
+    that is (/health answers anyone, and the path has the Windows user's name).
+    The installed app's launcher uses it to tell itself apart from a copy run
+    from the code on the same port."""
+    return hashlib.sha256(os.path.normcase(str(home.resolve())).encode()).hexdigest()[:16]
+
+
+HOME_ID = home_id(BASE_DIR)
 
 
 class Settings(BaseSettings):
@@ -51,7 +67,7 @@ class Settings(BaseSettings):
     # HTTP Basic Auth - off by default. Set both to turn it on (see docs).
     auth_username: str = ""
     auth_password: str = ""
-    app_port: int = 8000
+    app_port: int = INSTALLED_PORT if INSTALLED else 8000
     # More names this computer answers to, besides localhost, its own name and
     # IP addresses (app/security/request_origin.py). Comma-separated.
     allowed_hosts: str = ""

@@ -19,7 +19,11 @@ export function UpdateNotice({ reload = reloadPage }: { reload?: () => void }) {
     queryKey: ['update'], queryFn: api.updateStatus, retry: false, staleTime: 60 * 60 * 1000,
     refetchInterval: (q) => (['downloading', 'installing'].includes(q.state.data?.step ?? '') ? 1000 : 6 * 60 * 60 * 1000),
   });
-  const { current, latest, step, progress, error } = update.data ?? {};
+  const check = useMutation({
+    mutationFn: api.checkForUpdate,
+    onSuccess: (d) => queryClient.setQueryData(['update'], d),
+  });
+  const { current, latest, step, progress, error, can_check } = update.data ?? {};
   const first = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!current) return;
@@ -27,7 +31,20 @@ export function UpdateNotice({ reload = reloadPage }: { reload?: () => void }) {
     first.current ??= current;
   }, [current, reload]);
 
-  if (!latest) return null;
+  if (!latest) {
+    if (!can_check) return null;
+    // Up to date as far as the last look knows: ask now, on request.
+    return (
+      <div className="flex flex-col gap-0.5 px-1 text-xs">
+        <button type="button" disabled={check.isPending} onClick={() => check.mutate()}
+          className="w-fit text-muted-foreground underline underline-offset-2 hover:text-foreground">
+          {check.isPending ? 'Checking for updates…' : 'Check for updates'}
+        </button>
+        {check.isSuccess && <span className="text-muted-foreground">Up to date ({current})</span>}
+        {check.isError && <span className="text-destructive">{(check.error as Error).message}</span>}
+      </div>
+    );
+  }
   const working = step === 'downloading' || step === 'installing';
   const problem = step === 'failed' ? error : start.isError ? (start.error as Error).message : null;
   return (

@@ -8,7 +8,7 @@ if (-not $env:GITHUB_ACTIONS) { throw 'Only on GitHub: this would touch the Budg
 
 $app = "$env:LOCALAPPDATA\Programs\Budget Tracker"
 $data = "$env:LOCALAPPDATA\BudgetTracker"
-$url = 'http://127.0.0.1:8000'
+$url = 'http://127.0.0.1:8100'  # an installed copy's own port (core/config.py)
 $startMenu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Budget Tracker.lnk"
 $withWindows = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\Budget Tracker.lnk"
 
@@ -86,4 +86,4 @@ Check 'removing it ends well' ($remove.ExitCode -eq 0)
 Check 'the program is gone' (-not (Test-Path $app))
 Check 'it is not running' (-not (Answers))
 Check 'the shortcuts are gone' (-not ((Test-Path $startMenu) -or (Test-Path $withWindows)))
-Check 'the data was left alone' ((Get-ChildItem "$data\data\*.db").Count -ge 2)
+Check 'its data is gone too' (-not (Test-Path $data))

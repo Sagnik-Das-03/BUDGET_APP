@@ -40,6 +40,7 @@ class Release(NamedTuple):
 _lock = threading.Lock()
 _found: Optional[Release] = None
 _look_again = 0.0
+_last_look = -CHECK_EVERY  # when GitHub was last asked
 _state = {"step": "idle", "progress": 0.0, "error": None}  # idle | downloading | installing | failed
 
 
@@ -85,10 +86,11 @@ def newer(release: dict, than: str) -> Optional[Release]:
 
 def look() -> Optional[Release]:
     """The newer version, if any. Asks GitHub at most every few hours."""
-    global _found, _look_again
+    global _found, _look_again, _last_look
     with _lock:
         if time.monotonic() < _look_again:
             return _found
+        _last_look = time.monotonic()
         try:
             with _open(settings.update_url, timeout=8) as answer:
                 _found = newer(json.load(answer), installed_version())
@@ -99,12 +101,23 @@ def look() -> Optional[Release]:
         return _found
 
 
-def status() -> dict:
+CHECK_NOW_GAP = 60  # "Check for updates" clicked again within this: the last answer
+
+
+def status(now: bool = False) -> dict:
+    """`now`: "Check for updates" was clicked, so GitHub is asked again
+    without waiting for the next look (but not more than once a minute: it
+    answers only 60 questions an hour without signing in)."""
     current = installed_version()
-    if not current or not settings.check_for_updates:
-        return {"current": current, "latest": None, **_state}
+    can_check = bool(current and settings.check_for_updates)
+    if not can_check:
+        return {"current": current, "latest": None, "can_check": False, **_state}
+    global _look_again
+    if now:
+        with _lock:
+            _look_again = min(_look_again, _last_look + CHECK_NOW_GAP)
     found = look()
-    return {"current": current, "latest": found.version if found else None, **_state}
+    return {"current": current, "latest": found.version if found else None, "can_check": True, **_state}
 
 
 def download(release: Release) -> Path:

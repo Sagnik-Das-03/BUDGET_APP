@@ -55,6 +55,12 @@ Filename: "{app}\python\pythonw.exe"; Parameters: "-m app.core.launcher start"; 
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}"
+; Removing it removes everything: its data too (an update never removes, so it keeps it).
+Type: filesandordirs; Name: "{localappdata}\BudgetTracker"
+
+[Messages]
+; Windows' own "Are you sure?" before removing: say the data goes too.
+ConfirmUninstall=Remove Budget Tracker and all its data?%n%nYour transactions, profiles and settings on this computer are deleted for good. A backup on another drive, and your Google Sheets, are not touched.
 
 [Code]
 function Reopen(): Boolean;
@@ -88,9 +94,3 @@ begin
     SuppressibleMsgBox('Budget Tracker is still running. In the app, choose Sync and close, then try again.', mbError, MB_OK, IDOK);
 end;
 
-procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
-begin
-  if CurUninstallStep = usPostUninstall then
-    SuppressibleMsgBox('Budget Tracker is removed. Your data is still in ' + ExpandConstant('{localappdata}\BudgetTracker') +
-      ', in case you come back. Delete that folder if you do not want it.', mbInformation, MB_OK, IDOK);
-end;

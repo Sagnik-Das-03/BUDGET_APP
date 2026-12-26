@@ -1,6 +1,7 @@
 """The installed app (installer/): where its data goes, how it is opened and
 closed, and that the setup holds nothing private."""
 import importlib.util
+import json
 import os
 import re
 import subprocess
@@ -12,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from app.core import launcher
-from app.core.config import base_dir
+from app.core.config import base_dir, home_id
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -58,6 +59,55 @@ def test_another_program_on_the_port_is_named_not_opened(other_program, monkeypa
     assert launcher.main("start") == 1 and len(told) == 1  # with Windows: no box
     monkeypatch.setattr(launcher, "ANSWER_WITHIN", 0.5)
     assert launcher.main("stop") == 0  # nothing of ours to stop
+
+
+@pytest.fixture
+def code_copy(monkeypatch):
+    """Budget Tracker run from the code, with data of its own, on the port."""
+    asked = []
+
+    class App(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(json.dumps({"status": "ok", "home": home_id(Path("C:/somewhere/else"))}).encode())
+
+        def do_POST(self):
+            asked.append(self.path)
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"closing": true}')
+
+        def log_message(self, *_):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), App)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setattr(launcher.settings, "app_port", server.server_port)
+    monkeypatch.setattr(launcher, "URL", f"http://127.0.0.1:{server.server_port}")
+    yield asked
+    server.shutdown()
+    server.server_close()
+
+
+def test_a_copy_run_from_the_code_is_never_opened_closed_or_taken_for_this_one(code_copy, monkeypatch):
+    told, opened = [], []
+    monkeypatch.setattr(launcher, "tell", told.append)
+    monkeypatch.setattr(launcher.webbrowser, "open", opened.append)
+    monkeypatch.setattr(launcher, "launch", lambda: pytest.fail("must not start"))
+    monkeypatch.setattr(launcher, "running", lambda: None)  # nothing of this copy runs
+    assert launcher.who() == "other" and not launcher.healthy()
+    assert launcher.main() == 1
+    assert "Another copy of Budget Tracker" in told[0] and not opened  # your other copy's data isn't shown
+    # Before an update or removal: the other copy isn't asked to close.
+    assert launcher.main("stop") == 0 and code_copy == []
+
+
+def test_health_says_which_copy_without_saying_where():
+    from app.core.config import BASE_DIR, HOME_ID
+    assert HOME_ID == home_id(BASE_DIR) and len(HOME_ID) == 16
+    assert str(BASE_DIR) not in HOME_ID and os.environ.get("USERNAME", "x") not in HOME_ID
+    assert home_id(Path("C:/a")) != home_id(Path("C:/b"))
 
 
 def test_it_starts_opens_and_closes_for_good(tmp_path):
@@ -144,3 +194,15 @@ def test_the_setup_keeps_every_google_service_the_app_uses():
     adapter = (ROOT / "backend/app/sheets/adapter.py").read_text(encoding="utf-8")
     used = {f"{name}.{version}.json" for name, version in re.findall(r'build\("(\w+)", "(\w+)"', adapter)}
     assert used and used == set(installer_build().GOOGLE_APIS)
+
+
+def test_an_installed_copy_has_its_own_port_written_in_its_settings(tmp_path, monkeypatch):
+    from app.core import config
+    assert config.INSTALLED_PORT != 8000  # the port of a copy run from the code
+    monkeypatch.setattr(launcher, "BASE_DIR", tmp_path)
+    launcher.prepare()
+    settings_file = (tmp_path / ".env").read_text(encoding="utf-8")
+    assert f"APP_PORT={config.INSTALLED_PORT}" in settings_file and "APP_PORT=8000" not in settings_file
+    (tmp_path / ".env").write_text("APP_PORT=9000\n", encoding="utf-8")
+    launcher.prepare()  # never overwrites a settings file that is there
+    assert (tmp_path / ".env").read_text(encoding="utf-8") == "APP_PORT=9000\n"
