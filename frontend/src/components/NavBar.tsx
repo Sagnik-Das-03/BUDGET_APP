@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
 import { useCapabilities } from '@/lib/useCapabilities';
 import { usePhoneInbox } from '@/lib/usePhoneInbox';
 import { SyncStatusWidget } from './SyncStatus';
+import { UpdateNotice } from './UpdateNotice';
 import { BackupNudge } from './BackupCard';
 import { UserSwitcher } from './UserSwitcher';
 import { useProfileColors } from '../lib/useProfileColors';
@@ -116,6 +117,7 @@ function NavContent({ onNavigate }: { onNavigate?: () => void }) {
         )}
       </nav>
       <div className="flex flex-col gap-2.5 border-t px-3 py-3">
+        {!readOnly && <UpdateNotice />}
         <UserSwitcher />
         {!isAdmin && !readOnly && <SyncStatusWidget />}
         {isAdmin && !readOnly && <BackupNudge />}

@@ -14,7 +14,7 @@ edit too. An Android app shows the same dashboard on your phone.
 
 | | |
 |---|---|
-| [First-time setup](#first-time-setup) | [Everyday use](#everyday-use) |
+| [Install it](#install-it) | [Everyday use](#everyday-use) |
 | [The phone app](docs/phone.md) | [Connecting Google Sheets](backend/docs/service_account_setup.md) |
 | [Design notes and limits](docs/design.md) | [For developers](#for-developers) |
 | [The command line](docs/cli.md) | [Planned: Google sign-in](docs/plans/google-sign-in.md) |
@@ -83,18 +83,25 @@ Made-up data from the demo account (taken with `scripts/screenshots.py`).
   Python, never by the model, and it
   [learns from a 👎](docs/design.md#how-the-self-learning-feedback-loop-works).
 
-## First-time setup
+## Install it
+
+**On Windows 10 or 11, nothing else needed:** download
+[BudgetTracker-Setup.exe](https://github.com/Sagnik-Das-03/BUDGET_APP/releases/latest/download/BudgetTracker-Setup.exe),
+open it, type your name. [What to expect, updating and removing it](docs/install.md).
+
+## Set it up from the code
+
+For changing the app, or for the local AI. It needs Python 3.13 and Node.js.
 
 1. Double-click `run.bat` (repo root). It builds the frontend (`npm install` +
    `npm run build`), creates a Python 3.13 virtual environment for the
    backend, installs dependencies, creates `backend/.env` from
    `backend/.env.example` (first run only), and opens
    http://127.0.0.1:8000 in your browser.
-2. A brand new install lands you on the `admin` profile - no financial data,
-   no nav besides Admin and Docs, by design ([why](docs/design.md#profiles-accounts-and-admin)).
-   Create an Account there, log out, then log in to that Account (leave the
-   password empty; you can set one in Settings) and name your first profile. Dashboard
-   and Transactions work immediately from there - no Google account needed yet.
+2. Type your name on the welcome screen. That makes your account and a first
+   profile, *Personal*, and opens the Dashboard - no Google account needed yet.
+   There is no password until you set one in Account settings. More accounts are
+   added on the `admin` profile ([why it's apart](docs/design.md#profiles-accounts-and-admin)).
 3. When you're ready to turn on sync, follow [Connecting Google Sheets](backend/docs/service_account_setup.md)
    (about 5 minutes) to get a service account key, then upload it and set
    your spreadsheet ID from **Settings -> Google Sheets sync**, from inside
@@ -219,6 +226,7 @@ budget_tracker/
     load_demo.bat      fills the demo account's profiles
     install_phone.bat  builds the signed phone app and installs it over USB
     release_phone.bat  attaches the signed phone app to a tag's GitHub release
+    release_windows.bat  has GitHub make the setup file and attach it to a tag's release
   backend/
     app/
       main.py          puts the app together; start here (cli.py: the same from a command line)

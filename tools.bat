@@ -29,9 +29,13 @@ echo   Phone app
 echo   4  Install on the phone  (connected by USB, keeps its data)
 echo   5  Publish to GitHub     (after a version tag; phones update from there)
 echo.
+echo   Windows app
+echo   7  Publish to GitHub     (after a version tag; the setup file to send to others)
+echo.
 echo   Q  Quit
 echo.
-choice /c 12345Q6 /n /m "Choose: "
+choice /c 12345Q67 /n /m "Choose: "
+if errorlevel 8 (call "scripts\release_windows.bat" & goto :menu)
 if errorlevel 7 (call "scripts\redact.bat" & goto :menu)
 if errorlevel 6 goto :quit
 if errorlevel 5 (call "scripts\release_phone.bat" & goto :menu)

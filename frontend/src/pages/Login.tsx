@@ -5,6 +5,7 @@ import { api } from '../lib/api';
 import { useCapabilities } from '../lib/useCapabilities';
 import { markLoginGatePassed } from '../lib/loginGate';
 import { Version } from '@/components/Version'
+import { Welcome } from '@/components/Welcome';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -196,7 +197,7 @@ function AccountSection() {
         Log in to <strong>{account}</strong>
       </p>
       <Input
-        type="password" autoFocus placeholder="Password" value={password}
+        type="password" autoFocus placeholder="Password (empty if you never set one)" value={password}
         onChange={(e) => setPassword(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter') logIn(); }}
       />
@@ -239,7 +240,10 @@ function AdminSection() {
 }
 
 export function Login() {
-  const { has } = useCapabilities();
+  const { has, readOnly } = useCapabilities();
+  const loginAccounts = useQuery({ queryKey: ['loginAccounts'], queryFn: () => api.listLoginAccounts() });
+  // Nobody has an account yet: this is a new install, not a login.
+  const firstStart = has('admin') && !readOnly && loginAccounts.data?.length === 0;
   const [section, setSection] = useState<'user' | 'admin'>('user');
 
   return (
@@ -251,7 +255,7 @@ export function Login() {
           <Version />
         </div>
 
-        {has('admin') && <div className="mb-4 flex gap-1 rounded-md bg-muted p-1">
+        {has('admin') && !firstStart && <div className="mb-4 flex gap-1 rounded-md bg-muted p-1">
           <button
             type="button"
             className={`flex flex-1 items-center justify-center gap-1.5 rounded px-2 py-1.5 text-sm ${section === 'user' ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground'}`}
@@ -268,7 +272,7 @@ export function Login() {
           </button>
         </div>}
 
-        {section === 'user' ? <AccountSection /> : <AdminSection />}
+        {section === 'admin' ? <AdminSection /> : firstStart ? <Welcome /> : <AccountSection />}
       </Card>
     </div>
   );

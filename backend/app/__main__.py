@@ -6,7 +6,7 @@ from typing import Optional
 
 import uvicorn
 
-from app.core.config import settings
+from app.core.config import BASE_DIR, settings
 
 logger = logging.getLogger("budget_tracker.start")
 
@@ -35,7 +35,7 @@ def addresses(chosen: str) -> str:
         lines.append(f"Other devices:  http://{address}:{settings.app_port}  (same Wi-Fi, log in with your account)" if address
                      else "Other devices:  not now, this computer isn't on a network")
     else:
-        lines.append("Other devices:  no, Wi-Fi sharing is off (SHARE_ON_WIFI in backend\\.env)")
+        lines.append(f"Other devices:  no, Wi-Fi sharing is off (SHARE_ON_WIFI in {BASE_DIR / '.env'})")
     bar = "=" * 60
     return "\n".join(["", bar, " Budget Tracker is ready", *(f"   {line}" for line in lines), bar, ""])
 

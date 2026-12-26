@@ -6,7 +6,7 @@ import type {
   EssentialSplit, FrequentEntry, Highlights, ImportCommitResult, ImportDraft, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
   MonthlyBreakdownRow, NearbyPhone, PhoneInbox, PhoneQueue, ProfileSync, QuickAddResult, TrashedProfile, RecurringIncomeSuggestion, SavedView, SavingsGoalProgress, SavingsStreak,
   SearchParseResult, SplitPart, SpendConcentration, SpendingPattern, SyncConfig, SyncLogEntry, SyncStatus, Totals, Training, Transaction,
-  TransferCandidates, TransferSuggestion, TrashedTransaction, UnusualSpend, TrendForRange, UserStats, ViewFilters,
+  TransferCandidates, TransferSuggestion, TrashedTransaction, UnusualSpend, TrendForRange, UpdateStatus, UserStats, ViewFilters,
 } from './types';
 import { clearLoginGate } from './loginGate';
 import { setTabAccount, setTabToken } from './tabProfile';
@@ -462,6 +462,9 @@ export const api = {
   syncConfig: () => request<SyncConfig>('/api/sync/config'),
   /** What this server offers; open before anyone has logged in. */
   capabilities: () => request<Pick<SyncConfig, 'read_only' | 'features'> & { can_close?: boolean }>('/api/capabilities'),
+  /** Only the installed Windows app answers with a version. */
+  updateStatus: () => request<UpdateStatus>('/api/update'),
+  installUpdate: () => request<{ started: boolean }>('/api/update', { method: 'POST' }),
   setSyncInterval: (seconds: number) =>
     request<{ sync_interval_seconds: number }>('/api/sync/interval', { method: 'POST', body: JSON.stringify({ seconds }) }),
   setSpreadsheetId: (spreadsheetId: string) =>
