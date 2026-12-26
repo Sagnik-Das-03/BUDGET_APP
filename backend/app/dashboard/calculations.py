@@ -67,16 +67,19 @@ def moved_by_month(session: Session) -> dict[str, dict]:
 
 def refund_categories(session: Session, categories: dict[int, Category]) -> set[int]:
     """Categories where money in is a refund: spending categories (not the
-    income one, not the transfer one) used mostly for money going out. A
-    category made for income, like a "Salary" of your own, has its money in
-    counted as income, as before."""
-    counts: dict[int, list[int]] = {}
-    for cat_id, kind, n in session.execute(
-            select(Transaction.category_id, Transaction.transaction_type, func.count())
+    income one, not the transfer one) where money comes back no more often,
+    and no more of it, than goes out: each purchase can be refunded once, and
+    never for more than it cost. A category made for income, like a "Salary"
+    of your own, has its money in counted as income, as before."""
+    totals: dict[int, list[float]] = {}  # purchases, refunds, spent, back
+    for cat_id, kind, n, amount in session.execute(
+            select(Transaction.category_id, Transaction.transaction_type, func.count(), func.sum(Transaction.amount))
             .where(Transaction.deleted_at.is_(None)).group_by(Transaction.category_id, Transaction.transaction_type)):
-        counts.setdefault(cat_id, [0, 0])[kind == TransactionType.income] += n
-    return {cid for cid, (out, back) in counts.items()
-            if cid in categories and out > back
+        row, back = totals.setdefault(cat_id, [0, 0, 0.0, 0.0]), kind == TransactionType.income
+        row[back] += n
+        row[2 + back] += amount or 0.0
+    return {cid for cid, (out, refunds, spent, back) in totals.items()
+            if cid in categories and out and out >= refunds and spent >= back
             and categories[cid].counts_as_expense and not categories[cid].is_income and not categories[cid].is_transfer}
 
 

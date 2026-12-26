@@ -19,7 +19,7 @@ MIN_HISTORY = 2
 CHECKED_MONTHS = 6
 MIN_CHECKED = 3
 # What the oldest of those forecasts looks back on, for its bills or its usual months.
-MONTHS_BACK = CHECKED_MONTHS + max(recurring.WINDOW_MONTHS, HISTORY_MONTHS)
+MONTHS_BACK = max(CHECKED_MONTHS + max(recurring.WINDOW_MONTHS, HISTORY_MONTHS), recurring.OCCASIONAL_MONTHS)
 OVER_BY = 1.05  # a budget has to be missed by this much to be worth a warning
 
 
@@ -47,6 +47,12 @@ def project(entries: list[Entry], today: date_type, skip: Iterable[str] = ()) ->
     series = recurring.find(entries, today, skip)
     monthly = {e.id for s in series for e in s.entries}
     due = [s for s in series if s.status == "due"]
+    # Paid every three or twelve months, and due now: insurance, a yearly plan.
+    for o in recurring.find_occasional([e for e in entries if e.id not in monthly], today, skip):
+        monthly.update(e.id for e in o.entries)  # not everyday spending either
+        if o.status == "due":
+            day = o.next_date.day if period_key_for(o.next_date) == month else today.day + 1
+            due.append(Series(o.key, o.entries, amount=o.amount, day=day, status="due"))
     current = [e for e in entries if e.month == month]
     recent = [e for e in entries if e.kind == "bill" and (e.month in history or e.month == month)]
     spent = [e for e in current if e.kind == "bill"]
