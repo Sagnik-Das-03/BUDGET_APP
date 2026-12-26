@@ -113,7 +113,7 @@ def test_pictures_count_as_different_only_past_a_few_stray_pixels(tmp_path):
     assert not shots.compare(tmp_path / "before.png", tmp_path / "same.png")
     assert not shots.compare(tmp_path / "before.png", tmp_path / "stray.png")
     assert shots.compare(tmp_path / "before.png", tmp_path / "button.png")
-    assert shots.compare(tmp_path / "before.png", tmp_path / "taller.png")
+    assert not shots.compare(tmp_path / "before.png", tmp_path / "taller.png")  # only blank space added
     assert shots.compare(tmp_path / "missing.png", tmp_path / "same.png")
 
 
@@ -125,3 +125,28 @@ def test_the_comment_shows_before_and_after_only_for_what_changed():
     assert "RAW/dashboard" not in text
     assert "No page looks different" in shots.comment([], [], ["dashboard"], before_ok=True)
     assert "couldn't be shown" in shots.comment([], ["admin"], [], before_ok=False)
+
+
+def test_each_changed_area_gets_its_own_box(tmp_path):
+    Image = pytest.importorskip("PIL.Image")
+    base = Image.new("RGB", (400, 300), "white")
+    base.save(tmp_path / "before.png")
+    after = base.copy()
+    after.paste((40, 90, 200), (10, 10, 60, 30))     # a button, top left
+    after.paste((40, 90, 200), (300, 250, 380, 290))  # and one far away
+    after.save(tmp_path / "after.png")
+    boxes = shots.changed_boxes(tmp_path / "before.png", tmp_path / "after.png")
+    assert boxes == [(10, 10, 60, 30), (300, 250, 380, 290)]
+    shots.mark(tmp_path / "after.png", boxes)
+    with Image.open(tmp_path / "after.png") as marked:
+        assert marked.getpixel((4, 4)) == shots.MARK  # the box sits just outside the change
+        assert marked.getpixel((200, 150)) == (255, 255, 255)  # nothing drawn elsewhere
+
+
+def test_a_page_that_grew_is_boxed_from_where_it_changed(tmp_path):
+    Image = pytest.importorskip("PIL.Image")
+    Image.new("RGB", (300, 200), "white").save(tmp_path / "before.png")
+    taller = Image.new("RGB", (300, 260), "white")
+    taller.paste((40, 90, 200), (20, 210, 280, 250))  # a new card at the bottom
+    taller.save(tmp_path / "after.png")
+    assert shots.changed_boxes(tmp_path / "before.png", tmp_path / "after.png") == [(20, 210, 280, 250)]

@@ -124,16 +124,66 @@ def version_label(root: Path = ROOT) -> str:
 SAME_BELOW = 100
 
 
-def compare(before: Path, after: Path) -> bool:
-    """True when the two pictures look different (or only one exists)."""
+CELL = 32  # changed pixels this close together share one box
+MARK = (230, 0, 126)  # the boxes' colour: no part of the app uses it
+
+
+def changed_boxes(before: Path, after: Path) -> list[tuple[int, int, int, int]] | None:
+    """Where the two pictures differ, as boxes; [] when they look the same,
+    None when one is missing. A full-page picture that grew or shrank is
+    padded with its own background first: what moved down counts as changed."""
     from PIL import Image, ImageChops  # only needed here
     if not before.exists() or not after.exists():
-        return True
+        return None
     with Image.open(before) as b, Image.open(after) as a:
-        if b.size != a.size:
-            return True
-        diff = ImageChops.difference(b.convert("RGB"), a.convert("RGB")).convert("L")
-        return sum(diff.point(lambda v: 255 if v > 24 else 0).histogram()[255:]) >= SAME_BELOW
+        size = (max(b.width, a.width), max(b.height, a.height))
+        b, a = (_padded(im.convert("RGB"), size) for im in (b, a))
+    mask = ImageChops.difference(b, a).convert("L").point(lambda v: 255 if v > 24 else 0)
+    if mask.histogram()[255] < SAME_BELOW:
+        return []
+    cols, rows = -(-mask.width // CELL), -(-mask.height // CELL)
+    hot = {(x, y) for y in range(rows) for x in range(cols)
+           if mask.crop((x * CELL, y * CELL, (x + 1) * CELL, (y + 1) * CELL)).getbbox()}
+    boxes = []
+    while hot:  # cells touching (or one cell apart) make one area
+        todo, area = [hot.pop()], []
+        while todo:
+            x, y = todo.pop()
+            area.append((x, y))
+            for near in [(x + dx, y + dy) for dx in range(-2, 3) for dy in range(-2, 3)]:
+                if near in hot:
+                    hot.remove(near)
+                    todo.append(near)
+        xs, ys = [c[0] for c in area], [c[1] for c in area]
+        outer = (min(xs) * CELL, min(ys) * CELL, (max(xs) + 1) * CELL, (max(ys) + 1) * CELL)
+        l, t, r, bt = mask.crop(outer).getbbox()
+        boxes.append((outer[0] + l, outer[1] + t, outer[0] + r, outer[1] + bt))
+    return sorted(boxes, key=lambda b: (b[1], b[0]))
+
+
+def _padded(im, size):
+    from PIL import Image
+    if im.size == size:
+        return im
+    out = Image.new("RGB", size, im.getpixel((im.width - 1, im.height - 1)))
+    out.paste(im, (0, 0))
+    return out
+
+
+def compare(before: Path, after: Path) -> bool:
+    """True when the two pictures look different (or can't be compared)."""
+    return changed_boxes(before, after) != []
+
+
+def mark(picture: Path, boxes: list[tuple[int, int, int, int]]) -> None:
+    """Draws a box around each changed area, a little outside it."""
+    from PIL import Image, ImageDraw
+    with Image.open(picture) as im:
+        im = im.convert("RGB")
+    draw = ImageDraw.Draw(im)
+    for l, t, r, b in boxes:
+        draw.rectangle((max(l - 6, 0), max(t - 6, 0), min(r + 6, im.width - 1), min(b + 6, im.height - 1)), outline=MARK, width=3)
+    im.save(picture)
 
 
 def comment(changed: list[str], new: list[str], same: list[str], before_ok: bool) -> str:
@@ -146,6 +196,8 @@ def comment(changed: list[str], new: list[str], same: list[str], before_ok: bool
     for name in changed:
         lines += [f"**{name}**", "", "| Before (master) | After (this pull request) |", "|---|---|",
                   f"| ![{name} before](RAW/before/{name}.png) | ![{name} after](RAW/{name}.png) |", ""]
+    if changed:
+        lines += ["Boxes mark what changed.", ""]
     for name in new:
         lines += [f"**{name}**" + (" (new page)" if before_ok else ""), "", f"![{name}](RAW/{name}.png)", ""]
     if same:
@@ -324,8 +376,10 @@ def compare_with(ref: str, out: Path, server_python: Path) -> None:
         before, after = out / "before" / f"{name}.png", out / f"{name}.png"
         if not before_ok or not before.exists():
             new.append(name)
-        elif compare(before, after):
+        elif (boxes := changed_boxes(before, after)) != []:
             changed.append(name)
+            for picture in (before, after):
+                mark(picture, boxes or [])
         else:
             same.append(name)
             before.unlink()
