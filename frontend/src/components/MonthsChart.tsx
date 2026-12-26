@@ -21,7 +21,7 @@ const short = (month: string) => `${monthLabel(month).slice(0, 3)} ${month.slice
 /** One figure as a bar per month, or per year when zoomed out. Opens on the
  * last twelve months: ten years of months don't fit side by side. Pressing a
  * year zooms in on it, pressing a month opens its transactions. */
-export function MonthsChart({ title, controls, rows, value, format, axis, colors, summary, floor, height = 260 }: {
+export function MonthsChart({ title, controls, rows, value, format, axis, colors, summary, floor, focus, height = 260 }: {
   title: ReactNode;
   controls?: ReactNode;
   rows: MonthlyBreakdownRow[];
@@ -34,6 +34,8 @@ export function MonthsChart({ title, controls, rows, value, format, axis, colors
   summary?: (months: MonthlyBreakdownRow[], before: MonthlyBreakdownRow[] | null, beforeWhen: string) => ReactNode;
   /** The axis goes no lower than this; a bar beyond it is cut off. */
   floor?: number;
+  /** A month of the period picked on the Dashboard: the chart goes to its year, and follows when it changes. */
+  focus?: string | null;
   height?: number | string;
 }) {
   const navigate = useNavigate();
@@ -47,6 +49,14 @@ export function MonthsChart({ title, controls, rows, value, format, axis, colors
   const first = rows[0]?.period_key ?? thisMonthValue();
   const last = rows[rows.length - 1]?.period_key ?? first;
   const severalYears = yearOf(first, fy) !== yearOf(last, fy);
+  // Follows the Dashboard's period, and can still be moved from there.
+  const [followed, setFollowed] = useState<string | null | undefined>(undefined);
+  if (focus !== followed) {
+    setFollowed(focus);
+    const yearEnd = focus ? yearMonths(yearOf(focus, fy), fy)[1] : null;
+    setEnd(yearEnd && yearEnd < last ? yearEnd : null);
+    setZoom(YEAR);
+  }
   const end = chosenEnd ?? last;
   const start = zoom === YEARS ? yearMonths(yearOf(first, fy), fy)[0] : shiftMonthValue(end, 1 - SPANS[zoom]);
   const months = useMemo(() => {
