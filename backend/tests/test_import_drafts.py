@@ -2,6 +2,8 @@
 AI part, added a page at a time, and never lost by leaving the page."""
 import json
 
+import pytest
+
 from sqlalchemy import select
 
 from app.api import imports as api
@@ -72,7 +74,7 @@ def test_a_page_adds_the_ticked_drops_the_rest_and_keeps_the_others(session, mon
     assert [t.description for t in session.scalars(select(Transaction))] == ["Shop 1"]
     assert [r["row"]["row_key"] for r in drafts.view(drafts.current(session))["rows"]] == keys[2:]  # for later
     api.commit_draft(api.DraftCommit(add=[api.DraftAdd(row_key=k, category="Food") for k in keys[2:]]), session)
-    assert drafts.current(session) is None  # all done: the draft goes
+    assert drafts.view(drafts.current(session))["rows"] == []  # all done: kept until closed, for its undo
     assert session.scalar(select(Transaction).where(Transaction.description == "Shop 7")).category.name == "Food"
 
 
@@ -84,6 +86,37 @@ def test_a_row_is_never_added_twice(session, monkeypatch):
     page = api.DraftCommit(add=[api.DraftAdd(row_key=key, category="Food")])
     assert api.commit_draft(page, session).created_count == 1
     assert api.commit_draft(page, session).created_count == 0
+    assert drafts.view(drafts.current(session))["can_undo"] == 1  # the retry didn't lose the undo
+
+
+def test_undo_takes_back_the_last_page_and_puts_its_rows_back_as_they_were(session, monkeypatch):
+    monkeypatch.setattr(api, "_llm_categorize_batch", lambda d, c: None)
+    _run(session, api._stream_preview(phonepe.read_csv(TEXT), session))
+    before = drafts.view(drafts.current(session))["rows"]
+    keys = [r["row"]["row_key"] for r in before]
+    api.commit_draft(api.DraftCommit(add=[api.DraftAdd(row_key=keys[0], category="Food")]), session)
+    # The next page: one added with a category, one dropped, the rest kept.
+    api.commit_draft(api.DraftCommit(add=[api.DraftAdd(row_key=keys[2], category="Travel")], drop=[keys[4]]), session)
+    assert drafts.view(drafts.current(session))["can_undo"] == 1
+    assert api.undo_draft_page(session) == {"removed": 1, "restored": 2}
+    live = session.scalars(select(Transaction).where(Transaction.deleted_at.is_(None))).all()
+    assert [t.description for t in live] == ["Shop 1"]  # the page before stays
+    trashed = session.scalar(select(Transaction).where(Transaction.description == "Shop 3"))
+    assert trashed.deleted_at is not None  # in the Trash, and gone from the Sheet on the next sync
+    assert drafts.view(drafts.current(session))["rows"] == before[1:]  # where they were, as they were
+    assert drafts.view(drafts.current(session))["can_undo"] == 0  # one step only
+    with pytest.raises(api.HTTPException):
+        api.undo_draft_page(session)
+
+
+def test_undo_after_the_last_page_brings_the_review_back(session, monkeypatch):
+    monkeypatch.setattr(api, "_llm_categorize_batch", lambda d, c: None)
+    _run(session, api._stream_preview(phonepe.read_csv(TEXT), session))
+    keys = [r["row"]["row_key"] for r in drafts.view(drafts.current(session))["rows"]]
+    api.commit_draft(api.DraftCommit(add=[api.DraftAdd(row_key=k, category="Food") for k in keys]), session)
+    api.undo_draft_page(session)
+    assert len(drafts.view(drafts.current(session))["rows"]) == 7
+    assert session.scalars(select(Transaction).where(Transaction.deleted_at.is_(None))).all() == []
 
 
 def test_a_new_file_replaces_the_draft_and_discard_empties_it(session, monkeypatch):

@@ -174,6 +174,41 @@ def _sheets_client() -> Optional[GoogleSheetsService]:
     return GoogleSheetsService(path)
 
 
+SYNC_OFF_KEY = "sync_off"  # in a profile's own database: "1" while its sync is switched off
+
+
+def is_off(username: Optional[str] = None) -> bool:
+    """Whether that profile's sync is switched off (set_off); by default the
+    asking one. Nothing syncs it then: not the timer, not Sync now, not the
+    hourly round of other profiles, not the last sync on closing. Its changes
+    wait here and go when it's switched back on."""
+    if username is None:
+        with session_scope() as session:
+            return AppSettingRepository(session).get(SYNC_OFF_KEY) == "1"
+    db_file = registry.get_db_file(username)
+    if not db_file:
+        return False
+    with session_for(db_file) as session:
+        return AppSettingRepository(session).get(SYNC_OFF_KEY) == "1"
+
+
+def set_off(off: bool) -> None:
+    """Switches the asking profile's sync off or on. A round already running
+    finishes first: stopped halfway, a Sheet being tidied could be left half
+    rewritten."""
+    with session_scope() as session:
+        repo = AppSettingRepository(session)
+        repo.set(SYNC_OFF_KEY, "1") if off else repo.clear(SYNC_OFF_KEY)
+    if not open_here():
+        return
+    if off:
+        if not _sync_lock.locked():
+            _set_status(state="off")
+    else:
+        _set_status(state="idle")
+        run_soon()
+
+
 def run_once() -> dict:
     """Runs a single sync cycle synchronously and returns its summary. Safe to call
     from the scheduler, the CLI, or the 'Sync Now' API endpoint - only one runs at a
@@ -181,6 +216,9 @@ def run_once() -> dict:
     if not is_credentials_configured() or not _current_spreadsheet_id:
         _set_status(state="not_configured")
         return {"error": "Google Sheets isn't configured for this user - set a Spreadsheet ID in Settings."}
+    if is_off(registry.stored_active()):
+        _set_status(state="off")
+        return {"off": True}
     owner = sheet_owner(registry.stored_active(), _current_spreadsheet_id)
     if owner:
         _set_status(state="not_configured")
@@ -239,6 +277,9 @@ def run_soon() -> None:
     """The open profile's sync, without waiting for it."""
     if _scheduler is None or not is_credentials_configured() or not _current_spreadsheet_id:
         return
+    if is_off(registry.stored_active()):
+        _set_status(state="off")
+        return
     if not _sync_lock.locked():
         _set_status(state="syncing", started_at=_now(), last_error=None, steps=[])
     _scheduler.modify_job("sync_cycle", next_run_time=datetime.now(timezone.utc))
@@ -269,7 +310,7 @@ def sync_profile(username: str) -> Optional[str]:
     do for it, otherwise what went wrong - empty if it only made way for the
     open profile and has report tabs left."""
     user = registry.get_user(username)
-    if not user:
+    if not user or is_off(username):
         return None
     with _sync_lock:
         _open_profile_waiting.clear()

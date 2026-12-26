@@ -316,7 +316,23 @@ def commit_draft(payload: DraftCommit, session: Session = Depends(get_session)):
             account=account, source=TransactionSource.legacy_import,
         )
         created_ids.append(txn.transaction_id)
+    if taken:
+        drafts.added(session, created_ids)
     if created_ids:
         memory.remember_account(session, kind, account_name)
     session.commit()
     return ImportCommitOut(created_count=len(created_ids), transaction_ids=created_ids)
+
+
+@router.post("/draft/undo")
+def undo_draft_page(session: Session = Depends(get_session)):
+    """Takes back the last page added: drafts.undo."""
+    tx_repo = TransactionRepository(session)
+
+    def delete(transaction_id: str) -> bool:
+        txn = tx_repo.get_by_transaction_id(transaction_id)
+        return bool(txn and txn.deleted_at is None and tx_repo.soft_delete(transaction_id))
+    out = drafts.undo(session, delete)
+    if out is None:
+        raise HTTPException(404, "There's nothing to undo.")
+    return out

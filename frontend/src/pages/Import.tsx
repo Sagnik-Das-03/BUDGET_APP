@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
-import { ChevronLeft, ChevronRight, Square, Trash2, Upload } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Square, Trash2, Undo2, Upload } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api';
 import { useKept } from '../lib/kept';
@@ -80,6 +80,17 @@ export function Import() {
     onSettled: refresh,
   });
 
+  const undo = useMutation({
+    mutationFn: api.importDraftUndo,
+    onSuccess: () => {
+      setResult(null);
+      setProblem('');
+      queryClient.invalidateQueries({ queryKey: ['transactions'] });
+    },
+    onError: (e: Error) => setProblem(e.message),
+    onSettled: refresh,
+  });
+
   /** Shown at once, saved in the background. */
   function change(changes: RowChange[], newAccount?: string) {
     const byKey = new Map(changes.map((c) => [c.row_key, c]));
@@ -111,7 +122,7 @@ export function Import() {
   }
 
   async function discard() {
-    if (!await confirm('Nothing from it is added. What you already added stays.', {
+    if (rows.length > 0 && !await confirm('Nothing from it is added. What you already added stays.', {
       title: `Discard ${d?.file_name || 'this import'}?`, confirmLabel: 'Discard',
     })) return;
     await api.importDraftDiscard().catch((e: Error) => setProblem(e.message));
@@ -171,10 +182,25 @@ export function Import() {
               Added {result.created_count} transaction{result.created_count === 1 ? '' : 's'}
             </Badge>
           )}
+          {d && d.can_undo > 0 && (
+            <Button variant="outline" size="sm" disabled={undo.isPending || commit.isPending} onClick={() => undo.mutate()}
+              title="Moves the transactions the last page added to the Trash and puts its rows back here">
+              <Undo2 className="size-3.5" /> {undo.isPending ? 'Undoing…' : `Undo last page (${d.can_undo})`}
+            </Button>
+          )}
         </CardContent>
       </Card>
 
       {result && has('transfers') && <ImportTransfers transactionIds={result.transaction_ids} />}
+
+      {d && rows.length === 0 && (
+        <Card>
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4 text-sm">
+            <span>Every row of {d.file_name || 'the import'} is done.</span>
+            <Button variant="ghost" size="sm" onClick={discard}>Close</Button>
+          </CardContent>
+        </Card>
+      )}
 
       {d && rows.length > 0 && (
         <Card>

@@ -81,21 +81,45 @@ def edit(session: Session, *, account: Optional[str] = None, rows: Iterable[dict
 
 
 def take(session: Session, keys: set[str]) -> list[dict]:
-    """Takes these rows out (added or dropped); the draft goes when none are
-    left. The caller commits, with whatever it added."""
+    """Takes these rows out (added or dropped) and keeps them as the page to
+    undo; then the caller adds what it adds, calls added() and commits. An
+    emptied draft stays until it's closed, so its last page can be undone."""
     with _lock:
         draft = current(session)
         if draft is None:
             return []
         rows = json.loads(draft.rows)
-        taken = [r for r in rows if r["row"]["row_key"] in keys]
-        left = [r for r in rows if r["row"]["row_key"] not in keys]
-        if left:
-            draft.rows = json.dumps(left, default=str)
-        else:
-            _stopping.discard(draft.id)
-            session.delete(draft)
-        return taken
+        taken = [(i, r) for i, r in enumerate(rows) if r["row"]["row_key"] in keys]
+        if not taken:  # a page sent again: the page before stays the one to undo
+            return []
+        draft.rows = json.dumps([r for r in rows if r["row"]["row_key"] not in keys], default=str)
+        draft.undo = json.dumps({"ids": [], "rows": taken}, default=str)
+        return [r for _, r in taken]
+
+
+def added(session: Session, ids: list[str]) -> None:
+    """The transactions the page just taken made: undo() deletes them."""
+    draft = current(session)
+    if draft is not None and draft.undo:
+        draft.undo = json.dumps({**json.loads(draft.undo), "ids": ids})
+
+
+def undo(session: Session, delete_transaction) -> Optional[dict]:
+    """Takes back the last page: its transactions go to the Trash and its rows
+    return where they were, ticks and categories as they were. One step only."""
+    with _lock:
+        session.expire_all()
+        draft = current(session)
+        if draft is None or not draft.undo:
+            return None
+        last = json.loads(draft.undo)
+        removed = sum(1 for tid in last["ids"] if delete_transaction(tid))
+        rows = json.loads(draft.rows)
+        for i, r in last["rows"]:  # ascending, so each lands where it was
+            rows.insert(i, r)
+        draft.rows, draft.undo = json.dumps(rows, default=str), None
+        session.commit()
+        return {"removed": removed, "restored": len(last["rows"])}
 
 
 def discard(session: Session) -> None:
@@ -124,4 +148,5 @@ def view(draft: Optional[ImportDraft]) -> Optional[dict]:
     rows = json.loads(draft.rows)
     return {"id": draft.id, "file_name": draft.file_name, "kind": draft.kind, "account": draft.account,
             "remembered": draft.remembered, "skipped_rows": draft.skipped_rows, "total_rows": draft.total_rows,
-            "created_at": draft.created_at, "guessing": sum(1 for r in rows if r["guessing"]), "rows": rows}
+            "created_at": draft.created_at, "guessing": sum(1 for r in rows if r["guessing"]), "rows": rows,
+            "can_undo": len(json.loads(draft.undo)["ids"]) if draft.undo else 0}

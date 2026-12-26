@@ -12,7 +12,9 @@ from app.core.db import Base
 class ImportDraft(Base):
     """One per profile at most: a new file replaces it (app/imports/drafts.py).
     `rows`: JSON, each {"row": the preview row, "selected", "category",
-    "guessing": the AI may still change its category}."""
+    "guessing": the AI may still change its category}.
+    `undo`: JSON, the last page added, so it can be taken back:
+    {"ids": the transactions it made, "rows": [[where it was, the row], ...]}."""
     __tablename__ = "import_drafts"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -23,4 +25,5 @@ class ImportDraft(Base):
     skipped_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     total_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     rows: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    undo: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

@@ -611,7 +611,8 @@ export interface SavingsGoalProgress {
 }
 
 export interface SyncStatus {
-  state: 'not_configured' | 'idle' | 'syncing' | 'error' | 'rate_limited';
+  state: 'not_configured' | 'off' | 'idle' | 'syncing' | 'error' | 'rate_limited';
+  off: boolean; // switched off for this profile: it finishes a round already running
   started_at: string | null;
   transactions_synced_at: string | null; // the rest of a cycle only redraws the Sheet's report tabs
   last_synced_at: string | null; // when the last whole cycle ended
@@ -717,6 +718,8 @@ export interface ImportDraft {
   /** Rows still waiting for the AI's category. */
   guessing: number;
   rows: ImportDraftRow[];
+  /** Transactions the last page added, which Undo takes back. */
+  can_undo: number;
 }
 
 export interface Currency {
@@ -833,7 +836,7 @@ export interface TransferFlow {
 
 export interface ProfileSync {
   name: string;
-  state: 'not_configured' | 'idle' | 'queued' | 'syncing' | 'error';
+  state: 'not_configured' | 'off' | 'idle' | 'queued' | 'syncing' | 'error';
   /** Changes not in the Sheet yet. */
   waiting: number;
   /** Null when it isn't configured. */

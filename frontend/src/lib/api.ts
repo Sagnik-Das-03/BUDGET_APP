@@ -440,6 +440,8 @@ export const api = {
     request<{ ok: boolean }>('/api/imports/draft', { method: 'PATCH', body: JSON.stringify(change) }),
   importDraftDiscard: () => request<{ ok: boolean }>('/api/imports/draft', { method: 'DELETE' }),
   importDraftStop: () => request<{ ok: boolean }>('/api/imports/draft/stop', { method: 'POST' }),
+  /** Takes back the last page added: its transactions go to the Trash, its rows come back. */
+  importDraftUndo: () => request<{ removed: number; restored: number }>('/api/imports/draft/undo', { method: 'POST' }),
   /** One page: adds `add` with the category shown, drops `drop`, the rest stays for later. */
   importDraftCommit: (add: { row_key: string; category: string }[], drop: string[]) =>
     request<ImportCommitResult>('/api/imports/draft/commit', { method: 'POST', body: JSON.stringify({ add, drop }) }),
@@ -480,6 +482,7 @@ export const api = {
   clearAccountCredentials: (role: 'writer' | 'reader') =>
     request<{ client_email: null; profiles: string[] }>(`/api/sync/account_credentials/${role}`, { method: 'DELETE' }),
   syncNow: () => request('/api/sync/now', { method: 'POST' }),
+  syncOff: (off: boolean) => request('/api/sync/off', { method: 'POST', body: JSON.stringify({ off }) }),
   setSheetSortDirection: (descending: boolean) =>
     request<{ sheet_sort_descending: boolean }>('/api/sync/sort_direction', { method: 'POST', body: JSON.stringify({ descending }) }),
   compactSheetNow: () =>
