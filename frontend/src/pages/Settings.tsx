@@ -18,6 +18,7 @@ import { ColorSwatchInput } from '@/components/ColorSwatchInput';
 import { CategoryGroupsCard } from '@/components/CategoryGroupsCard';
 import { CustomKpisCard } from '@/components/CustomKpisCard';
 import { BalancesSettings } from '@/components/BalancesSettings';
+import { BackupCard } from '@/components/BackupCard';
 import { MostUsedPages } from '@/components/MostUsedPages';
 import { SETTINGS_TABS, SettingsTabs } from '@/components/SettingsTabs';
 import { KeyRow } from '@/components/KeyRow';
@@ -606,6 +607,7 @@ export function Settings() {
 
       {!readOnly && <>
       {tab === 'data' && <>
+      <BackupCard />
       <Card>
         <CardHeader>
           <CardTitle>Export / import{activeUser ? ` — ${activeUser.username}` : ''}</CardTitle>

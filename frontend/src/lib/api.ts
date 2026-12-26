@@ -1,4 +1,5 @@
 import type {
+  BackupStatus,
   Account, AccountInfo, PageVisit, BalanceRecorded, BalancesView, AccountViewData, AppUser, AskResponse, Budget, BudgetAlert, BudgetVsActual, Category, CategoryDrilldownNode,
   BudgetSuggestion, CategoryGroup, Forecast, KpiDefinition, SpendingDays, KpiFormat, KpiPreview, KpiValue, Merchant, RecurringList, KpiVariable,
   CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow, CurrencySetting,
@@ -482,6 +483,10 @@ export const api = {
   clearAccountCredentials: (role: 'writer' | 'reader') =>
     request<{ client_email: null; profiles: string[] }>(`/api/sync/account_credentials/${role}`, { method: 'DELETE' }),
   syncNow: () => request('/api/sync/now', { method: 'POST' }),
+  backupStatus: () => request<BackupStatus>('/api/backup'),
+  backupFolder: (folder: string | null, admin_password?: string) =>
+    request<BackupStatus>('/api/backup/folder', { method: 'POST', body: JSON.stringify({ folder, admin_password }) }),
+  backupNow: () => request<BackupStatus>('/api/backup/now', { method: 'POST' }),
   syncOff: (off: boolean) => request('/api/sync/off', { method: 'POST', body: JSON.stringify({ off }) }),
   setSheetSortDirection: (descending: boolean) =>
     request<{ sheet_sort_descending: boolean }>('/api/sync/sort_direction', { method: 'POST', body: JSON.stringify({ descending }) }),
