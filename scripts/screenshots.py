@@ -2,9 +2,17 @@
 throwaway copy with made-up data, never from the app you use.
 
     python scripts/screenshots.py <out folder> [page ...]
+    python scripts/screenshots.py <out folder> --compare <git ref>
 
 Needs Playwright (pip install playwright) and Chrome. Pages: dashboard,
-transactions, recurring, import, settings, account (all of them if none are named).
+transactions, recurring, import, settings, account, training and admin (all of
+them if none are named).
+
+--compare is what a pull request's check runs. It takes the pages the change
+can show on (pages_for below), first from this checkout, then from <ref> (its
+own copy, built in a temp folder), compares them pixel by pixel (compare) and
+keeps only the pages that look different: <out>/<page>.png after,
+<out>/before/<page>.png before, and <out>/comment.md for the pull request.
 
 The guards are code, not good intentions (tests/test_screenshots_guard.py):
 - the data folder is a NEW empty folder this script makes in the system's
@@ -15,11 +23,14 @@ The guards are code, not good intentions (tests/test_screenshots_guard.py):
 - the only account is `demo`, made here with a random one-time password,
   with one profile of made-up data; before every screenshot the app is asked
   again, and anything else (another account, a logged-in user other than
-  demo) stops the run;
+  demo, a profile open other than those two) stops the run;
+- the Admin page is shown from this copy's own `admin` profile, which a new
+  copy starts with; it is given a random one-time password first;
 - a fresh browser with no cookies or sign-ins of yours.
 """
 import json
 import os
+import re
 import secrets
 import shutil
 import socket
@@ -39,13 +50,184 @@ REAL_PORT = 8000
 PORT = 8765
 ACCOUNT = "demo"
 PROFILE = "Household"
-PAGES = {"dashboard": "/", "transactions": "/transactions", "recurring": "/recurring",
-         "import": "/import", "settings": "/settings", "account": "/account"}
+ADMIN = "admin"  # every new copy has this profile (backend/app/security/user_registry.py)
+# name: (address, profile it is shown from, its file in frontend/src/pages)
+PAGES = {
+    "dashboard": ("/", PROFILE, "Dashboard.tsx"),
+    "transactions": ("/transactions", PROFILE, "Transactions.tsx"),
+    "recurring": ("/recurring", PROFILE, "Recurring.tsx"),
+    "import": ("/import", PROFILE, "Import.tsx"),
+    "settings": ("/settings", PROFILE, "Settings.tsx"),
+    "account": ("/account", PROFILE, "AccountView.tsx"),
+    "training": ("/training", PROFILE, "Training.tsx"),
+    "admin": ("/admin", ADMIN, "Admin.tsx"),
+}
+FULL_PAGE = {"account", "admin"}  # their lower cards matter too
 LEFT_OUT = ("GOOGLE", "SHEET", "SPREADSHEET", "BUDGET_TRACKER_HOME", "APP_PORT", "AUTH_")
 
 
 class Refused(RuntimeError):
     """A guard said no: nothing was started or nothing more is shown."""
+
+
+def pages_for(changed: list[str], root: Path = ROOT) -> list[str]:
+    """The pages a change can be seen on, from the files it changes:
+    - a page's own file: that page;
+    - a component: the pages whose file imports it; one no page imports
+      directly (used by another component, say) counts for all of them;
+    - anything else in frontend/ (lib, styles, App.tsx, packages) or this
+      script or its workflow: all of them;
+    - nothing in frontend/: none.
+    shortcut: follows a component one step only, not through the components
+    that import it; when unsure it takes every page, never fewer."""
+    pick: set[str] = set()
+    by_file = {f: name for name, (_, _, f) in PAGES.items()}
+    for path in changed:
+        path = path.replace("\\", "/")
+        if path in ("scripts/screenshots.py", ".github/workflows/pr-screenshots.yml"):
+            return list(PAGES)
+        if not path.startswith("frontend/"):
+            continue
+        if path.startswith("frontend/src/pages/"):
+            name = by_file.get(path.rsplit("/", 1)[1])
+            if name:
+                pick.add(name)
+            continue  # a page not in PAGES has no picture
+        m = re.fullmatch(r"frontend/src/components/(?!ui/)(.+)\.tsx", path)
+        users = [name for name, (_, _, f) in PAGES.items()
+                 if m and re.search(rf"components/{re.escape(m[1])}['\"]",
+                                    (root / "frontend/src/pages" / f).read_text(encoding="utf-8"))]
+        if not users:
+            return list(PAGES)
+        pick.update(users)
+    return [name for name in PAGES if name in pick]
+
+
+def changed_since(ref: str) -> list[str]:
+    out = subprocess.run(["git", "diff", "--name-only", f"{ref}...HEAD"], cwd=ROOT,
+                         capture_output=True, text=True, check=True).stdout
+    return out.split()
+
+
+def version_label(root: Path = ROOT) -> str:
+    """The label next to the app's name, as frontend/vite.config.ts makes it."""
+    try:
+        tag = subprocess.run(["git", "describe", "--tags", "--match", "v*"], cwd=root,
+                             capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return ""
+    return re.sub(r"-(\d+)-g[0-9a-f]+$", r"+\1", tag)
+
+
+# Below this many differing pixels two pictures count as the same: the same
+# build on the same data draws the same pixels, so this only absorbs a stray one.
+SAME_BELOW = 100
+
+
+CELL = 32  # changed pixels this close together share one box
+MARK = (230, 0, 126)  # the boxes' colour: no part of the app uses it
+
+
+def changed_boxes(before: Path, after: Path) -> list[tuple[int, int, int, int]] | None:
+    """Where the two pictures differ, as boxes; [] when they look the same,
+    None when one is missing. A full-page picture that grew or shrank is
+    padded with its own background first: what moved down counts as changed."""
+    from PIL import Image, ImageChops  # only needed here
+    if not before.exists() or not after.exists():
+        return None
+    with Image.open(before) as b, Image.open(after) as a:
+        size = (max(b.width, a.width), max(b.height, a.height))
+        b, a = (_padded(im.convert("RGB"), size) for im in (b, a))
+    mask = ImageChops.difference(b, a).convert("L").point(lambda v: 255 if v > 24 else 0)
+    if mask.histogram()[255] < SAME_BELOW:
+        return []
+    cols, rows = -(-mask.width // CELL), -(-mask.height // CELL)
+    hot = {(x, y) for y in range(rows) for x in range(cols)
+           if mask.crop((x * CELL, y * CELL, (x + 1) * CELL, (y + 1) * CELL)).getbbox()}
+    boxes = []
+    while hot:  # cells touching (or one cell apart) make one area
+        todo, area = [hot.pop()], []
+        while todo:
+            x, y = todo.pop()
+            area.append((x, y))
+            for near in [(x + dx, y + dy) for dx in range(-2, 3) for dy in range(-2, 3)]:
+                if near in hot:
+                    hot.remove(near)
+                    todo.append(near)
+        xs, ys = [c[0] for c in area], [c[1] for c in area]
+        outer = (min(xs) * CELL, min(ys) * CELL, (max(xs) + 1) * CELL, (max(ys) + 1) * CELL)
+        l, t, r, bt = mask.crop(outer).getbbox()
+        boxes.append((outer[0] + l, outer[1] + t, outer[0] + r, outer[1] + bt))
+    return sorted(boxes, key=lambda b: (b[1], b[0]))
+
+
+def _padded(im, size):
+    from PIL import Image
+    if im.size == size:
+        return im
+    out = Image.new("RGB", size, im.getpixel((im.width - 1, im.height - 1)))
+    out.paste(im, (0, 0))
+    return out
+
+
+def title(picture: Path, text: str) -> None:
+    """A strip above the picture saying where it is from: added after the
+    comparison, and above the page, so it covers nothing."""
+    from PIL import Image, ImageDraw, ImageFont
+    with Image.open(picture) as im:
+        im = im.convert("RGB")
+    out = Image.new("RGB", (im.width, im.height + 40), (32, 33, 36))
+    out.paste(im, (0, 40))
+    ImageDraw.Draw(out).text((16, 9), text, fill="white", font=ImageFont.load_default(size=20))
+    out.save(picture)
+
+
+def where(ref: str | None = None) -> str:
+    """'master (abc1234)': the branch, and the commit it was at. In a pull
+    request's check GitHub names the branches (GITHUB_BASE_REF, GITHUB_HEAD_REF)."""
+    name = os.environ.get("GITHUB_BASE_REF" if ref else "GITHUB_HEAD_REF") or ref
+    if not name:
+        name = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=ROOT,
+                              capture_output=True, text=True).stdout.strip()
+    sha = os.environ.get("PR_HEAD_SHA", "") if not ref else ""
+    sha = sha or subprocess.run(["git", "rev-parse", f"{ref or 'HEAD'}^{{commit}}"], cwd=ROOT,
+                                capture_output=True, text=True).stdout.strip()
+    return f"{name} ({sha[:7]})" if sha else name
+
+
+def compare(before: Path, after: Path) -> bool:
+    """True when the two pictures look different (or can't be compared)."""
+    return changed_boxes(before, after) != []
+
+
+def mark(picture: Path, boxes: list[tuple[int, int, int, int]]) -> None:
+    """Draws a box around each changed area, a little outside it."""
+    from PIL import Image, ImageDraw
+    with Image.open(picture) as im:
+        im = im.convert("RGB")
+    draw = ImageDraw.Draw(im)
+    for l, t, r, b in boxes:
+        draw.rectangle((max(l - 6, 0), max(t - 6, 0), min(r + 6, im.width - 1), min(b + 6, im.height - 1)), outline=MARK, width=3)
+    im.save(picture)
+
+
+def comment(changed: list[str], new: list[str], same: list[str], before_ok: bool) -> str:
+    """The pull request's comment; RAW/ stands for where the pictures end up."""
+    lines = ["Screenshots of this change (demo data, throwaway copy).", ""]
+    if not before_ok:
+        lines += ["master couldn't be shown here, so there's nothing to compare: these are the pages the change can show on.", ""]
+    elif not changed and not new:
+        lines += ["No page looks different from master."]
+    for name in changed:
+        lines += [f"**{name}**", "", "| Before (master) | After (this pull request) |", "|---|---|",
+                  f"| ![{name} before](RAW/before/{name}.png) | ![{name} after](RAW/{name}.png) |", ""]
+    if changed:
+        lines += ["Boxes mark what changed.", ""]
+    for name in new:
+        lines += [f"**{name}**" + (" (new page)" if before_ok else ""), "", f"![{name}](RAW/{name}.png)", ""]
+    if same:
+        lines += [f"Looks the same as on master: {', '.join(same)}."]
+    return "\n".join(lines).rstrip() + "\n"
 
 
 def check_home(home: Path) -> None:
@@ -73,11 +255,13 @@ def clean_env(home: Path, port: int) -> dict[str, str]:
     return env
 
 
-def check_only_demo(accounts: list[str], logged_in: str | None) -> None:
+def check_only_demo(accounts: list[str], logged_in: str | None, profile: str | None = PROFILE) -> None:
     if set(accounts) != {ACCOUNT}:
         raise Refused(f"Accounts other than {ACCOUNT} are here: {sorted(set(accounts) - {ACCOUNT})}.")
     if logged_in != ACCOUNT:
         raise Refused(f"Logged in as {logged_in!r}, not {ACCOUNT}.")
+    if profile not in (PROFILE, ADMIN):
+        raise Refused(f"Profile {profile!r} is open, not {PROFILE} or {ADMIN}.")
 
 
 class Api:
@@ -112,16 +296,19 @@ class Api:
             me = self.call("GET", "/api/account/me")["username"]
         except OSError:
             me = None
-        check_only_demo(accounts, me)
+        active = [u["username"] for u in self.call("GET", "/api/users") if u.get("is_active")]
+        check_only_demo(accounts, me, active[0] if len(active) == 1 else None)
 
 
-def run(out: Path, pages: list[str], server_python: Path) -> list[Path]:
+def run(out: Path, pages: list[str], server_python: Path, app: Path = ROOT, label: str | None = None) -> list[Path]:
+    """Pictures of `pages` from the app in `app` (this checkout, or the one
+    --compare builds); `label` replaces the version label so both match."""
     from playwright.sync_api import sync_playwright  # only needed here
 
     home = Path(tempfile.mkdtemp(prefix="budget-screenshots-"))
     check_home(home)
     check_port(PORT)
-    server = subprocess.Popen([str(server_python), "-m", "app"], cwd=BACKEND, env=clean_env(home, PORT),
+    server = subprocess.Popen([str(server_python), "-m", "app"], cwd=app / "backend", env=clean_env(home, PORT),
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     saved = []
     try:
@@ -132,6 +319,9 @@ def run(out: Path, pages: list[str], server_python: Path) -> list[Path]:
         api.call("POST", f"/api/account/{ACCOUNT}/set_password", {"new_password": password})
         api.call("POST", "/api/account/login", {"username": ACCOUNT, "password": password})
         api.call("POST", f"/api/account/{ACCOUNT}/tenants", {"username": PROFILE, "seed_demo_data": True})
+        admin_password = secrets.token_urlsafe(16)  # the same: made now, used once
+        api.call("POST", f"/api/users/{ADMIN}/set_password", {"new_password": admin_password})
+        api.call("POST", f"/api/users/{PROFILE}/activate", {})
         api.check()
 
         out.mkdir(parents=True, exist_ok=True)
@@ -144,16 +334,30 @@ def run(out: Path, pages: list[str], server_python: Path) -> list[Path]:
             page.on("pageerror", lambda e: print(f"page error: {e}", file=sys.stderr))
             # The browser's own login cookie and profile, in this fresh browser only.
             context.request.post(f"{api.base}/api/account/login", data={"username": ACCOUNT, "password": password})
-            context.request.post(f"{api.base}/api/users/{PROFILE}/activate", data={})
             page.add_init_script("sessionStorage.setItem('budget_tracker.loginGatePassed', '1');"
                                  # Amounts shown: they're all made up (frontend/src/lib/numbers.ts).
                                  "localStorage.setItem('shared:numbers.shown', 'true')")
+            shown_as = None
             for name in pages:
+                address, profile, _ = PAGES[name]
+                if profile != shown_as:
+                    body = {"password": admin_password} if profile == ADMIN else {}
+                    reply = context.request.post(f"{api.base}/api/users/{profile}/activate", data=body)
+                    if not reply.ok:
+                        raise RuntimeError(f"Opening {profile}: {reply.status} {reply.text()[:300]}")
+                    if page.url.startswith(api.base):
+                        # The tab keeps the profile it first saw (frontend/src/lib/tabProfile.ts):
+                        # forgotten, it takes the one just opened.
+                        page.evaluate("sessionStorage.removeItem('budget_tracker.tabProfile')")
+                    shown_as = profile
                 api.check()  # before every picture
-                page.goto(api.base + PAGES[name], wait_until="networkidle")
+                page.goto(api.base + address, wait_until="networkidle")
                 page.wait_for_timeout(1500)  # charts animate in
+                if label is not None:  # "v1.62" on master, "v1.62+3" here: not a change to show
+                    page.evaluate("""label => { for (const el of document.querySelectorAll('body *'))
+                        if (!el.children.length && /^v\\d+\\.\\d+(\\+\\d+)?$/.test(el.textContent.trim())) el.textContent = label; }""", label)
                 path = out / f"{name}.png"
-                page.screenshot(path=str(path), full_page=name == "account")  # its Sync card is lower down
+                page.screenshot(path=str(path), full_page=name in FULL_PAGE)
                 saved.append(path)
             browser.close()
     finally:
@@ -166,16 +370,69 @@ def run(out: Path, pages: list[str], server_python: Path) -> list[Path]:
     return saved
 
 
+def build_at(ref: str, folder: Path) -> Path:
+    """`ref` checked out in its own folder (a git worktree), its pages built."""
+    subprocess.run(["git", "worktree", "add", "-q", "--detach", str(folder), ref], cwd=ROOT, check=True)
+    npm = shutil.which("npm") or "npm"
+    subprocess.run([npm, "ci", "--no-audit", "--no-fund"], cwd=folder / "frontend", check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([npm, "exec", "--", "vite", "build"], cwd=folder / "frontend", check=True, stdout=subprocess.DEVNULL)
+    return folder
+
+
+def compare_with(ref: str, out: Path, server_python: Path) -> None:
+    pages = pages_for(changed_since(ref))
+    if not pages:
+        print("No page shows this change: no pictures needed.")
+        return
+    label = version_label()
+    run(out, pages, server_python, label=label)
+    other = Path(tempfile.mkdtemp(prefix="budget-screenshots-base-")) / "app"
+    before_ok = True
+    try:
+        run(out / "before", pages, server_python, app=build_at(ref, other), label=label)
+    except (subprocess.CalledProcessError, RuntimeError) as e:
+        print(f"{ref} couldn't be shown: {e}", file=sys.stderr)
+        before_ok = False
+    finally:
+        subprocess.run(["git", "worktree", "remove", "--force", str(other)], cwd=ROOT, capture_output=True)
+        shutil.rmtree(other.parent, ignore_errors=True)
+    changed, new, same = [], [], []
+    for name in pages:
+        before, after = out / "before" / f"{name}.png", out / f"{name}.png"
+        if not before_ok or not before.exists():
+            new.append(name)
+        elif (boxes := changed_boxes(before, after)) != []:
+            changed.append(name)
+            for picture in (before, after):
+                mark(picture, boxes or [])
+            title(before, f"Before: {where(ref)}")
+        else:
+            same.append(name)
+            before.unlink()
+            after.unlink()
+    for name in changed + new:
+        title(out / f"{name}.png", f"After: {where()}")
+    (out / "comment.md").write_text(comment(changed, new, same, before_ok), encoding="utf-8")
+    print(f"Different: {changed + new or 'none'}; the same: {same or 'none'}")
+
+
 def main() -> int:
     if len(sys.argv) < 2:
         print(__doc__)
         return 2
+    venv = BACKEND / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    if sys.argv[2:3] == ["--compare"] and len(sys.argv) == 4:
+        try:
+            compare_with(sys.argv[3], Path(sys.argv[1]), venv)
+        except Refused as e:
+            print(f"Refused: {e}")
+            return 1
+        return 0
     pages = sys.argv[2:] or list(PAGES)
     unknown = [p for p in pages if p not in PAGES]
     if unknown:
         print(f"Unknown page(s): {', '.join(unknown)}. Known: {', '.join(PAGES)}")
         return 2
-    venv = BACKEND / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     try:
         for path in run(Path(sys.argv[1]), pages, venv):
             print(path)
