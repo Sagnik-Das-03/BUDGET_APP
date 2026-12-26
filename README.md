@@ -19,6 +19,16 @@ edit too. An Android app shows the same dashboard on your phone.
 | [Design notes and limits](docs/design.md) | [For developers](#for-developers) |
 | [The command line](docs/cli.md) | [Planned: Google sign-in](docs/plans/google-sign-in.md) |
 
+## Screenshots
+
+Made-up data from the demo account (taken with `scripts/screenshots.py`).
+
+![The Dashboard: what is left this month, the month-end forecast and what needs attention](docs/screenshots/dashboard.png)
+
+| Transactions | Recurring |
+|---|---|
+| ![Transactions with filters and totals](docs/screenshots/transactions.png) | ![Bills, savings and income that repeat](docs/screenshots/recurring.png) |
+
 ## Features
 
 **The Dashboard**
