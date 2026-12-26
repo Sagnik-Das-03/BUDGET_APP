@@ -21,6 +21,8 @@ class CategoryOut(FromAttributes):
     is_income: bool = False
     is_transfer: bool = False
     group_id: Optional[int] = None
+    # Money in under it is a refund, taken off its spending (calculations.refund_categories).
+    refunds: bool = False
 
 
 class CategoryGroupIn(BaseModel):

@@ -117,3 +117,29 @@ def test_uses_period_key_for_to_bucket_months_consistently_with_the_rest_of_the_
     assert row["months_observed"] == 1
     # sanity: the bucketing period key matches the transaction's own month
     assert period_key_for(d) == f"{d.year}-{d.month:02d}"
+
+
+def test_a_month_with_nothing_spent_counts_as_zero(session):
+    """Bought every other month at the same price: not stable."""
+    cat_repo, acct_repo, tx_repo = CategoryRepository(session), AccountRepository(session), TransactionRepository(session)
+    shopping, rent, account = cat_repo.get_by_name("Shopping"), cat_repo.get_or_create("Rent"), acct_repo.get_or_create("Primary")
+    for n in range(1, 7):
+        _txn(tx_repo, rent, account, d=_months_ago(n), amount=25500.0)
+    for n in (1, 3, 5):
+        _txn(tx_repo, shopping, account, d=_months_ago(n), amount=2000.0)
+    session.commit()
+
+    row = next(r for r in calc.category_volatility(session, months=6) if r["category"] == "Shopping")
+    assert row["months_observed"] == 6 and row["avg_monthly"] == 1000.0
+    assert row["status"] == "volatile"
+
+
+def test_months_before_the_profile_started_are_not_counted(session):
+    cat_repo, acct_repo, tx_repo = CategoryRepository(session), AccountRepository(session), TransactionRepository(session)
+    rent, account = cat_repo.get_or_create("Rent"), acct_repo.get_or_create("Primary")
+    for n in range(1, 4):
+        _txn(tx_repo, rent, account, d=_months_ago(n), amount=25500.0)
+    session.commit()
+
+    row = next(r for r in calc.category_volatility(session, months=6) if r["category"] == "Rent")
+    assert row["months_observed"] == 3 and row["status"] == "stable"

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.models import Category, CategoryGroup, Transaction, TransactionType, TransferLink
 from app.repositories.budgets import BudgetRepository
 from app.repositories.savings_goal import SavingsGoalRepository
-from app.core.utils import day_key_for, period_key_for, week_key_for, year_key_for
+from app.core.utils import day_key_for, period_key_for, shift_period_key, week_key_for, year_key_for
 from typing import Optional
 
 
@@ -65,6 +65,21 @@ def moved_by_month(session: Session) -> dict[str, dict]:
     return out
 
 
+def refund_categories(session: Session, categories: dict[int, Category]) -> set[int]:
+    """Categories where money in is a refund: spending categories (not the
+    income one, not the transfer one) used mostly for money going out. A
+    category made for income, like a "Salary" of your own, has its money in
+    counted as income, as before."""
+    counts: dict[int, list[int]] = {}
+    for cat_id, kind, n in session.execute(
+            select(Transaction.category_id, Transaction.transaction_type, func.count())
+            .where(Transaction.deleted_at.is_(None)).group_by(Transaction.category_id, Transaction.transaction_type)):
+        counts.setdefault(cat_id, [0, 0])[kind == TransactionType.income] += n
+    return {cid for cid, (out, back) in counts.items()
+            if cid in categories and out > back
+            and categories[cid].counts_as_expense and not categories[cid].is_income and not categories[cid].is_transfer}
+
+
 @dataclass
 class Sum:
     """What one category comes to, as income or as money going out."""
@@ -85,9 +100,20 @@ def _sums(session: Session, date_from: Optional[date_type] = None, date_to: Opti
     categories = _categories(session)
     by = [Transaction.category_id, Transaction.transaction_type] + ([per] if per is not None else [])
     stmt = _where(select(*by, func.sum(Transaction.amount), func.count()), date_from, date_to).group_by(*by)
-    sums = {(row[0], row[1] == TransactionType.income, row[2] if per is not None else None):
-            Sum(categories[row[0]], row[1] == TransactionType.income, row[-2], row[-1], row[2] if per is not None else None)
-            for row in session.execute(stmt)}
+    sums: dict[tuple, Sum] = {}
+    refunds = refund_categories(session, categories)
+    for row in session.execute(stmt):
+        category, income, key = categories[row[0]], row[1] == TransactionType.income, row[2] if per is not None else None
+        total = row[-2]
+        if income and category.id in refunds:
+            # Money back filed under a spending category: a refund. It takes
+            # that much off the category's spending instead of being income.
+            income, total = False, -total
+        found = sums.get((category.id, income, key))
+        if found:
+            found.total, found.count = found.total + total, found.count + row[-1]
+        else:
+            sums[(category.id, income, key)] = Sum(category, income, total, row[-1], key)
     for category, total, count, key in _saved_by_transfer(session, categories, date_from, date_to, per):
         found = sums.get((category.id, False, key))
         if found:
@@ -551,6 +577,14 @@ def detect_anomalies(session: Session, date_from: Optional[date_type], date_to: 
     return anomalies[:limit]
 
 
+def _month_keys(start: date_type, end: date_type) -> list[str]:
+    keys, key = [], period_key_for(start)
+    while key <= period_key_for(end):
+        keys.append(key)
+        key = shift_period_key(key, 1)
+    return keys
+
+
 def category_volatility(session: Session, months: int = 6, min_months: int = 3) -> list[dict]:
     """Classifies each expense category as stable/moderate/volatile by the
     coefficient of variation (stdev / mean) of its monthly totals over the
@@ -558,7 +592,9 @@ def category_volatility(session: Session, months: int = 6, min_months: int = 3) 
     month is excluded so its necessarily-partial total doesn't read as a
     sudden drop). A category needs at least `min_months` of those months with
     any spending at all before it's judged - one or two data points can't
-    say anything about consistency. A low CoV (stable) is a good candidate
+    say anything about consistency. Once judged, a month with nothing spent
+    counts as 0 (a category bought every other month isn't stable), from
+    the first month the profile has any spending in. A low CoV (stable) is a good candidate
     for a tight fixed budget goal; a high CoV (volatile) swings too much
     month to month for a single number to mean much - it needs a bigger
     cushion or shouldn't be budgeted as a fixed amount at all."""
@@ -572,12 +608,14 @@ def category_volatility(session: Session, months: int = 6, min_months: int = 3) 
     for s in _sums(session, window_start, window_end, per=MONTH):
         if s.spending:
             per_cat_month.setdefault(s.category.name, {})[s.key] = s.total
+    seen = sorted({k for totals in per_cat_month.values() for k in totals})
+    window = [k for k in _month_keys(window_start, window_end) if seen and k >= seen[0]]
 
     results = []
     for cat, month_totals in per_cat_month.items():
-        values = list(month_totals.values())
-        if len(values) < min_months:
+        if sum(v > 0 for v in month_totals.values()) < min_months:
             continue
+        values = [month_totals.get(k, 0.0) for k in window]
         mean = sum(values) / len(values)
         variance = sum((v - mean) ** 2 for v in values) / len(values)
         stdev = variance ** 0.5

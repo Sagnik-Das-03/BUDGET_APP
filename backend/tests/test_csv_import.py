@@ -110,3 +110,30 @@ def test_one_date_order_for_the_whole_file():
     assert [str(r.date) for r in us.rows] == ["2026-12-05", "2026-12-25"]
     india = parse_csv(b"Date,Description,Amount\n12/05/2026,A,-1\n25/12/2026,B,-2\n")
     assert [str(r.date) for r in india.rows] == ["2026-05-12", "2026-12-25"]
+
+
+def test_amount_with_a_dr_cr_column():
+    result = parse_csv(b"Txn Date,Narration,Amount (INR),Dr/Cr\n"
+                       b"05 Jan 2026,UPI-ZOMATO,\"1,200.50\",DR\n"
+                       b"06 Jan 2026,NEFT SALARY,50000,CR\n")
+    assert [(r.date.isoformat(), r.amount, r.transaction_type) for r in result.rows] == [
+        ("2026-01-05", 1200.5, "Expense"), ("2026-01-06", 50000.0, "Income")]
+
+
+def test_dr_cr_written_after_the_amount_and_brackets_for_minus():
+    result = parse_csv(b"Date,Description,Amount\n"
+                       b"05-Jan-26,Shop,\"Rs. 300.00 Dr\"\n"
+                       b"06-Jan-26,Refund,450.00 Cr\n"
+                       b"07-Jan-26,Fee,(20.00)\n")
+    assert [(r.amount, r.transaction_type) for r in result.rows] == [
+        (300.0, "Expense"), (450.0, "Income"), (20.0, "Expense")]
+
+
+def test_a_row_without_a_date_mid_table_does_not_end_the_import():
+    result = parse_csv(b"Date,Description,Debit,Credit\n"
+                       b"2026-01-05 10:15:00,First,100,\n"
+                       b",continued from the line above,,\n"
+                       b"2026-01-06,Second,200,\n"
+                       b"Statement Summary,,,\n"
+                       b"2026-02-01,Not a transaction,1,\n")
+    assert [r.description for r in result.rows] == ["First", "Second"]

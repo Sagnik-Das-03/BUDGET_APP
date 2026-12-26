@@ -163,3 +163,69 @@ def find(entries: list[Entry], today: date_type, skip: Iterable[str] = ()) -> li
     # A salary often reads differently every month, but the amount is the same.
     by_amount("income", [e for e in recent if e.kind == "income" and e.id not in used])
     return sorted(out, key=lambda s: (-s.amount, s.key))
+
+
+OCCASIONAL_MONTHS = 26  # two years and a little: a yearly bill shows up once it was paid twice
+# How far apart, in days, payments every 3 or 12 months land, and how many it takes to tell.
+_EVERY = ((3, 75, 105, 3), (12, 340, 390, 2))
+
+
+@dataclass
+class Occasional:
+    key: str
+    entries: list[Entry] = field(repr=False)  # oldest first
+    every: int  # months
+    amount: float
+    next_date: date_type
+    status: str  # paid (recently) | upcoming | due (this month or overdue a little) | missing
+
+    @property
+    def last(self) -> Entry:
+        return self.entries[-1]
+
+    @property
+    def name(self) -> str:
+        return re.sub(r"\s*\([^)]*\d[^)]*\)\s*$", "", self.last.description) or self.last.description
+
+
+def _months_after(day: date_type, months: int) -> date_type:
+    y, m = divmod(day.month - 1 + months, 12)
+    year, month = day.year + y, m + 1
+    return date_type(year, month, min(day.day, monthrange(year, month)[1]))
+
+
+def find_occasional(entries: list[Entry], today: date_type, skip: Iterable[str] = ()) -> list[Occasional]:
+    """Bills and set-asides paid every three months or once a year (insurance,
+    a yearly subscription, property tax): the same words and category, about
+    the same amount, that far apart. Load OCCASIONAL_MONTHS for it."""
+    skip = set(skip)
+    since = _months_after(today, -OCCASIONAL_MONTHS)
+    groups: dict[tuple, list[Entry]] = {}
+    for e in entries:
+        if e.kind != "income" and len(e.base) >= 3 and since <= e.date <= today:
+            groups.setdefault((e.kind, e.base, e.category), []).append(e)
+    out = []
+    for (kind, base, category), found in groups.items():
+        found.sort(key=lambda e: e.date)
+        amounts = [e.amount for e in found]
+        if len(found) < 2 or _near(amounts, median(amounts), 0.15) < 0.75:
+            continue
+        gaps = [(b.date - a.date).days for a, b in zip(found, found[1:])]
+        for every, low, high, need in _EVERY:
+            if len(found) < need or not all(low <= g <= high for g in gaps[-(need - 1):]):
+                continue
+            if sum(low <= g <= high for g in gaps) < 0.75 * len(gaps):
+                continue  # mostly something else, e.g. monthly with gaps
+            last = found[-1]
+            next_date = _months_after(last.date, every)
+            if today > next_date + timedelta(days=60):
+                break  # it stopped
+            status = ("paid" if (today - last.date).days < 20
+                      else "missing" if today > next_date + timedelta(days=GRACE_DAYS)
+                      else "due" if period_key_for(next_date) <= period_key_for(today)
+                      else "upcoming")
+            key = f"every{every}|{kind}|{base}|{category}"
+            if key not in skip:
+                out.append(Occasional(key, found, every, round(median(amounts[-3:]), 2), next_date, status))
+            break
+    return sorted(out, key=lambda o: o.next_date)

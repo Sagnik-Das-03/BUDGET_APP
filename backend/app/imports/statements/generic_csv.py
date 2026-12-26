@@ -21,16 +21,21 @@ from app.imports.statements.common import ParseResult, ParsedRow, StatementError
 
 NAME = "a CSV with Date, Description and Debit/Credit (or Amount) columns"
 
-DATE_FORMATS = ["%d/%m/%Y", "%d-%m-%Y", "%Y-%m-%d", "%m/%d/%Y"]
+DATE_FORMATS = ["%d/%m/%Y", "%d-%m-%Y", "%Y-%m-%d", "%m/%d/%Y", "%d/%m/%y", "%d-%m-%y", "%d.%m.%Y",
+                "%d %b %Y", "%d-%b-%Y", "%d %b %y", "%d-%b-%y", "%d %B %Y", "%b %d, %Y"]
 
 DATE_HEADER_RE = re.compile(r"date", re.IGNORECASE)
 DESC_HEADER_RE = re.compile(r"descri|detail|narration|particular", re.IGNORECASE)
 DEBIT_HEADER_RE = re.compile(r"debit|withdrawal|wdl", re.IGNORECASE)
 CREDIT_HEADER_RE = re.compile(r"credit|deposit", re.IGNORECASE)
-AMOUNT_HEADER_RE = re.compile(r"^amount$", re.IGNORECASE)
+AMOUNT_HEADER_RE = re.compile(r"^(?:txn\s+|transaction\s+)?amount\b|^amt\b", re.IGNORECASE)
+# The column that says which way an Amount went: "Dr/Cr", "Cr / Dr", "Type".
+DRCR_HEADER_RE = re.compile(r"^(?:dr\.?\s*/\s*cr\.?|cr\.?\s*/\s*dr\.?|type|txn\s+type|transaction\s+type)$", re.IGNORECASE)
+_SIDE_RE = re.compile(r"\b(dr|cr|debit|credit)\.?\s*$", re.IGNORECASE)
 
 def _try_parse_date(value: str, formats: list[str] = DATE_FORMATS) -> Optional[date_type]:
     value = value.strip()
+    value = re.sub(r"[ T]\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?$", "", value, flags=re.IGNORECASE)  # a time after the date
     for fmt in formats:
         try:
             return datetime.strptime(value, fmt).date()
@@ -54,14 +59,28 @@ def _date_format(cells: list[str]) -> list[str]:
     return DATE_FORMATS
 
 
+def _signed(cell: str) -> tuple[Optional[float], Optional[str]]:
+    """The number in "1,200.50", "₹ 1,200.50 Dr", "(500.00)" or "-500", and
+    the side written after it (dr/cr), if any."""
+    text = cell.strip()
+    side = None
+    found = _SIDE_RE.search(text)
+    if found:
+        side, text = found.group(1).lower()[:2], text[:found.start()]
+    text = re.sub(r"[₹$€£,\s]|rs\.?|inr", "", text, flags=re.IGNORECASE)
+    negative = text.startswith("(") and text.endswith(")")
+    try:
+        value = float(text.strip("()"))
+    except ValueError:
+        return None, side
+    return (-value if negative else value), side
+
+
 def _money(cell: str) -> Optional[float]:
     """A positive amount, or None for blank, "-", "0.00" or not a number:
     many banks fill the unused Debit/Credit cell with 0.00 or a dash."""
-    try:
-        value = float(cell.strip().replace(",", ""))
-    except ValueError:
-        return None
-    return value if value > 0 else None
+    value = _signed(cell)[0]
+    return abs(value) if value else None
 
 
 def _find_header(rows: list[list[str]]) -> tuple[int, dict[str, int]]:
@@ -81,6 +100,8 @@ def _find_header(rows: list[list[str]]) -> tuple[int, dict[str, int]]:
                 cols["credit"] = j
             elif "amount" not in cols and AMOUNT_HEADER_RE.search(cell):
                 cols["amount"] = j
+            elif "side" not in cols and DRCR_HEADER_RE.search(cell):
+                cols["side"] = j
         has_amount_cols = ("debit" in cols and "credit" in cols) or "amount" in cols
         if "date" in cols and "description" in cols and has_amount_cols:
             return i, cols
@@ -109,8 +130,12 @@ def read(text: str) -> ParseResult:
         date_idx = cols["date"]
         date_cell = row[date_idx] if date_idx < len(row) else ""
         parsed_date = _try_parse_date(date_cell, formats)
+        if parsed_date is None and not date_cell.strip():
+            # No date at all: the rest of a wrapped description, or a page
+            # break's blank line. Not the end of the table.
+            continue
         if parsed_date is None:
-            # First row whose date cell doesn't parse - the footer/disclaimer
+            # First row whose date cell holds something else - the footer/disclaimer
             # block has begun. Stop rather than treating trailing noise as data.
             break
 
@@ -130,13 +155,13 @@ def read(text: str) -> ParseResult:
                 amount, txn_type = credit, "Income"
         elif "amount" in cols:
             amount_idx = cols["amount"]
-            amount_raw = row[amount_idx].strip().replace(",", "") if amount_idx < len(row) else ""
-            if amount_raw:
-                try:
-                    value = float(amount_raw)
-                    amount, txn_type = abs(value), ("Income" if value >= 0 else "Expense")
-                except ValueError:
-                    pass
+            value, side = _signed(row[amount_idx]) if amount_idx < len(row) else (None, None)
+            if "side" in cols and cols["side"] < len(row):
+                written = row[cols["side"]].strip().lower()
+                side = "dr" if written.startswith(("dr", "debit", "withdraw")) else "cr" if written.startswith(("cr", "credit", "deposit")) else side
+            if value:
+                amount = abs(value)
+                txn_type = "Expense" if (side == "dr" or (side is None and value < 0)) else "Income"
 
         if amount is None or amount <= 0 or not description:
             skipped += 1

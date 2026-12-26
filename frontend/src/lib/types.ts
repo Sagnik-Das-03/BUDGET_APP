@@ -68,6 +68,8 @@ export interface Category {
   /** The built-in Transfer category: in no total, set only by Mark as transfer. */
   is_transfer: boolean;
   group_id: number | null;
+  /** Money in under it is a refund: taken off its spending, not counted as income. */
+  refunds?: boolean;
 }
 
 /** A money bucket categories belong to (Expenses, Savings, Investments, or one
@@ -509,9 +511,24 @@ export interface RecurringPayment {
   months: number;
 }
 
+/** Paid every three months or once a year: insurance, a yearly subscription. */
+export interface OccasionalPayment {
+  key: string;
+  kind: 'bill' | 'set_aside';
+  name: string;
+  category: string;
+  amount: number;
+  every: 3 | 12;
+  next_date: string;
+  status: 'paid' | 'upcoming' | 'due' | 'missing';
+  last_date: string;
+  times: number;
+}
+
 export interface RecurringList {
   items: RecurringPayment[];
-  ignored: RecurringPayment[];
+  occasional?: OccasionalPayment[];
+  ignored: { key: string; name: string; amount: number }[];
 }
 
 export interface SpendingDay {
