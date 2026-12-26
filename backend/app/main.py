@@ -18,7 +18,7 @@ from app.security import one_login
 from app.security.request_origin import CheckOrigin
 from app.security.auth import is_admin_profile_active, require_admin_profile, require_auth
 from app.core import shutdown, updater
-from app.core.config import settings
+from app.core.config import HOME_ID, settings
 from app.core import db
 from app.core.features import FEATURES, app_routes, check_routes, disabled_feature_for
 from app.core.db import init_db, session_scope
@@ -224,7 +224,8 @@ def on_shutdown() -> None:
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    """"home": which copy answers (core/config.home_id), for the installed app's launcher."""
+    return {"status": "ok", "home": HOME_ID}
 
 
 # ---------- serve the built React/Vite frontend ----------

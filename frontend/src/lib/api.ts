@@ -464,6 +464,7 @@ export const api = {
   capabilities: () => request<Pick<SyncConfig, 'read_only' | 'features'> & { can_close?: boolean }>('/api/capabilities'),
   /** Only the installed Windows app answers with a version. */
   updateStatus: () => request<UpdateStatus>('/api/update'),
+  checkForUpdate: () => request<UpdateStatus>('/api/update/check', { method: 'POST' }),
   installUpdate: () => request<{ started: boolean }>('/api/update', { method: 'POST' }),
   setSyncInterval: (seconds: number) =>
     request<{ sync_interval_seconds: number }>('/api/sync/interval', { method: 'POST', body: JSON.stringify({ seconds }) }),

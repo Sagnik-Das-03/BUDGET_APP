@@ -41,7 +41,7 @@ The app opens in your browser. Next time, open **Budget Tracker** from the Start
 
 ## If it doesn't start
 
-It says why in a small window. "Another program already uses port 8000": close that
+It says why in a small window. "Another program already uses port 8100": close that
 program, or change `APP_PORT` in `%LOCALAPPDATA%\BudgetTracker\.env`. Anything else is
 at the end of the newest `app-` file in `%LOCALAPPDATA%\BudgetTracker\data\logs`.
 

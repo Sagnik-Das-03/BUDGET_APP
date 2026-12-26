@@ -8,7 +8,7 @@ if (-not $env:GITHUB_ACTIONS) { throw 'Only on GitHub: this would touch the Budg
 
 $app = "$env:LOCALAPPDATA\Programs\Budget Tracker"
 $data = "$env:LOCALAPPDATA\BudgetTracker"
-$url = 'http://127.0.0.1:8000'
+$url = 'http://127.0.0.1:8100'  # an installed copy's own port (core/config.py)
 $startMenu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Budget Tracker.lnk"
 $withWindows = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\Budget Tracker.lnk"
 

@@ -1,6 +1,8 @@
 export interface UpdateStatus {
   current: string;
   latest: string | null;
+  /** An installed copy with update checks on: "Check for updates" shows. */
+  can_check?: boolean;
   step: 'idle' | 'downloading' | 'installing' | 'failed';
   progress: number;
   error: string | null;

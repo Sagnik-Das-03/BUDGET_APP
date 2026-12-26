@@ -29,6 +29,7 @@ def github(tmp_path, monkeypatch):
     monkeypatch.setattr(updater, "FOLDER", tmp_path / "update")
     monkeypatch.setattr(updater, "_found", None)
     monkeypatch.setattr(updater, "_look_again", 0.0)
+    monkeypatch.setattr(updater, "_last_look", -updater.CHECK_EVERY)
     monkeypatch.setattr(updater, "_state", {"step": "idle", "progress": 0.0, "error": None})
 
     def opened(url, timeout):
@@ -102,7 +103,7 @@ def test_github_is_asked_rarely_and_not_at_all_when_off(github, monkeypatch):
 
 def test_without_a_network_the_app_just_goes_on(github):
     github["release"] = None
-    assert updater.status() == {"current": "v1.59", "latest": None, "step": "idle", "progress": 0.0, "error": None}
+    assert updater.status() == {"current": "v1.59", "latest": None, "can_check": True, "step": "idle", "progress": 0.0, "error": None}
     updater.status()
     assert github["asked"] == 1
 
@@ -129,3 +130,25 @@ def test_another_device_neither_sees_nor_starts_it(github, monkeypatch):
 def test_a_downloaded_setup_file_never_goes_into_the_backups():
     from app import backup
     assert not updater.FOLDER.resolve().is_relative_to(backup.DATA.resolve())
+
+
+def test_check_for_updates_asks_now_but_not_more_than_once_a_minute(github, monkeypatch):
+    github["release"] = release(tag="v1.59")  # up to date
+    assert updater.status()["latest"] is None and github["asked"] == 1
+    github["release"] = release(tag="v2.0")  # published since
+    assert updater.status()["latest"] is None  # the next look is hours away
+    assert updater.status(now=True)["latest"] is None and github["asked"] == 1  # asked a moment ago
+    monkeypatch.setattr(updater, "_last_look", updater._last_look - updater.CHECK_NOW_GAP)  # a minute on
+    assert updater.status(now=True)["latest"] == "v2.0" and github["asked"] == 2
+
+
+def test_check_for_updates_only_on_this_computer_and_only_when_installed_and_on(github, monkeypatch):
+    class Asking:
+        def __init__(self, host):
+            self.client = type("Client", (), {"host": host})()
+    with pytest.raises(update_api.HTTPException) as refused:
+        update_api.check_now(Asking("192.168.1.20"))
+    assert refused.value.status_code == 403 and github["asked"] == 0
+    assert update_api.check_now(Asking("127.0.0.1"))["can_check"] is True
+    monkeypatch.setattr(updater.settings, "check_for_updates", False)
+    assert update_api.check_now(Asking("127.0.0.1"))["can_check"] is False

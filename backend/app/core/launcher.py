@@ -9,7 +9,7 @@ Not the keeper (keeper.py): that one starts the app again whenever it stops, so
 import ctypes
 import json
 import os
-import shutil
+import re
 import subprocess
 import sys
 import time
@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Optional
 
 from app.core import keeper
-from app.core.config import BASE_DIR, settings
+from app.core.config import BASE_DIR, HOME_ID, INSTALLED_PORT, settings
 
 BACKEND = Path(__file__).resolve().parents[2]
 URL = f"http://127.0.0.1:{settings.app_port}"
@@ -29,13 +29,23 @@ CLOSE_WITHIN = 150
 PID = BASE_DIR / "data" / ".app_pid"
 
 
-def healthy() -> bool:
-    """Is it Budget Tracker that answers there, not some other program?"""
+def who() -> str:
+    """Who answers on the port: "ours" (this installed copy), "other" (another
+    Budget Tracker, one run from the code say, with data of its own), or "".
+    The other copy is never opened, closed or updated from here."""
     try:
         with urllib.request.urlopen(f"{URL}/health", timeout=2) as answer:
-            return json.load(answer) == {"status": "ok"}
+            said = json.load(answer)
     except (OSError, ValueError):
-        return False
+        return ""
+    if not isinstance(said, dict) or said.get("status") != "ok":
+        return ""
+    return "ours" if said.get("home") == HOME_ID else "other"
+
+
+def healthy() -> bool:
+    """Is it this copy of Budget Tracker that answers there?"""
+    return who() == "ours"
 
 
 def tell(text: str) -> None:
@@ -50,7 +60,9 @@ def prepare() -> None:
     (BASE_DIR / "data").mkdir(parents=True, exist_ok=True)
     example = BACKEND / ".env.example"
     if example.exists() and not (BASE_DIR / ".env").exists():
-        shutil.copyfile(example, BASE_DIR / ".env")
+        # With this copy's own port, not the 8000 of a copy run from the code.
+        text = re.sub(r"(?m)^APP_PORT=.*$", f"APP_PORT={INSTALLED_PORT}", example.read_text(encoding="utf-8"))
+        (BASE_DIR / ".env").write_text(text, encoding="utf-8")
 
 
 def launch() -> subprocess.Popen:
@@ -68,6 +80,10 @@ def start() -> str:
     """Empty once it runs, else what to tell the person."""
     if healthy():
         return ""
+    if who() == "other":
+        return (f"Another copy of Budget Tracker is already running on port {settings.app_port}, "
+                f"with data of its own (one started from the code, say). Close that one first, "
+                f"or change APP_PORT in\n{BASE_DIR / '.env'}")
     if keeper.answering(settings.app_port):
         return (f"Another program already uses port {settings.app_port}, so Budget Tracker can't start.\n\n"
                 f"Close that program, or change APP_PORT in\n{BASE_DIR / '.env'}")
@@ -130,6 +146,8 @@ def stop() -> int:
     pid = running()
     if not pid and not keeper.answering(settings.app_port):
         return 0
+    if not pid and who() == "other":
+        return 0  # another copy's: its files aren't the ones being replaced
     if not _wait(healthy, ANSWER_WITHIN):
         if not pid:
             return 0  # another program's port, nothing of ours
