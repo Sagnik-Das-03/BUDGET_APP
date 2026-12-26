@@ -8,7 +8,8 @@ plugins {
 chaquopy {
     defaultConfig {
         version = "3.13"
-        buildPython("py", "-3.13")
+        // "py" is the Windows launcher; GitHub's Linux machines have python3.13.
+        if (System.getProperty("os.name").startsWith("Windows")) buildPython("py", "-3.13") else buildPython("python3.13")
 
         pip {
             // The REAL backend (copied here as-is by syncBackend below) runs on this host too - this is

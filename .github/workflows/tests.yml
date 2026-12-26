@@ -1,5 +1,7 @@
 # Every push and pull request: the backend's tests (on temporary databases and
-# fake Sheets, never Google) and the frontend's type check, tests and build.
+# fake Sheets, never Google), the frontend's type check, tests and build, a
+# search of the change for keys and private data, and the phone app built and
+# searched the same way (scripts/check_apk.py).
 name: tests
 on:
   push:
@@ -41,3 +43,42 @@ jobs:
         working-directory: frontend
       - run: npx tsc -b && npm test && npx vite build
         working-directory: frontend
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      # What this push or pull request adds, compared with where it started.
+      - run: python -I scripts/check_secrets.py "${{ github.event.pull_request.base.sha || github.event.before }}" HEAD
+        env:
+          PRIVATE_PATTERNS: ${{ secrets.PRIVATE_PATTERNS }}
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # version name and number come from the tags
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      # A debug build: no signing key on GitHub, so Android's own debug key.
+      - run: ./gradlew assembleDebug --no-daemon -q
+        working-directory: android
+      - run: python -I scripts/check_apk.py android/app/build/outputs/apk/debug/app-debug.apk
