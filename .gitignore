@@ -24,3 +24,4 @@ service-account*.json
 *.keystore
 signing.properties
 backend/data/.keeper_pid
+__pycache__/
