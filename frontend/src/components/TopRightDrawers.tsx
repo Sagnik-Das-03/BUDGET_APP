@@ -21,7 +21,8 @@ function NumbersToggle() {
 }
 
 export function TopRightDrawers() {
-  const { has, ai } = useCapabilities();
+  const { has, aiFor } = useCapabilities();
+  const ai = aiFor('query_parse');  // Ask
   return (
     <div className="fixed right-4 top-2.5 z-40 flex md:right-6 md:top-4 items-center gap-2">
       <NumbersToggle />

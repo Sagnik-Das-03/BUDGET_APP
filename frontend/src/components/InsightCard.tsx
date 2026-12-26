@@ -33,7 +33,7 @@ function useInsight({ range, dateBounds, label }: InsightProps) {
 
 /** Starts the explanation, from the top of the page. */
 export function InsightButton(props: InsightProps) {
-  const { ai } = useCapabilities();
+  const ai = useCapabilities().aiFor('summarize');
   if (ai === 'off') {
     return (
       <Button size="sm" variant="outline" className="gap-1.5 text-xs opacity-50" aria-disabled title={AI_OFF_NOTE}
@@ -64,7 +64,7 @@ function ReadyInsightButton(props: InsightProps) {
 /** The explanation itself, full width - rendered only once there's
  * something to show. */
 export function InsightPanel(props: InsightProps) {
-  return useCapabilities().ai === 'ready' ? <ReadyInsightPanel {...props} /> : null;
+  return useCapabilities().aiFor('summarize') === 'ready' ? <ReadyInsightPanel {...props} /> : null;
 }
 
 function ReadyInsightPanel(props: InsightProps) {

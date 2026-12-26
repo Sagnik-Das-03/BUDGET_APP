@@ -2,7 +2,9 @@
 export interface AiModel {
   key: string;
   name: string;
+  /** What it is recommended for: a hint only. */
   for: string;
+  /** The tasks it is set for on the Admin page. */
   tasks: string[];
   size: number;
   here: boolean;
@@ -16,7 +18,8 @@ export interface AiModels {
   /** The AI runtime is installed: without it, no model can run. */
   runtime: boolean;
   models: AiModel[];
-  tasks: { task: string; name: string; default: string; chosen: string | null }[];
+  /** chosen null: no model set, so the task's features are off. */
+  tasks: { task: string; name: string; recommended: string; chosen: string | null }[];
 }
 
 export interface UpdateStatus {

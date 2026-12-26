@@ -6,7 +6,7 @@ from typing import Any, Optional
 
 from app.core.config import settings
 from app.llm import models_store
-from app.llm.config import EAGER_TASKS, FALLBACK_ORDER, MODEL_FILES, model_path
+from app.llm.config import EAGER_TASKS, RECOMMENDED, model_path
 
 logger = logging.getLogger("budget_tracker.llm")
 
@@ -22,7 +22,7 @@ except Exception as exc:  # pragma: no cover - missing package, or Python < 3.10
 
 class LLMRouter:
     """Routes an AI task to whichever local model is configured for it
-    (see app/llm/config.TASK_MODEL), loading each referenced model's Engine
+    on the Admin page (app/llm/models_store.py), loading each referenced model's Engine
     once and reusing it for every request. `warm_up()` loads every configured
     model eagerly (call at app startup) so the first real request isn't the
     one that pays the multi-second model-load cost; without it, a model loads
@@ -38,25 +38,30 @@ class LLMRouter:
         self._engine_backend: dict[str, str] = {}
         self._lock = threading.Lock()
 
+    def ready(self, task: str) -> bool:
+        """The features needing this task are on: the runtime, and a model set for it."""
+        return litert_lm is not None and self.model_for(task) is not None
+
     @property
     def available(self) -> bool:
-        """The runtime, and at least one model file to run."""
-        return litert_lm is not None and any(model_path(key).exists() for key in MODEL_FILES)
+        """Any AI feature is on."""
+        return any(self.ready(task) for task in RECOMMENDED)
+
+    def reason(self, task: Optional[str] = None) -> Optional[str]:
+        if litert_lm is None:
+            return str(_IMPORT_ERROR)
+        if (self.ready(task) if task else self.available):
+            return None
+        return "No AI model is set for this yet: add one on the Admin page and choose it for this feature."
 
     @property
     def unavailable_reason(self) -> Optional[str]:
-        if litert_lm is None:
-            return str(_IMPORT_ERROR)
-        return None if self.available else "No AI model yet: add one on the Admin page."
+        return self.reason()
 
     def model_for(self, task: str) -> Optional[str]:
-        """The task's own model if its file is there, else the next one that is."""
-        wanted = models_store.task_model(task)  # the Admin page's choice, else config.TASK_MODEL
-        if not wanted:
-            return None
-        if model_path(wanted).exists():
-            return wanted
-        return next((key for key in FALLBACK_ORDER if model_path(key).exists()), None)
+        """The model set for the task on the Admin page, if its file is there."""
+        wanted = models_store.task_model(task)
+        return wanted if wanted and model_path(wanted).exists() else None
 
     def unload(self, model_key: str) -> None:
         """Before its file is removed: Windows can't delete a file in use."""
@@ -136,8 +141,8 @@ class LLMRouter:
         """Eagerly load the model for one task on demand, outside the fixed
         EAGER_TASKS set - e.g. triggered from the frontend the moment a user
         opens a chat-style page, rather than waiting for their first message."""
-        if not self.available:
-            raise RuntimeError(f"LLM features unavailable: {self.unavailable_reason}")
+        if not self.ready(task):
+            raise RuntimeError(f"LLM features unavailable: {self.reason(task)}")
         model_key = self.model_for(task)
         if not model_key:
             raise ValueError(f"No model configured for task {task!r}")
@@ -164,8 +169,8 @@ class LLMRouter:
         self, task: str, prompt: str, *, system_message: Optional[str], max_output_tokens: int,
         enable_thinking: bool, response_format=None,
     ) -> str:
-        if not self.available:
-            raise RuntimeError(f"LLM features unavailable: {self.unavailable_reason}")
+        if not self.ready(task):
+            raise RuntimeError(f"LLM features unavailable: {self.reason(task)}")
         model_key = self.model_for(task)
         if not model_key:
             raise ValueError(f"No model configured for task {task!r}")

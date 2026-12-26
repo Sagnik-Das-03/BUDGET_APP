@@ -205,7 +205,7 @@ export function Training() {
   const isAdmin = users.data?.some((u) => u.is_active && u.is_admin) ?? false;
   const profiles = users.data?.filter((u) => !u.is_admin) ?? [];
   const [chosen, setChosen] = useState('');
-  const { ai } = useCapabilities();
+  const ai = useCapabilities().aiFor('query_parse');
   if (!users.data) return null;
 
   return (

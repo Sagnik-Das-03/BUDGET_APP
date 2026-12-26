@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 const gb = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(bytes < 1024 ** 3 ? 2 : 1)} GB`;
-const USUAL = '__usual__';
+const OFF = '__off__';
 
 /** On the Admin page: the local AI's models, for the whole app (backend/app/llm/models_store.py).
  *  Download one from Hugging Face, or upload a copy you have, then say which does what. */
@@ -40,6 +40,7 @@ export function AiModelsCard() {
   if (!data) return null;
   const here = data.models.filter((m) => m.here);
   const name = (key: string) => data.models.find((m) => m.key === key)?.name ?? key;
+  const taskName = (task: string) => data.tasks.find((t) => t.task === task)?.name ?? task;
   const failed = download.error ?? remove.error ?? choose.error ?? upload.error;
 
   return (
@@ -49,7 +50,8 @@ export function AiModelsCard() {
         <CardDescription>
           The local AI runs these on this computer, for every account and profile. Each is a one-time download
           from Hugging Face, or upload a copy you already have (from another computer, or a copy of the app run
-          from the code: <code>backend\models</code>). Until one is here, the AI parts of the app stay off.
+          from the code: <code>backend\models</code>). Then choose below which features use it: a feature with
+          no model stays off.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -68,6 +70,13 @@ export function AiModelsCard() {
                     {m.name} <span className="font-normal text-muted-foreground">{gb(m.size)}</span>
                   </div>
                   <div className="text-xs text-muted-foreground">{m.for}</div>
+                  {m.here && (
+                    <div className="text-xs">
+                      {m.tasks.length
+                        ? <>In use: {m.tasks.map(taskName).join(', ')}</>
+                        : <span className="text-amber-700 dark:text-amber-400">Not used yet: choose it for a feature below.</span>}
+                    </div>
+                  )}
                   {m.error && !busy && <div className="text-xs text-destructive">{m.error}</div>}
                 </div>
                 {busy ? (
@@ -107,30 +116,38 @@ export function AiModelsCard() {
         {failed && <p className="text-sm text-destructive">{(failed as Error).message}</p>}
 
         <div>
-          <h3 className="mb-1 text-sm font-semibold">Which model does what</h3>
-          {here.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Add a model above to choose.</p>
-          ) : (
-            <ul className="divide-y rounded-md border">
-              {data.tasks.map((t) => (
+          <h3 className="text-sm font-semibold">Which model does what</h3>
+          <p className="mb-2 text-xs text-muted-foreground">
+            {here.length === 0 ? 'Add a model above, then choose it here.' : 'Only the models added above are listed. A feature set to Off stays off.'}
+          </p>
+          <ul className="divide-y rounded-md border">
+            {data.tasks.map((t) => {
+              const recommendedHere = here.some((m) => m.key === t.recommended);
+              return (
                 <li key={t.task} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm">
-                  <span>{t.name}</span>
+                  <div>
+                    <div>{t.name}</div>
+                    <div className="text-xs text-muted-foreground">
+                      Recommended: {name(t.recommended)}{recommendedHere ? '' : ' (not added yet)'}
+                    </div>
+                  </div>
                   <Select
-                    value={t.chosen && here.some((m) => m.key === t.chosen) ? t.chosen : USUAL}
-                    onValueChange={(v) => choose.mutate({ task: t.task, model: v === USUAL ? null : v })}
+                    value={t.chosen && here.some((m) => m.key === t.chosen) ? t.chosen : OFF}
+                    disabled={here.length === 0}
+                    onValueChange={(v) => choose.mutate({ task: t.task, model: v === OFF ? null : v })}
                   >
                     <SelectTrigger className="h-8 w-56 text-xs" aria-label={`Model for ${t.name}`}><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value={USUAL}>
-                        Usual: {name(t.default)}{here.some((m) => m.key === t.default) ? '' : ' (not here, the next one does it)'}
-                      </SelectItem>
-                      {here.filter((m) => m.key !== t.default).map((m) => <SelectItem key={m.key} value={m.key}>{m.name}</SelectItem>)}
+                      <SelectItem value={OFF}>Off</SelectItem>
+                      {here.map((m) => (
+                        <SelectItem key={m.key} value={m.key}>{m.name}{m.key === t.recommended ? ' (recommended)' : ''}</SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </li>
-              ))}
-            </ul>
-          )}
+              );
+            })}
+          </ul>
         </div>
       </CardContent>
     </Card>

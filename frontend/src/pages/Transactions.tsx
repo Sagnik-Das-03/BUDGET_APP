@@ -41,7 +41,8 @@ import { AI_OFF_NOTE, useCapabilities } from '@/lib/useCapabilities';
 
 
 export function Transactions() {
-  const { readOnly, has, ai } = useCapabilities();
+  const { readOnly, has, aiFor } = useCapabilities();
+  const ai = aiFor('query_parse');  // AI search and Quick add
   const queryClient = useQueryClient();
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
   // Defaults to the current month (not all-time) - with potentially years of
@@ -680,7 +681,7 @@ const saveView = useMutation({
       {!readOnly && showAddForm && (
         <Card className="mb-4 gap-0 py-0">
           {ai === 'off' && (
-            <p className="border-b px-6 py-2.5 text-xs text-muted-foreground">Typing it in a sentence (Quick add) needs AI. {AI_OFF_NOTE}</p>
+            <p className="border-b px-6 py-2.5 text-xs text-muted-foreground">Typing it in a sentence (Quick add): {AI_OFF_NOTE}</p>
           )}
           {ai === 'ready' && (
             <div className="flex flex-wrap items-center gap-2 border-b px-6 py-3">

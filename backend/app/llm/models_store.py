@@ -17,7 +17,7 @@ from typing import Iterator, Optional
 from urllib.parse import urlsplit
 
 from app.core.config import BASE_DIR
-from app.llm.config import MODEL_DISPLAY_NAMES, MODEL_FILES, MODEL_SOURCES, TASK_MODEL, model_path
+from app.llm.config import MODEL_DISPLAY_NAMES, MODEL_FILES, MODEL_SOURCES, RECOMMENDED, model_path
 
 logger = logging.getLogger("budget_tracker.models")
 
@@ -25,14 +25,13 @@ CHUNK = 1024 * 1024
 SPARE = 1024 ** 3  # kept free on the drive besides the model, for its caches and the rest
 
 
-# Which model does which task, when the admin picked one (else config.TASK_MODEL).
+# Which model does which task: only what the admin set. A task with none is off.
 CHOICES = BASE_DIR / "data" / "ai_tasks.json"
 TASK_NAMES = {
     "autocomplete": "Suggestions while you type",
     "categorize": "Choosing categories",
-    "quick_add": "Quick add",
-    "query_parse": "Ask and AI search",
-    "summarize": "Monthly summary",
+    "query_parse": "Ask, AI search, Quick add and AI training",
+    "summarize": "Ask's answers and AI Explain",
 }
 
 
@@ -67,7 +66,7 @@ def listing() -> list[dict]:
         busy = _busy.get(key) or {}
         out.append({
             "key": key, "name": MODEL_DISPLAY_NAMES.get(key, key), "for": s["for"],
-            "tasks": sorted(t for t, k in TASK_MODEL.items() if k == key),
+            "tasks": sorted(t for t, k in _chosen().items() if k == key),  # what it is set for
             "size": s["size"], "here": path.exists(), "file": MODEL_FILES[key],
             "busy": busy.get("how"), "done": busy.get("done", 0), "error": busy.get("error"),
         })
@@ -192,6 +191,7 @@ def remove(key: str, unload) -> None:
     for file in path.parent.glob(f"{path.name}*"):
         file.unlink()
     _busy.pop(key, None)
+    _save({task: k for task, k in _chosen().items() if k != key})  # its features go off
 
 
 def _chosen() -> dict[str, str]:
@@ -199,32 +199,38 @@ def _chosen() -> dict[str, str]:
         saved = json.loads(CHOICES.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    return {task: key for task, key in saved.items() if task in TASK_MODEL and key in MODEL_FILES} \
+    return {task: key for task, key in saved.items() if task in RECOMMENDED and key in MODEL_FILES} \
         if isinstance(saved, dict) else {}
 
 
 def task_model(task: str) -> Optional[str]:
-    """The model picked for this task on the Admin page, else the usual one."""
-    return _chosen().get(task) or TASK_MODEL.get(task)
+    """The model set for this task on the Admin page; None: its features are off."""
+    return _chosen().get(task)
 
 
 def tasks() -> list[dict]:
     chosen = _chosen()
-    return [{"task": task, "name": TASK_NAMES.get(task, task), "default": TASK_MODEL[task],
-             "chosen": chosen.get(task)} for task in TASK_MODEL]
+    return [{"task": task, "name": TASK_NAMES.get(task, task), "recommended": RECOMMENDED[task],
+             "chosen": chosen.get(task)} for task in RECOMMENDED]
 
 
 def choose(task: str, key: Optional[str]) -> None:
-    """`key` None: back to the usual model."""
-    if task not in TASK_MODEL:
+    """`key` None: no model, so the task's features are off."""
+    if task not in RECOMMENDED:
         raise ModelError("The app has no such task.")
     if key is not None and key not in MODEL_FILES:
         raise ModelError("The app doesn't know that model.")
+    if key is not None and not model_path(key).exists():
+        raise ModelError("Add that model first: download or upload it.")
     chosen = _chosen()
-    if key is None or key == TASK_MODEL[task]:
+    if key is None:
         chosen.pop(task, None)
     else:
         chosen[task] = key
+    _save(chosen)
+
+
+def _save(chosen: dict[str, str]) -> None:
     CHOICES.parent.mkdir(parents=True, exist_ok=True)
     tmp = CHOICES.with_suffix(".tmp")
     tmp.write_text(json.dumps(chosen, indent=1), encoding="utf-8")

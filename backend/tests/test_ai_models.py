@@ -57,8 +57,9 @@ def here(key):
 
 
 def test_the_three_models_the_app_uses_are_offered_and_no_other():
-    used = set(config.TASK_MODEL.values())
+    used = set(config.RECOMMENDED.values())
     assert set(config.MODEL_SOURCES) == set(config.MODEL_FILES) == used
+    assert "quick_add" not in config.RECOMMENDED  # Quick add asks query_parse's model
     assert "deepseek_r1" not in config.MODEL_FILES
     for key in used:  # pinned to a fixed version, over https
         url = models_store.download_url(key)
@@ -123,30 +124,45 @@ def test_removing_unloads_it_first_and_takes_its_caches(store):
     assert unloaded == ["smol_lm2"] and not list(path.parent.iterdir())
 
 
-def test_the_ai_is_on_only_with_a_model_and_tasks_fall_back_to_one_that_is_here(store, monkeypatch):
+def test_a_model_does_nothing_until_it_is_set_for_a_task(store, monkeypatch):
     monkeypatch.setattr(router_module, "litert_lm", object())  # the runtime, as if installed
     r = LLMRouter()
-    assert not r.available and "Admin page" in r.unavailable_reason
-    path = config.model_path("qwen3_0_6b")
-    path.parent.mkdir(parents=True)
-    path.write_bytes(FILE)
-    assert r.available
-    assert r.model_for("categorize") == "qwen3_0_6b"  # its own
-    assert r.model_for("quick_add") == "qwen3_0_6b"  # qwen3_4b isn't here: the next one
+    for key in config.MODEL_FILES:  # every model here, none set: no built-in mapping
+        config.model_path(key).parent.mkdir(parents=True, exist_ok=True)
+        config.model_path(key).write_bytes(FILE)
+    assert not r.available and all(not r.ready(t) for t in config.RECOMMENDED)
+    assert "Admin page" in r.reason("summarize")
+    models_store.choose("categorize", "smol_lm2")  # not the recommended one: the admin's call
+    assert r.ready("categorize") and r.model_for("categorize") == "smol_lm2"
+    assert r.available and not r.ready("summarize")  # the others stay off
 
 
-def test_the_admin_says_which_model_does_what(store, monkeypatch):
+def test_choosing_needs_the_model_here_and_off_turns_the_feature_off(store, monkeypatch):
+    monkeypatch.setattr(router_module, "litert_lm", object())
+    with pytest.raises(models_store.ModelError, match="Add that model first"):
+        models_store.choose("summarize", "qwen3_4b")
+    config.model_path("qwen3_4b").parent.mkdir(parents=True)
+    config.model_path("qwen3_4b").write_bytes(FILE)
+    models_store.choose("summarize", "qwen3_4b")
+    assert next(t for t in models_store.tasks() if t["task"] == "summarize") == {
+        "task": "summarize", "name": models_store.TASK_NAMES["summarize"], "recommended": "qwen3_4b", "chosen": "qwen3_4b"}
+    models_store.choose("summarize", None)
+    assert not LLMRouter().ready("summarize")
+    with pytest.raises(models_store.ModelError):
+        models_store.choose("summarize", "deepseek_r1")
+
+
+def test_removing_a_model_turns_off_the_features_it_was_set_for(store, monkeypatch):
     monkeypatch.setattr(router_module, "litert_lm", object())
     for key in ("qwen3_0_6b", "smol_lm2"):
         config.model_path(key).parent.mkdir(parents=True)
         config.model_path(key).write_bytes(FILE)
-    models_store.choose("categorize", "smol_lm2")
-    assert LLMRouter().model_for("categorize") == "smol_lm2"
-    assert next(t for t in models_store.tasks() if t["task"] == "categorize")["chosen"] == "smol_lm2"
-    models_store.choose("categorize", None)  # back to the usual
-    assert LLMRouter().model_for("categorize") == "qwen3_0_6b"
-    with pytest.raises(models_store.ModelError):
-        models_store.choose("categorize", "deepseek_r1")
+    models_store.choose("categorize", "qwen3_0_6b")
+    models_store.choose("query_parse", "qwen3_0_6b")
+    models_store.choose("autocomplete", "smol_lm2")
+    models_store.remove("qwen3_0_6b", lambda key: None)
+    assert models_store._chosen() == {"autocomplete": "smol_lm2"}
+    assert not LLMRouter().ready("categorize") and LLMRouter().ready("autocomplete")
 
 
 def test_only_the_admin_profile_on_this_computer_manages_models(store, monkeypatch):

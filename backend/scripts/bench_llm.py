@@ -2,7 +2,7 @@
 small hand-labeled test set, per task - every AI task the app has (see TASKS
 below: categorize, autocomplete, quick_add, query_parse,
 summarize) - so swapping which model handles a task (see MODEL_FILES/
-TASK_MODEL) can be backed by a real accuracy/latency comparison instead of a
+RECOMMENDED) can be backed by a real accuracy/latency comparison instead of a
 handful of manual spot-checks.
 
 Not part of the pytest suite: it needs the real multi-gigabyte .litertlm
@@ -27,8 +27,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.core.config import settings  # noqa: E402
-from app.llm.config import MODEL_DISPLAY_NAMES, MODEL_FILES, TASK_MODEL  # noqa: E402
-from app.llm.router import llm_router  # noqa: E402
+from app.llm import models_store  # noqa: E402
+from app.llm.config import MODEL_DISPLAY_NAMES, MODEL_FILES  # noqa: E402
+from app.llm.router import litert_lm, llm_router  # noqa: E402
+
+# Which model each task uses in this run, not the Admin page's choices.
+TASK_MODEL: dict[str, str] = {}
+models_store.task_model = TASK_MODEL.get
 
 # Mirrors app/repositories/categories.py's DEFAULT_CATEGORIES names - kept as
 # a plain list here (rather than importing and hitting a real database) since
@@ -488,8 +493,8 @@ def main() -> None:
         if name not in TASKS:
             parser.error(f"Unknown task {name!r} - choices are {list(TASKS)}")
 
-    if not llm_router.available:
-        print(f"LLM features unavailable: {llm_router.unavailable_reason}")
+    if litert_lm is None:
+        print(f"LLM features unavailable: {llm_router.reason()}")
         return
 
     if args.backend:

@@ -21,19 +21,19 @@ MODEL_DISPLAY_NAMES = {
     "smol_lm2": "SmolLM2"
 }
 
-# Router config: which model handles which AI task. query_parse (chat query
-# understanding) and summarize (monthly recap) both route to the bigger 4B
-# model - in testing, the tiny 0.6B model was unreliable at multi-field
-# extraction (category/range/aggregation) even with constrained decoding and
-# a well-specified prompt; the two per-keystroke tasks (autocomplete,
-# categorize) each stay on a small model since latency matters more there
-# than for a deliberate, occasional chat question or recap.
-TASK_MODEL = {
+# The AI tasks, and the model RECOMMENDED for each. Only a hint on the Admin
+# page: a task uses the model the admin sets for it there (models_store.py),
+# and with none set, the features needing it are off. query_parse (Ask, AI
+# search, Quick add and AI training) and summarize (Ask's answers and AI
+# Explain) suit the bigger 4B model - in testing, the tiny 0.6B model was
+# unreliable at multi-field extraction even with constrained decoding; the
+# two per-keystroke tasks (autocomplete, categorize) suit a small model, since
+# latency matters more there.
+RECOMMENDED = {
     "autocomplete": "smol_lm2",
     "categorize": "qwen3_0_6b",
     "query_parse": "qwen3_4b",
     "summarize": "qwen3_4b",
-    "quick_add": "qwen3_4b",
 }
 
 # Tasks whose model gets loaded eagerly at startup (see LLMRouter.warm_up) -
@@ -51,25 +51,21 @@ MODEL_SOURCES = {
     "smol_lm2": {
         "repo": "litert-community/SmolLM2-360M-Instruct", "revision": "327625a06971d1333da38549f7680e30ced80a6e",
         "size": 373_719_040, "sha256": "8e2834da211b439751af968ed650febdde5a8cb8d88bc6c1a3059f049caa5c2e",
-        "also": [], "for": "Suggestions while you type",
+        "also": [], "for": "Recommended for suggestions while you type",
     },
     "qwen3_0_6b": {
         "repo": "litert-community/Qwen3-0.6B", "revision": "8d42ab5f1db14cad987fac57aeb17d070f9e180d",
         "size": 613_722_264, "sha256": "c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108",
-        "also": ["555579ff2f4fd13379abe69c1c3ab5200f7338bc92471557f1d6614a6e5ab0b4"], "for": "Choosing categories",
+        "also": ["555579ff2f4fd13379abe69c1c3ab5200f7338bc92471557f1d6614a6e5ab0b4"],
+        "for": "Recommended for choosing categories",
     },
     "qwen3_4b": {
         "repo": "litert-community/Qwen3-4B", "revision": "69b011704fdc6859cee4413087e4b6487537afbc",
         "size": 2_272_935_936, "sha256": "4877b236f09c0b519958612afeb3c6fc6575c7ce56080d0d3a5406150e0ff9ce",
         "also": ["f0794bc77efeaaf4f7af815f04c483b19b8f2ae4a102cef1b7b760a25848a18e"],
-        "for": "Ask, Quick add, AI search and the monthly summary",
+        "for": "Recommended for Ask, AI search, Quick add, AI training and AI Explain",
     },
 }
-
-# With a task's own model missing, the next of these that is there does it
-# (a smaller one is slower to get right, but better than nothing).
-FALLBACK_ORDER = ["qwen3_4b", "qwen3_0_6b", "smol_lm2"]
-
 
 def model_path(model_key: str) -> Path:
     return settings.lite_llm_dir / model_key / MODEL_FILES[model_key]
