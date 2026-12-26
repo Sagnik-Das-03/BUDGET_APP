@@ -13,10 +13,10 @@ import shutil
 import subprocess
 import sys
 import time
-import urllib.error
 import urllib.request
 import webbrowser
 from pathlib import Path
+from typing import Optional
 
 from app.core import keeper
 from app.core.config import BASE_DIR, settings
@@ -24,6 +24,9 @@ from app.core.config import BASE_DIR, settings
 BACKEND = Path(__file__).resolve().parents[2]
 URL = f"http://127.0.0.1:{settings.app_port}"
 START_WITHIN = 90  # seconds: the first start on a slow disk takes a while
+ANSWER_WITHIN = 20
+CLOSE_WITHIN = 150
+PID = BASE_DIR / "data" / ".app_pid"
 
 
 def healthy() -> bool:
@@ -55,8 +58,10 @@ def launch() -> subprocess.Popen:
     log = keeper.log_file("app")
     log.parent.mkdir(parents=True, exist_ok=True)
     with open(log, "ab") as out:
-        return subprocess.Popen([keeper.console_python(), "-m", "app"], cwd=BACKEND, stdin=subprocess.DEVNULL,
+        child = subprocess.Popen([keeper.console_python(), "-m", "app"], cwd=BACKEND, stdin=subprocess.DEVNULL,
                                 stdout=out, stderr=subprocess.STDOUT, creationflags=keeper.NO_WINDOW)
+    PID.write_text(str(child.pid))
+    return child
 
 
 def start() -> str:
@@ -78,21 +83,75 @@ def start() -> str:
     return f"Budget Tracker didn't start. What went wrong is at the end of\n{keeper.log_file('app')}"
 
 
-def stop() -> int:
-    """As "Sync and close" does, so unsent changes go out first."""
-    if not healthy():
-        return 0
+def _process(pid: int, end: bool = False) -> bool:
+    """Is this process still our app (and not another one that got its number
+    later)? `end` ends it."""
+    if os.name != "nt":
+        return keeper._alive(pid)
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.restype = ctypes.c_void_p
+    handle = kernel.OpenProcess(0x1000 | 0x100000 | (1 if end else 0), False, pid)  # query, wait, terminate
+    if not handle:
+        return False
+    handle = ctypes.c_void_p(handle)
     try:
-        urllib.request.urlopen(urllib.request.Request(f"{URL}/api/sync/close", method="POST"), timeout=10).close()
-    except (OSError, urllib.error.URLError):
-        return 1
-    end = time.monotonic() + 60
-    while time.monotonic() < end:
-        if not keeper.answering(settings.app_port):
-            time.sleep(1)  # the port closes a moment before the program ends
-            return 0
+        name, size = ctypes.create_unicode_buffer(1024), ctypes.c_ulong(1024)
+        if not kernel.QueryFullProcessImageNameW(handle, 0, name, ctypes.byref(size)) \
+                or os.path.normcase(name.value) != os.path.normcase(keeper.console_python()):
+            return False
+        if end:
+            kernel.TerminateProcess(handle, 1)
+        return kernel.WaitForSingleObject(handle, 0) != 0  # 0: it has ended
+    finally:
+        kernel.CloseHandle(handle)
+
+
+def running() -> Optional[int]:
+    try:
+        pid = int(PID.read_text())
+    except (OSError, ValueError):
+        return None
+    return pid if _process(pid) else None
+
+
+def _wait(until, seconds: float) -> bool:
+    end = time.monotonic() + seconds
+    while not until():
+        if time.monotonic() > end:
+            return False
         time.sleep(0.3)
-    return 1
+    return True
+
+
+def stop() -> int:
+    """As "Sync and close" does, so unsent changes go out first. 0 only once the
+    program itself has ended: until then the setup can't replace its files, and
+    a busy computer may take a while to answer, so one silence means nothing."""
+    pid = running()
+    if not pid and not keeper.answering(settings.app_port):
+        return 0
+    if not _wait(healthy, ANSWER_WITHIN):
+        if not pid:
+            return 0  # another program's port, nothing of ours
+        keeper.note("asked to close, but the app doesn't answer")
+    else:
+        keeper.note("asked to close")
+        try:
+            urllib.request.urlopen(urllib.request.Request(f"{URL}/api/sync/close", method="POST"), timeout=30).close()
+        except OSError as e:
+            keeper.note(f"it didn't take the request to close: {e}")
+            if not pid:
+                return 1
+        # A sync already running gets up to two minutes (sync/profiles.py).
+        if _wait(lambda: not (running() if pid else keeper.answering(settings.app_port)), CLOSE_WITHIN):
+            keeper.note("closed")
+            return 0
+        if not pid:
+            return 1
+    # Stuck. What it saved is safe, and what it hadn't sent goes out next time.
+    _process(pid, end=True)
+    keeper.note("it didn't close by itself: ended")
+    return 0 if _wait(lambda: not running(), 10) else 1
 
 
 def main(command: str = "open") -> int:

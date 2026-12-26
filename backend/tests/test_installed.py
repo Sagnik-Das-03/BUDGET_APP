@@ -56,6 +56,7 @@ def test_another_program_on_the_port_is_named_not_opened(other_program, monkeypa
     assert launcher.main() == 1
     assert "already uses port" in told[0] and not opened
     assert launcher.main("start") == 1 and len(told) == 1  # with Windows: no box
+    monkeypatch.setattr(launcher, "ANSWER_WITHIN", 0.5)
     assert launcher.main("stop") == 0  # nothing of ours to stop
 
 
@@ -78,6 +79,49 @@ def test_it_starts_opens_and_closes_for_good(tmp_path):
     assert not answers(port)
     assert not wait_for(lambda: answers(port), 7)  # and nothing brings it back
     assert (tmp_path / ".env").read_text() == "SYNC_INTERVAL_SECONDS=50\n"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="the installed app is Windows only")
+def test_closing_waits_for_a_slow_app_and_for_its_process_to_end(tmp_path, monkeypatch):
+    """A busy computer once answered too late: the setup took that for "not
+    running" and then found its files in use."""
+    app = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    pid_file = tmp_path / ".app_pid"
+    pid_file.write_text(str(app.pid))
+    answers = iter([False, False, True])
+    monkeypatch.setattr(launcher, "PID", pid_file)
+    monkeypatch.setattr(launcher.keeper, "console_python", lambda: sys.executable)
+    monkeypatch.setattr(launcher.keeper, "note", lambda text: None)
+    monkeypatch.setattr(launcher, "healthy", lambda: next(answers))
+    asked = []
+
+    class Answer:
+        def close(self):
+            threading.Timer(1, app.terminate).start()  # it needs a moment after saying yes
+    monkeypatch.setattr(launcher.urllib.request, "urlopen", lambda request, timeout: asked.append(request.full_url) or Answer())
+    try:
+        assert launcher.stop() == 0
+        assert asked and asked[0].endswith("/api/sync/close") and app.poll() is not None
+    finally:
+        app.kill()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="the installed app is Windows only")
+def test_a_stuck_app_is_ended_but_never_another_program(tmp_path, monkeypatch):
+    app = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    monkeypatch.setattr(launcher, "PID", tmp_path / ".app_pid")
+    launcher.PID.write_text(str(app.pid))
+    monkeypatch.setattr(launcher, "ANSWER_WITHIN", 0.5)
+    monkeypatch.setattr(launcher.keeper, "note", lambda text: None)
+    monkeypatch.setattr(launcher.keeper, "answering", lambda port: False)
+    monkeypatch.setattr(launcher, "healthy", lambda: False)
+    try:
+        monkeypatch.setattr(launcher.keeper, "console_python", lambda: r"C:\other\python.exe")
+        assert launcher.stop() == 0 and app.poll() is None  # the number belongs to something else now
+        monkeypatch.setattr(launcher.keeper, "console_python", lambda: sys.executable)
+        assert launcher.stop() == 0 and app.wait(5) is not None
+    finally:
+        app.kill()
 
 
 def installer_build():

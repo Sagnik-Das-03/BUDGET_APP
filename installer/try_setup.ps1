@@ -16,7 +16,7 @@ function Check($what, $ok) { if (-not $ok) { throw "FAILED: $what" }; "ok  $what
 function Answers { try { (Invoke-RestMethod "$url/health" -TimeoutSec 3).status -eq 'ok' } catch { $false } }
 function Install($tasks) {
   $p = Start-Process $Setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', "/TASKS=$tasks", "/LOG=$env:RUNNER_TEMP\setup.log" -Wait -PassThru
-  if ($p.ExitCode) { Get-Content "$env:RUNNER_TEMP\setup.log" -Tail 40; throw "Setup ended with $($p.ExitCode)" }
+  if ($p.ExitCode) { Get-Content "$env:RUNNER_TEMP\setup.log" -Tail 40; Get-Content "$data\data\logs\keeper-*.log" -Tail 10; throw "Setup ended with $($p.ExitCode)" }
 }
 # Through the shortcut itself, so its paths are tried too.
 function Open($shortcut) {
@@ -47,6 +47,9 @@ $before = (Invoke-RestMethod "$url/api/transactions?limit=1" -WebSession $script
 Check 'the made-up transactions are there' ($before -match 'TXN-')
 Check 'the data is outside the program' ((Get-ChildItem "$data\data\*.db").Count -ge 2)
 
+foreach ($i in 1..8) {  # keep it busy, as a slow computer would be
+  Start-Job { foreach ($n in 1..40) { try { Invoke-RestMethod "$using:url/api/users/stats" -TimeoutSec 20 | Out-Null } catch { } } } | Out-Null
+}
 Install ''   # an update, while it runs
 Check 'the update closed the running app' (-not (Answers))
 Open $startMenu
