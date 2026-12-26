@@ -63,3 +63,36 @@ def test_only_the_demo_account_logged_in_as_demo_is_shown():
     for accounts, me in ((["demo", "someone"], "demo"), (["demo"], None), (["demo"], "admin"), ([], "demo")):
         with pytest.raises(shots.Refused):
             shots.check_only_demo(accounts, me)
+
+
+def test_only_demo_and_its_two_profiles_may_be_open():
+    shots.check_only_demo(["demo"], "demo", "Household")
+    shots.check_only_demo(["demo"], "demo", "admin")
+    for profile in ("Personal", None):
+        with pytest.raises(shots.Refused):
+            shots.check_only_demo(["demo"], "demo", profile)
+
+
+def test_a_change_shows_on_the_pages_it_touches():
+    assert shots.pages_for(["frontend/src/pages/Admin.tsx"]) == ["admin"]
+    assert shots.pages_for(["frontend/src/pages/Dashboard.tsx", "frontend/src/pages/Training.tsx"]) == ["dashboard", "training"]
+    assert shots.pages_for(["frontend/src/pages/Login.tsx"]) == []  # no picture of it
+    assert shots.pages_for(["backend/app/main.py", "docs/install.md"]) == []
+
+
+def test_a_component_shows_on_the_pages_that_use_it(tmp_path):
+    pages = tmp_path / "frontend/src/pages"
+    pages.mkdir(parents=True)
+    for _, _, f in shots.PAGES.values():
+        (pages / f).write_text("import x from '../lib/api';\n", encoding="utf-8")
+    (pages / "Admin.tsx").write_text("import { BackupCard } from '../components/BackupCard';\n", encoding="utf-8")
+    assert shots.pages_for(["frontend/src/components/BackupCard.tsx"], tmp_path) == ["admin"]
+    # Used by no page directly (inside another component): every page, never fewer.
+    assert shots.pages_for(["frontend/src/components/Nobody.tsx"], tmp_path) == list(shots.PAGES)
+
+
+def test_shared_code_and_the_script_itself_show_on_every_page():
+    for path in ("frontend/src/lib/api.ts", "frontend/src/index.css", "frontend/package.json",
+                 "frontend/src/components/ui/button.tsx", "scripts/screenshots.py",
+                 ".github/workflows/pr-screenshots.yml"):
+        assert shots.pages_for([path]) == list(shots.PAGES), path
