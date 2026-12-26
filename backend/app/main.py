@@ -17,6 +17,7 @@ from app.api import (
 from app.security import one_login
 from app.security.request_origin import CheckOrigin
 from app.security.auth import is_admin_profile_active, require_admin_profile, require_auth
+from app.core import shutdown
 from app.core.config import settings
 from app.core import db
 from app.core.features import FEATURES, app_routes, check_routes, disabled_feature_for
@@ -93,8 +94,9 @@ class OneLogin:
             # open here works in that one, like another device.
             profile = one_login.tab_profile()
             if not profile or profile == registry.stored_active():
-                return await self.inner(scope, receive, send)
-            db.request_db.set(registry.get_db_file(profile) or "")
+                profile = registry.stored_active()
+            else:
+                db.request_db.set(registry.get_db_file(profile) or "")
         else:
             if not one_login.allowed(request.method, request.url.path, request.cookies):
                 return await JSONResponse({"detail": "Log in first."}, status_code=401)(scope, receive, send)
@@ -110,11 +112,13 @@ class OneLogin:
             await send(message)
 
         await self.inner(scope, receive, watch)
-        # What another device changed goes to its profile's Sheet too: only the
-        # profile open here syncs by itself.
-        if profile and request.method not in ("GET", "HEAD") and 200 <= done.get("status", 500) < 300 \
-                and profile != registry.stored_active():
-            profile_sync.sync_soon([profile])
+        if profile and 200 <= done.get("status", 500) < 300 and scheduler.changes_sheet(request.method, request.url.path):
+            if profile == registry.stored_active():
+                scheduler.sync_after_change()  # in about 30 s, not at the next interval
+            else:
+                # What another device or tab changed goes to its profile's
+                # Sheet too: only the profile open here syncs by itself.
+                profile_sync.sync_soon([profile])
 
 
 app.add_middleware(OneLogin)
@@ -133,9 +137,12 @@ def _no_profile(request: Request, exc: db.NoProfile):
 
 
 @app.get("/api/capabilities")
-def capabilities():
-    """What the login screen may know before anyone has logged in."""
-    return {"read_only": settings.read_only_mode, "features": FEATURES}
+def capabilities(request: Request):
+    """What the login screen may know before anyone has logged in. can_close:
+    "Sync and close" works here (this computer, and a server that can stop)."""
+    here = one_login.trusted(request.client.host if request.client else None)
+    return {"read_only": settings.read_only_mode, "features": FEATURES,
+            "can_close": not settings.read_only_mode and here and shutdown.available()}
 
 
 _auth = [Depends(require_auth)]
@@ -198,6 +205,7 @@ def on_startup() -> None:
     if not settings.read_only_mode:
         scheduler.start(others=profile_sync.sync_others)
         profile_sync.sync_soon()  # only if the last run left something unsent
+        profile_sync.sync_waiting_at_start()  # other profiles' unsent changes, after the open one
         backup.start()  # today's copy on the backup drive, if it isn't there yet
     if FEATURES["ai"]:
         llm_router.warm_up()
@@ -206,7 +214,7 @@ def on_startup() -> None:
 @app.on_event("shutdown")
 def on_shutdown() -> None:
     if not settings.read_only_mode:
-        scheduler.run_once()  # final sync before shutting down
+        profile_sync.sync_before_closing()  # every profile's unsent changes, report tabs at the next start
         scheduler.stop()
         backup.stop()
     llm_router.shutdown()

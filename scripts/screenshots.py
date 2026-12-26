@@ -4,7 +4,7 @@ throwaway copy with made-up data, never from the app you use.
     python scripts/screenshots.py <out folder> [page ...]
 
 Needs Playwright (pip install playwright) and Chrome. Pages: dashboard,
-transactions, recurring, import, settings (all of them if none are named).
+transactions, recurring, import, settings, account (all of them if none are named).
 
 The guards are code, not good intentions (tests/test_screenshots_guard.py):
 - the data folder is a NEW empty folder this script makes in the system's
@@ -40,7 +40,7 @@ PORT = 8765
 ACCOUNT = "demo"
 PROFILE = "Household"
 PAGES = {"dashboard": "/", "transactions": "/transactions", "recurring": "/recurring",
-         "import": "/import", "settings": "/settings"}
+         "import": "/import", "settings": "/settings", "account": "/account"}
 LEFT_OUT = ("GOOGLE", "SHEET", "SPREADSHEET", "BUDGET_TRACKER_HOME", "APP_PORT", "AUTH_")
 
 
@@ -139,6 +139,9 @@ def run(out: Path, pages: list[str], server_python: Path) -> list[Path]:
             browser = p.chromium.launch(channel="chrome", headless=True)
             context = browser.new_context(viewport={"width": 1400, "height": 900}, device_scale_factor=1, color_scheme="light")
             page = context.new_page()
+            # Errors in the page (a script or style the browser refused, say) are printed.
+            page.on("console", lambda m: m.type == "error" and print(f"page error: {m.text}", file=sys.stderr))
+            page.on("pageerror", lambda e: print(f"page error: {e}", file=sys.stderr))
             # The browser's own login cookie and profile, in this fresh browser only.
             context.request.post(f"{api.base}/api/account/login", data={"username": ACCOUNT, "password": password})
             context.request.post(f"{api.base}/api/users/{PROFILE}/activate", data={})
@@ -150,7 +153,7 @@ def run(out: Path, pages: list[str], server_python: Path) -> list[Path]:
                 page.goto(api.base + PAGES[name], wait_until="networkidle")
                 page.wait_for_timeout(1500)  # charts animate in
                 path = out / f"{name}.png"
-                page.screenshot(path=str(path), full_page=False)
+                page.screenshot(path=str(path), full_page=name == "account")  # its Sync card is lower down
                 saved.append(path)
             browser.close()
     finally:

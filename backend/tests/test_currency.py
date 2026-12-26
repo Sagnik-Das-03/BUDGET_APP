@@ -6,7 +6,7 @@ from fastapi import HTTPException
 
 from app.core import db
 from app.money import currency
-from app.api import appearance, llm
+from app.api import appearance
 from app.llm import quick_add
 from app.repositories.accounts import AccountRepository
 from app.repositories.app_settings import SPREADSHEET_ID_KEY, AppSettingRepository

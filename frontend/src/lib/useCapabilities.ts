@@ -11,6 +11,7 @@ export function useCapabilities() {
   const config = useQuery({ queryKey: ['capabilities'], queryFn: api.capabilities, staleTime: Infinity });
   return {
     readOnly: config.data?.read_only ?? false,
+    canClose: config.data?.can_close ?? false,
     has: (feature: Feature) => config.data?.features[feature] ?? false,
   };
 }

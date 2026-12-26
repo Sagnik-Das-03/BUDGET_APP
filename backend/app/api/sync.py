@@ -1,12 +1,11 @@
-from pathlib import Path
 from datetime import timezone
 
-from typing import Optional
 
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.core import shutdown
 from app.core.config import settings
 from app.core.features import FEATURES
 from app.security import keys, one_login
@@ -219,6 +218,18 @@ def set_interval(payload: IntervalIn):
     .env (which is just the fallback default when no override has been set)."""
     effective = scheduler.set_interval(payload.seconds)
     return {"sync_interval_seconds": effective}
+
+
+@router.post("/close")
+def sync_and_close(request: Request):
+    """Sends every profile's unsent changes to its Sheet, then stops the app.
+    Only from this computer: another device mustn't switch it off."""
+    if settings.read_only_mode or not one_login.trusted(request.client.host if request.client else None):
+        raise HTTPException(403, "The app can only be closed on the computer it runs on.")
+    if not shutdown.available():
+        raise HTTPException(409, "This copy of the app wasn't started with run.bat or python -m app, so it can't close itself.")
+    shutdown.stop_soon()
+    return {"closing": True}
 
 
 @router.post("/now")

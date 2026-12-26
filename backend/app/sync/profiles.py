@@ -159,3 +159,53 @@ def sync_all(profiles: list[dict]) -> None:
     sync_soon(n for n in due if n != open_profile)
     if open_profile in due:
         scheduler.run_soon()
+
+
+def with_changes_waiting() -> list[str]:
+    """The profiles other than the open one that have changes not sent to
+    their Sheet yet, and a Sheet to send them to."""
+    open_profile, names = registry.stored_active(), []
+    for user in registry.list_users():
+        if user["username"] == open_profile or scheduler.is_off(user["username"]):
+            continue
+        try:
+            with session_for(user["db_file"]) as session:
+                waiting = TransactionRepository(session).count_waiting()[0]
+            if waiting and _sheet(user):
+                names.append(user["username"])
+        except Exception:
+            logger.exception("Couldn't read %s's changes", user["username"])
+    return names
+
+
+STARTUP_DELAY_SECONDS = 20  # the open profile's first sync goes first
+
+
+def sync_waiting_at_start() -> None:
+    """At startup: the other profiles with changes not sent yet go right
+    after the open one, instead of on the hourly round."""
+    def later():
+        names = with_changes_waiting()
+        if names:
+            logger.info("Changes waiting in %s: syncing them now", ", ".join(names))
+            sync_soon(names)
+    timer = threading.Timer(STARTUP_DELAY_SECONDS, later)
+    timer.daemon = True
+    timer.start()
+
+
+def sync_before_closing(wait: float = 120) -> dict:
+    """Closing the app: the open profile, then every other one with changes
+    not sent yet. Transactions only: the report tabs are made at the next
+    start. Waits up to `wait` seconds for a sync already running."""
+    scheduler.closing()
+    done = {"open": scheduler.run_once(wait=wait), "others": {}}
+    for name in with_changes_waiting():
+        try:
+            error = scheduler.sync_profile(name)
+        except Exception as e:
+            logger.exception("Couldn't sync %s before closing", name)
+            error = str(e)
+        done["others"][name] = "sent" if not error else error  # "" = sent, report tabs left for later
+        _set_due(name, bool(error))
+    return done

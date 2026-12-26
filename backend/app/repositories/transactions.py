@@ -1,7 +1,7 @@
 import json
 import operator
 import re
-from datetime import date as date_type, datetime, timedelta
+from datetime import date as date_type, timedelta
 
 from sqlalchemy import and_, func, not_, or_, select, update
 from sqlalchemy.orm import Session, joinedload

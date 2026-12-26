@@ -76,3 +76,18 @@ def test_a_new_password_needs_eight_characters(shared):
     assert here.call("POST", "/api/account/Asha/set_password", {"old_password": "asha-pw", "new_password": "x"})[0] == 422
     assert here.call("POST", "/api/account/Asha/set_password", {"old_password": "asha-pw", "new_password": "1234567"})[0] == 422
     assert here.call("POST", "/api/account/Asha/set_password", {"old_password": "asha-pw", "new_password": "12345678"})[0] == 200
+
+
+def test_every_answer_carries_the_safety_headers(shared):
+    here = Device(HERE)
+    here.call("GET", "/api/capabilities")
+    page = here.answer_headers
+    assert page["x-frame-options"] == "DENY" and page["x-content-type-options"] == "nosniff"
+    assert "frame-ancestors 'none'" in page["content-security-policy"]
+    assert "script-src 'self'" in page["content-security-policy"]
+    here.headers = {"host": "evil.example"}
+    assert here.call("GET", "/api/capabilities")[0] == 400
+    assert here.answer_headers["x-frame-options"] == "DENY"  # refusals carry them too
+    here.headers = {}
+    here.call("GET", "/docs")
+    assert "content-security-policy" not in here.answer_headers  # it loads from a CDN

@@ -365,7 +365,6 @@ def test_a_profile_keeps_the_colour_picked_in_settings(two, monkeypatch):
 
     from app.api.account_login import _account_out
     from app.api.account_view import ColorIn, account_view, set_color
-    from app.sync import reports
     colors = lambda: {p["name"]: p["color"] for p in account_view(range="all_time", account="Asha")["profiles"]}
     assert colors() == {"Asha-HDFC": None, "Asha-SBI": None}  # automatic
     registry.set_color("Asha-SBI", None)
