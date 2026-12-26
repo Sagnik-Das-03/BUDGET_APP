@@ -50,11 +50,18 @@ Name: "{userstartup}\Budget Tracker"; Filename: "{app}\python\pythonw.exe"; Para
 
 [Run]
 Filename: "{app}\python\pythonw.exe"; Parameters: "-m app.core.launcher"; WorkingDir: "{app}\backend"; Description: "Open Budget Tracker"; Flags: postinstall nowait skipifsilent
+; Updated from inside the app (app/core/updater.py): its page waits for it to answer again.
+Filename: "{app}\python\pythonw.exe"; Parameters: "-m app.core.launcher start"; WorkingDir: "{app}\backend"; Flags: nowait; Check: Reopen
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}"
 
 [Code]
+function Reopen(): Boolean;
+begin
+  Result := WizardSilent() and (Pos('/REOPEN', Uppercase(GetCmdTail())) > 0);
+end;
+
 function StopApp(): Boolean;
 var
   Code: Integer;

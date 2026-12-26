@@ -12,12 +12,12 @@ from app.api import backup as backup_api
 from app.api import (
     account_login, account_view, accounts, appearance, usage, budgets, categories, category_groups, conflicts, dashboard, data_export, docs_live,
     imports, kpis, llm, phone_inbox, phone_queue, recurring, saved_views, savings_goal, schema, sync, training, transactions, transfers, balances,
-    users,
+    update, users,
 )
 from app.security import one_login
 from app.security.request_origin import CheckOrigin
 from app.security.auth import is_admin_profile_active, require_admin_profile, require_auth
-from app.core import shutdown
+from app.core import shutdown, updater
 from app.core.config import settings
 from app.core import db
 from app.core.features import FEATURES, app_routes, check_routes, disabled_feature_for
@@ -177,6 +177,7 @@ app.include_router(account_view.router, dependencies=_auth)
 app.include_router(phone_inbox.router, dependencies=_auth)
 app.include_router(phone_queue.router, dependencies=_auth)
 app.include_router(phone_queue.link_router)
+app.include_router(update.router, dependencies=_auth)
 check_routes(path for path, _ in app_routes(app.routes))
 
 
@@ -206,6 +207,7 @@ def on_startup() -> None:
         scheduler.start(others=profile_sync.sync_others)
         profile_sync.sync_soon()  # only if the last run left something unsent
         profile_sync.sync_waiting_at_start()  # other profiles' unsent changes, after the open one
+        updater.tidy()
         backup.start()  # today's copy on the backup drive, if it isn't there yet
     if FEATURES["ai"]:
         llm_router.warm_up()

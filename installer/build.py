@@ -9,6 +9,7 @@ GitHub does all of it, and tries the result, in .github/workflows/installer.yml.
 Only files git knows are copied, so no data, key or .env of this computer can
 end up in it."""
 import hashlib
+import re
 import shutil
 import subprocess
 import sys
@@ -50,6 +51,12 @@ def app_files() -> list[str]:
     return [name for name in out.decode("utf-8").split("\0") if name]
 
 
+def version() -> str:
+    """As frontend/vite.config.ts: "v1.60" on a tag, "v1.60+3" three commits later."""
+    tag = subprocess.run(["git", "describe", "--tags", "--match", "v*"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    return re.sub(r"-(\d+)-g[0-9a-f]+$", r"+\1", tag) or "v0.0"
+
+
 def main() -> None:
     if sys.version_info[:2] != (3, 13) or sys.platform != "win32":
         sys.exit("Run this with Python 3.13 on Windows: the packages must match the Python inside.")
@@ -77,7 +84,8 @@ def main() -> None:
         shutil.copy2(ROOT / name, APP / name)
     shutil.copytree(ROOT / "frontend" / "dist", APP / "frontend" / "dist")
     # Tells app/core/config.py to keep the data in %LOCALAPPDATA%\BudgetTracker.
-    (APP / "installed.txt").write_text("Your data is in %LOCALAPPDATA%\\BudgetTracker, not here.\n", encoding="utf-8")
+    # Its first line is the version app/core/updater.py compares with GitHub's.
+    (APP / "installed.txt").write_text(f"{version()}\nYour data is in %LOCALAPPDATA%\\BudgetTracker, not here.\n", encoding="utf-8")
     # Compiled now, so the first start isn't slow.
     subprocess.run([str(python / "python.exe"), "-m", "compileall", "-q", "--invalidation-mode", "unchecked-hash",
                     str(APP / "backend"), str(python / "Lib")], check=True)

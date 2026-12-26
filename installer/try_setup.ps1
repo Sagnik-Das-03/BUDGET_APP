@@ -1,7 +1,8 @@
 # Installs, uses, updates and removes the real setup file, as a new user would.
 # Only for GitHub's throwaway Windows (.github/workflows/installer.yml): on a
 # computer with Budget Tracker it would act on that one.
-param([Parameter(Mandatory)][string]$Setup)
+# Newer: the same app calling itself v99.0, to update to from inside the app.
+param([Parameter(Mandatory)][string]$Setup, [Parameter(Mandatory)][string]$Newer)
 $ErrorActionPreference = 'Stop'
 if (-not $env:GITHUB_ACTIONS) { throw 'Only on GitHub: this would touch the Budget Tracker of this computer.' }
 
@@ -52,6 +53,29 @@ Open $startMenu
 Check 'the account is still there' ((Invoke-RestMethod "$url/api/account" | ConvertTo-Json) -match 'Friend')
 $after = (Invoke-RestMethod "$url/api/transactions?limit=1" -WebSession $script:session | ConvertTo-Json -Depth 6)
 Check 'and so are its transactions' ($after -eq $before)
+
+# From inside the app: a stand-in for GitHub offers the newer one.
+$folder = Split-Path $Newer
+@{ tag_name = 'v99.0'; assets = @(@{ name = 'BudgetTracker-Setup.exe'; size = (Get-Item $Newer).Length
+      digest = 'sha256:' + (Get-FileHash $Newer -Algorithm SHA256).Hash.ToLower()
+      browser_download_url = 'http://127.0.0.1:8899/BudgetTracker-Setup.exe' }) } | ConvertTo-Json -Depth 5 | Set-Content "$folder\latest.json"
+$github = Start-Process python -ArgumentList '-m', 'http.server', '8899', '--bind', '127.0.0.1' -WorkingDirectory $folder -PassThru
+Check 'this version offers no update by itself' (-not (Invoke-RestMethod "$url/api/update").latest)
+Invoke-RestMethod "$url/api/sync/close" -Method Post | Out-Null
+foreach ($i in 1..30) { if (-not (Answers)) { break }; Start-Sleep 1 }
+Add-Content "$data\.env" "`nUPDATE_URL=http://127.0.0.1:8899/latest.json"
+Open $startMenu
+$old = (Invoke-RestMethod "$url/api/update").current
+Check "the app ($old) sees the newer version" ((Invoke-RestMethod "$url/api/update").latest -eq 'v99.0')
+Invoke-RestMethod "$url/api/update" -Method Post | Out-Null
+foreach ($i in 1..120) {
+  Start-Sleep 1
+  try { $now = Invoke-RestMethod "$url/api/update" -TimeoutSec 3 } catch { continue }
+  if ($now.current -eq 'v99.0' -or $now.step -eq 'failed') { break }
+}
+Check "it updated itself and came back ($($now.current) $($now.step) $($now.error))" ($now.current -eq 'v99.0')
+Check 'with its transactions' ((Invoke-RestMethod "$url/api/transactions?limit=1" -WebSession $script:session | ConvertTo-Json -Depth 6) -eq $before)
+Stop-Process $github
 
 $remove = Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait -PassThru
 foreach ($i in 1..30) { if (-not (Test-Path $app)) { break }; Start-Sleep 1 }

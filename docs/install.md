@@ -29,7 +29,11 @@ The app opens in your browser. Next time, open **Budget Tracker** from the Start
 - **Your data** is in `%LOCALAPPDATA%\BudgetTracker` on your computer. Nobody else
   can see it, and nobody can get it back for you: copy that folder now and then, or
   set a backup drive on the admin page.
-- **Updating:** download the setup file again and open it. Your data stays.
+- **Updating:** when there is a newer version, the app says so at the bottom of the
+  menu. Press **Update**: it closes for a moment and comes back by itself. Your data
+  stays. Opening a newer setup file does the same. The app asks GitHub every few hours
+  and sends nothing about you; `CHECK_FOR_UPDATES=false` in
+  `%LOCALAPPDATA%\BudgetTracker\.env` stops it.
 - **Removing:** Windows Settings > Apps > Budget Tracker. Your data stays in the
   folder above until you delete it yourself.
 - **Not in this version:** the local AI (Ask, and AI categories). It needs the
@@ -46,4 +50,6 @@ at the end of the newest `app-` file in `%LOCALAPPDATA%\BudgetTracker\data\logs`
 `installer/build.py` puts the app, the built website and a Python of its own together,
 and `installer/budget-tracker.iss` makes one file of it. GitHub does both, then installs,
 uses, updates and removes the result on a clean Windows
-(`.github/workflows/installer.yml`). Publishing a release attaches the file to it.
+(`.github/workflows/installer.yml`). Publishing a release attaches the file to it:
+`tools.bat` > *7 Publish to GitHub* (`scripts\release_windows.bat`), run on a tagged
+commit, does that, waits for GitHub and shows the link to send.

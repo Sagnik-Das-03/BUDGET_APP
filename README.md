@@ -226,6 +226,7 @@ budget_tracker/
     load_demo.bat      fills the demo account's profiles
     install_phone.bat  builds the signed phone app and installs it over USB
     release_phone.bat  attaches the signed phone app to a tag's GitHub release
+    release_windows.bat  has GitHub make the setup file and attach it to a tag's release
   backend/
     app/
       main.py          puts the app together; start here (cli.py: the same from a command line)

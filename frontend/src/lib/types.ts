@@ -1,3 +1,11 @@
+export interface UpdateStatus {
+  current: string;
+  latest: string | null;
+  step: 'idle' | 'downloading' | 'installing' | 'failed';
+  progress: number;
+  error: string | null;
+}
+
 export interface AppUser {
   username: string;
   is_active: boolean;

@@ -1,0 +1,52 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { UpdateStatus } from '../lib/types';
+
+const idle: UpdateStatus = { current: 'v1.59', latest: 'v1.60', step: 'idle', progress: 0, error: null };
+const server = vi.hoisted(() => ({ status: null as unknown, down: false, started: 0 }));
+vi.mock('../lib/api', () => ({
+  api: {
+    updateStatus: async () => { if (server.down) throw new Error('closed'); return server.status; },
+    installUpdate: async () => { server.started += 1; server.status = { ...(server.status as object), step: 'downloading', progress: 0.4 }; },
+  },
+}));
+const { UpdateNotice } = await import('../components/UpdateNotice');
+
+function show() {
+  const reload = vi.fn();
+  render(<QueryClientProvider client={new QueryClient()}><UpdateNotice reload={reload} /></QueryClientProvider>);
+  return reload;
+}
+afterEach(cleanup);
+
+describe('UpdateNotice', () => {
+  it('shows nothing when there is nothing newer', async () => {
+    server.status = { ...idle, latest: null };
+    show();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('updates in one click, waits while the app is closed, and loads the new page', async () => {
+    Object.assign(server, { status: idle, started: 0 });
+    const reload = show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Update' }));
+    expect(await screen.findByText('Downloading v1.60: 40%')).toBeTruthy();
+    expect(server.started).toBe(1);
+    server.down = true;
+    await new Promise((r) => setTimeout(r, 1500));
+    expect(screen.getByRole('status')).toBeTruthy();
+    expect(reload).not.toHaveBeenCalled();
+    Object.assign(server, { down: false, status: { ...idle, current: 'v1.60', latest: null } });
+    await waitFor(() => expect(reload).toHaveBeenCalled(), { timeout: 3000 });
+  });
+
+  it('says what went wrong and offers another try', async () => {
+    server.status = { ...idle, step: 'failed', error: "The download didn't arrive whole. Try again." };
+    show();
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(screen.getByText(/didn't arrive whole/)).toBeTruthy();
+  });
+});

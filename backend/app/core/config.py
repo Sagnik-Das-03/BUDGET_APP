@@ -55,6 +55,10 @@ class Settings(BaseSettings):
     # More names this computer answers to, besides localhost, its own name and
     # IP addresses (app/security/request_origin.py). Comma-separated.
     allowed_hosts: str = ""
+    # The installed Windows app asks GitHub now and then for a newer version
+    # (app/core/updater.py). Another update_url is only for testing that.
+    check_for_updates: bool = True
+    update_url: str = "https://api.github.com/repos/Sagnik-Das-03/BUDGET_APP/releases/latest"
     # Lets other devices on the same Wi-Fi open the desktop app. They log in
     # with their account, each into its own profile. See app/__main__.py and
     # app/security/one_login.py.
