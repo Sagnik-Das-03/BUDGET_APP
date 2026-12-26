@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import { Upload } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api';
+import { useKept } from '../lib/kept';
 import { fmtMoney } from '../lib/format';
 import { useCapabilities } from '../lib/useCapabilities';
 import type { ImportPreviewResult, ImportRowPreview } from '../lib/types';
@@ -26,17 +27,19 @@ export function Import() {
   const { has } = useCapabilities();
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [fileName, setFileName] = useState<string | null>(null);
-  const [chosenAccount, setAccount] = useState<string | null>(null);
-  const [kind, setKind] = useState('');
-  const [remembered, setRemembered] = useState<string | null>(null);
-  const [rowStates, setRowStates] = useState<RowState[] | null>(null);
-  const [meta, setMeta] = useState<Pick<ImportPreviewResult, 'skipped_rows'> | null>(null);
-  const [result, setResult] = useState<{ created_count: number; transaction_ids: string[] } | null>(null);
+  // Kept, not useState: hiding or showing amounts rebuilds the page, and the
+  // preview (ticks and categories chosen) has to be there after it.
+  const [fileName, setFileName] = useKept<string | null>('import.fileName', null);
+  const [chosenAccount, setAccount] = useKept<string | null>('import.account', null);
+  const [kind, setKind] = useKept('import.kind', '');
+  const [remembered, setRemembered] = useKept<string | null>('import.remembered', null);
+  const [rowStates, setRowStates] = useKept<RowState[] | null>('import.rows', null);
+  const [meta, setMeta] = useKept<Pick<ImportPreviewResult, 'skipped_rows'> | null>('import.meta', null);
+  const [result, setResult] = useKept<{ created_count: number; transaction_ids: string[] } | null>('import.result', null);
   // null while still parsing/tiering (regex + exact-match, effectively
   // instant); once set, `total` is how many rows needed an LLM guess - 0
   // means nothing did, so the whole import finishes right away.
-  const [progress, setProgress] = useState<{ processed: number; total: number } | null>(null);
+  const [progress, setProgress] = useKept<{ processed: number; total: number } | null>('import.progress', null);
 
   const categories = useQuery({ queryKey: ['categories'], queryFn: api.listCategories });
   const accounts = useQuery({ queryKey: ['accounts'], queryFn: api.listAccounts });
