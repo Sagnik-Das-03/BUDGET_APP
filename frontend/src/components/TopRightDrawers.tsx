@@ -1,6 +1,6 @@
 import { Eye, EyeOff, ScrollText, Sparkles } from 'lucide-react';
 import { setNumbersShown, useNumbersShown } from '@/lib/numbers';
-import { useCapabilities } from '@/lib/useCapabilities';
+import { AI_OFF_NOTE, useCapabilities } from '@/lib/useCapabilities';
 import { AskDrawer } from './AskDrawer';
 import { LogsDrawer } from './LogsDrawer';
 import { ModeToggle } from './ModeToggle';
@@ -21,12 +21,18 @@ function NumbersToggle() {
 }
 
 export function TopRightDrawers() {
-  const { has } = useCapabilities();
+  const { has, ai } = useCapabilities();
   return (
     <div className="fixed right-4 top-2.5 z-40 flex md:right-6 md:top-4 items-center gap-2">
       <NumbersToggle />
       <ModeToggle />
-      {has('ai') && <AskDrawer
+      {ai === 'off' && (
+        <Button variant="outline" size="icon" aria-label={`Ask Your Budget. ${AI_OFF_NOTE}`} title={AI_OFF_NOTE}
+          aria-disabled className="opacity-50" onClick={() => window.alert(AI_OFF_NOTE)}>
+          <Sparkles className="size-4" />
+        </Button>
+      )}
+      {ai === 'ready' && <AskDrawer
         trigger={
           <Button variant="outline" size="icon" aria-label="Ask Your Budget" title="Ask Your Budget">
             <Sparkles className="size-4" />

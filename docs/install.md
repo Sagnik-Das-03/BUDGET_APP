@@ -37,8 +37,12 @@ The app opens in your browser. Next time, open **Budget Tracker** from the Start
 - **Removing:** Windows Settings > Apps > Budget Tracker. It removes the program
   and its data in the folder above, after asking. A backup on another drive and
   your Google Sheets are not touched. Updating never removes anything.
-- **Not in this version:** the local AI (Ask, and AI categories). It needs the
-  [setup from the code](../README.md#set-it-up-from-the-code).
+- **The local AI** (Ask, Quick add, AI categories) needs its models, which are
+  too big for the setup file. Log in as admin, and on the Admin page under
+  **AI models** download them (0.4 to 2.3 GB each, from Hugging Face), or
+  upload a copy you already have, such as one from a copy of the app run from
+  the code (`backend\models`). The same card says which model does which task.
+  The AI parts stay hidden until a model is there.
 
 ## If it doesn't start
 

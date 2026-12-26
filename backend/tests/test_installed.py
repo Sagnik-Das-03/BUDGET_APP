@@ -187,7 +187,7 @@ def test_the_setup_takes_only_files_git_knows():
     assert "backend/app/main.py" in files and "backend/app/core/features.yaml" in files
     assert not [f for f in files if "/data/" in f or f.endswith((".env", ".db", ".json", ".key", ".pyc"))]
     names = [r.split("==")[0] for r in build.requirements()]
-    assert "fastapi" in names and "pytest" not in names and "litert-lm-api" not in names
+    assert "fastapi" in names and "pytest" not in names and "litert-lm-api" in names  # the AI runtime; models come from the Admin page
 
 
 def test_the_setup_keeps_every_google_service_the_app_uses():

@@ -11,7 +11,6 @@ from app.core.config import settings
 MODEL_FILES = {
     "qwen3_0_6b": "Qwen3-0.6B.litertlm",
     "qwen3_4b": "qwen3_4b_mixed_int4.litertlm",
-    "deepseek_r1": "DeepSeek-R1-Distill-Qwen-1.5B_multi-prefill-seq_q8_ekv4096.litertlm",
     "smol_lm2": "SmolLM2_360M_instruct.litertlm",
 }
 
@@ -19,7 +18,6 @@ MODEL_FILES = {
 MODEL_DISPLAY_NAMES = {
     "qwen3_0_6b": "Qwen3 0.6B",
     "qwen3_4b": "Qwen3 4B (int4)",
-    "deepseek_r1": "Deepseek-R1",
     "smol_lm2": "SmolLM2"
 }
 
@@ -43,6 +41,34 @@ TASK_MODEL = {
 # model warm without paying qwen3_4b's much bigger load cost on every
 # startup just in case chat/recap never gets used this session.
 EAGER_TASKS = {"autocomplete", "categorize"}
+
+
+# Where each model comes from (app/llm/models_store.py downloads them): its
+# Hugging Face repo at a fixed version, so the file and its SHA-256 never
+# change under us. `also` are older versions of the same file that this app
+# was used with, accepted when uploaded.
+MODEL_SOURCES = {
+    "smol_lm2": {
+        "repo": "litert-community/SmolLM2-360M-Instruct", "revision": "327625a06971d1333da38549f7680e30ced80a6e",
+        "size": 373_719_040, "sha256": "8e2834da211b439751af968ed650febdde5a8cb8d88bc6c1a3059f049caa5c2e",
+        "also": [], "for": "Suggestions while you type",
+    },
+    "qwen3_0_6b": {
+        "repo": "litert-community/Qwen3-0.6B", "revision": "8d42ab5f1db14cad987fac57aeb17d070f9e180d",
+        "size": 613_722_264, "sha256": "c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108",
+        "also": ["555579ff2f4fd13379abe69c1c3ab5200f7338bc92471557f1d6614a6e5ab0b4"], "for": "Choosing categories",
+    },
+    "qwen3_4b": {
+        "repo": "litert-community/Qwen3-4B", "revision": "69b011704fdc6859cee4413087e4b6487537afbc",
+        "size": 2_272_935_936, "sha256": "4877b236f09c0b519958612afeb3c6fc6575c7ce56080d0d3a5406150e0ff9ce",
+        "also": ["f0794bc77efeaaf4f7af815f04c483b19b8f2ae4a102cef1b7b760a25848a18e"],
+        "for": "Ask, Quick add, AI search and the monthly summary",
+    },
+}
+
+# With a task's own model missing, the next of these that is there does it
+# (a smaller one is slower to get right, but better than nothing).
+FALLBACK_ORDER = ["qwen3_4b", "qwen3_0_6b", "smol_lm2"]
 
 
 def model_path(model_key: str) -> Path:

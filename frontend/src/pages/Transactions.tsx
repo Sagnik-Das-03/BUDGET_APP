@@ -37,11 +37,11 @@ import type { Period } from '@/components/SpendingMap';
 import { SaveViewPopover } from '@/components/SaveViewPopover';
 import { ModelBadge } from '@/components/ModelBadge';
 import { TransferDialog } from '@/components/TransferDialog';
-import { useCapabilities } from '@/lib/useCapabilities';
+import { AI_OFF_NOTE, useCapabilities } from '@/lib/useCapabilities';
 
 
 export function Transactions() {
-  const { readOnly, has } = useCapabilities();
+  const { readOnly, has, ai } = useCapabilities();
   const queryClient = useQueryClient();
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
   // Defaults to the current month (not all-time) - with potentially years of
@@ -555,13 +555,13 @@ const saveView = useMutation({
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input
             type="search" aria-label="Search transactions" value={search}
-            placeholder={has('ai') ? 'Search: zomato txns > 500, then Enter for "last month" and more' : 'Search: zomato, >500, 450…'}
+            placeholder={ai === 'ready' ? 'Search: zomato txns > 500, then Enter for "last month" and more' : 'Search: zomato, >500, 450…'}
             title="Looks in the description, notes, category and account. Amounts work too: 450, >500, over 1k, <200 or 500-1000. -salary leaves those out, zomato|swiggy finds either."
             onChange={(e) => { setSearch(e.target.value); aiSearch.reset(); setAiSearchDuration(null); }}
-            onKeyDown={(e) => { if (e.key === 'Enter' && has('ai')) runAiSearch(); }}
-            className={has('ai') ? 'h-10 pr-28 pl-9' : 'h-10 pl-9'}
+            onKeyDown={(e) => { if (e.key === 'Enter' && ai === 'ready') runAiSearch(); }}
+            className={ai === 'ready' ? 'h-10 pr-28 pl-9' : 'h-10 pl-9'}
           />
-          {has('ai') && (
+          {ai === 'ready' && (
             <Button
               variant="ghost" size="sm" className="absolute top-1 right-1 text-primary hover:text-primary"
               disabled={aiSearch.isPending || !search.trim()} onClick={runAiSearch}
@@ -679,7 +679,10 @@ const saveView = useMutation({
 
       {!readOnly && showAddForm && (
         <Card className="mb-4 gap-0 py-0">
-          {has('ai') && (
+          {ai === 'off' && (
+            <p className="border-b px-6 py-2.5 text-xs text-muted-foreground">Typing it in a sentence (Quick add) needs AI. {AI_OFF_NOTE}</p>
+          )}
+          {ai === 'ready' && (
             <div className="flex flex-wrap items-center gap-2 border-b px-6 py-3">
               <div className="relative min-w-0 flex-1 basis-64">
                 <Sparkles className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-primary" aria-hidden />

@@ -5,7 +5,8 @@ import threading
 from typing import Any, Optional
 
 from app.core.config import settings
-from app.llm.config import EAGER_TASKS, TASK_MODEL, model_path
+from app.llm import models_store
+from app.llm.config import EAGER_TASKS, FALLBACK_ORDER, MODEL_FILES, model_path
 
 logger = logging.getLogger("budget_tracker.llm")
 
@@ -39,11 +40,33 @@ class LLMRouter:
 
     @property
     def available(self) -> bool:
-        return litert_lm is not None
+        """The runtime, and at least one model file to run."""
+        return litert_lm is not None and any(model_path(key).exists() for key in MODEL_FILES)
 
     @property
     def unavailable_reason(self) -> Optional[str]:
-        return None if self.available else str(_IMPORT_ERROR)
+        if litert_lm is None:
+            return str(_IMPORT_ERROR)
+        return None if self.available else "No AI model yet: add one on the Admin page."
+
+    def model_for(self, task: str) -> Optional[str]:
+        """The task's own model if its file is there, else the next one that is."""
+        wanted = models_store.task_model(task)  # the Admin page's choice, else config.TASK_MODEL
+        if not wanted:
+            return None
+        if model_path(wanted).exists():
+            return wanted
+        return next((key for key in FALLBACK_ORDER if model_path(key).exists()), None)
+
+    def unload(self, model_key: str) -> None:
+        """Before its file is removed: Windows can't delete a file in use."""
+        engine = self._engines.pop(model_key, None)
+        self._engine_backend.pop(model_key, None)
+        if engine is not None:
+            try:
+                engine.close()
+            except Exception:
+                logger.exception("Error closing engine for %r", model_key)
 
     def backend_for(self, model_key: str) -> Optional[str]:
         return self._engine_backend.get(model_key)
@@ -93,7 +116,7 @@ class LLMRouter:
             logger.warning("LLM features disabled: %s", self.unavailable_reason)
             return
         for task in EAGER_TASKS:
-            model_key = TASK_MODEL.get(task)
+            model_key = self.model_for(task)
             if not model_key:
                 continue
             try:
@@ -106,7 +129,7 @@ class LLMRouter:
         memory - lets a caller (e.g. the Ask page) show a "loading model"
         state up front instead of the first real question silently taking
         up to a minute."""
-        model_key = TASK_MODEL.get(task)
+        model_key = self.model_for(task)
         return bool(model_key) and model_key in self._engines
 
     def warm_up_task(self, task: str) -> None:
@@ -115,7 +138,7 @@ class LLMRouter:
         opens a chat-style page, rather than waiting for their first message."""
         if not self.available:
             raise RuntimeError(f"LLM features unavailable: {self.unavailable_reason}")
-        model_key = TASK_MODEL.get(task)
+        model_key = self.model_for(task)
         if not model_key:
             raise ValueError(f"No model configured for task {task!r}")
         self._engine_for_model(model_key)
@@ -143,7 +166,7 @@ class LLMRouter:
     ) -> str:
         if not self.available:
             raise RuntimeError(f"LLM features unavailable: {self.unavailable_reason}")
-        model_key = TASK_MODEL.get(task)
+        model_key = self.model_for(task)
         if not model_key:
             raise ValueError(f"No model configured for task {task!r}")
 

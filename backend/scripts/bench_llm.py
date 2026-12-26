@@ -14,7 +14,7 @@ Usage (from budget_tracker/backend, with .venv active):
     cd budget_tracker/backend
     .venv/Scripts/activate
     python -m scripts.bench_llm
-    python -m scripts.bench_llm --models qwen3_0_6b,deepseek_r1
+    python -m scripts.bench_llm --models qwen3_0_6b,smol_lm2
     python -m scripts.bench_llm --tasks categorize,query_parse
     python -m scripts.bench_llm --backend gpu
 """

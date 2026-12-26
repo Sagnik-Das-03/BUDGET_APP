@@ -23,9 +23,9 @@ APP = OUT / "app"
 PYTHON = "3.13.17"
 PYTHON_URL = f"https://www.python.org/ftp/python/{PYTHON}/python-{PYTHON}-embed-amd64.zip"
 PYTHON_SHA256 = "9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38"
-# Not needed to run it: the tests' tool, and the local AI's runtime, which does
-# nothing without models that are gigabytes to download.
-LEFT_OUT = ("pytest", "litert-lm-api")
+# Not needed to run it: the tests' tool. The local AI's runtime goes in; its
+# models are gigabytes, so they're added from the Admin page (app/llm/models_store.py).
+LEFT_OUT = ("pytest",)
 GOOGLE_APIS = ("sheets.v4.json", "drive.v3.json")
 
 
