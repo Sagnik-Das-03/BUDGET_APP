@@ -86,3 +86,9 @@ jobs:
       - run: ./gradlew assembleDebug --no-daemon -q
         working-directory: android
       - run: python -I scripts/check_apk.py android/app/build/outputs/apk/debug/app-debug.apk
+      # Kept for a week with the run, to try the change on a phone before merging.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7

@@ -1,4 +1,4 @@
-from datetime import date as date_type
+from datetime import date as date_type, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
@@ -101,6 +101,31 @@ def list_transactions(
 def spending_days(year: int = Query(ge=1900, le=9998), session: Session = Depends(get_session)):
     """Spending per day for the Dashboard's calendar."""
     return days.by_day(session, year)
+
+
+FREQUENT_DAYS = 120
+FREQUENT_MIN = 3
+FREQUENT_SHOWN = 8
+
+
+@router.get("/frequent")
+def frequent(session: Session = Depends(get_session)):
+    """Quick add's favourites: what was entered at least three times in the last
+    four months, the same way (description, type, category, account), most
+    often first, with the latest amount."""
+    since = date_type.today() - timedelta(days=FREQUENT_DAYS)
+    rows = session.query(Transaction).filter(Transaction.deleted_at.is_(None), Transaction.date >= since) \
+        .order_by(Transaction.date.desc(), Transaction.id.desc()).all()
+    seen: dict[tuple, dict] = {}
+    for t in rows:  # newest first: the first one met gives the amount
+        key = (t.description.strip().lower(), t.transaction_type.value, t.category.name, t.account.name)
+        if key in seen:
+            seen[key]["times"] += 1
+        else:
+            seen[key] = {"description": t.description.strip(), "transaction_type": t.transaction_type.value,
+                         "category": t.category.name, "account": t.account.name, "amount": t.amount, "times": 1}
+    often = [f for f in seen.values() if f["times"] >= FREQUENT_MIN]
+    return sorted(often, key=lambda f: -f["times"])[:FREQUENT_SHOWN]
 
 
 @router.post("", response_model=TransactionOut)

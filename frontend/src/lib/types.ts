@@ -533,6 +533,16 @@ export interface OccasionalPayment {
   times: number;
 }
 
+/** Quick add's favourites: entered the same way three times or more lately. */
+export interface FrequentEntry {
+  description: string;
+  transaction_type: string;
+  category: string;
+  account: string;
+  amount: number;
+  times: number;
+}
+
 export interface RecurringList {
   items: RecurringPayment[];
   occasional?: OccasionalPayment[];

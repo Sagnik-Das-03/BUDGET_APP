@@ -1,0 +1,53 @@
+# Pictures of the app for a pull request that changes the page, taken by
+# scripts/screenshots.py: a throwaway copy with made-up data, the demo account
+# only, no Google settings (its guards are tested in tests/test_screenshots_guard.py).
+# They're kept with the run for two weeks, and a comment on the pull request
+# links to them. Not a required check: a failure here doesn't block a merge.
+name: screenshots
+on:
+  pull_request:
+    paths: ["frontend/**", "scripts/screenshots.py"]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  screenshots:
+    # Dependabot's runs and forks get a read-only token: no comment possible.
+    if: github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # the version shown in the app comes from the tags
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci && npx vite build
+        working-directory: frontend
+      # The script starts the app with backend/.venv's Python, as on the laptop.
+      - run: |
+          python -m venv backend/.venv
+          grep -v '^litert-lm-api' backend/requirements.txt > /tmp/requirements.txt
+          backend/.venv/bin/pip install -q -r /tmp/requirements.txt playwright
+      - run: backend/.venv/bin/python scripts/screenshots.py shots
+      - id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots/*.png
+          retention-days: 14
+      - run: |
+          body="Screenshots of this change (demo data, throwaway copy): ${{ steps.upload.outputs.artifact-url }}"
+          gh pr comment "${{ github.event.pull_request.number }}" --edit-last --create-if-none --body "$body"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

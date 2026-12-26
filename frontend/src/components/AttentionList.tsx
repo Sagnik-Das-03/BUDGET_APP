@@ -8,6 +8,7 @@ import { fmtMoney } from '../lib/format';
 import { MASK } from '../lib/mask';
 import { useCapabilities } from '../lib/useCapabilities';
 import { useAnswerTransfer } from '../lib/useAnswerTransfer';
+import { useAddExpected } from '../lib/useAddExpected';
 import { Card } from '@/components/ui/card';
 
 const SHOWN = 4;
@@ -22,7 +23,7 @@ const LOOK = {
 
 /** A row links somewhere, or (a transfer suggestion) asks yes or no. An unusual
  *  amount can also be waved off with Fine. */
-interface Row { id: string; look: keyof typeof LOOK; text: ReactNode; to: string; action: string; ask?: TransferSuggestion; fine?: UnusualSpend }
+interface Row { id: string; look: keyof typeof LOOK; text: ReactNode; to: string; action: string; ask?: TransferSuggestion; fine?: UnusualSpend; addKey?: string }
 
 /** What needs a look this month, worst first. Not there when nothing does. */
 export function AttentionList({ alerts = [], forecast, revealed }: {
@@ -41,6 +42,7 @@ export function AttentionList({ alerts = [], forecast, revealed }: {
     mutationFn: (u: UnusualSpend) => api.dismissUnusual(u.transaction_id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['unusual'] }),
   });
+  const addExpected = useAddExpected();
   const money = (v: number) => (revealed ? fmtMoney(v) : MASK);
   const day = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
   const heading = forecast?.ready ? forecast.over_budget : [];
@@ -62,7 +64,7 @@ export function AttentionList({ alerts = [], forecast, revealed }: {
     // Once is enough: the forecast says more about the same budget.
     ...alerts.filter((a) => a.status === 'warning' && !heading.some((b) => b.category === a.category)).map(alertRow),
     ...(recurring.data?.items ?? []).filter((r) => r.kind === 'bill' && r.status === 'missing').map((r): Row => ({
-      id: `unpaid-${r.key}`, look: 'unpaid', to: '/recurring', action: 'Recurring',
+      id: `unpaid-${r.key}`, look: 'unpaid', to: '/recurring', action: 'Recurring', addKey: readOnly ? undefined : r.key,
       text: <><b>{r.name}</b> hasn't been paid when it usually is, last on {new Date(`${r.last_date}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}</>,
     })),
     ...(unusual.data?.items ?? []).map((u): Row => ({
@@ -84,7 +86,7 @@ export function AttentionList({ alerts = [], forecast, revealed }: {
     <Card className="mb-4 gap-0 px-5 py-1.5" role="region" aria-label="Needs attention this month">
       <h2 className="pt-2 text-xs text-muted-foreground">Needs attention this month</h2>
       <ul className="divide-y text-sm">
-        {(all ? rows : rows.slice(0, SHOWN)).map(({ id, look, text, to, action, ask, fine: unusualRow }) => {
+        {(all ? rows : rows.slice(0, SHOWN)).map(({ id, look, text, to, action, ask, fine: unusualRow, addKey }) => {
           const { Icon, cls } = LOOK[look];
           return (
             <li key={id} className="flex items-center gap-3 py-2.5">
@@ -99,6 +101,10 @@ export function AttentionList({ alerts = [], forecast, revealed }: {
                 </span>
               ) : (
                 <span className="flex shrink-0 gap-3 text-xs font-medium">
+                  {addKey && (
+                    <button type="button" disabled={addExpected.isPending} onClick={() => addExpected.mutate(addKey)}
+                      title="Paid it: save a copy of its last payment, dated today" className="underline underline-offset-2">Add</button>
+                  )}
                   <Link to={to} className="underline underline-offset-2">{action}</Link>
                   {unusualRow && (
                     <button type="button" disabled={fine.isPending} onClick={() => fine.mutate(unusualRow)}
@@ -110,6 +116,7 @@ export function AttentionList({ alerts = [], forecast, revealed }: {
           );
         })}
       </ul>
+      {addExpected.isError && <p className="pb-2 text-xs text-destructive">{(addExpected.error as Error).message}</p>}
       {rows.length > SHOWN && (
         <button type="button" onClick={() => setAll(!all)} className="border-t py-2.5 text-left text-xs font-medium underline underline-offset-2">
           {all ? 'Show fewer' : `Show ${rows.length - SHOWN} more`}
