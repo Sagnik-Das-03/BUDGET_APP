@@ -1,21 +1,21 @@
 fastapi==0.168.5
-uvicorn[standard]==0.34.0
-sqlalchemy==2.0.41
-pydantic==2.10.6
-pydantic-settings==2.7.1
-google-api-python-client==2.158.0
-google-auth==2.38.0
+uvicorn[standard]==0.58.0
+sqlalchemy==2.1.10
+pydantic==2.14.4
+pydantic-settings==2.16.4
+google-api-python-client==2.204.1
+google-auth==2.63.7
 google-auth-httplib2==0.4.4
 httplib2==0.32.1
-cryptography==50.0.2
-PyYAML==6.0.3
-apscheduler==3.11.0
-typer==0.15.1
+cryptography==51.0.1
+PyYAML==6.0.5
+apscheduler==3.11.4
+typer==0.29.5
 python-dotenv==1.2.5
 openpyxl==3.1.5
 python-multipart==0.0.37
-pdfplumber==0.11.10
+pdfplumber==0.11.11
 pytest==9.2.0
 # Local AI features (app/llm/) - requires Python 3.10+ (this repo's venv uses
 # 3.13 per run.bat). Optional: the app degrades gracefully without it.
-litert-lm-api==0.17.0
+litert-lm-api==0.21.0
