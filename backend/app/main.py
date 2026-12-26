@@ -7,6 +7,8 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from app import backup
+from app.api import backup as backup_api
 from app.api import (
     account_login, account_view, accounts, appearance, usage, budgets, categories, category_groups, conflicts, dashboard, data_export, docs_live,
     imports, kpis, llm, phone_inbox, phone_queue, recurring, saved_views, savings_goal, schema, sync, training, transactions, transfers, balances,
@@ -136,6 +138,7 @@ def capabilities():
 
 _auth = [Depends(require_auth)]
 app.include_router(transactions.router, dependencies=_auth)
+app.include_router(backup_api.router, dependencies=_auth)
 app.include_router(categories.router, dependencies=_auth)
 app.include_router(category_groups.router, dependencies=_auth)
 app.include_router(kpis.router, dependencies=_auth)
@@ -193,6 +196,7 @@ def on_startup() -> None:
     if not settings.read_only_mode:
         scheduler.start(others=profile_sync.sync_others)
         profile_sync.sync_soon()  # only if the last run left something unsent
+        backup.start()  # today's copy on the backup drive, if it isn't there yet
     if FEATURES["ai"]:
         llm_router.warm_up()
 
@@ -202,6 +206,7 @@ def on_shutdown() -> None:
     if not settings.read_only_mode:
         scheduler.run_once()  # final sync before shutting down
         scheduler.stop()
+        backup.stop()
     llm_router.shutdown()
 
 

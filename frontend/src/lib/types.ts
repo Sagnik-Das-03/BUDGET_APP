@@ -610,6 +610,23 @@ export interface SavingsGoalProgress {
   status?: 'met' | 'warning' | 'behind';
 }
 
+/** The daily backup to a drive (backend/app/backup.py). */
+export interface BackupStatus {
+  folder: string | null;
+  drive_found: boolean;
+  last_at: string | null;
+  last_error: string;
+  /** Since the last good backup; null: never. */
+  days_since: number | null;
+  /** Day folders on the drive, newest first. */
+  kept: string[];
+  keep: number;
+  /** USB drives plugged in now (admin only). */
+  drives?: string[];
+  /** Newest first: each backup, failure, and a day skipped because the drive wasn't connected. */
+  log: { at: string; result: 'ok' | 'skipped' | 'failed'; message: string }[];
+}
+
 export interface SyncStatus {
   state: 'not_configured' | 'off' | 'idle' | 'syncing' | 'error' | 'rate_limited';
   off: boolean; // switched off for this profile: it finishes a round already running
