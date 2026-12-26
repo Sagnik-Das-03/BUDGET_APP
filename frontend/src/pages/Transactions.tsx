@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Lock, Plus, Search, Sparkles, Trash2, Unlock, X } from 'lucide-react';
+import { CloudOff, Lock, Plus, Search, Sparkles, Trash2, Unlock, X } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { monthSpan, yearBounds } from '../lib/dates';
@@ -55,12 +55,15 @@ export function Transactions() {
   const [type, setType] = useState('');
   const [search, setSearch] = useState('');
   const [amount, setAmount] = useState<AmountRange>({ min: '', max: '' });
+  // Not part of a saved view: it's about the Sheet right now, not a kind of transaction.
+  const [notSynced, setNotSynced] = useState(false);
   // One day, or from one to another, instead of a year and month.
   const [dates, setDates] = useState({ from: '', to: '' });
   const filters = useMemo(() => ({
     ...buildQueryParams({ year, month, category, categoryExclude, account, accountExclude, type, search, amountMin: amount.min, amountMax: amount.max }),
     date_from: dates.from || undefined, date_to: dates.to || undefined,
-  }), [year, month, category, categoryExclude, account, accountExclude, type, search, amount, dates]);
+    not_synced: notSynced || undefined,
+  }), [year, month, category, categoryExclude, account, accountExclude, type, search, amount, dates, notSynced]);
   // A moment later, not on every key.
   const [appliedFilters, setAppliedFilters] = useState(filters);
   useEffect(() => {
@@ -376,10 +379,11 @@ export function Transactions() {
     setCategory([]); setCategoryExclude(false);
     setAccount([]); setAccountExclude(false);
     setType(''); setSearch(''); setAmount({ min: '', max: '' });
+    setNotSynced(false);
   }
 
   const narrowed = !!(category.length || account.length || type || search || amount.min || amount.max);
-  const changed = narrowed || year !== CURRENT_YEAR || month !== CURRENT_MONTH || !!dates.from || !!dates.to;
+  const changed = narrowed || notSynced || year !== CURRENT_YEAR || month !== CURRENT_MONTH || !!dates.from || !!dates.to;
   const when = { year, month, ...dates };
 
 const saveView = useMutation({
@@ -602,6 +606,18 @@ const saveView = useMutation({
             </SelectContent>
           </Select>
           <AmountFilter amount={amount} onChange={setAmount} />
+          <Button
+            variant="outline" size="sm" aria-pressed={notSynced}
+            title="Transactions not in the Google Sheet as they are here: waiting to be sent, failed, or in conflict"
+            className={notSynced ? 'bg-accent font-medium text-accent-foreground dark:bg-accent' : 'font-medium'}
+            onClick={() => {
+              // Whenever they were made: opens on all time, narrow it from there.
+              if (!notSynced) showAllTime();
+              setNotSynced(!notSynced);
+            }}
+          >
+            <CloudOff className="size-3.5" /> Not synced
+          </Button>
           {changed && (
             <Button variant="ghost" size="sm" onClick={resetFilters}>
               <X className="size-4" /> Reset

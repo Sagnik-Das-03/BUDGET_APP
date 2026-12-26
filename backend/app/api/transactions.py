@@ -85,12 +85,12 @@ def list_transactions(
     type: Optional[str] = None,
     date_from: Optional[date_type] = None, date_to: Optional[date_type] = None,
     amount_min: Optional[float] = None, amount_max: Optional[float] = None,
-    search: Optional[str] = None, session: Session = Depends(get_session),
+    search: Optional[str] = None, not_synced: bool = False, session: Session = Depends(get_session),
 ):
     rows = _matching(
         session, category, account, year=year, month=month, category_exclude=category_exclude, account_exclude=account_exclude,
         transaction_type=type, date_from=date_from, date_to=date_to,
-        amount_min=amount_min, amount_max=amount_max, search=search,
+        amount_min=amount_min, amount_max=amount_max, search=search, not_synced=not_synced,
     )
     ids = [t.transaction_id for t in rows]
     linked, parts = transfers.linked_profiles(session, ids), splits.info(session, ids)

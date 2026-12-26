@@ -125,6 +125,7 @@ class TransactionRepository:
         amount_min: Optional[float] = None,
         amount_max: Optional[float] = None,
         search: Optional[str] = None,
+        not_synced: bool = False,
         include_deleted: bool = False,
     ) -> list[Transaction]:
         stmt = select(Transaction)
@@ -154,6 +155,8 @@ class TransactionRepository:
             stmt = stmt.where(Transaction.amount <= amount_max)
         if search:
             stmt = stmt.where(*_search_conditions(as_typed_search(search)))
+        if not_synced:  # not in the Sheet as it is here: waiting to go, failed, or in conflict
+            stmt = stmt.where(or_(self._needs_sending(), Transaction.sync_status == SyncStatus.conflict))
         stmt = stmt.order_by(Transaction.date.desc(), Transaction.id.desc())
         return list(self.session.scalars(stmt))
 
