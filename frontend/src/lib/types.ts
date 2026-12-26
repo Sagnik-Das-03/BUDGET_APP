@@ -666,6 +666,8 @@ export interface ImportRowPreview {
   category_guess: string;
   is_duplicate: boolean;
   duplicate_of: string | null;
+  /** Why this row starts unticked though it's no duplicate, e.g. "UPI Lite top-up"; "" otherwise. */
+  leave_out?: string;
 }
 
 export interface ImportPreviewResult {

@@ -17,6 +17,7 @@ class ImportRowOut(BaseModel):
     category_guess: str
     is_duplicate: bool
     duplicate_of: Optional[str] = None
+    leave_out: str = ""
 
 
 class ImportPreviewOut(BaseModel):

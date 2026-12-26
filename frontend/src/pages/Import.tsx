@@ -57,7 +57,7 @@ export function Import() {
       setAccount(data.account);
       setRowStates(data.rows.map((row) => ({
         row,
-        selected: !row.is_duplicate,
+        selected: !row.is_duplicate && !row.leave_out,
         category: row.category_guess,
       })));
     },
@@ -95,6 +95,7 @@ export function Import() {
   }
 
   const selectedRows = rowStates?.filter((rs) => rs.selected) ?? [];
+  const leftOutCount = rowStates?.filter((rs) => rs.row.leave_out).length ?? 0;
   const duplicateCount = rowStates?.filter((rs) => rs.row.is_duplicate).length ?? 0;
 
   return (
@@ -108,7 +109,7 @@ export function Import() {
       <Card className="mb-5">
         <CardHeader>
           <CardTitle className="text-sm font-semibold">1. Choose a file</CardTitle>
-          <CardDescription>CSV: works with split Debit/Credit columns or a single signed Amount column - most Indian bank exports included. PDF: Indian Bank and India Post account statements. TXT: Indian Bank's text download.</CardDescription>
+          <CardDescription>CSV: works with split Debit/Credit columns or a single signed Amount column - most Indian bank exports included, and PhonePe's CSV. PDF: Indian Bank and India Post account statements, and PhonePe's transaction statement. TXT: Indian Bank's text download.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap items-center gap-3">
           <input
@@ -151,7 +152,8 @@ export function Import() {
               <CardDescription>
                 {rowStates.length} row{rowStates.length === 1 ? '' : 's'} parsed
                 {meta && meta.skipped_rows > 0 ? `, ${meta.skipped_rows} skipped (no valid date/amount)` : ''}
-                {duplicateCount > 0 ? ` — ${duplicateCount} look like duplicates of existing transactions and are unchecked by default` : ''}.
+                {duplicateCount > 0 ? ` — ${duplicateCount} look like duplicates of existing transactions and are unchecked by default` : ''}
+                {leftOutCount > 0 ? ` — ${leftOutCount} only move your own money (UPI Lite) and are unchecked too` : ''}.
               </CardDescription>
             </div>
             <div className="flex items-center gap-2">
@@ -206,6 +208,9 @@ export function Import() {
                           <Badge variant="destructive" title={`Matches existing transaction ${rs.row.duplicate_of}`}>
                             Possible duplicate
                           </Badge>
+                        )}
+                        {rs.row.leave_out && (
+                          <Badge variant="outline" title="Your own money moving, not spending: the payments made from it count">{rs.row.leave_out}</Badge>
                         )}
                       </TableCell>
                     </TableRow>

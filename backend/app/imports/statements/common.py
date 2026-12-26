@@ -19,6 +19,7 @@ class ParsedRow:
     amount: float
     transaction_type: str  # "Income" | "Expense"
     category_guess: str
+    leave_out: str = ""  # why this row shouldn't be added, though it can be
 
 
 @dataclass
@@ -86,4 +87,7 @@ def pdf_text(content: bytes) -> str:
         with pdfplumber.open(io.BytesIO(content)) as pdf:
             return "\n".join(page.extract_text() or "" for page in pdf.pages)
     except Exception as exc:
+        if "PasswordIncorrect" in repr(exc):
+            raise StatementError("This PDF has a password. Open it with the password, print it to a new PDF "
+                                 "and import that one.") from exc
         raise StatementError(f"Could not read this PDF: {exc}") from exc

@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 from typing import Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -29,6 +30,11 @@ MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB is generous for a personal bank-state
 # quantized model reliable; import latency isn't a concern worth trading
 # accuracy for here, so there's no cap on how many BATCHES a preview runs.
 LLM_CATEGORIZE_BATCH_SIZE = 20
+# A bank books a payment a day or two after you typed it in; PhonePe and the
+# bank can differ by a day too.
+MATCH_DAYS = 3
+# Moving money into UPI Lite (or back) is your own money: the payments made from it count.
+UPI_LITE_RE = re.compile(r"\bupi\s*[-/]?\s*lite\b", re.IGNORECASE)
 
 
 def _llm_categorize_batch(descriptions: list[str], categories: list[str]) -> Optional[list[Optional[str]]]:
@@ -135,20 +141,43 @@ def _stream_preview(result: ParseResult, session: Session):
             processed += len(batch_indices)
             yield json.dumps({"type": "progress", "processed": processed, "total": len(unresolved)}) + "\n"
 
+    matched = _match_existing(tx_repo, result.rows)
     out_rows = []
     for row, category_guess in zip(result.rows, guesses):
-        dupes = tx_repo.find_duplicates(date=row.date, amount=row.amount, transaction_type=row.transaction_type)
+        twin = matched.get(row.row_key)
         out_rows.append(ImportRowOut(
             row_key=row.row_key, date=row.date, description=row.description, amount=row.amount,
             short_description=short_description(row.description, row.transaction_type),
             transaction_type=row.transaction_type, category_guess=category_guess,
-            is_duplicate=bool(dupes), duplicate_of=dupes[0].transaction_id if dupes else None,
+            is_duplicate=twin is not None, duplicate_of=twin,
+            leave_out=row.leave_out or ("UPI Lite top-up" if UPI_LITE_RE.search(row.description) else ""),
         ))
     preview = ImportPreviewOut(rows=out_rows, skipped_rows=result.skipped_rows, detected_columns=result.detected_columns,
                                kind=result.kind, account=memory.account_for(session, result.kind))
     # default=str (not pydantic's mode="json", which v1 doesn't support)
     # handles the date fields inside `rows` under either pydantic version.
     yield json.dumps({"type": "done", **model_to_dict(preview)}, default=str) + "\n"
+
+
+def _match_existing(tx_repo: TransactionRepository, rows) -> dict[str, str]:
+    """row_key -> the transaction it's already in the app as. Each one counts
+    for one row only: two ₹20 payments on a day with one typed in leave the
+    other to add. Same day first, then up to MATCH_DAYS apart, closest first,
+    so a nearby row can't take the one that was booked on its day."""
+    matched: dict[str, str] = {}
+    taken: set[str] = set()
+    for days in (0, MATCH_DAYS):
+        for row in rows:
+            if row.row_key in matched:
+                continue
+            found = [t for t in tx_repo.find_duplicates(date=row.date, amount=row.amount,
+                                                       transaction_type=row.transaction_type, days=days)
+                     if t.transaction_id not in taken]
+            if found:
+                twin = min(found, key=lambda t: (abs((t.date - row.date).days), t.transaction_id))
+                matched[row.row_key] = twin.transaction_id
+                taken.add(twin.transaction_id)
+    return matched
 
 
 @router.post("/preview")
