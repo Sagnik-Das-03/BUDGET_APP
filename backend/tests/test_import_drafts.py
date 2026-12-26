@@ -126,3 +126,21 @@ def test_a_new_file_replaces_the_draft_and_discard_empties_it(session, monkeypat
     assert drafts.current(session).file_name == "second.csv"
     drafts.discard(session)
     assert api.get_draft(session) is None
+
+
+def test_an_ai_batch_lumping_different_shops_together_is_thrown_out(monkeypatch):
+    """A small model once filed a whole statement as runs of "Travel" and "Recharges"."""
+    shops = ["Zomato", "Jio", "Blinkit", "Steam", "Rapido", "Flipkart", "Irctc", "Spencers"]
+    monkeypatch.setattr(type(api.llm_router), "available", True)
+    answers = {"lumped": ["Travel"] * 7 + ["Food-Order"]}
+    monkeypatch.setattr(api.llm_router, "complete_json", lambda *a, **k: {"categories": answers["lumped"]})
+    assert api._llm_categorize_batch(shops, ["Travel", "Food-Order"]) is None  # they keep "Other"
+    # Asked once per description, answered per row: the same shop can't come back as two things.
+    asked = []
+    def one_each(task, prompt, **k):
+        asked.append(prompt)
+        return {"categories": ["Food-Order", "Recharges"]}
+    monkeypatch.setattr(api.llm_router, "complete_json", one_each)
+    assert api._llm_categorize_batch(["Zomato", "Jio", "Zomato"], ["Food-Order", "Recharges"]) == \
+        ["Food-Order", "Recharges", "Food-Order"]
+    assert "Assign each of the 2 transactions" in asked[0]

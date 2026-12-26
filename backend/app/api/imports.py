@@ -1,4 +1,5 @@
 import json
+from collections import Counter
 import logging
 import re
 from datetime import date as date_type
@@ -32,6 +33,8 @@ MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB is generous for a personal bank-state
 # quantized model reliable; import latency isn't a concern worth trading
 # accuracy for here, so there's no cap on how many BATCHES a preview runs.
 LLM_CATEGORIZE_BATCH_SIZE = 20
+LUMPED_MIN = 6  # different descriptions in a batch before _lumped judges it
+LUMPED_SHARE = 0.7
 # A bank books a payment a day or two after you typed it in; PhonePe and the
 # bank can differ by a day too.
 MATCH_DAYS = 3
@@ -51,6 +54,33 @@ def _llm_categorize_batch(descriptions: list[str], categories: list[str]) -> Opt
     length would be a whole-batch failure instead - see the length check)."""
     if not llm_router.available or not categories:
         return None
+    # Each description once: the same shop can't come back as two things.
+    asked = list(dict.fromkeys(descriptions))
+    guesses = _ask_categories(asked, categories)
+    if guesses is None or _lumped(guesses):
+        return None
+    by_description = dict(zip(asked, guesses))
+    return [by_description[d] for d in descriptions]
+
+
+def _lumped(guesses: list[Optional[str]]) -> bool:
+    """A small model sometimes answers one category for nearly a whole batch
+    of different shops and people (a statement once came back as runs of
+    "Travel" and "Recharges"). Such a batch is thrown out: its rows keep
+    "Other" for the person to pick, which is better than a wrong guess that
+    looks right."""
+    named = [g for g in guesses if g]
+    if len(named) < LUMPED_MIN:
+        return False
+    top, count = Counter(named).most_common(1)[0]
+    if count / len(named) >= LUMPED_SHARE:
+        logger.warning("Batch LLM categorization put %d of %d different descriptions in %r - discarding",
+                       count, len(named), top)
+        return True
+    return False
+
+
+def _ask_categories(descriptions: list[str], categories: list[str]) -> Optional[list[Optional[str]]]:
     schema = {
         "type": "object",
         "properties": {
