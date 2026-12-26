@@ -91,7 +91,8 @@ export function computeTotals(rows: Transaction[], cats: Map<string, Category>, 
       if (t.transaction_type === 'Income') movedIn += t.amount; else movedOut += t.amount;
       continue;
     }
-    if (t.transaction_type === 'Income') income += t.amount;
+    if (t.transaction_type === 'Income' && c?.refunds) expenses -= t.amount;  // a refund, as the server counts it
+    else if (t.transaction_type === 'Income') income += t.amount;
     else if (c && !c.counts_as_expense && c.group_id === investmentGroupId) investments += t.amount;
     else if (c && !c.counts_as_expense) savings += t.amount;
     else expenses += t.amount;

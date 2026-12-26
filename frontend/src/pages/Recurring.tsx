@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Clock, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
 import { api } from '../lib/api';
 import { fmtMoney, fmtMoneyExact } from '../lib/format';
-import type { RecurringPayment } from '../lib/types';
+import type { OccasionalPayment, RecurringPayment } from '../lib/types';
 import { useCapabilities } from '../lib/useCapabilities';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -37,7 +37,17 @@ function PriceChange({ p }: { p: RecurringPayment }) {
   );
 }
 
-/** What repeats every month, found from the transactions (dashboard/recurring.py). */
+function OccasionalStatus({ o }: { o: OccasionalPayment }) {
+  const { text, tone, Icon } = {
+    paid: { text: `Paid ${shortDate(o.last_date)}`, tone: 'text-emerald-600 dark:text-emerald-400', Icon: CheckCircle2 },
+    upcoming: { text: `Next around ${shortDate(o.next_date)}`, tone: 'text-muted-foreground', Icon: Clock },
+    due: { text: `Due around ${shortDate(o.next_date)}`, tone: 'text-foreground', Icon: Clock },
+    missing: { text: `Expected ${shortDate(o.next_date)}, not seen yet`, tone: 'text-amber-600 dark:text-amber-400', Icon: TriangleAlert },
+  }[o.status];
+  return <span className={cn('inline-flex items-center gap-1.5', tone)}><Icon className="size-3.5 shrink-0" /> {text}</span>;
+}
+
+/** What repeats every month, or every three or twelve, found from the transactions (dashboard/recurring.py). */
 export function Recurring() {
   const { readOnly } = useCapabilities();
   const queryClient = useQueryClient();
@@ -54,7 +64,7 @@ export function Recurring() {
   return (
     <div>
       <h1 className="text-2xl font-semibold tracking-tight">Recurring</h1>
-      <p className="mb-5 text-sm text-muted-foreground">What repeats every month, found in your transactions. The month-end forecast uses it.</p>
+      <p className="mb-5 text-sm text-muted-foreground">What repeats every month, or every few months, found in your transactions. The month-end forecast uses the monthly ones.</p>
       {failed && <Card className="mb-4"><CardContent className="text-sm text-destructive">{(failed as Error).message}</CardContent></Card>}
       {list.data && (
         <div className="flex flex-col gap-4">
@@ -98,6 +108,40 @@ export function Recurring() {
               </Card>
             );
           })}
+          {(list.data.occasional ?? []).length > 0 && (() => {
+            const occasional = list.data.occasional ?? [];
+            const yearly = occasional.reduce((sum, o) => sum + o.amount * (12 / o.every), 0);
+            return (
+              <Card className="gap-0 py-0">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4 px-5 py-4">
+                  <h2 className="text-sm font-semibold">Every few months</h2>
+                  <p className="text-sm tabular-nums">
+                    <span className="font-semibold">{fmtMoney(yearly)}</span>{' '}
+                    <span className="text-muted-foreground">a year, {fmtMoney(yearly / 12)} a month to set aside</span>
+                  </p>
+                </div>
+                <ul className="divide-y border-t">
+                  {occasional.map((o) => (
+                    <li key={o.key} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 text-sm">
+                      <div className="min-w-0 flex-1 basis-52">
+                        <div className="truncate font-medium">{o.name} <span className="font-normal text-muted-foreground">{o.category}, {o.every === 12 ? 'yearly' : 'every 3 months'}</span></div>
+                        <div className="text-xs"><OccasionalStatus o={o} /></div>
+                      </div>
+                      <div className="font-medium tabular-nums">{fmtMoneyExact(o.amount)}</div>
+                      {!readOnly && (
+                        <Button
+                          size="sm" variant="ghost" className="text-muted-foreground" disabled={ignore.isPending}
+                          aria-label={`${o.name} is not recurring`} onClick={() => ignore.mutate({ key: o.key, ignored: true })}
+                        >
+                          Not recurring
+                        </Button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            );
+          })()}
           {list.data.ignored.length > 0 && (
             <Card className="gap-2 px-5 py-4 text-sm">
               <h2 className="font-semibold">Marked as not recurring</h2>

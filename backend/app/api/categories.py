@@ -18,7 +18,11 @@ def _not_transfer(session: Session, category_id: int) -> None:
 
 @router.get("", response_model=list[CategoryOut])
 def list_categories(include_inactive: bool = False, session: Session = Depends(get_session)):
-    return CategoryRepository(session).list(include_inactive=include_inactive)
+    from app.dashboard.calculations import refund_categories
+    cats = CategoryRepository(session).list(include_inactive=include_inactive)
+    refunds = refund_categories(session, {c.id: c for c in cats})
+    fields = ("id", "name", "color_hex", "is_active", "counts_as_expense", "is_essential", "is_income", "is_transfer", "group_id")
+    return [CategoryOut(**{f: getattr(c, f) for f in fields}, refunds=c.id in refunds) for c in cats]  # pydantic 1 and 2 alike
 
 
 @router.post("", response_model=CategoryOut)

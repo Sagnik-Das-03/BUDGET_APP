@@ -19,6 +19,7 @@ from app.models import TransactionSource, TransactionType
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
 from app.repositories.transactions import TransactionRepository
+from app.dashboard.calculations import refund_categories
 from app.schemas import ImportCommitIn, ImportCommitOut, ImportPreviewOut, ImportRowOut
 from pydantic import BaseModel, Field
 
@@ -40,6 +41,18 @@ LUMPED_SHARE = 0.7
 MATCH_DAYS = 3
 # Moving money into UPI Lite (or back) is your own money: the payments made from it count.
 UPI_LITE_RE = re.compile(r"\bupi\s*[-/]?\s*lite\b", re.IGNORECASE)
+REFUND_RE = re.compile(r"\b(?:refund(?:ed)?|revers(?:al|ed)|returned|cash\s?back)\b", re.IGNORECASE)
+
+
+def _refund_guess(tx_repo: TransactionRepository, description: str, refund_names: set[str]) -> Optional[str]:
+    """Money back from a shop you spend at ("From Flipkart", "Zomato refund"):
+    that shop's category, where it counts as a refund. From a person it stays
+    income unless the words say refund: who paid you back can't be told."""
+    merchant = re.sub(r"^(?:received\s+)?from\s+", "", REFUND_RE.sub("", description), flags=re.IGNORECASE).strip(" -:/")
+    category = tx_repo.category_for_description(merchant) if merchant else None
+    if category in refund_names and (category != "Other" or REFUND_RE.search(description)):
+        return category
+    return None
 
 
 def _llm_categorize_batch(descriptions: list[str], categories: list[str]) -> Optional[list[Optional[str]]]:
@@ -142,11 +155,14 @@ def _stream_preview(result: ParseResult, session: Session, file_name: str = ""):
     income_name = income.name if income else ""
     # Last statement's rows, by their words: reference numbers change every time.
     remembered = memory.categories_by_words(session)
+    all_categories = {c.id: c for c in CategoryRepository(session).list(include_inactive=True)}
+    refund_names = {all_categories[i].name for i in refund_categories(session, all_categories)}
     for row in result.rows:
         exact = (tx_repo.category_for_description(row.description)
                  or remembered.get((row.transaction_type, memory.words(row.description))))
         if row.transaction_type == "Income":
-            guesses.append(exact or income_name)
+            chosen = exact if exact and exact != income_name else None  # what you filed it under before wins
+            guesses.append(chosen or _refund_guess(tx_repo, row.description, refund_names) or exact or income_name)
             continue
         guesses.append(exact or row.category_guess)
         if not exact and row.category_guess == "Other":
