@@ -3,7 +3,7 @@ import type {
   Account, AccountInfo, PageVisit, BalanceRecorded, BalancesView, AccountViewData, AppUser, AskResponse, Budget, BudgetAlert, BudgetVsActual, Category, CategoryDrilldownNode,
   BudgetSuggestion, CategoryGroup, Forecast, KpiDefinition, SpendingDays, KpiFormat, KpiPreview, KpiValue, Merchant, RecurringList, KpiVariable,
   CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow, CurrencySetting,
-  EssentialSplit, Highlights, ImportCommitResult, ImportDraft, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
+  EssentialSplit, FrequentEntry, Highlights, ImportCommitResult, ImportDraft, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
   MonthlyBreakdownRow, NearbyPhone, PhoneInbox, PhoneQueue, ProfileSync, QuickAddResult, TrashedProfile, RecurringIncomeSuggestion, SavedView, SavingsGoalProgress, SavingsStreak,
   SearchParseResult, SplitPart, SpendConcentration, SpendingPattern, SyncConfig, SyncLogEntry, SyncStatus, Totals, Training, Transaction,
   TransferCandidates, TransferSuggestion, TrashedTransaction, UnusualSpend, TrendForRange, UserStats, ViewFilters,
@@ -143,6 +143,9 @@ export const api = {
   kpiVariables: () => request<KpiVariable[]>('/api/kpis/variables'),
   kpiValues: (params: Record<string, QueryValue>) => request<KpiValue[]>(`/api/kpis/values${qs(params)}`),
   recurring: () => request<RecurringList>('/api/recurring'),
+  /** One tap for an expected payment: a copy of its last one, dated today. */
+  addRecurring: (key: string) => request<Transaction>('/api/recurring/add', { method: 'POST', body: JSON.stringify({ key }) }),
+  frequent: () => request<FrequentEntry[]>('/api/transactions/frequent'),
   unusual: () => request<{ items: UnusualSpend[] }>('/api/dashboard/unusual'),
   dismissUnusual: (transaction_id: string) =>
     request<unknown>('/api/dashboard/unusual/dismiss', { method: 'POST', body: JSON.stringify({ transaction_id }) }),

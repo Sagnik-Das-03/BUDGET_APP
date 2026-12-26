@@ -1,3 +1,4 @@
+import { safeToSpend } from '../lib/safeToSpend';
 import ReactECharts from 'echarts-for-react';
 import { useMemo, type ReactNode } from 'react';
 import type { EChartsOption } from 'echarts';
@@ -54,6 +55,7 @@ export function OverviewCard({ summary: s, forecast, when, goal, goalWhen, revea
   // Adds up the same way as `left`, with everything still expected in it.
   const income = f ? f.income : s.income;
   const likely = f ? f.income - f.expenses - f.set_aside + movedIn - movedOut : left;
+  const safe = f ? safeToSpend(likely, f.everyday_total, f.days_left) : null;
 
   const parts: Part[] = [
     {
@@ -103,6 +105,13 @@ export function OverviewCard({ summary: s, forecast, when, goal, goalWhen, revea
           {f && (
             <p className="mt-1 text-sm text-muted-foreground">
               About <b className="font-semibold text-foreground">{money(Math.abs(likely))}</b> likely {likely < 0 ? 'short' : 'left'} on {lastDay}
+            </p>
+          )}
+          {safe && (
+            <p className="mt-1 text-sm text-muted-foreground" title="Income this month, less what's spent, the bills and savings still expected, and money moved to your other profiles, shared over the days left, today included.">
+              {safe.perDay > 0
+                ? <>Safe to spend today: <b className="font-semibold text-foreground">{money(safe.perDay)}</b> a day ({money(safe.total)} over {safe.days} days, after bills and savings to come)</>
+                : <>Nothing is safe to spend: the bills and savings still to come need {money(Math.abs(safe.total))} more than is left</>}
             </p>
           )}
           {!!goal?.goal && (

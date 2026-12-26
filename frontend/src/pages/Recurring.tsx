@@ -4,6 +4,7 @@ import { api } from '../lib/api';
 import { fmtMoney, fmtMoneyExact } from '../lib/format';
 import type { OccasionalPayment, RecurringPayment } from '../lib/types';
 import { useCapabilities } from '../lib/useCapabilities';
+import { useAddExpected } from '../lib/useAddExpected';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
@@ -59,7 +60,12 @@ export function Recurring() {
       queryClient.invalidateQueries({ queryKey: ['forecast'] });
     },
   });
-  const failed = list.error ?? ignore.error;
+  const add = useAddExpected();
+  const failed = list.error ?? ignore.error ?? add.error;
+  const addButton = (key: string, name: string) => (
+    <Button size="sm" variant="outline" disabled={add.isPending} aria-label={`Add ${name}, dated today`}
+      title="Save a copy of its last payment, dated today" onClick={() => add.mutate(key)}>Add</Button>
+  );
 
   return (
     <div>
@@ -94,6 +100,7 @@ export function Recurring() {
                         <div className="font-medium tabular-nums">{fmtMoneyExact(p.amount)}</div>
                         {p.was !== null && <PriceChange p={p} />}
                       </div>
+                      {!readOnly && p.status !== 'paid' && addButton(p.key, p.name)}
                       {!readOnly && (
                         <Button
                           size="sm" variant="ghost" className="text-muted-foreground" disabled={ignore.isPending}
@@ -128,6 +135,7 @@ export function Recurring() {
                         <div className="text-xs"><OccasionalStatus o={o} /></div>
                       </div>
                       <div className="font-medium tabular-nums">{fmtMoneyExact(o.amount)}</div>
+                      {!readOnly && (o.status === 'due' || o.status === 'missing') && addButton(o.key, o.name)}
                       {!readOnly && (
                         <Button
                           size="sm" variant="ghost" className="text-muted-foreground" disabled={ignore.isPending}

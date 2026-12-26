@@ -7,7 +7,8 @@ import { monthSpan, yearBounds } from '../lib/dates';
 import { useLocalStorage } from '../lib/useLocalStorage';
 import { useConfirmDialog } from '../lib/useConfirmDialog';
 import { useUndo } from '../lib/undo';
-import type { RecurringIncomeSuggestion, SavedView, Transaction, ViewFilters } from '../lib/types';
+import type { FrequentEntry, RecurringIncomeSuggestion, SavedView, Transaction, ViewFilters } from '../lib/types';
+import { fmtMoneyExact } from '../lib/format';
 import {
   ANY, CURRENT_MONTH, CURRENT_YEAR, buildQueryParams, computeTotals, draftFromTransaction, emptyRow, toUpdate,
   type EditDraft, type NewRow,
@@ -472,6 +473,19 @@ const saveView = useMutation({
     },
   });
 
+  // Favourites: one click fills a row the way it's usually entered, dated today.
+  const frequent = useQuery({ queryKey: ['frequent'], queryFn: api.frequent, enabled: !readOnly && showAddForm });
+  function addFavourite(f: FrequentEntry) {
+    const filled: NewRow = {
+      ...emptyRow(), description: f.description, amount: String(f.amount), transaction_type: f.transaction_type,
+      category: f.category, account: f.account, categoryTouched: true, amountTouched: true,
+    };
+    setNewRows((rows) => {
+      const emptyIdx = rows.findIndex((r) => !r.description.trim() && !parseFloat(r.amount));
+      return emptyIdx >= 0 ? rows.map((r, i) => (i === emptyIdx ? filled : r)) : [...rows, filled];
+    });
+  }
+
   function runQuickAdd() {
     const text = quickAddText.trim();
     if (!text || quickAdd.isPending) return;
@@ -686,6 +700,20 @@ const saveView = useMutation({
                     ? 'Filled in below. These words are new, so AI is choosing the category. Pick one yourself if you like.'
                     : 'Filled in below. Check it, then save.'}</span>
               )}
+            </div>
+          )}
+          {(frequent.data ?? []).length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 border-b px-6 py-2.5" role="group" aria-label="Favourites">
+              <span className="mr-1 text-xs text-muted-foreground">Often:</span>
+              {frequent.data!.map((f) => (
+                <button
+                  key={`${f.description}|${f.transaction_type}|${f.category}|${f.account}`} type="button" onClick={() => addFavourite(f)}
+                  title={`${f.category}, ${f.account}: entered ${f.times} times lately. Fills a row dated today.`}
+                  className="rounded-full border px-2.5 py-0.5 text-xs hover:bg-accent"
+                >
+                  {f.description} <span className="text-muted-foreground tabular-nums">{fmtMoneyExact(f.amount)}</span>
+                </button>
+              ))}
             </div>
           )}
           <NewRowsTable
