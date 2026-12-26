@@ -58,6 +58,21 @@ def _exists(route: str, path: str) -> bool:
     )
 
 
+def app_routes(routes, prefix: str = "") -> list:
+    """Every route of the app, one by one. FastAPI from 0.16x keeps an
+    included router as one entry (no .path) instead of copying its routes in;
+    the routes inside already carry the router's own prefix, so only the
+    prefix given to include_router is added. Older FastAPI (the phone's) has
+    plain routes only."""
+    out = []
+    for route in routes:
+        if hasattr(route, "path"):
+            out.append((prefix + route.path, route))
+        elif hasattr(route, "original_router"):
+            out += app_routes(route.original_router.routes, prefix + (route.include_context.prefix or ""))
+    return out
+
+
 def check_routes(app_paths: Iterable[str], features: Optional[dict[str, Feature]] = None) -> None:
     """Stops the start if a listed route isn't real - switching its feature
     off would refuse nothing."""

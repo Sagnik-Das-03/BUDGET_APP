@@ -15,6 +15,8 @@ from pathlib import Path
 
 from fastapi import APIRouter, Request
 from fastapi.routing import APIRoute
+
+from app.core.features import app_routes
 from sqlalchemy import func, inspect, select
 
 from app import models
@@ -53,7 +55,7 @@ def repo_stats(request: Request):
     tests_dir = REPO_ROOT / "backend" / "tests"
     test_files = sorted(tests_dir.glob("test_*.py"))
     tests = sum(len(_TEST_RE.findall(p.read_text(encoding="utf-8", errors="ignore"))) for p in test_files)
-    endpoints = sum(1 for r in request.app.routes if isinstance(r, APIRoute) and r.path.startswith("/api"))
+    endpoints = sum(1 for path, r in app_routes(request.app.routes) if isinstance(r, APIRoute) and path.startswith("/api"))
     return {
         "available": True,
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),

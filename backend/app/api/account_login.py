@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from app.money import currency
 from app.security import keys, one_login
-from app.security.account_session import TOKEN_TTL_SECONDS, create_token, verify_token
+from app.security.account_session import TOKEN_TTL_SECONDS, create_token, end_token, verify_token
 from app.api.users import _require_admin, typed_password_ok
 from app.core.db import create_empty_db, db_file_size, delete_db_file, session_for
 from app.imports.demo_data import seed_demo_data
@@ -25,7 +25,7 @@ from app.repositories.accounts import AccountRepository
 from app.repositories.app_settings import SPREADSHEET_ID_KEY, AppSettingRepository
 from app.repositories.categories import CategoryRepository
 from app.sync import scheduler
-from app.security.user_registry import registry
+from app.security.user_registry import MIN_PASSWORD_LENGTH, registry
 
 router = APIRouter(prefix="/api/account", tags=["account"])
 
@@ -39,7 +39,7 @@ class AccountLoginIn(BaseModel):
 
 class AccountSetPasswordIn(BaseModel):
     old_password: Optional[str] = None
-    new_password: str
+    new_password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=128)
 
 
 class AccountListEntry(BaseModel):
@@ -273,7 +273,12 @@ def login(payload: AccountLoginIn, request: Request, response: Response):
 
 
 @router.post("/logout")
-def logout(response: Response):
+def logout(request: Request, response: Response):
+    # This login ends here, not only in this browser: a copy of the cookie
+    # (or this tab's own token) no longer counts either.
+    end_token(request.cookies.get(ACCOUNT_COOKIE))
+    end_token(request.headers.get(one_login.ACCOUNT_HEADER))
+    end_token(request.cookies.get(one_login.PROFILE_COOKIE))
     response.delete_cookie(ACCOUNT_COOKIE)
     response.delete_cookie(one_login.PROFILE_COOKIE)
     return {"logged_out": True}
@@ -299,11 +304,18 @@ def me(account_session: Optional[str] = fastapi.Cookie(default=None)):
 
 
 @router.post("/{username}/set_password")
-def set_password(username: str, payload: AccountSetPasswordIn):
+def set_password(username: str, payload: AccountSetPasswordIn, request: Request, response: Response):
     if not registry.account_exists(username):
         raise HTTPException(404, f"Account {username!r} not found")
     old = payload.old_password or ""
     typed_password_ok(username, (registry.get_account(username) or {}).get("password_hash"), old,
                       lambda: registry.verify_account_password(username, old), wrong="Incorrect current password")
-    registry.set_account_password(username, payload.new_password)
-    return {"updated": True}
+    was_logged_in = verify_token(request.cookies.get(ACCOUNT_COOKIE)) == username
+    registry.set_account_password(username, payload.new_password)  # ends every older login
+    out = {"updated": True}
+    if was_logged_in:  # but not the one that just changed it
+        token = create_token(username)
+        response.set_cookie(ACCOUNT_COOKIE, token, httponly=True, samesite="lax", max_age=TOKEN_TTL_SECONDS)
+        if one_login.trusted(request.client.host if request.client else None):
+            out["tab_token"] = token
+    return out

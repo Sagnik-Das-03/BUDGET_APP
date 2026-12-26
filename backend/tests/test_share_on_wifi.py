@@ -29,6 +29,7 @@ def shared(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "_db_path_for", lambda name: tmp_path / name)
     monkeypatch.setattr(account_session, "_SECRET_PATH", tmp_path / "secret")
     monkeypatch.setattr(account_session, "_secret", None)
+    monkeypatch.setattr(account_session, "_ENDED_PATH", tmp_path / "ended.json")
     monkeypatch.setattr(main.settings, "share_on_wifi", True)
     synced = []
     monkeypatch.setattr(main.profile_sync, "sync_soon", lambda names=None: synced.append(list(names or [])))
@@ -74,7 +75,12 @@ class Device:
                  "path": path, "raw_path": path.encode(), "query_string": b"", "root_path": "",
                  "client": (self.address, 5000), "server": ("x", 8000), "headers": headers}
 
+        received = []
+
         async def receive():
+            if received:  # after the body, like a real connection: nothing until it closes
+                await asyncio.Future()
+            received.append(True)
             return {"type": "http.request", "body": raw, "more_body": False}
 
         async def send(message):
@@ -190,10 +196,10 @@ def test_no_password_yet_opens_nothing_for_other_devices(shared):
     assert ravi.login("Ravi", "ravi-pw") == 200
     assert ravi.call("DELETE", "/api/users/Asha-SBI", {"admin_password": None})[0] == 403
     assert registry.exists("Asha-SBI") and (db._db_path_for("Asha-SBI.db")).exists()
-    assert ravi.call("POST", "/api/users/admin/set_password", {"new_password": "taken"})[0] == 403
-    assert ravi.call("POST", "/api/account/Guest/set_password", {"new_password": "taken"})[0] == 403
+    assert ravi.call("POST", "/api/users/admin/set_password", {"new_password": "taken-now"})[0] == 403
+    assert ravi.call("POST", "/api/account/Guest/set_password", {"new_password": "taken-now"})[0] == 403
     assert ravi.call("POST", "/api/account/New/set_password",
-                     {"old_password": "password", "new_password": "taken"})[0] == 403
+                     {"old_password": "password", "new_password": "taken-now"})[0] == 403
     assert not registry.has_password("admin")
     # Wrong guesses at a real password are limited like at login.
     registry.set_password("admin", "admin-pw")

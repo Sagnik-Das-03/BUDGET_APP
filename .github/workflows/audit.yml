@@ -1,0 +1,39 @@
+# Every Monday (and on demand from the Actions tab): known security holes in
+# the packages the app ships with. It fails, and GitHub emails the owner, when
+# one is found. Dependabot (.github/dependabot.yml) opens the update itself.
+name: audit
+on:
+  schedule:
+    - cron: "30 3 * * 1"  # Monday 09:00 in India
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install pip-audit
+      # The local AI runtime is optional and not on PyPI for Linux.
+      - run: grep -v '^litert-lm-api' backend/requirements.txt > /tmp/requirements.txt
+      # Pillow (through pdfplumber) has a hole with no fixed version yet:
+      # remove this ignore when one comes out.
+      - run: pip-audit -r /tmp/requirements.txt --ignore-vuln CVE-2026-137940
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # What ends up in the page. Build and test tools are reported, not failed on.
+      - run: npm audit --omit=dev --audit-level=moderate
+        working-directory: frontend
+      - run: npm audit || true
+        working-directory: frontend

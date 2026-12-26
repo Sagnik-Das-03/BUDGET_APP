@@ -23,13 +23,10 @@ from contextvars import ContextVar
 from typing import Optional
 
 from app.core.config import settings
-from app.security.account_session import create_token, verify_token
+from app.security.account_session import PROFILE_PREFIX as _PROFILE_PREFIX, create_token, verify_token
 from app.security.user_registry import registry
 
 PROFILE_COOKIE = "profile_session"
-# Usernames can't contain ".", so an account's own login token - signed with
-# the same key - can never pass for the profile of the same name.
-_PROFILE_PREFIX = "profile."
 
 # What the login screen needs before anyone has logged in. Nothing here shows
 # money or settings: the account names, whether this server is read-only.

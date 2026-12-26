@@ -60,6 +60,19 @@ def _verify_password(password: str, stored: str) -> bool:
     return hmac.compare_digest(expected.hex(), digest_hex)
 
 
+MIN_PASSWORD_LENGTH = 8  # for a new password; ones set before still work
+
+
+def _end_logins(name: str, account: bool = False, profiles: tuple | list = ()) -> None:
+    """A new password ends the logins made with the old one, on every browser
+    and device: the account's own, and its profiles opened on other devices.
+    Here, in the one place every password change goes through (Settings, the
+    command line), so none can forget it."""
+    from app.security.account_session import PROFILE_PREFIX, end_logins
+    names = [PROFILE_PREFIX + p for p in profiles] + [name if account else PROFILE_PREFIX + name]
+    end_logins(*names)
+
+
 class UserRegistry:
     """Maps a username to its own SQLite file (user-level isolation - each
     user is a completely separate database, not rows scoped by a user_id).
@@ -199,6 +212,7 @@ class UserRegistry:
             if u["username"] == username:
                 u["password_hash"] = _hash_password(password)
                 self._save(data)
+                _end_logins(username)
                 return
         raise ValueError(f"User {username!r} not found")
 
@@ -215,6 +229,7 @@ class UserRegistry:
             if u["username"] == username:
                 u.pop("password_hash", None)
                 self._save(data)
+                _end_logins(username)
                 return
         raise ValueError(f"User {username!r} not found")
 
@@ -390,6 +405,8 @@ class UserRegistry:
             if a["username"] == username:
                 a["password_hash"] = _hash_password(password)
                 self._save(data)
+                _end_logins(username, account=True,
+                            profiles=[u["username"] for u in data["users"] if u.get("account") == username])
                 return
         raise ValueError(f"Account {username!r} not found")
 

@@ -4,11 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from app.core.features import Feature, check_routes, disabled_feature_for, parse
+from app.core.features import Feature, app_routes, check_routes, disabled_feature_for, parse
 from app.main import app
 
 TEXT = pkgutil.get_data("app.core", "features.yaml").decode("utf-8")
-PATHS = [r.path for r in app.routes]
+PATHS = [path for path, _ in app_routes(app.routes)]
 TYPES = Path(__file__).resolve().parents[2] / "frontend/src/lib/types.ts"
 
 
