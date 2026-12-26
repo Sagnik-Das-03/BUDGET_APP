@@ -44,12 +44,21 @@ def _try_parse_date(value: str, formats: list[str] = DATE_FORMATS) -> Optional[d
     return None
 
 
+def _placeholder(cell: str) -> bool:
+    """"--", "-", "N/A": a row whose date is missing, not the footer, which
+    starts with words ("Statement Summary") or a date of its own."""
+    cell = cell.strip()
+    return bool(cell) and len(cell) <= 4 and not any(c.isdigit() for c in cell)
+
+
 def _date_format(cells: list[str]) -> list[str]:
     """One date order for the whole file. Tried row by row, a US file mixes
     them: 12/05 would be read as 12 May but 12/25 as 25 December. The first
     format that reads every date in the table wins; day/month first."""
     dates = []
     for cell in cells:
+        if not cell.strip() or _placeholder(cell):
+            continue
         if _try_parse_date(cell) is None:
             break  # the footer, as in parse_csv
         dates.append(cell.strip())
@@ -133,6 +142,9 @@ def read(text: str) -> ParseResult:
         if parsed_date is None and not date_cell.strip():
             # No date at all: the rest of a wrapped description, or a page
             # break's blank line. Not the end of the table.
+            continue
+        if parsed_date is None and _placeholder(date_cell):
+            skipped += 1  # shown as left out, so the total can be checked
             continue
         if parsed_date is None:
             # First row whose date cell holds something else - the footer/disclaimer

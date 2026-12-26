@@ -79,6 +79,9 @@ def pull(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str,
         parsed, error = mapping.parse_row(row_number, raw)
         if error and error.transaction_id:
             in_sheet.add(error.transaction_id)
+            # Its place, so that fixing it in the app rewrites this row
+            # rather than adding the transaction a second time.
+            id_to_row_number.setdefault(error.transaction_id, row_number)
         if error:
             counts["errors"] += 1
             sync_repo.log(f"Row {row_number}: {error.reason}", LogLevel.warn,
