@@ -144,9 +144,10 @@ export function Dashboard() {
 
   // The charts that keep their own navigation (the day map, the month bars) go
   // to the picked period; the figures that only exist per month (budgets, the
-  // savings goal, what needs attention) are left out of a period without today.
-  const { past: pastPeriod, map: mapFocus, months: monthsFocus } = periodFollowers({
-    drill: drillKind, month: selectedMonth, quarter: selectedQuarter, year: selectedYear,
+  // savings goal, what needs attention) are left out of a period without today,
+  // and the last two show only while this month is what's on screen.
+  const { past: pastPeriod, monthly, map: mapFocus, months: monthsFocus } = periodFollowers({
+    range, drill: drillKind, month: selectedMonth, quarter: selectedQuarter, year: selectedYear,
     bounds: effectiveBounds, today: new Date().toLocaleDateString('en-CA'),
   });
 
@@ -411,11 +412,11 @@ export function Dashboard() {
         summary={s}
         forecast={range === 'this_month' ? forecast.data : undefined}
         when={drillKind ? `in ${categoryLabel}` : WHEN[range]}
-        goal={pastPeriod && drillKind !== 'month' ? undefined : g}
+        goal={drillKind === 'month' || monthly ? g : undefined}
         goalWhen={goalPeriodKey ? `for ${monthLabel(goalPeriodKey)}` : 'for this month'}
         revealed={revealed}
       />
-      {!pastPeriod && <AttentionList alerts={alerts.data} forecast={forecast.data} revealed={revealed} />}
+      {monthly && <AttentionList alerts={alerts.data} forecast={forecast.data} revealed={revealed} />}
       <KpiRow tiles={tiles} revealed={revealed} />
 
       <SortableGrid
