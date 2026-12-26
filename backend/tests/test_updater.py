@@ -124,3 +124,8 @@ def test_another_device_neither_sees_nor_starts_it(github, monkeypatch):
     with pytest.raises(update_api.HTTPException) as refused:
         update_api.install_update(Request)
     assert refused.value.status_code == 403 and not github["asked"] and not github["ran"]
+
+
+def test_a_downloaded_setup_file_never_goes_into_the_backups():
+    from app import backup
+    assert not updater.FOLDER.resolve().is_relative_to(backup.DATA.resolve())

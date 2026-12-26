@@ -24,7 +24,7 @@ logger = logging.getLogger("budget_tracker.updater")
 
 INSTALLED = Path(__file__).resolve().parents[3] / "installed.txt"  # its first line is the version
 SETUP = "BudgetTracker-Setup.exe"
-FOLDER = BASE_DIR / "data" / "update"
+FOLDER = BASE_DIR / "update"  # not in data/: the daily backup copies that (backup.py)
 CHECK_EVERY = 6 * 60 * 60
 TRY_AGAIN = 15 * 60  # after GitHub couldn't be reached
 MAX_BYTES = 500_000_000
