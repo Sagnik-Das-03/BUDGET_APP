@@ -31,7 +31,6 @@ from app.repositories.budgets import BudgetRepository
 from app.repositories.categories import CategoryRepository
 from app.repositories.category_groups import CategoryGroupRepository
 from app.repositories.kpis import KpiRepository
-from app.repositories.saved_views import SavedViewRepository
 from app.repositories.savings_goal import SavingsGoalRepository
 from app.repositories.transactions import TransactionRepository
 
@@ -126,7 +125,6 @@ def import_tenant_data(session: Session, data: dict[str, Any], profile: Optional
     acct_repo = AccountRepository(session)
     budget_repo = BudgetRepository(session)
     goal_repo = SavingsGoalRepository(session)
-    view_repo = SavedViewRepository(session)
     tx_repo = TransactionRepository(session)
 
     # Groups first, matched by key, so categories can be put into them.

@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Clock, Loader2, MinusCircle, PauseCircle, RefreshCw, TriangleAlert } from 'lucide-react';
+import { CheckCircle2, Clock, Loader2, MinusCircle, PauseCircle, Power, RefreshCw, TriangleAlert } from 'lucide-react';
 import { api } from '../lib/api';
 import { fmtWhen } from '../lib/format';
 import type { ProfileSync } from '../lib/types';
 import { SheetLink } from './SheetLink';
+import { useCapabilities } from '../lib/useCapabilities';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
@@ -36,6 +37,8 @@ export function AccountSync() {
     mutationFn: api.accountSyncNow,
     onSuccess: (d) => queryClient.setQueryData(['accountSync'], d),
   });
+  const { canClose } = useCapabilities();
+  const close = useMutation({ mutationFn: api.syncAndClose });
   const profiles = sync.data ?? [];
   const busy = profiles.some((p) => p.state === 'syncing' || p.state === 'queued');
   const configured = profiles.filter((p) => p.state !== 'not_configured').length;
@@ -51,6 +54,17 @@ export function AccountSync() {
   }, [busy, queryClient]);
 
   if (!sync.data) return null;
+  if (close.isSuccess) {
+    return (
+      <Card className="gap-1 px-6 py-5">
+        <div className="flex items-center gap-2 text-sm font-semibold"><Loader2 className="size-4 animate-spin" /> Sending every profile's changes, then closing</div>
+        <p className="text-xs text-muted-foreground">
+          Each profile's new and changed transactions go to its Sheet first; the report tabs are made at the next start.
+          The app stops by itself after that, and this page won't answer any more: you can close it.
+        </p>
+      </Card>
+    );
+  }
   return (
     <Card className="gap-0 py-0">
       <div className="flex flex-wrap items-center gap-3 px-6 py-4">
@@ -61,8 +75,18 @@ export function AccountSync() {
         <Button size="sm" variant="outline" disabled={busy || !configured || start.isPending} onClick={() => start.mutate()}>
           <RefreshCw className={cn('size-4', busy && 'animate-spin')} /> {busy ? 'Syncing…' : 'Sync all'}
         </Button>
+        {canClose && (
+          <Button
+            size="sm" variant="outline" disabled={close.isPending}
+            title="Send every profile's unsent changes to its Sheet, then stop the app on this computer"
+            onClick={() => close.mutate()}
+          >
+            <Power className="size-4" /> Sync and close
+          </Button>
+        )}
       </div>
       {start.isError && <p className="px-6 pb-3 text-sm text-destructive">{(start.error as Error).message}</p>}
+      {close.isError && <p className="px-6 pb-3 text-sm text-destructive">{(close.error as Error).message}</p>}
       <ul className="divide-y border-t text-sm">
         {profiles.map((p) => {
           const { text, tone, Icon, spin } = describe(p);

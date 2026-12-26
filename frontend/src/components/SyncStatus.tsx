@@ -192,6 +192,9 @@ export function SyncStatusWidget() {
           <RefreshCw className="size-3" /> Sync now
         </Button>
       )}
+      {syncNow.data?.queued && !syncing && (
+        <span className="text-muted-foreground" title="Another profile is syncing: this one follows as soon as it's done">Queued</span>
+      )}
       {status.state !== 'not_configured' && (
         <Button
           variant="ghost" size="sm" className="h-6 px-2 text-xs"

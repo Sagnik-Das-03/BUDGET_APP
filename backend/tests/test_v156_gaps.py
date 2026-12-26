@@ -1,6 +1,6 @@
 """Gaps found after v1.56: a bad amount in the Sheet, yearly bills in the
 forecast, a "--" date in a CSV, and a category with as many refunds as buys."""
-from datetime import date, timedelta
+from datetime import date
 
 from app.dashboard import calculations as calc, forecast, recurring
 from app.imports.statements import read_statement

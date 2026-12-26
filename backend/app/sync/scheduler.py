@@ -20,14 +20,26 @@ from app.repositories.accounts import AccountRepository
 from app.sheets.adapter import GoogleSheetsService, limit_wait_seconds
 from app.sync import periods as periods_mod
 from app.sync.engine import REPORTS_PAUSED, STEPS, compact_and_sort, run_sync_cycle
-from app.security import keys
-from app.security.user_registry import REGISTRY_PATH, registry
+from app.security.user_registry import registry
 from typing import Callable, Optional
 
 MIN_INTERVAL_SECONDS = 15  # floor to avoid hammering the Sheets API from the UI
 # The profiles that aren't open: each one's Sheet every hour, one after another
 # (app/sync/profiles.py), whatever the open profile's own interval is.
 OTHERS_EVERY_SECONDS = 3600
+# After a change in the open profile, its next sync comes this soon, so a
+# few changes in a row go together and none waits for the interval.
+CHANGE_DELAY_SECONDS = 30
+# Where a change reaches the Sheet: the Transactions tab, or the Config tab
+# the phone reads (categories, budgets, colours, accounts...). Logging in,
+# syncing, backups, the AI and saved views don't.
+_CHANGES_SHEET = ("/api/transactions", "/api/categories", "/api/category_groups", "/api/budgets", "/api/accounts",
+                  "/api/balances", "/api/appearance", "/api/kpis", "/api/savings_goal", "/api/transfers",
+                  "/api/conflicts", "/api/imports", "/api/phone_queue", "/api/recurring")
+
+
+def changes_sheet(method: str, path: str) -> bool:
+    return method not in ("GET", "HEAD", "OPTIONS") and any(path == p or path.startswith(p + "/") for p in _CHANGES_SHEET)
 
 logger = logging.getLogger("budget_tracker.scheduler")
 
@@ -40,8 +52,12 @@ logger = logging.getLogger("budget_tracker.scheduler")
 # every sync-now call; keep these separate.
 _sync_lock = threading.Lock()
 _status_lock = threading.Lock()
-# The open profile's sync was turned away by another profile's (sync_profile).
+# The open profile's sync was turned away by another sync (another profile's,
+# or its own already running): it runs again as soon as that one is done.
 _open_profile_waiting = threading.Event()
+# The app is closing: every sync sends its transactions and leaves the report
+# tabs for the next start.
+_closing = threading.Event()
 _NEVER_SYNCED = {
     "state": "not_configured",  # not_configured | idle | syncing | error | rate_limited
     "started_at": None,             # of the cycle running now, or the last one
@@ -209,10 +225,12 @@ def set_off(off: bool) -> None:
         run_soon()
 
 
-def run_once() -> dict:
+def run_once(wait: float = 0) -> dict:
     """Runs a single sync cycle synchronously and returns its summary. Safe to call
     from the scheduler, the CLI, or the 'Sync Now' API endpoint - only one runs at a
-    time (guarded by _sync_lock) so concurrent triggers can't race each other."""
+    time (guarded by _sync_lock) so concurrent triggers can't race each other.
+    While another sync runs, this one is queued to follow it ({"queued": True}),
+    or with `wait` (seconds) waits for its turn, as closing the app does."""
     if not is_credentials_configured() or not _current_spreadsheet_id:
         _set_status(state="not_configured")
         return {"error": "Google Sheets isn't configured for this user - set a Spreadsheet ID in Settings."}
@@ -224,9 +242,11 @@ def run_once() -> dict:
         _set_status(state="not_configured")
         return {"error": f"Not synced: this Sheet belongs to the profile {owner}. Set this profile's own Sheet in Settings."}
 
-    if not _sync_lock.acquire(blocking=False):
-        _open_profile_waiting.set()
-        return {"error": "sync already in progress"}
+    _open_profile_waiting.set()  # another profile's sync makes way
+    got = _sync_lock.acquire(timeout=wait) if wait else _sync_lock.acquire(blocking=False)
+    if not got:
+        return {"queued": True}  # runs as soon as the sync now running is done
+    _open_profile_waiting.clear()
     generation = _generation
     paused = False
     try:
@@ -248,6 +268,7 @@ def run_once() -> dict:
                 session, sheets, spreadsheet_id,
                 sort_descending=_current_sort_descending, tab_sort_descending=_current_tab_sort_descending,
                 progress=lambda *step: _report_step(generation, *step),
+                give_way=_closing.is_set,
             )
         paused = summary.get("reports") == REPORTS_PAUSED
         ok = not summary.get("errors")
@@ -267,10 +288,24 @@ def run_once() -> dict:
         return {"error": error_text}
     finally:
         _sync_lock.release()
-        if (paused or generation != _generation) and _scheduler is not None:
+        queued = _open_profile_waiting.is_set() and not _closing.is_set()
+        if (paused or queued or generation != _generation) and _scheduler is not None:
             # Send what interrupted the report tabs - or, after a profile
             # switch, run the new one's first sync, turned away meanwhile.
             _scheduler.modify_job("sync_cycle", next_run_time=datetime.now(timezone.utc) + timedelta(seconds=1))
+
+
+def sync_after_change() -> None:
+    """Something changed in the open profile: its sync in CHANGE_DELAY_SECONDS,
+    or sooner if one was due sooner anyway. Later changes in that time go
+    with it."""
+    if _scheduler is None or _closing.is_set() or not is_credentials_configured() or not _current_spreadsheet_id \
+            or is_off(registry.stored_active()):
+        return
+    job = _scheduler.get_job("sync_cycle")
+    soon = datetime.now(timezone.utc) + timedelta(seconds=CHANGE_DELAY_SECONDS)
+    if job is not None and (job.next_run_time is None or job.next_run_time > soon):
+        _scheduler.modify_job("sync_cycle", next_run_time=soon)
 
 
 def run_soon() -> None:
@@ -327,7 +362,8 @@ def sync_profile(username: str) -> Optional[str]:
                     session, GoogleSheetsService(path), spreadsheet_id,
                     sort_descending=repo.get(SHEET_SORT_DIRECTION_KEY) != "asc",
                     tab_sort_descending=repo.get(PERIOD_TAB_SORT_DIRECTION_KEY) != "asc",
-                    give_way=lambda: _open_profile_waiting.is_set() or registry.stored_active() == username,
+                    give_way=lambda: _open_profile_waiting.is_set() or _closing.is_set()
+                    or registry.stored_active() == username,
                 )
                 session.commit()
                 if summary["errors"]:
@@ -592,6 +628,11 @@ def start(others: Optional[Callable[[], None]] = None) -> None:
                            coalesce=True, next_run_time=datetime.now() + timedelta(minutes=2))
     _scheduler.start()
     logger.info("Sync scheduler started (interval=%ss)", _current_interval)
+
+
+def closing() -> None:
+    """From now on, syncs leave the report tabs for the next start."""
+    _closing.set()
 
 
 def stop() -> None:

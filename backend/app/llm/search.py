@@ -316,10 +316,10 @@ def parse(session: Session, text: str, today: date, ask_model: Callable[[str], O
 
     def resolve(part: str):
         categories, accounts, searches, numbers, unknown = _resolve(_INCOME.sub(" ", _EXPENSE.sub(" ", part)), profile)
-        for words in unknown:
+        for phrase in unknown:
             out.used_model = True
-            name = ask_model(words)
-            (categories if name else searches).append(name or words)
+            name = ask_model(phrase)
+            (categories if name else searches).append(name or phrase)
         return list(dict.fromkeys(categories)), accounts, searches, numbers
 
     categories, accounts, searches, numbers = resolve(wanted)

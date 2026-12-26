@@ -458,7 +458,7 @@ export const api = {
   syncStatus: () => request<SyncStatus>('/api/sync/status'),
   syncConfig: () => request<SyncConfig>('/api/sync/config'),
   /** What this server offers; open before anyone has logged in. */
-  capabilities: () => request<Pick<SyncConfig, 'read_only' | 'features'>>('/api/capabilities'),
+  capabilities: () => request<Pick<SyncConfig, 'read_only' | 'features'> & { can_close?: boolean }>('/api/capabilities'),
   setSyncInterval: (seconds: number) =>
     request<{ sync_interval_seconds: number }>('/api/sync/interval', { method: 'POST', body: JSON.stringify({ seconds }) }),
   setSpreadsheetId: (spreadsheetId: string) =>
@@ -482,7 +482,8 @@ export const api = {
     }),
   clearAccountCredentials: (role: 'writer' | 'reader') =>
     request<{ client_email: null; profiles: string[] }>(`/api/sync/account_credentials/${role}`, { method: 'DELETE' }),
-  syncNow: () => request('/api/sync/now', { method: 'POST' }),
+  syncNow: () => request<{ queued?: boolean }>('/api/sync/now', { method: 'POST' }),
+  syncAndClose: () => request<{ closing: boolean }>('/api/sync/close', { method: 'POST' }),
   backupStatus: () => request<BackupStatus>('/api/backup'),
   backupFolder: (folder: string | null) =>
     request<BackupStatus>('/api/backup/folder', { method: 'POST', body: JSON.stringify({ folder }) }),

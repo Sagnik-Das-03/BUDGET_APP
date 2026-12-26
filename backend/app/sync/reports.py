@@ -5,7 +5,6 @@ Called at the end of every sync cycle that actually changed something, so these
 views can never drift from the canonical Transactions tab."""
 import hashlib
 import json
-import re
 from datetime import date as date_type
 from functools import partial
 from typing import Callable, Optional
@@ -24,7 +23,6 @@ from app.repositories.budgets import BudgetRepository
 from app.repositories.categories import CategoryRepository
 from app.repositories.category_groups import CategoryGroupRepository
 from app.repositories.kpis import KpiRepository
-from app.repositories.savings_goal import SavingsGoalRepository
 from app.repositories.transactions import TransactionRepository
 from app.sheets import formatting, mapping
 from app.sheets.adapter import GoogleSheetsService

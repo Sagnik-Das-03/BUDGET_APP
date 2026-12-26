@@ -1,6 +1,6 @@
 import random
 from calendar import monthrange
-from datetime import date, timedelta
+from datetime import date
 
 from sqlalchemy.orm import Session
 

@@ -101,6 +101,33 @@ def refusal(method: str, headers: dict) -> Optional[str]:
     return None
 
 
+# On every answer: no other site may show the app inside its own page
+# (clickjacking), the browser must not guess file types, links don't tell other
+# sites which page they came from, and the page may only run its own scripts
+# and talk to this app. FastAPI's /docs and /redoc load from a CDN, so they
+# skip the script rule.
+SAFETY_HEADERS = [
+    (b"x-frame-options", b"DENY"),
+    (b"x-content-type-options", b"nosniff"),
+    (b"referrer-policy", b"same-origin"),
+]
+PAGE_RULES = (b"content-security-policy", b"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+              b"img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; "
+              b"base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
+_CDN_PAGES = ("/docs", "/redoc")
+
+
+def _with_safety_headers(path: str, send):
+    extra = SAFETY_HEADERS + ([] if path.startswith(_CDN_PAGES) else [PAGE_RULES])
+
+    async def sending(message):
+        if message["type"] == "http.response.start":
+            names = {k.lower() for k, _ in message.get("headers") or []}
+            message["headers"] = list(message.get("headers") or []) + [h for h in extra if h[0] not in names]
+        await send(message)
+    return sending
+
+
 class CheckOrigin:
     """Plain ASGI, added last so it runs before everything else."""
 
@@ -109,6 +136,7 @@ class CheckOrigin:
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http":
+            send = _with_safety_headers(scope.get("path", ""), send)
             headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers") or []}
             reason = refusal(scope["method"], headers)
             if reason:

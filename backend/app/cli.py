@@ -2,7 +2,6 @@ from datetime import date as date_type
 
 import typer
 
-from app.core.config import settings
 from app.core.db import init_db, session_scope
 from app.dashboard import calculations as calc
 from app.models import TransactionType
@@ -11,7 +10,6 @@ from app.repositories.categories import CategoryRepository
 from app.repositories.transactions import TransactionRepository
 from app.sync import scheduler
 from app.security.user_registry import ADMIN_USERNAME, MIN_PASSWORD_LENGTH, registry
-from app.core.utils import period_key_for
 
 app = typer.Typer(help="Budget Tracker CLI")
 category_app = typer.Typer(help="Manage categories")

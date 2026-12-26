@@ -52,6 +52,8 @@ class Server(uvicorn.Server):
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     server = Server(uvicorn.Config("app.main:app", host=host(), port=settings.app_port))
+    from app.core import shutdown
+    shutdown.set_stopper(lambda: setattr(server, "should_exit", True))  # "Sync and close"
     try:
         server.run()
     except KeyboardInterrupt:

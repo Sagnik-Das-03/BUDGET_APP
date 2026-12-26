@@ -9,7 +9,7 @@ from app.money import splits, transfers
 from app.security.user_registry import registry
 from app.core.db import get_session
 from app.core.descriptions import short as short_description
-from app.models import Account, Category, SyncStatus, Transaction, TransactionType
+from app.models import SyncStatus, Transaction, TransactionType
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
 from app.repositories.transactions import TransactionRepository

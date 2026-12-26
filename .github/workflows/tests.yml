@@ -1,4 +1,4 @@
-# Every push and pull request: the backend's tests (on temporary databases and
+# Every push and pull request: lint, the backend's tests (on temporary databases and
 # fake Sheets, never Google), the frontend's type check, tests and build, a
 # search of the change for keys and private data, and the phone app built and
 # searched the same way (scripts/check_apk.py).
@@ -23,6 +23,9 @@ jobs:
           cache-dependency-path: backend/requirements.txt
       # The local AI model's runtime is optional and large; the tests stand in for it.
       - run: grep -v '^litert-lm-api' backend/requirements.txt > /tmp/requirements.txt && pip install -r /tmp/requirements.txt
+      # Lint for real mistakes only (undefined or unused names, syntax), not style.
+      # Test fixtures imported from another file look "redefined" to it: F811 off there.
+      - run: pip install ruff==0.17.8 && ruff check --isolated --select F,E9 --per-file-ignores "backend/tests/*:F811" backend/app backend/tests scripts
       - run: python -m pytest -q -W ignore -p no:cacheprovider
         working-directory: backend
         env:
@@ -41,7 +44,8 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
         working-directory: frontend
-      - run: npx tsc -b && npm test && npx vite build
+      # oxlint fails on errors; its warnings are shown but don't block.
+      - run: npx tsc -b && npx oxlint && npm test && npx vite build
         working-directory: frontend
 
   secrets:

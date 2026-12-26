@@ -1,6 +1,6 @@
 """In-memory fake of GoogleSheetsService's interface - lets the sync engine and
 reports be tested without any real network/API calls (spec section 29)."""
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 
 @dataclass
