@@ -10,7 +10,7 @@ from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
 from app.repositories.transactions import TransactionRepository
 from app.sync import scheduler
-from app.security.user_registry import ADMIN_USERNAME, registry
+from app.security.user_registry import ADMIN_USERNAME, MIN_PASSWORD_LENGTH, registry
 from app.core.utils import period_key_for
 
 app = typer.Typer(help="Budget Tracker CLI")
@@ -102,8 +102,8 @@ def reset_password(name: str = typer.Argument(..., help="The account, or admin, 
                    else f"No account is called {name!r}.")
         raise typer.Exit(1)
     password = typer.prompt("New password", hide_input=True, confirmation_prompt=True)
-    if len(password) < 4:
-        typer.echo("At least 4 characters, as in Settings.")
+    if len(password) < MIN_PASSWORD_LENGTH:
+        typer.echo(f"At least {MIN_PASSWORD_LENGTH} characters, as in Settings.")
         raise typer.Exit(1)
     if is_account:
         registry.set_account_password(name, password)

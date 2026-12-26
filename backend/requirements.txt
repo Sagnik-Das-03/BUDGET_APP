@@ -1,4 +1,4 @@
-fastapi==0.115.6
+fastapi==0.168.5
 uvicorn[standard]==0.34.0
 sqlalchemy==2.0.41
 pydantic==2.10.6
@@ -11,11 +11,11 @@ cryptography==50.0.2
 PyYAML==6.0.3
 apscheduler==3.11.0
 typer==0.15.1
-python-dotenv==1.0.1
+python-dotenv==1.2.5
 openpyxl==3.1.5
-python-multipart==0.0.20
+python-multipart==0.0.37
 pdfplumber==0.11.10
-pytest==8.3.4
+pytest==9.2.0
 # Local AI features (app/llm/) - requires Python 3.10+ (this repo's venv uses
 # 3.13 per run.bat). Optional: the app degrades gracefully without it.
 litert-lm-api==0.17.0

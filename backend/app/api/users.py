@@ -9,7 +9,7 @@ from app.security.account_session import TOKEN_TTL_SECONDS, verify_token
 from app.core.db import db_file_size, delete_db_file, session_for, switch_active_db
 from app.money import transfers
 from app.models import Transaction
-from app.security.user_registry import ADMIN_USERNAME, registry
+from app.security.user_registry import ADMIN_USERNAME, MIN_PASSWORD_LENGTH, registry
 
 router = APIRouter(prefix="/api/users", tags=["users"])
 
@@ -40,7 +40,7 @@ class ActivateIn(BaseModel):
 
 class SetPasswordIn(BaseModel):
     old_password: Optional[str] = None
-    new_password: str = Field(min_length=4, max_length=128)
+    new_password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=128)
 
 
 class RenameUserIn(BaseModel):

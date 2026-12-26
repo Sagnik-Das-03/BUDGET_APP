@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     auth_username: str = ""
     auth_password: str = ""
     app_port: int = 8000
+    # More names this computer answers to, besides localhost, its own name and
+    # IP addresses (app/security/request_origin.py). Comma-separated.
+    allowed_hosts: str = ""
     # Lets other devices on the same Wi-Fi open the desktop app. They log in
     # with their account, each into its own profile. See app/__main__.py and
     # app/security/one_login.py.

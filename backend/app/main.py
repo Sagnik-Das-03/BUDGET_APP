@@ -15,10 +15,11 @@ from app.api import (
     users,
 )
 from app.security import one_login
+from app.security.request_origin import CheckOrigin
 from app.security.auth import is_admin_profile_active, require_admin_profile, require_auth
 from app.core.config import settings
 from app.core import db
-from app.core.features import FEATURES, check_routes, disabled_feature_for
+from app.core.features import FEATURES, app_routes, check_routes, disabled_feature_for
 from app.core.db import init_db, session_scope
 from app.llm.router import llm_router
 from app.repositories.accounts import AccountRepository
@@ -117,6 +118,7 @@ class OneLogin:
 
 
 app.add_middleware(OneLogin)
+app.add_middleware(CheckOrigin)  # added last: runs first, before any login is looked at
 if not settings.read_only_mode:
     # Who is active: this tab's, this computer's open profile, or another device's own.
     # (The phone sets its own, android/app/src/main/python/server.py.)
@@ -168,7 +170,7 @@ app.include_router(account_view.router, dependencies=_auth)
 app.include_router(phone_inbox.router, dependencies=_auth)
 app.include_router(phone_queue.router, dependencies=_auth)
 app.include_router(phone_queue.link_router)
-check_routes(r.path for r in app.routes)
+check_routes(path for path, _ in app_routes(app.routes))
 
 
 def _ensure_defaults() -> None:
