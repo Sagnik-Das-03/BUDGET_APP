@@ -1,3 +1,4 @@
+import { AI_OFF_NOTE, useCapabilities } from '../lib/useCapabilities';
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import ReactECharts from 'echarts-for-react';
@@ -204,10 +205,12 @@ export function Training() {
   const isAdmin = users.data?.some((u) => u.is_active && u.is_admin) ?? false;
   const profiles = users.data?.filter((u) => !u.is_admin) ?? [];
   const [chosen, setChosen] = useState('');
+  const ai = useCapabilities().aiFor('query_parse');
   if (!users.data) return null;
 
   return (
     <div className="space-y-5">
+      {ai === 'off' && <p className="rounded-md border px-4 py-3 text-sm text-muted-foreground">{AI_OFF_NOTE}</p>}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">AI training</h1>

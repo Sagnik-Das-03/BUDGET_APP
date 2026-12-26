@@ -1,3 +1,4 @@
+import { AI_OFF_NOTE, useCapabilities } from '../lib/useCapabilities';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { ChevronUp, Sparkles } from 'lucide-react';
@@ -32,6 +33,19 @@ function useInsight({ range, dateBounds, label }: InsightProps) {
 
 /** Starts the explanation, from the top of the page. */
 export function InsightButton(props: InsightProps) {
+  const ai = useCapabilities().aiFor('summarize');
+  if (ai === 'off') {
+    return (
+      <Button size="sm" variant="outline" className="gap-1.5 text-xs opacity-50" aria-disabled title={AI_OFF_NOTE}
+        onClick={() => window.alert(AI_OFF_NOTE)}>
+        <Sparkles className="size-3.5" /> AI Explain
+      </Button>
+    );
+  }
+  return ai === 'ready' ? <ReadyInsightButton {...props} /> : null;
+}
+
+function ReadyInsightButton(props: InsightProps) {
   const insight = useInsight(props);
   const elapsed = useElapsedSeconds(insight.isFetching);
   return (
@@ -50,6 +64,10 @@ export function InsightButton(props: InsightProps) {
 /** The explanation itself, full width - rendered only once there's
  * something to show. */
 export function InsightPanel(props: InsightProps) {
+  return useCapabilities().aiFor('summarize') === 'ready' ? <ReadyInsightPanel {...props} /> : null;
+}
+
+function ReadyInsightPanel(props: InsightProps) {
   const insight = useInsight(props);
   const elapsed = useElapsedSeconds(insight.isFetching);
   const duration = useLastDuration(insight.isFetching);

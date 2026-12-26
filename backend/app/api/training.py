@@ -78,8 +78,8 @@ def get_training(p: Profile = Depends(open_profile)):
 
 @router.post("/start")
 def start(payload: StartIn, p: Profile = Depends(open_profile)):
-    if not llm_router.available:
-        raise HTTPException(503, "AI features are not available")
+    if not llm_router.ready("query_parse"):
+        raise HTTPException(503, llm_router.reason("query_parse"))
     if not trainer.start(p.db_file, payload.rounds, write_words, category_for):
         raise HTTPException(409, "A training is already running")
     return overview(p.session, p.db_file)

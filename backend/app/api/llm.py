@@ -3,7 +3,9 @@ import re
 from datetime import date as date_type, timedelta
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from app.money import currency
@@ -11,9 +13,9 @@ from app.dashboard import calculations as calc
 from app.core.db import get_session
 from app.llm import ask as asking
 from app.llm import quick_add as quick_add_rules
-from app.llm import search
+from app.llm import models_store, search
 from app.llm.common import RANGE_LABELS, active_username, resolve_named_range
-from app.llm.config import MODEL_DISPLAY_NAMES, TASK_MODEL
+from app.llm.config import MODEL_DISPLAY_NAMES, RECOMMENDED
 from app.llm.router import llm_router
 from app.llm.rules import Rules
 from app.repositories.accounts import AccountRepository
@@ -49,8 +51,94 @@ def llm_status():
     return {
         "available": llm_router.available,
         "reason": llm_router.unavailable_reason,
-        "models": {task: MODEL_DISPLAY_NAMES.get(model_key, model_key) for task, model_key in TASK_MODEL.items()},
+        # Only the tasks with a model set: a feature whose task is missing here is off.
+        "models": {task: MODEL_DISPLAY_NAMES.get(key, key) for task in RECOMMENDED if (key := llm_router.model_for(task))},
     }
+
+
+# ---------- the model files and which does what (the Admin page) ----------
+
+def _admin_here() -> None:
+    """App-wide, like the backup: the admin profile, on the computer itself."""
+    from app.security import one_login
+    from app.security.auth import is_admin_profile_active
+    if one_login.other_device():
+        raise HTTPException(403, "AI models are set up on the computer itself.")
+    if not is_admin_profile_active():
+        raise HTTPException(403, "Only the admin profile manages AI models.")
+
+
+def _models_out() -> dict:
+    from app.llm.router import litert_lm
+    return {"runtime": litert_lm is not None, "models": models_store.listing(), "tasks": models_store.tasks()}
+
+
+@router.get("/models")
+def list_models():
+    _admin_here()
+    return _models_out()
+
+
+@router.post("/models/{key}/download")
+def download_model(key: str):
+    _admin_here()
+    try:
+        models_store.download(key)
+    except models_store.ModelError as e:
+        raise HTTPException(409, str(e)) from None
+    return _models_out()
+
+
+@router.post("/models/{key}/upload")
+async def upload_model(key: str, request: Request):
+    """The file itself is the body (no form), sent from the browser as it is read."""
+    _admin_here()
+    try:
+        writer = await run_in_threadpool(models_store.begin_upload, key)
+    except models_store.ModelError as e:
+        raise HTTPException(409, str(e)) from None
+    whole = False
+    try:
+        async for chunk in request.stream():
+            await run_in_threadpool(writer.write, chunk)
+        whole = True
+    except models_store.ModelError as e:  # too big: say that, not "it stopped"
+        try:
+            await run_in_threadpool(models_store.end_upload, writer, False)
+        except models_store.ModelError:
+            pass
+        raise HTTPException(400, str(e)) from None
+    except Exception:
+        pass  # the browser went away: end_upload says so
+    try:
+        await run_in_threadpool(models_store.end_upload, writer, whole)
+    except models_store.ModelError as e:
+        raise HTTPException(400, str(e)) from None
+    return _models_out()
+
+
+@router.delete("/models/{key}")
+def remove_model(key: str):
+    _admin_here()
+    try:
+        models_store.remove(key, llm_router.unload)
+    except models_store.ModelError as e:
+        raise HTTPException(409, str(e)) from None
+    return _models_out()
+
+
+class TaskModelIn(BaseModel):
+    model: Optional[str] = None  # None: the usual one
+
+
+@router.put("/tasks/{task}")
+def choose_task_model(task: str, payload: TaskModelIn):
+    _admin_here()
+    try:
+        models_store.choose(task, payload.model)
+    except models_store.ModelError as e:
+        raise HTTPException(400, str(e)) from None
+    return _models_out()
 
 
 @router.post("/autocomplete", response_model=AutocompleteOut)
@@ -71,7 +159,7 @@ def autocomplete(payload: AutocompleteIn, session: Session = Depends(get_session
     if prefix_matches:
         return AutocompleteOut(suggestion=_refresh_trailing_date(prefix_matches[0], payload.date))
 
-    if not llm_router.available or len(text) < 2:
+    if not llm_router.ready("autocomplete") or len(text) < 2:
         return AutocompleteOut(suggestion="")
 
     examples = "\n".join(f"- {d}" for d in seen[:20])
@@ -123,7 +211,7 @@ def categorize(payload: CategorizeIn, session: Session = Depends(get_session)):
         return CategorizeOut(category=learned)
 
     categories = [c.name for c in CategoryRepository(session).choosable()]
-    if not llm_router.available or not categories:
+    if not llm_router.ready("categorize") or not categories:
         return CategorizeOut(category="")
 
     schema = {
@@ -199,7 +287,7 @@ def search_parse(payload: SearchParseIn, session: Session = Depends(get_session)
 def category_for(session: Session, words: str) -> Optional[str]:
     """Which category the model would look in for words that no transaction
     has. None searches for the words themselves."""
-    if not llm_router.available:
+    if not llm_router.ready("query_parse"):
         return None
     examples: dict[str, list[str]] = {}
     for t in TransactionRepository(session).filter(date_from=date_type.today() - timedelta(days=180)):
@@ -240,8 +328,8 @@ def insight(range: str = "this_month", date_from: Optional[date_type] = None, da
     (e.g. a drilled-into month on the Dashboard). `label` is an optional
     human-readable description of a custom range for the prompt (falls back
     to the raw dates)."""
-    if not llm_router.available:
-        raise HTTPException(503, "AI features are not available")
+    if not llm_router.ready("summarize"):
+        raise HTTPException(503, llm_router.reason("summarize"))
 
     d_from, d_to = resolve_named_range(range, date_from, date_to)
     cur = currency.get(session).in_text
@@ -295,17 +383,17 @@ def insight(range: str = "this_month", date_from: Optional[date_type] = None, da
 
 @router.get("/model_status/{task}")
 def model_status(task: str):
-    if task not in TASK_MODEL:
+    if task not in RECOMMENDED:
         raise HTTPException(404, f"Unknown task: {task}")
-    return {"task": task, "available": llm_router.available, "loaded": llm_router.is_loaded(task)}
+    return {"task": task, "available": llm_router.ready(task), "loaded": llm_router.is_loaded(task)}
 
 
 @router.post("/warmup/{task}")
 def warmup(task: str):
-    if task not in TASK_MODEL:
+    if task not in RECOMMENDED:
         raise HTTPException(404, f"Unknown task: {task}")
-    if not llm_router.available:
-        raise HTTPException(503, llm_router.unavailable_reason or "AI features aren't available right now.")
+    if not llm_router.ready(task):
+        raise HTTPException(503, llm_router.reason(task))
     try:
         llm_router.warm_up_task(task)
     except Exception as e:

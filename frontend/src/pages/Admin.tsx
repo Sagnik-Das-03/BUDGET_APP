@@ -1,3 +1,4 @@
+import { AiModelsCard } from '../components/AiModelsCard';
 import { BackupCard } from '../components/BackupCard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -25,7 +26,7 @@ function fmtBytes(n: number): string {
 // its own (it's not a financial profile), so its own password control lives
 // here instead.
 export function Admin() {
-  const { readOnly } = useCapabilities();
+  const { readOnly, has } = useCapabilities();
   const queryClient = useQueryClient();
   const { confirm, dialog } = useConfirmDialog();
   const stats = useQuery({ queryKey: ['userStats'], queryFn: () => api.getUserStats() });
@@ -181,6 +182,7 @@ export function Admin() {
       )}
 
       {!readOnly && <div className="mb-6"><BackupCard /></div>}
+      {!readOnly && has('ai') && <div className="mb-6"><AiModelsCard /></div>}
 
       {(tenantsByAccount.size > 0 || standaloneTenants.length > 0) && (
         <Card className="mb-6 p-4">
