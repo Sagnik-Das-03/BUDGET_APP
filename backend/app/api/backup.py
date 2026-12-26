@@ -1,40 +1,39 @@
-"""Settings → Data → Backup: where the daily backup goes (app/backup.py)."""
+"""Admin page → Daily backup: the whole app's copy on a drive (app/backup.py).
+App-wide, so the admin profile's alone: accounts and profiles don't see it."""
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app import backup
-from app.api.users import _require_admin
+from app.security.auth import is_admin_profile_active
 from app.security import one_login
-from app.security.user_registry import ADMIN_USERNAME, registry
 
 router = APIRouter(prefix="/api/backup", tags=["backup"])
 
 
-def _this_computer() -> None:
+def _admin_here() -> None:
     # The folder is a drive on this computer; another device on the Wi-Fi has no say over it.
     if one_login.other_device():
         raise HTTPException(403, "Backups are set up on the computer itself.")
+    if not is_admin_profile_active():
+        raise HTTPException(403, "Only the admin profile manages backups.")
 
 
 @router.get("")
 def get_status():
-    _this_computer()
-    return {**backup.status(), "drives": backup.removable_drives(),
-            "needs_admin_password": bool((registry.get_user(ADMIN_USERNAME) or {}).get("password_hash"))}
+    _admin_here()
+    return {**backup.status(), "drives": backup.removable_drives()}
 
 
 class FolderIn(BaseModel):
     folder: Optional[str] = Field(default=None, max_length=260)
-    admin_password: Optional[str] = None
 
 
 @router.post("/folder")
 def set_folder(payload: FolderIn):
-    """A backup holds every profile, so choosing where it goes takes the admin password."""
-    _this_computer()
-    _require_admin(payload.admin_password)
+    """A backup holds every profile, so only the admin profile chooses where it goes."""
+    _admin_here()
     try:
         backup.set_folder(payload.folder)
     except ValueError as e:
@@ -44,5 +43,5 @@ def set_folder(payload: FolderIn):
 
 @router.post("/now")
 def back_up_now():
-    _this_computer()
+    _admin_here()
     return backup.run(force=True)

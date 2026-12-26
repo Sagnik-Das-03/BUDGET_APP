@@ -621,9 +621,10 @@ export interface BackupStatus {
   /** Day folders on the drive, newest first. */
   kept: string[];
   keep: number;
-  /** Removable drives plugged in now. */
+  /** USB drives plugged in now (admin only). */
   drives?: string[];
-  needs_admin_password?: boolean;
+  /** Newest first: each backup, failure, and a day skipped because the drive wasn't connected. */
+  log: { at: string; result: 'ok' | 'skipped' | 'failed'; message: string }[];
 }
 
 export interface SyncStatus {

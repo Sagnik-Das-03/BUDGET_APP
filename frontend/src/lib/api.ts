@@ -484,8 +484,8 @@ export const api = {
     request<{ client_email: null; profiles: string[] }>(`/api/sync/account_credentials/${role}`, { method: 'DELETE' }),
   syncNow: () => request('/api/sync/now', { method: 'POST' }),
   backupStatus: () => request<BackupStatus>('/api/backup'),
-  backupFolder: (folder: string | null, admin_password?: string) =>
-    request<BackupStatus>('/api/backup/folder', { method: 'POST', body: JSON.stringify({ folder, admin_password }) }),
+  backupFolder: (folder: string | null) =>
+    request<BackupStatus>('/api/backup/folder', { method: 'POST', body: JSON.stringify({ folder }) }),
   backupNow: () => request<BackupStatus>('/api/backup/now', { method: 'POST' }),
   syncOff: (off: boolean) => request('/api/sync/off', { method: 'POST', body: JSON.stringify({ off }) }),
   setSheetSortDirection: (descending: boolean) =>

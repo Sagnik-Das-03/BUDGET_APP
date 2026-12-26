@@ -31,6 +31,7 @@ DATA = BASE_DIR / "data"
 STATE = DATA / "backup.json"
 SUBFOLDER = "BudgetTracker backups"
 KEEP = 14
+LOG_KEEP = 60  # entries in the Admin page's log
 EVERY_SECONDS = 3600
 SKIP = {"logs", "backup.json"}  # logs are big and rebuilt; the state says where backups go, not what's in them
 
@@ -84,7 +85,17 @@ def status() -> dict:
         "days_since": (date.today() - date.fromisoformat(last_day)).days if last_day else None,
         "kept": [p.name for p in _days(root)] if root else [],
         "keep": KEEP,
+        "log": state.get("log", []),
     }
+
+
+def _log(state: dict, result: str, message: str) -> None:
+    """For the Admin page, newest first. A skip is written once a day, not at every hourly look."""
+    log = state.setdefault("log", [])
+    if result == "skipped" and log and log[0]["result"] == "skipped" and log[0]["at"][:10] == _today():
+        return
+    log.insert(0, {"at": datetime.now().isoformat(timespec="seconds"), "result": result, "message": message})
+    del log[LOG_KEEP:]
 
 
 def set_folder(folder: Optional[str]) -> None:
@@ -153,7 +164,11 @@ def run(force: bool = False) -> dict:
         root = Path(folder) / SUBFOLDER
         try:
             if not Path(folder).is_dir():
-                raise FileNotFoundError(f"The backup drive isn't plugged in ({folder}). Trying again in an hour.")
+                # Not an error: skipped, and looked at again in an hour.
+                state["last_error"] = f"The backup drive isn't connected ({folder}). Skipped for now; it's tried again every hour."
+                _log(state, "skipped", f"{folder} isn't connected")
+                _write(state)
+                return status()
             root.mkdir(exist_ok=True)
             final = root / _today()
             partial = root / f"{_today()}.partial"
@@ -167,10 +182,13 @@ def run(force: bool = False) -> dict:
                 shutil.rmtree(old, ignore_errors=True)
             state.update(last_day=_today(), last_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
                          last_error="")
+            sizes = sum(f.stat().st_size for f in final.rglob("*") if f.is_file())
+            _log(state, "ok", f"Backed up to {final} ({sizes / 1e6:.1f} MB)")
             logger.info("Backed up to %s", final)
         except Exception as e:
             logger.warning("Backup failed: %s", e)
             state["last_error"] = str(e)
+            _log(state, "failed", str(e))
         _write(state)
     return status()
 

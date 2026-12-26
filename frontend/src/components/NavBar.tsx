@@ -118,7 +118,7 @@ function NavContent({ onNavigate }: { onNavigate?: () => void }) {
       <div className="flex flex-col gap-2.5 border-t px-3 py-3">
         <UserSwitcher />
         {!isAdmin && !readOnly && <SyncStatusWidget />}
-        {!readOnly && <BackupNudge />}
+        {isAdmin && !readOnly && <BackupNudge />}
       </div>
     </>
   );

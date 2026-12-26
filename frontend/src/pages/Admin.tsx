@@ -1,3 +1,4 @@
+import { BackupCard } from '../components/BackupCard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Check, Folder, FolderTree, List, Loader2, Pencil, Trash2, User, X } from 'lucide-react';
@@ -178,6 +179,8 @@ export function Admin() {
           </Card>
         </div>
       )}
+
+      {!readOnly && <div className="mb-6"><BackupCard /></div>}
 
       {(tenantsByAccount.size > 0 || standaloneTenants.length > 0) && (
         <Card className="mb-6 p-4">

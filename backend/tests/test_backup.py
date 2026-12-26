@@ -56,9 +56,13 @@ def test_an_unplugged_drive_says_so_and_is_tried_again(home):
     backup.set_folder(str(drive))
     drive.rmdir()
     out = backup.run()
-    assert "isn't plugged in" in out["last_error"] and out["last_at"] is None and not out["drive_found"]
+    assert "isn't connected" in out["last_error"] and out["last_at"] is None and not out["drive_found"]
+    backup.run()  # the next hourly look: still skipped, but logged once a day
+    assert [e["result"] for e in backup.status()["log"]] == ["skipped"]
     drive.mkdir()
-    assert backup.run()["last_error"] == ""  # plugged back in: the next look does it
+    out = backup.run()
+    assert out["last_error"] == ""  # plugged back in: the next look does it
+    assert [e["result"] for e in out["log"]] == ["ok", "skipped"] and "MB" in out["log"][0]["message"]
 
 
 def test_only_the_newest_days_are_kept(home, monkeypatch):
@@ -107,3 +111,18 @@ def test_a_damaged_copy_is_never_restored(home):
     with pytest.raises(sqlite3.DatabaseError):
         backup.restore(day, data)
     assert (data / "aaa.db").exists()  # nothing was moved
+
+
+def test_only_the_admin_profile_sees_or_sets_backups(home, monkeypatch):
+    from fastapi import HTTPException
+    from app.api import backup as route
+    data, drive = home
+    monkeypatch.setattr(route, "is_admin_profile_active", lambda: False)
+    for call in (lambda: route.set_folder(route.FolderIn(folder=str(drive))), route.get_status, route.back_up_now):
+        with pytest.raises(HTTPException) as refused:  # accounts and profiles don't see it at all
+            call()
+        assert refused.value.status_code == 403
+    assert backup.status()["folder"] is None
+    monkeypatch.setattr(route, "is_admin_profile_active", lambda: True)
+    assert route.set_folder(route.FolderIn(folder=str(drive)))["last_error"] == ""
+    assert backup.status()["kept"] == [date.today().isoformat()]
