@@ -1,0 +1,43 @@
+# Every push and pull request: the backend's tests (on temporary databases and
+# fake Sheets, never Google) and the frontend's type check, tests and build.
+name: tests
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      # The local AI model's runtime is optional and large; the tests stand in for it.
+      - run: grep -v '^litert-lm-api' backend/requirements.txt > /tmp/requirements.txt && pip install -r /tmp/requirements.txt
+      - run: python -m pytest -q -W ignore -p no:cacheprovider
+        working-directory: backend
+        env:
+          PYTHONUTF8: "1"
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the version shown in the app comes from the tags
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npx tsc -b && npm test && npx vite build
+        working-directory: frontend
