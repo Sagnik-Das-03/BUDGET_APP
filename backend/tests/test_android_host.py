@@ -217,6 +217,8 @@ def test_currency_comes_from_the_sheet(base):
 
 
 def test_browsers_ask_again_for_files_that_keep_their_name(base):
+    if not (ROOT / "frontend" / "dist" / "index.html").exists():
+        pytest.skip("needs the built website (npm run build); GitHub's backend job doesn't build it")
     for path in ("/", "/favicon.svg"):
         with urllib.request.urlopen(base + path, timeout=10) as res:
             assert res.headers["Cache-Control"] == "no-cache"
