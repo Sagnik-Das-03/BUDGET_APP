@@ -2,7 +2,7 @@ import type {
   Account, AccountInfo, PageVisit, BalanceRecorded, BalancesView, AccountViewData, AppUser, AskResponse, Budget, BudgetAlert, BudgetVsActual, Category, CategoryDrilldownNode,
   BudgetSuggestion, CategoryGroup, Forecast, KpiDefinition, SpendingDays, KpiFormat, KpiPreview, KpiValue, Merchant, RecurringList, KpiVariable,
   CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow, CurrencySetting,
-  EssentialSplit, Highlights, ImportCommitResult, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
+  EssentialSplit, Highlights, ImportCommitResult, ImportDraft, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
   MonthlyBreakdownRow, NearbyPhone, PhoneInbox, PhoneQueue, ProfileSync, QuickAddResult, TrashedProfile, RecurringIncomeSuggestion, SavedView, SavingsGoalProgress, SavingsStreak,
   SearchParseResult, SplitPart, SpendConcentration, SpendingPattern, SyncConfig, SyncLogEntry, SyncStatus, Totals, Training, Transaction,
   TransferCandidates, TransferSuggestion, TrashedTransaction, UnusualSpend, TrendForRange, UserStats, ViewFilters,
@@ -386,6 +386,7 @@ export const api = {
   importPreview: async (
     file: File,
     onProgress?: (processed: number, total: number) => void,
+    onEvent?: () => void,
   ): Promise<ImportPreviewResult> => {
     const formData = new FormData();
     formData.append('file', file);
@@ -418,6 +419,7 @@ export const api = {
         buffer = buffer.slice(newlineAt + 1);
         if (!line) continue;
         const event = JSON.parse(line);
+        onEvent?.();
         if (event.type === 'start') {
           onProgress?.(0, event.unresolved);
         } else if (event.type === 'progress') {
@@ -433,6 +435,14 @@ export const api = {
     if (!result) throw new Error('Import preview ended without a result');
     return result;
   },
+  importDraft: () => request<ImportDraft | null>('/api/imports/draft'),
+  importDraftChange: (change: { account?: string; rows?: { row_key: string; selected?: boolean; category?: string }[] }) =>
+    request<{ ok: boolean }>('/api/imports/draft', { method: 'PATCH', body: JSON.stringify(change) }),
+  importDraftDiscard: () => request<{ ok: boolean }>('/api/imports/draft', { method: 'DELETE' }),
+  importDraftStop: () => request<{ ok: boolean }>('/api/imports/draft/stop', { method: 'POST' }),
+  /** One page: adds `add` with the category shown, drops `drop`, the rest stays for later. */
+  importDraftCommit: (add: { row_key: string; category: string }[], drop: string[]) =>
+    request<ImportCommitResult>('/api/imports/draft/commit', { method: 'POST', body: JSON.stringify({ add, drop }) }),
   importCommit: (rows: ImportRowIn[], kind: string) =>
     request<ImportCommitResult>('/api/imports/commit', { method: 'POST', body: JSON.stringify({ rows, kind }) }),
 

@@ -1,6 +1,7 @@
 import json
 import logging
 import re
+from datetime import date as date_type
 from typing import Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -10,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.pydantic_compat import model_to_dict
 from app.core.db import get_session
 from app.core.descriptions import short as short_description
-from app.imports import memory
+from app.imports import drafts, memory
 from app.imports.statements import ParseResult, StatementError, read_statement
 from app.llm.router import llm_router
 from app.models import TransactionSource, TransactionType
@@ -18,6 +19,7 @@ from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
 from app.repositories.transactions import TransactionRepository
 from app.schemas import ImportCommitIn, ImportCommitOut, ImportPreviewOut, ImportRowOut
+from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/api/imports", tags=["imports"])
 logger = logging.getLogger("budget_tracker.imports")
@@ -86,7 +88,7 @@ def _llm_categorize_batch(descriptions: list[str], categories: list[str]) -> Opt
         return None
 
 
-def _stream_preview(result: ParseResult, session: Session):
+def _stream_preview(result: ParseResult, session: Session, file_name: str = ""):
     """NDJSON event generator: one JSON object per line, so the frontend can
     show a real, live progress bar for the slow part (batched LLM calls)
     instead of a blind wait - a personal bank statement's regex/exact-match
@@ -120,7 +122,19 @@ def _stream_preview(result: ParseResult, session: Session):
         if not exact and row.category_guess == "Other":
             unresolved.append(len(guesses) - 1)
 
-    yield json.dumps({"type": "start", "total_rows": len(result.rows), "unresolved": len(unresolved)}) + "\n"
+    # Saved before the slow part: the rows show (and can be ticked) at once,
+    # and nothing is lost if the page is left. The AI fills in the rest.
+    matched = _match_existing(tx_repo, result.rows)
+    remembered_account = memory.account_for(session, result.kind)
+    waiting = {result.rows[i].row_key for i in unresolved}
+    out_rows = [_out_row(row, guess, matched) for row, guess in zip(result.rows, guesses)]
+    draft_id = drafts.start(
+        session, file_name=file_name, kind=result.kind, account=remembered_account, skipped_rows=result.skipped_rows,
+        rows=[{"row": model_to_dict(r), "selected": not r.is_duplicate and not r.leave_out, "category": r.category_guess,
+               "guessing": r.row_key in waiting} for r in out_rows])
+
+    yield json.dumps({"type": "start", "total_rows": len(result.rows), "unresolved": len(unresolved),
+                      "draft": draft_id}) + "\n"
 
     if unresolved:
         # The income category is excluded here: these rows are already known
@@ -133,30 +147,37 @@ def _stream_preview(result: ParseResult, session: Session):
         processed = 0
         for start in range(0, len(unresolved), LLM_CATEGORIZE_BATCH_SIZE):
             batch_indices = unresolved[start:start + LLM_CATEGORIZE_BATCH_SIZE]
+            if drafts.stopping(draft_id):
+                yield json.dumps({"type": "stopped", "processed": processed, "total": len(unresolved)}) + "\n"
+                break
             batch_guesses = _llm_categorize_batch([result.rows[i].description for i in batch_indices], categories)
             if batch_guesses is not None:
                 for idx, guess in zip(batch_indices, batch_guesses):
                     if guess:
                         guesses[idx] = guess
+                drafts.guessed(session, draft_id, {result.rows[i].row_key: g
+                                                   for i, g in zip(batch_indices, batch_guesses) if g})
             processed += len(batch_indices)
             yield json.dumps({"type": "progress", "processed": processed, "total": len(unresolved)}) + "\n"
+    drafts.guessed(session, draft_id, {}, done=True)
 
-    matched = _match_existing(tx_repo, result.rows)
-    out_rows = []
-    for row, category_guess in zip(result.rows, guesses):
-        twin = matched.get(row.row_key)
-        out_rows.append(ImportRowOut(
-            row_key=row.row_key, date=row.date, description=row.description, amount=row.amount,
-            short_description=short_description(row.description, row.transaction_type),
-            transaction_type=row.transaction_type, category_guess=category_guess,
-            is_duplicate=twin is not None, duplicate_of=twin,
-            leave_out=row.leave_out or ("UPI Lite top-up" if UPI_LITE_RE.search(row.description) else ""),
-        ))
+    out_rows = [_out_row(row, guess, matched) for row, guess in zip(result.rows, guesses)]
     preview = ImportPreviewOut(rows=out_rows, skipped_rows=result.skipped_rows, detected_columns=result.detected_columns,
-                               kind=result.kind, account=memory.account_for(session, result.kind))
+                               kind=result.kind, account=remembered_account)
     # default=str (not pydantic's mode="json", which v1 doesn't support)
     # handles the date fields inside `rows` under either pydantic version.
     yield json.dumps({"type": "done", **model_to_dict(preview)}, default=str) + "\n"
+
+
+def _out_row(row, category_guess: str, matched: dict[str, str]) -> ImportRowOut:
+    twin = matched.get(row.row_key)
+    return ImportRowOut(
+        row_key=row.row_key, date=row.date, description=row.description, amount=row.amount,
+        short_description=short_description(row.description, row.transaction_type),
+        transaction_type=row.transaction_type, category_guess=category_guess,
+        is_duplicate=twin is not None, duplicate_of=twin,
+        leave_out=row.leave_out or ("UPI Lite top-up" if UPI_LITE_RE.search(row.description) else ""),
+    )
 
 
 def _match_existing(tx_repo: TransactionRepository, rows) -> dict[str, str]:
@@ -192,7 +213,7 @@ def preview(file: UploadFile = File(...), session: Session = Depends(get_session
         result = read_statement(file.filename or "", content)
     except StatementError as exc:
         raise HTTPException(400, str(exc))
-    return StreamingResponse(_stream_preview(result, session), media_type="application/x-ndjson")
+    return StreamingResponse(_stream_preview(result, session, file.filename or ""), media_type="application/x-ndjson")
 
 
 @router.post("/commit", response_model=ImportCommitOut)
@@ -216,5 +237,86 @@ def commit_rows(payload: ImportCommitIn, session: Session = Depends(get_session)
         created_ids.append(txn.transaction_id)
 
     memory.remember_account(session, payload.kind, payload.rows[0].account)
+    session.commit()
+    return ImportCommitOut(created_count=len(created_ids), transaction_ids=created_ids)
+
+
+# ---------- the import being reviewed (app/imports/drafts.py) ----------
+
+@router.get("/draft")
+def get_draft(session: Session = Depends(get_session)):
+    """The profile's import being reviewed, or null."""
+    return drafts.view(drafts.current(session))
+
+
+class DraftRowChange(BaseModel):
+    row_key: str = Field(max_length=64)
+    selected: Optional[bool] = None
+    category: Optional[str] = Field(default=None, max_length=64)
+
+
+class DraftChange(BaseModel):
+    account: Optional[str] = Field(default=None, max_length=120)
+    rows: list[DraftRowChange] = Field(default_factory=list, max_length=5000)
+
+
+@router.patch("/draft")
+def change_draft(payload: DraftChange, session: Session = Depends(get_session)):
+    """Ticks, categories and the account, saved as they're changed."""
+    draft = drafts.edit(session, account=payload.account, rows=[model_to_dict(r) for r in payload.rows])
+    if draft is None:
+        raise HTTPException(404, "There's no import being reviewed.")
+    return {"ok": True}
+
+
+@router.delete("/draft")
+def discard_draft(session: Session = Depends(get_session)):
+    drafts.discard(session)
+    return {"ok": True}
+
+
+@router.post("/draft/stop")
+def stop_draft(session: Session = Depends(get_session)):
+    """Stops the AI's categorizing after the batch it's on; the rows keep the categories they have."""
+    drafts.stop(session)
+    return {"ok": True}
+
+
+class DraftAdd(BaseModel):
+    row_key: str = Field(max_length=64)
+    category: str = Field(min_length=1, max_length=64)
+
+
+class DraftCommit(BaseModel):
+    add: list[DraftAdd] = Field(default_factory=list, max_length=5000)
+    drop: list[str] = Field(default_factory=list, max_length=5000)
+
+
+@router.post("/draft/commit", response_model=ImportCommitOut)
+def commit_draft(payload: DraftCommit, session: Session = Depends(get_session)):
+    """One page: adds the rows in `add` with the category shown, takes them and
+    those in `drop` out of the draft, in one transaction."""
+    draft = drafts.current(session)
+    if draft is None:
+        raise HTTPException(404, "There's no import being reviewed.")
+    account_name, kind = draft.account, draft.kind
+    chosen = {a.row_key: a.category for a in payload.add}
+    taken = drafts.take(session, set(chosen) | set(payload.drop))
+    cat_repo, acct_repo, tx_repo = CategoryRepository(session), AccountRepository(session), TransactionRepository(session)
+    account = acct_repo.resolve(account_name)
+    created_ids = []
+    for r in taken:
+        key = r["row"]["row_key"]
+        if key not in chosen:
+            continue
+        row = r["row"]
+        txn = tx_repo.create(
+            date=date_type.fromisoformat(str(row["date"])), description=row["description"], amount=row["amount"],
+            transaction_type=TransactionType(row["transaction_type"]), category=cat_repo.add(chosen[key]),
+            account=account, source=TransactionSource.legacy_import,
+        )
+        created_ids.append(txn.transaction_id)
+    if created_ids:
+        memory.remember_account(session, kind, account_name)
     session.commit()
     return ImportCommitOut(created_count=len(created_ids), transaction_ids=created_ids)

@@ -12,7 +12,7 @@ def test_repo_stats_count_the_real_source_tree():
     files, fig = out["files"], out["figures"]
     assert files["backend/app/api/docs_live.py"] > 0
     assert any(f.startswith("frontend/src/") for f in files)
-    assert fig["tables"] == 22 and fig["endpoints"] > 50 and fig["tests"] > 0
+    assert fig["tables"] == 23 and fig["endpoints"] > 50 and fig["tests"] > 0
     assert fig["python_lines"] == sum(n for f, n in files.items() if f.startswith("backend/app/"))
 
 

@@ -694,6 +694,31 @@ export interface ImportCommitResult {
   transaction_ids: string[];
 }
 
+/** One row of the import being reviewed, as kept in the profile. */
+export interface ImportDraftRow {
+  row: ImportRowPreview;
+  selected: boolean;
+  category: string;
+  /** The AI may still change its category. */
+  guessing: boolean;
+}
+
+/** The profile's import being reviewed (backend/app/imports/drafts.py). */
+export interface ImportDraft {
+  id: number;
+  file_name: string;
+  kind: string;
+  account: string | null;
+  /** Where the last statement of this kind went. */
+  remembered: string | null;
+  skipped_rows: number;
+  total_rows: number;
+  created_at: string;
+  /** Rows still waiting for the AI's category. */
+  guessing: number;
+  rows: ImportDraftRow[];
+}
+
 export interface Currency {
   code: string;
   symbol: string;
