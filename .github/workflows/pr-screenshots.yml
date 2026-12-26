@@ -1,15 +1,15 @@
 # Pictures of the app for a pull request that changes the page, taken by
 # scripts/screenshots.py: a throwaway copy with made-up data, the demo account
 # only, no Google settings (its guards are tested in tests/test_screenshots_guard.py).
-# They're kept with the run for two weeks, and a comment on the pull request
-# links to them. Not a required check: a failure here doesn't block a merge.
+# A comment on the pull request shows them. A required check, so it runs on every pull request: one that
+# doesn't change the page passes in seconds without pictures (a check that
+# never reports would block the merge for good).
 name: screenshots
 on:
   pull_request:
-    paths: ["frontend/**", "scripts/screenshots.py"]
 
 permissions:
-  contents: read
+  contents: write  # the screenshots branch only; master needs a pull request (ruleset)
   pull-requests: write
 
 jobs:
@@ -21,33 +21,74 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0  # the version shown in the app comes from the tags
-      - uses: actions/setup-python@v7
+      - id: page
+        run: |
+          if git diff --name-only "${{ github.event.pull_request.base.sha }}" HEAD | grep -qE '^(frontend/|scripts/screenshots\.py$|\.github/workflows/pr-screenshots\.yml$)'; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "The page isn't changed: no pictures needed."
+          fi
+      - if: steps.page.outputs.changed == 'true'
+        uses: actions/setup-python@v7
         with:
           python-version: "3.13"
           cache: pip
           cache-dependency-path: backend/requirements.txt
-      - uses: actions/setup-node@v7
+      - if: steps.page.outputs.changed == 'true'
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - run: npm ci && npx vite build
+      - if: steps.page.outputs.changed == 'true'
+        run: npm ci && npx vite build
         working-directory: frontend
       # The script starts the app with backend/.venv's Python, as on the laptop.
-      - run: |
+      - if: steps.page.outputs.changed == 'true'
+        run: |
           python -m venv backend/.venv
           grep -v '^litert-lm-api' backend/requirements.txt > /tmp/requirements.txt
           backend/.venv/bin/pip install -q -r /tmp/requirements.txt playwright
-      - run: backend/.venv/bin/python scripts/screenshots.py shots
-      - id: upload
-        uses: actions/upload-artifact@v4
-        with:
-          name: screenshots
-          path: shots/*.png
-          retention-days: 14
-      - run: |
-          body="Screenshots of this change (demo data, throwaway copy): ${{ steps.upload.outputs.artifact-url }}"
-          gh pr comment "${{ github.event.pull_request.number }}" --edit-last --create-if-none --body "$body"
+      - if: steps.page.outputs.changed == 'true'
+        run: backend/.venv/bin/python scripts/screenshots.py shots
+      # Shown in the comment itself: GitHub has no upload for a workflow's pictures,
+      # so they go to the `screenshots` branch (only these pictures, one folder per
+      # pull request, never master) and the comment shows them from there.
+      - if: steps.page.outputs.changed == 'true'
+        run: |
+          set -e
+          url="https://x-access-token:${GH_TOKEN}@github.com/${GH_REPO}.git"
+          dir="pr-${{ github.event.pull_request.number }}"
+          cd "$RUNNER_TEMP"
+          if git ls-remote --exit-code --heads "$url" screenshots >/dev/null; then
+            git clone -q --depth 1 --branch screenshots "$url" pics
+          else
+            git init -q -b screenshots pics && git -C pics remote add origin "$url"
+          fi
+          cd pics
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm -rf "$dir" && mkdir "$dir" && cp "$GITHUB_WORKSPACE"/shots/*.png "$dir"/
+          git add -A "$dir"
+          git commit -q -m "Screenshots for #${{ github.event.pull_request.number }} (demo data)" || true
+          # Another pull request's pictures may have gone in meanwhile: add ours after them.
+          for try in 1 2 3; do
+            git push -q origin screenshots && break
+            git pull -q --rebase origin screenshots
+          done
+          sha=$(git rev-parse HEAD)
+          {
+            echo "Screenshots of this change (demo data, throwaway copy):"
+            echo
+            for f in "$dir"/*.png; do
+              name=$(basename "$f" .png)
+              echo "**${name}**"
+              echo
+              echo "![${name}](https://raw.githubusercontent.com/${GH_REPO}/${sha}/${f})"
+              echo
+            done
+          } > "$RUNNER_TEMP/body.md"
+          gh pr comment "${{ github.event.pull_request.number }}" --edit-last --create-if-none --body-file "$RUNNER_TEMP/body.md"
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
