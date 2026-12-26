@@ -14,6 +14,7 @@ import { CategoryTable } from '../components/CategoryTable';
 import { IncomeChart } from '../components/IncomeChart';
 import { InsightButton, InsightPanel } from '../components/InsightCard';
 import { SpendingMapCard } from '../components/SpendingMapCard';
+import type { MapFocus } from '../components/SpendingMap';
 import { SpendingPatternCard } from '../components/SpendingPatternCard';
 import { BalancesCard } from '../components/BalancesCard';
 import { MerchantsCard } from '../components/MerchantsCard';
@@ -141,6 +142,18 @@ export function Dashboard() {
     : drillKind === 'year' ? yearBounds(selectedYear!)
     : undefined;
 
+  // The charts that keep their own navigation (the day map, the month bars) go
+  // to the picked period; the figures that only exist per month (budgets, the
+  // savings goal, what needs attention) are left out of a period without today.
+  const today = new Date().toLocaleDateString('en-CA');
+  const pastPeriod = !!effectiveBounds?.date_from && !!effectiveBounds.date_to && !(effectiveBounds.date_from <= today && today <= effectiveBounds.date_to);
+  const mapFocus: MapFocus | null = drillKind === 'month' ? { zoom: 'month', at: `${selectedMonth}-01` }
+    : drillKind === 'quarter' ? { zoom: 'month', at: `${selectedQuarter}-01` }
+    : drillKind === 'year' ? { zoom: 'year', at: `${selectedYear}-01-01` }
+    : null;
+  const monthsFocus = drillKind === 'month' ? selectedMonth : drillKind === 'quarter' ? selectedQuarter
+    : drillKind === 'year' ? `${selectedYear}-12` : null;
+
   // Every query for the shown period is cached by the dates it covers, so a new kind
   // of drill-down (month, quarter, year...) can never reuse another period's numbers.
   const shownKey = [effectiveRange, effectiveBounds?.date_from, effectiveBounds?.date_to] as const;
@@ -206,12 +219,13 @@ export function Dashboard() {
   // category that actually has a goal set.
   const budgetUtilization = useMemo(() => {
     // Spending caps only - a savings/investment target isn't money "used" from a budget.
-    const budgeted = (budget.data ?? []).filter((r) => r.goal > 0 && r.kind === 'cap');
+    const rows = drillKind === 'month' ? monthBudget.data : pastPeriod ? undefined : budget.data;
+    const budgeted = (rows ?? []).filter((r) => r.goal > 0 && r.kind === 'cap');
     if (!budgeted.length) return null;
     const totalGoal = budgeted.reduce((sum, r) => sum + r.goal, 0);
     const totalActual = budgeted.reduce((sum, r) => sum + r.actual, 0);
     return { totalGoal, totalActual, pct: totalGoal ? totalActual / totalGoal : 0 };
-  }, [budget.data]);
+  }, [budget.data, monthBudget.data, drillKind, pastPeriod]);
 
   // Single biggest transaction in the current range, flattened out of the same
   // category drill-down tree the categories card shows.
@@ -401,11 +415,11 @@ export function Dashboard() {
         summary={s}
         forecast={range === 'this_month' ? forecast.data : undefined}
         when={drillKind ? `in ${categoryLabel}` : WHEN[range]}
-        goal={g}
+        goal={pastPeriod && drillKind !== 'month' ? undefined : g}
         goalWhen={goalPeriodKey ? `for ${monthLabel(goalPeriodKey)}` : 'for this month'}
         revealed={revealed}
       />
-      <AttentionList alerts={alerts.data} forecast={forecast.data} revealed={revealed} />
+      {!pastPeriod && <AttentionList alerts={alerts.data} forecast={forecast.data} revealed={revealed} />}
       <KpiRow tiles={tiles} revealed={revealed} />
 
       <SortableGrid
@@ -413,7 +427,7 @@ export function Dashboard() {
         handle
         className="flex flex-wrap gap-5"
         items={[
-          ...(has('calendar') ? [{ id: 'spending-map', node: resizableChart('spending-map', <SpendingMapCard revealed={revealed} />), style: chartItemStyle('spending-map', '100%') }] : []),
+          ...(has('calendar') ? [{ id: 'spending-map', node: resizableChart('spending-map', <SpendingMapCard revealed={revealed} focus={mapFocus} />), style: chartItemStyle('spending-map', '100%') }] : []),
           {
             id: 'categories', style: chartItemStyle('categories', '100%'),
             node: resizableChart('categories', (
@@ -426,8 +440,8 @@ export function Dashboard() {
           },
           ...(balances.data?.accounts.length ? [{ id: 'balances', node: resizableChart('balances', <BalancesCard revealed={revealed} />), style: chartItemStyle('balances') }] : []),
           { id: 'trend', node: resizableChart('trend', <TrendChart data={trend.data} revealed={revealed} quarters={yearStart && !trendBounds ? { start: yearStart, fy } : undefined} title={trendBounds ? `Week by week, ${categoryLabel}` : undefined} months={monthlyBreakdown.data} />), style: chartItemStyle('trend') },
-          { id: 'income', node: resizableChart('income', <IncomeChart rows={monthlyBreakdown.data} revealed={revealed} />), style: chartItemStyle('income') },
-          { id: 'savings-rate-trend', node: resizableChart('savings-rate-trend', <SavingsRateTrendChart rows={monthlyBreakdown.data} revealed={revealed} />), style: chartItemStyle('savings-rate-trend') },
+          { id: 'income', node: resizableChart('income', <IncomeChart rows={monthlyBreakdown.data} revealed={revealed} focus={monthsFocus} />), style: chartItemStyle('income') },
+          { id: 'savings-rate-trend', node: resizableChart('savings-rate-trend', <SavingsRateTrendChart rows={monthlyBreakdown.data} revealed={revealed} focus={monthsFocus} />), style: chartItemStyle('savings-rate-trend') },
           { id: 'spending-pattern', node: resizableChart('spending-pattern', <SpendingPatternCard range={effectiveRange} dateBounds={effectiveBounds} revealed={revealed} />), style: chartItemStyle('spending-pattern') },
           { id: 'merchants', node: resizableChart('merchants', <MerchantsCard range={effectiveRange} dateBounds={effectiveBounds} revealed={revealed} />), style: chartItemStyle('merchants') },
         ]}

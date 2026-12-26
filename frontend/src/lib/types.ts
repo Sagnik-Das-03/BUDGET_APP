@@ -611,7 +611,8 @@ export interface SavingsGoalProgress {
 }
 
 export interface SyncStatus {
-  state: 'not_configured' | 'idle' | 'syncing' | 'error' | 'rate_limited';
+  state: 'not_configured' | 'off' | 'idle' | 'syncing' | 'error' | 'rate_limited';
+  off: boolean; // switched off for this profile: it finishes a round already running
   started_at: string | null;
   transactions_synced_at: string | null; // the rest of a cycle only redraws the Sheet's report tabs
   last_synced_at: string | null; // when the last whole cycle ended
@@ -666,6 +667,8 @@ export interface ImportRowPreview {
   category_guess: string;
   is_duplicate: boolean;
   duplicate_of: string | null;
+  /** Why this row starts unticked though it's no duplicate, e.g. "UPI Lite top-up"; "" otherwise. */
+  leave_out?: string;
 }
 
 export interface ImportPreviewResult {
@@ -690,6 +693,33 @@ export interface ImportRowIn {
 export interface ImportCommitResult {
   created_count: number;
   transaction_ids: string[];
+}
+
+/** One row of the import being reviewed, as kept in the profile. */
+export interface ImportDraftRow {
+  row: ImportRowPreview;
+  selected: boolean;
+  category: string;
+  /** The AI may still change its category. */
+  guessing: boolean;
+}
+
+/** The profile's import being reviewed (backend/app/imports/drafts.py). */
+export interface ImportDraft {
+  id: number;
+  file_name: string;
+  kind: string;
+  account: string | null;
+  /** Where the last statement of this kind went. */
+  remembered: string | null;
+  skipped_rows: number;
+  total_rows: number;
+  created_at: string;
+  /** Rows still waiting for the AI's category. */
+  guessing: number;
+  rows: ImportDraftRow[];
+  /** Transactions the last page added, which Undo takes back. */
+  can_undo: number;
 }
 
 export interface Currency {
@@ -806,7 +836,7 @@ export interface TransferFlow {
 
 export interface ProfileSync {
   name: string;
-  state: 'not_configured' | 'idle' | 'queued' | 'syncing' | 'error';
+  state: 'not_configured' | 'off' | 'idle' | 'queued' | 'syncing' | 'error';
   /** Changes not in the Sheet yet. */
   waiting: number;
   /** Null when it isn't configured. */

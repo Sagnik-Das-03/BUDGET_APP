@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Clock, Loader2, MinusCircle, RefreshCw, TriangleAlert } from 'lucide-react';
+import { CheckCircle2, Clock, Loader2, MinusCircle, PauseCircle, RefreshCw, TriangleAlert } from 'lucide-react';
 import { api } from '../lib/api';
 import { fmtWhen } from '../lib/format';
 import type { ProfileSync } from '../lib/types';
@@ -16,6 +16,7 @@ export function describe(p: ProfileSync): { text: string; tone: string; Icon: ty
   const changes = `${p.waiting} change${p.waiting === 1 ? '' : 's'} to send`;
   if (p.state === 'not_configured') return { text: 'No Google Sheet', tone: 'text-muted-foreground', Icon: MinusCircle };
   if (p.state === 'syncing') return { text: 'Syncing…', tone: 'text-muted-foreground', Icon: Loader2, spin: true };
+  if (p.state === 'off') return { text: 'Sync off', tone: 'text-muted-foreground', Icon: PauseCircle };
   if (p.state === 'queued') return { text: 'Next in line', tone: 'text-muted-foreground', Icon: Clock };
   if (p.state === 'error') return { text: `Failed, will retry${p.waiting ? ` · ${changes}` : ''}`, tone: 'text-destructive', Icon: TriangleAlert };
   if (p.waiting) return { text: changes, tone: WAIT, Icon: Clock };

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, Circle, Clock, Info, Loader2, MinusCircle, RefreshCw, Settings2, TriangleAlert, XCircle } from 'lucide-react';
+import { CheckCircle2, Circle, PauseCircle, Play, Clock, Info, Loader2, MinusCircle, RefreshCw, Settings2, TriangleAlert, XCircle } from 'lucide-react';
 import { api } from '../lib/api';
 import { fmtWhen } from '../lib/format';
 import type { SyncStatus, SyncStep } from '../lib/types';
@@ -51,6 +51,7 @@ function summarize(status: SyncStatus): { label: string; tone: keyof typeof TONE
   const waiting = status.waiting > 0 ? `${plural(status.waiting, 'change')} waiting` : '';
 
   if (status.state === 'not_configured') return { label: 'Sync not configured', tone: 'muted', Icon: Settings2 };
+  if (status.state === 'off') return { label: waiting ? `Sync off · ${waiting}` : 'Sync off', tone: 'muted', Icon: PauseCircle };
   if (status.state === 'syncing') {
     if (!sent) return { label: 'Syncing transactions…', tone: 'muted', Icon: Loader2, spin: true };
     const reports = step('reports');
@@ -73,6 +74,10 @@ function summarize(status: SyncStatus): { label: string; tone: keyof typeof TONE
 /** Agrees with the line in the sidebar: nothing is "in the Sheet" before a first sync. */
 function whereChangesAre(status: SyncStatus): string {
   if (status.state === 'not_configured') return "Sync isn't set up for this profile.";
+  if (status.off) {
+    const kept = status.waiting > 0 ? `${plural(status.waiting, 'change')} kept here. ` : '';
+    return `${kept}Sync is off: nothing goes to or comes from the Sheet until you turn it on.`;
+  }
   if (status.waiting > 0) {
     return `${plural(status.waiting, 'change')} not sent yet. ${status.waiting === 1 ? 'It goes' : 'They go'} with the next sync.`;
   }
@@ -118,6 +123,7 @@ export function SyncStatusWidget() {
     onMutate: () => { setTimeout(refreshStatus, 300); },
     onSettled: refreshStatus,
   });
+  const switchOff = useMutation({ mutationFn: api.syncOff, onSettled: refreshStatus });
 
   if (!status) return null;
 
@@ -167,6 +173,7 @@ export function SyncStatusWidget() {
 
             <div className="flex flex-col gap-1 border-t pt-2.5 text-muted-foreground">
               <span>{whereChangesAre(status)}</span>
+              {status.off && syncing && <span className={TONE.wait}>Turning off after this round.</span>}
               {status.transactions_synced_at && <span>Transactions last synced at {fmtWhen(status.transactions_synced_at)}</span>}
               {status.conflicts > 0 && (
                 <Link to="/conflicts" className={cn('underline', TONE.wait)}>
@@ -177,12 +184,21 @@ export function SyncStatusWidget() {
           </div>
         </PopoverContent>
       </Popover>
-      {status.state !== 'not_configured' && (
+      {status.state !== 'not_configured' && !status.off && (
         <Button
           variant="ghost" size="sm" className="h-6 px-2 text-xs"
           onClick={() => syncNow.mutate()} disabled={syncNow.isPending || syncing}
         >
           <RefreshCw className="size-3" /> Sync now
+        </Button>
+      )}
+      {status.state !== 'not_configured' && (
+        <Button
+          variant="ghost" size="sm" className="h-6 px-2 text-xs"
+          title={status.off ? 'Turn Google Sheets sync back on for this profile' : 'Stop syncing this profile with its Sheet. A round already running finishes first.'}
+          onClick={() => switchOff.mutate(!status.off)} disabled={switchOff.isPending}
+        >
+          {status.off ? <><Play className="size-3" /> Turn on</> : <><PauseCircle className="size-3" /> Sync off</>}
         </Button>
       )}
     </div>

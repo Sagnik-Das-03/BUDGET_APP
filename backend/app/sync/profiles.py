@@ -69,6 +69,9 @@ def _work() -> None:
         for name in due:
             # Off the list first, so a change made meanwhile puts it back.
             _set_due(name, False)
+            if scheduler.is_off(name):
+                _note(name, "off")  # switched off: it goes once it's back on
+                continue
             _note(name, "syncing")
             try:
                 error = scheduler.sync_profile(name)
@@ -104,7 +107,7 @@ def sync_others() -> None:
         if user["username"] == open_profile:
             continue
         try:
-            if _sheet(user):
+            if _sheet(user) and not scheduler.is_off(user["username"]):
                 names.append(user["username"])
         except Exception:
             logger.exception("Couldn't read %s's sync settings", user["username"])
@@ -143,6 +146,8 @@ def status(profiles: list[dict]) -> list[dict]:
         row["synced_at"] = before or row["synced_at"]  # also known after a restart
         if not configured:
             row["state"] = "not_configured"
+        elif scheduler.is_off(name):
+            row["state"] = "off"
         out.append({"name": name, "waiting": waiting, "spreadsheet_id": spreadsheet_id if configured else None,
                     "keys": used, **row})
     return out
@@ -150,7 +155,7 @@ def status(profiles: list[dict]) -> list[dict]:
 
 def sync_all(profiles: list[dict]) -> None:
     open_profile = registry.stored_active()
-    due = [p["name"] for p in status(profiles) if p["state"] != "not_configured"]
+    due = [p["name"] for p in status(profiles) if p["state"] not in ("not_configured", "off")]
     sync_soon(n for n in due if n != open_profile)
     if open_profile in due:
         scheduler.run_soon()

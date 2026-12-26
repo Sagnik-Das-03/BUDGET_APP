@@ -16,7 +16,7 @@ const axisPct = (v: number) => `${Math.round(v * 100)}%`;
 
 /** Net savings month by month or year by year, as a share of income or as an
  * amount: a share says little in a month with a tiny income. */
-export function SavingsRateTrendChart({ rows, revealed, height }: { rows: MonthlyBreakdownRow[] | undefined; revealed: boolean; height?: number | string }) {
+export function SavingsRateTrendChart({ rows, revealed, focus, height }: { rows: MonthlyBreakdownRow[] | undefined; revealed: boolean; focus?: string | null; height?: number | string }) {
   const palette = usePalette();
   const [raw, setRaw] = useLocalStorage('dashboard.savingsRateTrend.raw', false);
   if (!rows || rows.length < 2) return null;
@@ -30,7 +30,7 @@ export function SavingsRateTrendChart({ rows, revealed, height }: { rows: Monthl
         />
       )}
       rows={rows} value={raw ? amount : rate} format={raw ? amountsFor(revealed).money : fmtPct} axis={raw ? amountsFor(revealed).axis : axisPct}
-      colors={{ up: palette.net, down: palette.expenses }} floor={raw ? undefined : -1} height={height}
+      colors={{ up: palette.net, down: palette.expenses }} floor={raw ? undefined : -1} focus={focus} height={height}
       summary={(months, before, when) => {
         if (raw) {
           return <><span className="font-semibold text-foreground">{revealed ? fmtMoney(amount(months) / months.length) : MASK}</span> a month on average</>;

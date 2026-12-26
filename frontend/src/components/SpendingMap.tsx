@@ -13,6 +13,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { cn } from '@/lib/utils';
 
 export interface Period { date_from: string; date_to: string }
+export interface MapFocus { zoom: 'year' | 'month' | 'week'; at: string }
 
 const YEAR = 0, MONTH = 1, WEEK = 2;
 const FULL = 3; // times a usual day, and it's as red as it gets
@@ -45,14 +46,23 @@ function colour(amount: number, usual: number | null): string {
 
 /** Spending by day, green to red against a usual day (dashboard/days.py).
  * Zooms between a year, a month and a week. */
-export function SpendingMap({ revealed, onDay, title }: {
+export function SpendingMap({ revealed, onDay, title, focus }: {
   revealed: boolean;
   onDay: (day: string) => void;
   title?: (p: Period) => ReactNode;
+  /** The period picked on the Dashboard: the map opens on it, and follows when it changes. */
+  focus?: MapFocus | null;
 }) {
   const [zoom, setZoom] = useState(MONTH);
   const [at, setAt] = useState(todayValue);
   const [wentIn, setWentIn] = useState(true);
+  const focusKey = focus ? `${focus.zoom}:${focus.at}` : null;
+  const [followed, setFollowed] = useState<string | null | undefined>(undefined);
+  if (focusKey !== followed) {
+    setFollowed(focusKey);
+    setZoom(focus ? { year: YEAR, month: MONTH, week: WEEK }[focus.zoom] : MONTH);
+    setAt(focus ? focus.at : todayValue());
+  }
   const [withBills, setWithBills] = useLocalStorage('spendingMap.bills', false);
   const box = useRef<HTMLDivElement>(null);
   const year = at.slice(0, 4);

@@ -1032,12 +1032,13 @@ def test_a_phone_that_missed_the_unlink_says_so_and_drops_what_it_held(pair, mon
     exchange()
     assert phone.held["registry"]["profiles"]
     heard = host.status()["last_contact"]
-    assert heard > 0 and json.loads(host._store.load())["last_contact"] == heard  # kept with the link
+    # Within seconds: the session thread may exchange again meanwhile.
+    assert heard > 0 and abs(json.loads(host._store.load())["last_contact"] - heard) <= 5  # kept with the link
 
     # After a restart the phone still knows when it last heard.
     for name, value in (("_link", None), ("_loaded", False), ("_last_contact", 0.0), ("_saved_contact", 0.0)):
         monkeypatch.setattr(host, name, value)
-    assert host.status()["last_contact"] == heard
+    assert abs(host.status()["last_contact"] - heard) <= 5
 
     def unreachable(*_):
         raise OSError("not on this Wi-Fi")

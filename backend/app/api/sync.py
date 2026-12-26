@@ -57,7 +57,9 @@ def _other_profile_status() -> dict:
 def status(session: Session = Depends(get_session)):
     waiting, conflicts = TransactionRepository(session).count_waiting()
     live = scheduler.get_status() if scheduler.open_here() else _other_profile_status()
-    out = {**live, "waiting": waiting, "conflicts": conflicts}
+    out = {**live, "waiting": waiting, "conflicts": conflicts, "off": scheduler.is_off()}
+    if out["off"] and out["state"] not in ("syncing", "not_configured"):
+        out["state"] = "off"
     # The scheduler only knows about syncs since the app started or the profile was opened.
     out["transactions_synced_at"] = (
         out["transactions_synced_at"] or SyncRepository(session).transactions_synced_at(scheduler.get_spreadsheet_id()))
@@ -199,6 +201,17 @@ def clear_account_credentials(role: str):
     return {"client_email": None, "profiles": cleared}
 
 
+class OffIn(BaseModel):
+    off: bool
+
+
+@router.post("/off")
+def switch_off(payload: OffIn):
+    """Switches this profile's sync off or back on (scheduler.set_off)."""
+    scheduler.set_off(payload.off)
+    return {"off": payload.off}
+
+
 @router.post("/interval")
 def set_interval(payload: IntervalIn):
     """Overrides the sync interval immediately, no restart needed - persists to
@@ -210,6 +223,8 @@ def set_interval(payload: IntervalIn):
 
 @router.post("/now")
 def sync_now():
+    if scheduler.is_off():
+        raise HTTPException(409, "Sync is off for this profile. Turn it on to sync.")
     if not scheduler.open_here():
         profile_sync.sync_soon([registry.get_active()])
         return {"queued": True}
