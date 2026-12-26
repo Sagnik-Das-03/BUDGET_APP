@@ -1,4 +1,4 @@
-# Pictures of the pages a pull request changes, taken by
+# Before-and-after pictures of the pages a pull request changes, taken by
 # scripts/screenshots.py: a throwaway copy with made-up data, the demo account
 # only, no Google settings (its guards are tested in tests/test_screenshots_guard.py).
 # A comment on the pull request shows them. A required check, so it runs on every pull request: one that
@@ -48,12 +48,13 @@ jobs:
         run: |
           python -m venv backend/.venv
           grep -v '^litert-lm-api' backend/requirements.txt > /tmp/requirements.txt
-          backend/.venv/bin/pip install -q -r /tmp/requirements.txt playwright
+          backend/.venv/bin/pip install -q -r /tmp/requirements.txt playwright pillow
       - if: steps.page.outputs.changed == 'true'
-        # Only the pages the change shows on (pages_for in the script); maybe none.
+        # The pages the change can show on, from this pull request and from master,
+        # kept only where they look different (compare_with in the script).
         run: |
-          backend/.venv/bin/python scripts/screenshots.py shots --changed-since "${{ github.event.pull_request.base.sha }}"
-          if ls shots/*.png >/dev/null 2>&1; then echo "taken=true" >> "$GITHUB_OUTPUT"; fi
+          backend/.venv/bin/python scripts/screenshots.py shots --compare "${{ github.event.pull_request.base.sha }}"
+          if [ -f shots/comment.md ]; then echo "taken=true" >> "$GITHUB_OUTPUT"; fi
         id: shots
       # Shown in the comment itself: GitHub has no upload for a workflow's pictures,
       # so they go to the `screenshots` branch (only these pictures, one folder per
@@ -72,7 +73,9 @@ jobs:
           cd pics
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          rm -rf "$dir" && mkdir "$dir" && cp "$GITHUB_WORKSPACE"/shots/*.png "$dir"/
+          rm -rf "$dir" && mkdir -p "$dir/before"
+          cp "$GITHUB_WORKSPACE"/shots/*.png "$dir"/ 2>/dev/null || true
+          cp "$GITHUB_WORKSPACE"/shots/before/*.png "$dir/before"/ 2>/dev/null || true
           git add -A "$dir"
           git commit -q -m "Screenshots for #${{ github.event.pull_request.number }} (demo data)" || true
           # Another pull request's pictures may have gone in meanwhile: add ours after them.
@@ -81,17 +84,8 @@ jobs:
             git pull -q --rebase origin screenshots
           done
           sha=$(git rev-parse HEAD)
-          {
-            echo "Screenshots of this change (demo data, throwaway copy):"
-            echo
-            for f in "$dir"/*.png; do
-              name=$(basename "$f" .png)
-              echo "**${name}**"
-              echo
-              echo "![${name}](https://raw.githubusercontent.com/${GH_REPO}/${sha}/${f})"
-              echo
-            done
-          } > "$RUNNER_TEMP/body.md"
+          sed "s#RAW/#https://raw.githubusercontent.com/${GH_REPO}/${sha}/${dir}/#g" \
+            "$GITHUB_WORKSPACE/shots/comment.md" > "$RUNNER_TEMP/body.md"
           gh pr comment "${{ github.event.pull_request.number }}" --edit-last --create-if-none --body-file "$RUNNER_TEMP/body.md"
         env:
           GH_TOKEN: ${{ github.token }}

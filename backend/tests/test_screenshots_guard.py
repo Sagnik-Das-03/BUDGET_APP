@@ -96,3 +96,32 @@ def test_shared_code_and_the_script_itself_show_on_every_page():
                  "frontend/src/components/ui/button.tsx", "scripts/screenshots.py",
                  ".github/workflows/pr-screenshots.yml"):
         assert shots.pages_for([path]) == list(shots.PAGES), path
+
+
+def test_pictures_count_as_different_only_past_a_few_stray_pixels(tmp_path):
+    Image = pytest.importorskip("PIL.Image")
+    base = Image.new("RGB", (200, 100), "white")
+    base.save(tmp_path / "before.png")
+    base.save(tmp_path / "same.png")
+    stray = base.copy()
+    stray.paste((0, 0, 0), (0, 0, 5, 5))  # 25 pixels: noise
+    stray.save(tmp_path / "stray.png")
+    button = base.copy()
+    button.paste((40, 90, 200), (10, 10, 60, 30))  # 1,000 pixels: a real change
+    button.save(tmp_path / "button.png")
+    Image.new("RGB", (200, 120), "white").save(tmp_path / "taller.png")
+    assert not shots.compare(tmp_path / "before.png", tmp_path / "same.png")
+    assert not shots.compare(tmp_path / "before.png", tmp_path / "stray.png")
+    assert shots.compare(tmp_path / "before.png", tmp_path / "button.png")
+    assert shots.compare(tmp_path / "before.png", tmp_path / "taller.png")
+    assert shots.compare(tmp_path / "missing.png", tmp_path / "same.png")
+
+
+def test_the_comment_shows_before_and_after_only_for_what_changed():
+    text = shots.comment(["admin"], ["training"], ["dashboard", "settings"], before_ok=True)
+    assert "![admin before](RAW/before/admin.png) | ![admin after](RAW/admin.png)" in text
+    assert "**training** (new page)" in text and "RAW/before/training" not in text
+    assert "Looks the same as on master: dashboard, settings." in text
+    assert "RAW/dashboard" not in text
+    assert "No page looks different" in shots.comment([], [], ["dashboard"], before_ok=True)
+    assert "couldn't be shown" in shots.comment([], ["admin"], [], before_ok=False)
