@@ -14,7 +14,7 @@ import { CategoryTable } from '../components/CategoryTable';
 import { IncomeChart } from '../components/IncomeChart';
 import { InsightButton, InsightPanel } from '../components/InsightCard';
 import { SpendingMapCard } from '../components/SpendingMapCard';
-import type { MapFocus } from '../components/SpendingMap';
+import { periodFollowers } from '../lib/dashboardPeriod';
 import { SpendingPatternCard } from '../components/SpendingPatternCard';
 import { BalancesCard } from '../components/BalancesCard';
 import { MerchantsCard } from '../components/MerchantsCard';
@@ -145,14 +145,10 @@ export function Dashboard() {
   // The charts that keep their own navigation (the day map, the month bars) go
   // to the picked period; the figures that only exist per month (budgets, the
   // savings goal, what needs attention) are left out of a period without today.
-  const today = new Date().toLocaleDateString('en-CA');
-  const pastPeriod = !!effectiveBounds?.date_from && !!effectiveBounds.date_to && !(effectiveBounds.date_from <= today && today <= effectiveBounds.date_to);
-  const mapFocus: MapFocus | null = drillKind === 'month' ? { zoom: 'month', at: `${selectedMonth}-01` }
-    : drillKind === 'quarter' ? { zoom: 'month', at: `${selectedQuarter}-01` }
-    : drillKind === 'year' ? { zoom: 'year', at: `${selectedYear}-01-01` }
-    : null;
-  const monthsFocus = drillKind === 'month' ? selectedMonth : drillKind === 'quarter' ? selectedQuarter
-    : drillKind === 'year' ? `${selectedYear}-12` : null;
+  const { past: pastPeriod, map: mapFocus, months: monthsFocus } = periodFollowers({
+    drill: drillKind, month: selectedMonth, quarter: selectedQuarter, year: selectedYear,
+    bounds: effectiveBounds, today: new Date().toLocaleDateString('en-CA'),
+  });
 
   // Every query for the shown period is cached by the dates it covers, so a new kind
   // of drill-down (month, quarter, year...) can never reuse another period's numbers.
