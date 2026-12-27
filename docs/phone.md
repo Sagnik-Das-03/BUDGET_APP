@@ -190,6 +190,27 @@ Up to 10 phones can be linked to one desktop, each with its own accounts:
 Unlink on a phone other accounts also use only takes your account off it; the
 phone is unlinked when the last account leaves.
 
+### Without the Wi-Fi: the phone inbox Sheet
+
+Set it up once and the phone sends over the internet, anywhere, with no Wi-Fi
+link: Account settings > Phone > *Phone inbox Sheet*, one Sheet for all the
+account's profiles.
+
+- **Sign in with Google:** *Make the inbox Sheet*. It's shared with the
+  phone's view-only key if one is set, so a phone without Google sign-in can
+  add to it too.
+- **Service account key:** make an empty Sheet in Google Sheets, share it as
+  *Editor* with the writer's and the reader's address (shown above it), and
+  paste its link. The reader key can then write to that Sheet, nothing else.
+
+The phone's *Send* then works anywhere; its entries also go up on every
+refresh. The desktop reads the Sheet every minute and they wait in the Phone
+queue as usual, with the same checks, and only for this account's own
+profiles. Turn on *Accept phone entries automatically* to add them without
+asking: one that looks like an entry already there still waits. The answer
+goes back on the row and the phone closes the entry. The desktop has to be
+running to read it; until then entries just wait in the Sheet.
+
 ### When the Wi-Fi keeps them apart: send it as a file
 
 Some Wi-Fi (flats, offices, guest networks) never lets two devices talk. Then:

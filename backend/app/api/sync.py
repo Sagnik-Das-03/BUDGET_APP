@@ -1,3 +1,4 @@
+import logging
 from datetime import timezone
 
 
@@ -17,6 +18,7 @@ from app.sync import profiles as profile_sync, scheduler
 from app.security.user_registry import registry
 
 router = APIRouter(prefix="/api/sync", tags=["sync"])
+logger = logging.getLogger(__name__)
 
 
 class IntervalIn(BaseModel):
@@ -192,6 +194,11 @@ def upload_account_credentials(role: str, payload: CredentialsIn):
     if role == "reader" and registry.google_way(account) == "signin":
         from app.api.google_signin import share_now
         share_now(account)  # its Sheets live in the owner's Drive: shared with the phone's key
+        from app.phone_link import inbox_sheet
+        try:
+            inbox_sheet.share_with_reader(account)  # and its phone inbox, which the phone writes to
+        except Exception:
+            logger.warning("Couldn't share the phone inbox Sheet with the reader key", exc_info=True)
     return {"client_email": parsed["client_email"], "profiles": changed}
 
 

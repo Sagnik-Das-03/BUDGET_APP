@@ -24,6 +24,7 @@ stored in that file: its `active` is always empty.
 import env_setup  # noqa: F401 - side effect: sets env vars app.* reads, see its docstring
 
 import json
+from datetime import datetime
 import logging
 import os
 import re
@@ -281,12 +282,57 @@ def load_readers(text: str) -> None:
 
 def _sheets_client(name: str) -> Optional[GoogleSheetsService]:
     """The named profile's own reader key; without one, this phone's Google
-    sign-in (it reads only: nothing here ever writes to a Sheet)."""
+    sign-in. Both only read the real Sheets; the one thing they write to is the
+    account's inbox Sheet (post_inbox)."""
     text = _readers["profiles"].get(name)
     if text:
         return GoogleSheetsService(key_text=text)
     token = _google_token() if _google_token else None
     return GoogleSheetsService(key_text=json.dumps({"type": "access_token", "token": token})) if token else None
+
+
+def _account_client(account: str) -> Optional[GoogleSheetsService]:
+    """For the account's inbox Sheet: a profile's reader key (it can write
+    there), or this phone's Google sign-in."""
+    names = [p.get("username") for p in (_readers["registry"] or {}).get("profiles") or []
+             if isinstance(p, dict) and p.get("account") == account]
+    return _sheets_client(next((n for n in names if _readers["profiles"].get(n)), ""))
+
+
+def has_inbox(account: str) -> bool:
+    return any(isinstance(a, dict) and a.get("username") == account and a.get("inbox")
+               for a in (_readers["registry"] or {}).get("accounts") or [])
+
+
+def post_inbox() -> int:
+    """Sent entries to each account's inbox Sheet, and the desktop's answers
+    back (app/phone_link/inbox_sheet.py): needs only the internet, not the
+    desktop's Wi-Fi. How many were posted."""
+    from app.phone_link import inbox_sheet, queue
+    posted = 0
+    for account in (_readers["registry"] or {}).get("accounts") or []:
+        sheet = account.get("inbox") if isinstance(account, dict) else None
+        if not isinstance(sheet, str) or not sheet:
+            continue
+        name = account.get("username")
+        try:
+            sheets = _account_client(name)
+            if sheets is None:
+                continue
+            going = queue.to_post(name)
+            if going:
+                now = datetime.now().isoformat(timespec="seconds")
+                sheets.append_rows(sheet, inbox_sheet.TAB, [
+                    [i["id"], i["account"], i["profile"], i["spreadsheet_id"], json.dumps(i["transaction"]), now, "", ""]
+                    for i in going])
+                queue.mark_posted({i["id"] for i in going})
+                posted += len(going)
+            rows = sheets.get_rows(sheet, inbox_sheet.TAB)
+            queue.answer({str(r[0]): str(r[inbox_sheet.ANSWER_COLUMN]).strip()
+                          for r in rows[1:] if len(r) > inbox_sheet.ANSWER_COLUMN and r[0]})
+        except Exception:
+            logger.exception("The inbox Sheet of %r couldn't be reached", name)
+    return posted
 
 
 def _made_by(name: str) -> str:
@@ -549,6 +595,7 @@ def refresh_all() -> None:
                 _status["error"] = _NO_KEY
                 return
             _pull_everyone()
+            post_inbox()
         finally:
             _status["busy"] = ""
 

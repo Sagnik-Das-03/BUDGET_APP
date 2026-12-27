@@ -9,7 +9,11 @@ the Sheet.
                 phone hears no answer to a file: it closes one when it turns
                 up in its profile (from the Sheet), or when the two meet on
                 the Wi-Fi
-    added / declined   the answer, kept for a month"""
+    added / declined   the answer, kept for a month
+
+A sent entry also goes to the account's inbox Sheet when the desktop set one
+up (app/phone_link/inbox_sheet.py): over the internet, with no Wi-Fi link.
+"posted" marks it went; the answer comes back on its row."""
 import threading
 import time
 import uuid
@@ -26,6 +30,11 @@ _lock = threading.Lock()
 
 
 _skipped = JsonFile(paths.PHONE_QUEUE_SKIPPED, {})
+
+# Set on the phone (android/.../link_glue.py): whether an account has an
+# inbox Sheet, and what posts to it, so Send works over the internet too.
+has_inbox: Callable[[str], bool] = lambda account: False
+on_sent: Callable[[], None] = lambda: None
 
 
 def skipped(account: str, month: str) -> set[str]:
@@ -80,7 +89,9 @@ def send(account: str) -> int:
         for item in going:
             item["state"] = "sent"
         _save(items)
-        return len(going)
+    if going:
+        on_sent()
+    return len(going)
 
 
 def file_out(account: str, already_there: Callable[[dict], int]) -> list[dict]:
@@ -109,6 +120,36 @@ def settle_filed(account: str, already_there: Callable[[dict], int]) -> None:
             item.update(state="added", answered_at=time.time())
         if done:
             _save(items)
+
+
+def to_post(account: str) -> list[dict]:
+    """Sent, and not in the inbox Sheet yet."""
+    with _lock:
+        return [_out(i) for i in _file.read()["items"]
+                if i["account"] == account and i["state"] in ("sent", "delivered", "filed") and not i.get("posted")]
+
+
+def mark_posted(ids: set[str]) -> None:
+    with _lock:
+        items = _file.read()["items"]
+        for item in items:
+            if item["id"] in ids:
+                item["posted"] = True
+        _save(items)
+
+
+def answer(answers: dict) -> int:
+    """The desktop's answers, read from the inbox Sheet; how many closed."""
+    with _lock:
+        items = _file.read()["items"]
+        closed = 0
+        for item in items:
+            if item["state"] in ("sent", "delivered", "filed") and answers.get(item["id"]) in ("added", "declined"):
+                item.update(state=answers[item["id"]], answered_at=time.time())
+                closed += 1
+        if closed:
+            _save(items)
+        return closed
 
 
 def _out(item: dict) -> dict:
