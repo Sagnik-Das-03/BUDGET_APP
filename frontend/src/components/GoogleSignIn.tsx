@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
+import { useConfirmDialog } from '../lib/useConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -20,6 +21,20 @@ export function GoogleSignInCard({ account }: { account: string }) {
   });
   const sheets = useMutation({ mutationFn: api.googleMakeSheets, onSettled: refresh });
   const signOut = useMutation({ mutationFn: api.googleSignOut, onSettled: refresh });
+  const { confirm, dialog } = useConfirmDialog();
+  async function askSignOut() {
+    const others = me.data?.same_google ?? [];
+    if (others.length) {
+      const ok = await confirm(
+        `${others.join(', ')} ${others.length === 1 ? 'uses' : 'use'} the same Google account. Google ends the app's ` +
+        `access for the whole Google account, so ${others.length === 1 ? 'it is' : 'they are'} signed out too and ` +
+        `${others.length === 1 ? 'has' : 'have'} to sign in again.`,
+        { title: 'Sign out of Google', confirmLabel: 'Sign out all' },
+      );
+      if (!ok) return;
+    }
+    signOut.mutate();
+  }
   const d = me.data;
   const error = (start.error ?? sheets.error ?? signOut.error ?? me.error) as Error | null;
 
@@ -53,7 +68,7 @@ export function GoogleSignInCard({ account }: { account: string }) {
             )}
             <div className="flex flex-wrap gap-2.5">
               <Button variant="outline" disabled={start.isPending || !d.configured} onClick={() => start.mutate()}>Sign in again</Button>
-              <Button variant="outline" disabled={signOut.isPending} onClick={() => signOut.mutate()}>Sign out</Button>
+              <Button variant="outline" disabled={signOut.isPending} onClick={askSignOut}>Sign out</Button>
             </div>
             <p className="text-xs text-muted-foreground">
               Signing out stops syncing here. To cut the app off completely, remove it under your Google account's
@@ -70,6 +85,7 @@ export function GoogleSignInCard({ account }: { account: string }) {
         )}
         {error && <p className="text-destructive">{error.message}</p>}
       </CardContent>
+      {dialog}
     </Card>
   );
 }
