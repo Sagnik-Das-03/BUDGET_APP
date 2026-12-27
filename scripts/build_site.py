@@ -10,15 +10,43 @@ Without --recording, scripts/record_demo.py makes one first, from a throwaway
 copy with made-up data. The site lives at /budget-tracker/ (the repo's name).
 """
 import argparse
+import json
+import os
 import shutil
 import subprocess
 import sys
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "frontend"
 BASE = "/budget-tracker/"
 PICTURES = ["dashboard", "dashboard-dark", "transactions", "recurring", "phone-dashboard", "phone-transactions"]
+
+
+RELEASES = "https://api.github.com/repos/Sagnik-Das-03/budget-tracker/releases/latest"
+APK_BUTTON = '<a class="btn main" id="apk" href="https://github.com/Sagnik-Das-03/budget-tracker/releases/latest">'
+
+
+def newest_apk(token: str | None = None) -> str | None:
+    """The newest release's APK, to download straight away: its name has the
+    version in it, so no fixed address finds it. None if GitHub can't say."""
+    request = urllib.request.Request(RELEASES, headers={"Accept": "application/vnd.github+json", "User-Agent": "budget-tracker-site",
+                                                        **({"Authorization": f"Bearer {token}"} if token else {})})
+    try:
+        with urllib.request.urlopen(request, timeout=20) as r:
+            assets = json.load(r).get("assets", [])
+    except (OSError, ValueError) as e:
+        print(f"The newest APK couldn't be found ({e}): the button opens the releases page")
+        return None
+    return next((a["browser_download_url"] for a in assets if a.get("name", "").endswith(".apk")), None)
+
+
+def with_apk(page: str, url: str | None) -> str:
+    if not url:
+        return page
+    assert APK_BUTTON in page, "site/index.html: the APK button isn't there"
+    return page.replace(APK_BUTTON, APK_BUTTON.replace('href="https://github.com/Sagnik-Das-03/budget-tracker/releases/latest"', f'href="{url}"'))
 
 
 def npm(*args: str) -> None:
@@ -29,6 +57,8 @@ def build(out: Path, recording: Path) -> None:
     if out.exists():
         shutil.rmtree(out)
     shutil.copytree(ROOT / "site", out)
+    landing = out / "index.html"
+    landing.write_text(with_apk(landing.read_text(encoding="utf-8"), newest_apk(os.environ.get("GITHUB_TOKEN"))), encoding="utf-8")
     shutil.copy2(FRONTEND / "public" / "favicon.svg", out / "favicon.svg")
     (out / "screenshots").mkdir()
     for name in PICTURES:
