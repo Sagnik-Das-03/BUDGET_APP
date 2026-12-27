@@ -45,3 +45,52 @@ def test_reads_the_signature_and_version():
 def test_gradle_is_called_by_its_whole_path():
     # By its bare name, Windows didn't find it when v1.64 was released.
     assert release.GRADLEW.is_absolute() and release.GRADLEW.is_file()
+
+
+def run(monkeypatch, tmp_path, build, asked=None):
+    """main() for v1.64 with git, the build and GitHub stood in for; what it
+    asked git, in order (with whatever the build adds to `asked`)."""
+    asked = [] if asked is None else asked
+    notes = tmp_path / "notes.md"
+    notes.write_text("Net worth.", encoding="utf-8")
+    monkeypatch.setattr(release, "git", lambda *a: asked.append(a) or ("master" if a[0] == "branch" else ""))
+    monkeypatch.setattr(release, "problems", lambda **_: [])
+    monkeypatch.setattr(release, "build", build)
+    monkeypatch.setattr(release.subprocess, "run", lambda *a, **k: release.subprocess.CompletedProcess(a, 0))
+    monkeypatch.setattr(release.sys, "argv", ["release.py", "v1.64", "--notes", str(notes)])
+    try:
+        release.main()
+    except SystemExit:
+        pass
+    return [a[:2] for a in asked]
+
+
+def test_a_failed_build_publishes_nothing(monkeypatch, tmp_path):
+    # v1.64: the tag reached GitHub, then the build failed. Now the tag only
+    # goes there once the app is built and checked.
+    def broken(tag):
+        release.stop(["The app isn't signed with the app's key."])
+
+    asked = run(monkeypatch, tmp_path, broken)
+    assert ("tag", "-a") in asked and ("tag", "-d") in asked
+    assert not any(a[0] == "push" for a in asked)
+
+
+def test_a_good_build_pushes_the_tag_after_it(monkeypatch, tmp_path):
+    asked = []
+
+    def good(tag):
+        asked.append(("build",))
+        return tmp_path / "app.apk"
+
+    order = run(monkeypatch, tmp_path, good, asked)
+    assert order.index(("tag", "-a")) < order.index(("build",)) < order.index(("push", "-q"))
+    assert ("tag", "-d") not in order
+
+
+def test_files_git_doesnt_keep_dont_count_as_uncommitted(monkeypatch):
+    # The notes file in the repo folder made it refuse ("?? notes.md").
+    asked = []
+    monkeypatch.setattr(release, "git", lambda *a: asked.append(a) or "")
+    assert release.dirty() is False
+    assert "--untracked-files=no" in asked[0]

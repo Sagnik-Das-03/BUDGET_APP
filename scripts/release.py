@@ -8,8 +8,9 @@ Windows setup file (.github/workflows/installer.yml).
 
 Stops before changing anything unless: on master, nothing uncommitted, the same
 commit as GitHub's master, and the version is the next one after the last tag.
-Then it checks the app it built: signed with the app's own key (or phones
-refuse the update) and showing that version. Standard library only."""
+Then it builds the app and checks it: signed with the app's own key (or
+phones refuse the update) and showing that version. Only then does the tag
+go to GitHub, so a failed build publishes nothing. Standard library only."""
 import argparse
 import os
 import re
@@ -99,6 +100,24 @@ def check_apk(apk: Path, tag: str) -> list[str]:
     return found
 
 
+def dirty() -> bool:
+    """Changes to what git keeps. Files it doesn't keep, like the notes, can't
+    end up in the release, so they don't count."""
+    return bool(git("status", "--porcelain", "--untracked-files=no"))
+
+
+def build(tag: str) -> Path:
+    """The signed phone app for this commit, checked; stops if it fails."""
+    # --no-daemon: VS Code's Java extension keeps a Gradle running whose Java can't build Android apps.
+    # The whole path: Windows may not look in the current folder for a bare name.
+    subprocess.run([str(GRADLEW), "assembleRelease", "--no-daemon", "-q"], cwd=GRADLEW.parent, check=True)
+    stop(check_apk(APK, tag))
+    named = APK.with_name(f"budget-tracker-{tag}-{git('rev-list', '--count', 'HEAD')}.apk")
+    shutil.copyfile(APK, named)
+    print(f"Built and checked {named.name}.")
+    return named
+
+
 def stop(found: list[str]) -> None:
     if found:
         sys.exit("Stopped, nothing published:\n- " + "\n- ".join(found))
@@ -115,7 +134,7 @@ def main() -> None:
         if not args.notes:
             parser.error("a new version needs --notes")
         git("fetch", "-q", "budget-tracker", "master", "--tags")
-        stop(problems(branch=git("branch", "--show-current"), dirty=bool(git("status", "--porcelain")),
+        stop(problems(branch=git("branch", "--show-current"), dirty=dirty(),
                       head=git("rev-parse", "HEAD"), remote=git("rev-parse", "budget-tracker/master"),
                       tag=args.tag, tags=git("tag", "--list", "v*").split(),
                       notes=args.notes.read_text(encoding="utf-8")))
@@ -124,22 +143,26 @@ def main() -> None:
         tag = subprocess.run(["git", "describe", "--tags", "--exact-match", "--match", "v*"],
                              cwd=ROOT, capture_output=True, text=True).stdout.strip()
         stop([] if tag else ["This commit has no version tag: give one, like v1.64."])
-        stop(["There are uncommitted changes: the app would not match " + tag] if git("status", "--porcelain") else [])
+        stop(["There are uncommitted changes: the app would not match " + tag] if dirty() else [])
     print(f"Checks passed for {tag}.")
     if args.dry_run:
         return
 
     if args.tag:
+        # Tagged here first: the app takes its version from the tag. GitHub gets
+        # the tag only once the app is built and checked, so a failed build
+        # leaves nothing half-published.
         git("tag", "-a", tag, "-F", str(args.notes.resolve()))
+        try:
+            named = build(tag)
+        except BaseException:
+            git("tag", "-d", tag)
+            print(f"Nothing published, and {tag} is untagged again: fix it and run the same command.")
+            raise
         git("push", "-q", "budget-tracker", tag)
-        print(f"Tagged and pushed {tag}.")
-    # --no-daemon: VS Code's Java extension keeps a Gradle running whose Java can't build Android apps.
-    # The whole path: Windows may not look in the current folder for a bare name.
-    subprocess.run([str(GRADLEW), "assembleRelease", "--no-daemon", "-q"], cwd=GRADLEW.parent, check=True)
-    stop(check_apk(APK, tag))
-    named = APK.with_name(f"budget-tracker-{tag}-{git('rev-list', '--count', 'HEAD')}.apk")
-    shutil.copyfile(APK, named)
-    print(f"Built and checked {named.name}.")
+        print(f"Pushed the tag {tag}.")
+    else:
+        named = build(tag)
 
     exists = subprocess.run([gh(), "release", "view", tag], cwd=ROOT, capture_output=True).returncode == 0
     # Inside the repo, without --repo: --notes-from-tag needs the local tag.
