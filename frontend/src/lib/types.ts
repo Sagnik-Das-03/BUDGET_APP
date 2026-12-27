@@ -114,6 +114,8 @@ export interface GoogleSignIn {
   without_sheet: string[];
   /** Sheets the view-only key (the phone's) can't read yet. */
   not_shared: string[];
+  /** Other app accounts signed in with the same Google account: signing out ends theirs too. */
+  same_google: string[];
 }
 
 export interface UserStat {

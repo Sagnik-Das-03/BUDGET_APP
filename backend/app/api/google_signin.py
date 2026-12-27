@@ -78,7 +78,9 @@ def me(account_session: Optional[str] = fastapi.Cookie(default=None)):
     return {"account": account, "configured": google_signin.read_client() is not None, "email": email,
             "signed_in": email is not None,
             "without_sheet": new_sheets.without_own_sheet(account, email) if email is not None else [],
-            "not_shared": new_sheets.not_shared(account, email) if email is not None else []}
+            "not_shared": new_sheets.not_shared(account, email) if email is not None else [],
+            # Signing out signs these out too (google_signin.sign_out).
+            "same_google": google_signin.same_google(account)}
 
 
 STATE_COOKIE = "google_signin_state"
