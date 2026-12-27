@@ -39,7 +39,16 @@ def _history(entries: list[Entry], month: str) -> list[str]:
 
 def project(entries: list[Entry], today: date_type, skip: Iterable[str] = ()) -> Optional[dict]:
     """The forecast as it would have been on that day; later entries are only
-    used if they are in this month already (a bill entered ahead)."""
+    used if they are in this month already (a bill entered ahead).
+
+    expected spending = spent so far + bills still due + everyday spending to come.
+    Everyday spending to come, per category: the median, over the last
+    HISTORY_MONTHS full months, of what came after this day of the month
+    (scaled to the days left), times a pace factor: 1 + (share of month gone) x
+    (this month so far / usual so far - 1), that ratio held between 0.5 and 2.
+    Bills (monthly, or every 3 or 12 months) are left out of it, and counted
+    as due instead. Needs MIN_HISTORY full months; a month the data starts in
+    after its 7th day doesn't count."""
     month = period_key_for(today)
     history = _history(entries, month)
     if len(history) < MIN_HISTORY:
@@ -88,7 +97,10 @@ def project(entries: list[Entry], today: date_type, skip: Iterable[str] = ()) ->
 
 
 def _accuracy(entries: list[Entry], today: date_type, skip: Iterable[str]) -> Optional[dict]:
-    """How far off it was as of this day of the month, in past months."""
+    """How far off it was as of this day of the month, in past months: the
+    forecast made on the same day of each of the last CHECKED_MONTHS months
+    against what was really spent. "Within" is the miss that 3 in 4 of
+    them stayed inside (the 75th percentile). Needs MIN_CHECKED months."""
     misses = []
     for n in range(1, CHECKED_MONTHS + 1):
         month = shift_period_key(period_key_for(today), -n)
@@ -127,7 +139,9 @@ def _line(entries: list[Entry], p: dict) -> dict:
 
 
 def _budgets(session: Session, p: dict) -> list[dict]:
-    """Spending budgets that still hold today but won't at this rate."""
+    """Spending budgets that still hold today but won't at this rate:
+    heading = spent so far + the category's expected everyday spending + its
+    bills still due, warned about when heading > OVER_BY x the budget."""
     out = []
     for row in calc.budget_vs_actual(session, p["month"]):
         if row["kind"] != "cap" or row["goal"] <= 0 or row["actual"] > row["goal"]:
