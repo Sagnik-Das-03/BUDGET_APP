@@ -8,6 +8,7 @@ import { Check, Folder, FolderTree, Gauge, HardDrive, KeyRound, List, Loader2, L
 import { useSearchParams } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import { api } from '../lib/api';
+import { cn } from '@/lib/utils';
 import { useCapabilities } from '../lib/useCapabilities';
 import { useConfirmDialog } from '../lib/useConfirmDialog';
 import { Button } from '@/components/ui/button';
@@ -58,6 +59,8 @@ export function Admin() {
 
   const [newAccountUsername, setNewAccountUsername] = useState('');
   const [newAccountGoogle, setNewAccountGoogle] = useState<'key' | 'signin'>('key');
+  // Shared with the Google sign-in card: uploading there turns the choice on here at once.
+  const googleClient = useQuery({ queryKey: ['googleClient'], queryFn: api.googleClient, enabled: has('google_signin') && !readOnly });
 
   const [currentAdminPw, setCurrentAdminPw] = useState('');
   const [nextAdminPw, setNextAdminPw] = useState('');
@@ -414,10 +417,14 @@ export function Admin() {
                     <input type="radio" name="new-account-google" checked={newAccountGoogle === 'key'} onChange={() => setNewAccountGoogle('key')} />
                     <span>Service account key: set on its Account settings <WayTag way="key" /></span>
                   </label>
-                  <label className="flex items-center gap-2">
-                    <input type="radio" name="new-account-google" checked={newAccountGoogle === 'signin'} onChange={() => setNewAccountGoogle('signin')} />
+                  <label className={cn('flex items-center gap-2', !googleClient.data?.configured && 'cursor-not-allowed opacity-60')}>
+                    <input type="radio" name="new-account-google" disabled={!googleClient.data?.configured}
+                      checked={newAccountGoogle === 'signin'} onChange={() => setNewAccountGoogle('signin')} />
                     <span>Sign in with Google: its owner signs in, Sheets made for them <WayTag way="signin" /></span>
                   </label>
+                  {googleClient.data && !googleClient.data.configured && (
+                    <p className="pl-6 text-xs text-muted-foreground">Needs the Google sign-in client: upload it under Google sign-in first.</p>
+                  )}
                 </fieldset>
               )}
               <Button
