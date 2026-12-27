@@ -261,3 +261,34 @@ def test_the_profiles_table_says_the_account_signs_in_with_google(google):
     rows = here.call("GET", "/api/account_view/sync")[1]
     rows = rows["profiles"] if isinstance(rows, dict) else rows
     assert [(r["name"], r["google"], r["keys"]["writer"]) for r in rows] == [("Ravi", "signin", "account")]
+
+
+def test_a_sign_in_link_counts_only_in_the_browser_that_started_it(google):
+    """Someone else's sign-in link, opened here, can't put this browser's
+    Google account into their app account (or the other way round)."""
+    google_signin.save_client(CLIENT)
+    asked = _start(_signed_in_device())
+    other = Device(HERE)  # another browser: logged in, but it didn't start this one
+    assert other.login("Ravi", "ravi-pw") == 200
+    status, page = other.call("GET", f"/api/google/callback?state={asked['state']}&code=c")
+    assert status == 400 and b"started in this browser" in page
+    assert google_signin.signed_in_as("Ravi") is None
+
+
+def test_signing_out_ends_the_sign_in_at_google(google, monkeypatch):
+    google_signin.save_client(CLIENT)
+    here = _signed_in_device()
+    _sign_in(here)
+    ended = []
+    monkeypatch.setattr(google_signin, "_revoke", ended.append)
+    assert here.call("POST", "/api/google/signout")[0] == 200
+    assert ended == ["refresh-1"] and google_signin.signed_in_as("Ravi") is None
+
+
+def test_signing_out_offline_still_forgets_it_here(google):
+    google_signin.save_client(CLIENT)
+    here = _signed_in_device()
+    _sign_in(here)
+    # _revoke can't reach Google (here: never under tests): forgotten here all the same.
+    assert here.call("POST", "/api/google/signout") == (200, {"profiles": ["Ravi"]})
+    assert google_signin.signed_in_as("Ravi") is None

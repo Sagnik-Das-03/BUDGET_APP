@@ -2,11 +2,12 @@
 Admin page, and signing in from Account settings for an account that admin
 made to sign in with Google."""
 import html
+import secrets
 import logging
 from typing import Optional
 
 import fastapi
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
@@ -80,15 +81,25 @@ def me(account_session: Optional[str] = fastapi.Cookie(default=None)):
             "not_shared": new_sheets.not_shared(account, email) if email is not None else []}
 
 
+STATE_COOKIE = "google_signin_state"
+
+
 @router.post("/start")
-def start(request: Request, account_session: Optional[str] = fastapi.Cookie(default=None)):
+def start(request: Request, response: Response, account_session: Optional[str] = fastapi.Cookie(default=None)):
     account = _signin_account(account_session)
     if not one_login.trusted(request.client.host if request.client else None):
         raise HTTPException(403, "Sign in with Google on the computer the app runs on.")
+    # Back to the same name the browser uses (localhost or 127.0.0.1), so it
+    # brings the cookie below along.
+    host = request.url.hostname if request.url.hostname in ("localhost", "127.0.0.1") else "127.0.0.1"
     try:
-        url = google_signin.start(account, f"http://127.0.0.1:{settings.app_port}/api/google/callback")
+        url, state = google_signin.start(account, f"http://{host}:{settings.app_port}/api/google/callback")
     except google_signin.SignInError as e:
         raise HTTPException(409, str(e)) from None
+    # The answer counts only in the browser that asked: a sign-in link sent
+    # to someone else can't put their Google account into this account.
+    response.set_cookie(STATE_COOKIE, state, httponly=True, samesite="lax", max_age=google_signin.STATE_SECONDS,
+                        path="/api/google/callback")
     return {"url": url}
 
 
@@ -127,8 +138,12 @@ def _page(title: str, text: str, ok: bool) -> HTMLResponse:
 
 
 @router.get("/callback", response_class=HTMLResponse)
-def callback(state: str = "", code: str = "", error: str = ""):
+def callback(state: str = "", code: str = "", error: str = "",
+             google_signin_state: Optional[str] = fastapi.Cookie(default=None)):
     """Where Google sends this computer's browser back after the sign-in."""
+    if not state or not secrets.compare_digest(google_signin_state or "", state):
+        return _page("Not signed in", "This sign-in wasn't started in this browser. Start it from Account settings "
+                     "here. Nothing was changed.", False)
     if error or not code:
         return _page("Not signed in", "Google said: " + (error or "no answer") + ". Nothing was changed.", False)
     try:
