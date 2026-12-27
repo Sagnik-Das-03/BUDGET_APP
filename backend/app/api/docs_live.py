@@ -21,7 +21,8 @@ from sqlalchemy import func, inspect, select
 
 from app import models
 from app.security import one_login
-from app.core.config import BASE_DIR, settings
+from app.core import paths
+from app.core.config import settings
 from app.core.db import Base, _db_path_for, db_file_size, session_for
 from app.repositories.app_settings import (
     CREDENTIALS_PATH_KEY, SPREADSHEET_ID_KEY, SYNC_INTERVAL_KEY, AppSettingRepository,
@@ -105,7 +106,6 @@ def _profile_data(entry: dict) -> dict:
 @router.get("/registry")
 def registry_graph():
     active = registry.get_active()
-    data_dir = BASE_DIR / "data"
     profiles = []
     for u in registry.list_users():
         profiles.append({
@@ -114,12 +114,12 @@ def registry_graph():
             "tags": u.get("tags", []), **_profile_data(u),
         })
     return {
-        "registry_file": "data/users_registry.yaml",
+        "registry_file": paths.REGISTRY.relative_to(paths.DATA.parent).as_posix(),
         "active": active,
         "other_devices": one_login.applies(),  # they log in with their account (app/security/one_login.py)
         "secrets": {
-            "credentials_key": (data_dir / ".credentials_key").exists(),
-            "account_session_secret": (data_dir / ".account_session_secret").exists(),
+            "credentials_key": paths.CREDENTIALS_KEY.exists(),
+            "account_session_secret": paths.SESSION_SECRET.exists(),
         },
         "default_sync_interval": settings.sync_interval_seconds,
         "accounts": [{"name": a["username"], "has_password": bool(a.get("password_hash")), "deleted": bool(a.get("deleted_at"))}

@@ -10,11 +10,11 @@ import time
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from app.core.config import BASE_DIR
+from app.core import paths
 
 router = APIRouter(prefix="/api/usage", tags=["usage"])
 
-PATH = BASE_DIR / "data" / "page_visits.json"
+PATH = paths.PAGE_VISITS
 MAX_PAGES = 50  # pages are a few dozen; a stray address mustn't grow the file
 _PAGE = re.compile(r"/[a-z_-]{0,30}")  # the app's own pages: "/", "/transactions"...
 _lock = threading.Lock()

@@ -14,9 +14,9 @@ from contextlib import contextmanager
 from datetime import date
 from typing import Optional
 
-from app.core.config import BASE_DIR
+from app.core import paths
 
-PATH = BASE_DIR / "data" / "timings.json"
+PATH = paths.TIMINGS
 KINDS = ("request", "sync", "ai")
 BOUNDS_MS = (25, 50, 100, 250, 500, 1000, 2500, 5000, 10_000, 30_000, 60_000)  # and one for slower
 DAYS = 7

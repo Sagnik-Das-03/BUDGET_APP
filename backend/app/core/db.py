@@ -9,7 +9,8 @@ from typing import Optional
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
-from app.core.config import BASE_DIR, settings
+from app.core import paths
+from app.core.config import settings
 from app.security import registry_copy
 from app.security.user_registry import ADMIN_USERNAME, registry
 
@@ -29,7 +30,7 @@ class Base(DeclarativeBase):
 
 
 def _db_path_for(db_file: str) -> Path:
-    path = (BASE_DIR / "data" / db_file).resolve()
+    path = (paths.PROFILES / db_file).resolve()
     path.parent.mkdir(parents=True, exist_ok=True)
     return path
 
@@ -65,7 +66,7 @@ def _initial_db_path() -> Path:
     on a truly fresh install (no registry file yet) - see
     UserRegistry.ensure_admin_exists."""
     # Lost or broken: rebuilt from the entries each database keeps.
-    restored = registry_copy.rebuild(registry.path, registry.path.parent)
+    restored = registry_copy.rebuild(registry.path, paths.PROFILES)
     if restored:
         logger.warning("Rebuilt the profile list from the databases: %d profiles", len(restored))
     registry.ensure_admin_exists()

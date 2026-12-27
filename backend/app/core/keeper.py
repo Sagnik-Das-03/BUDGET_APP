@@ -20,13 +20,14 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Optional
 
-from app.core.config import BASE_DIR, settings
+from app.core import paths
+from app.core.config import settings
 
 BACKEND = Path(__file__).resolve().parents[2]
 REPO = BACKEND.parent
-LOGS = BASE_DIR / "data" / "logs"
-STOP = BASE_DIR / "data" / ".stop_app"   # "stop on purpose"
-PID = BASE_DIR / "data" / ".keeper_pid"
+LOGS = paths.LOGS
+STOPS = paths.STOP      # "stop on purpose", in run/ and where an older keeper looks
+PIDS = paths.KEEPER_PID
 KEEP_DAYS = 30
 CHECK_EVERY = 2
 # Waits after a stop: longer while it keeps failing at once, so a broken
@@ -109,12 +110,13 @@ def _alive(pid: int) -> bool:
         return False
 
 
+def stopping() -> bool:
+    return any(s.exists() for s in STOPS)
+
+
 def running_keeper() -> Optional[int]:
-    try:
-        pid = int(PID.read_text())
-    except (OSError, ValueError):
-        return None
-    return pid if pid != os.getpid() and _alive(pid) else None
+    """Another keeper still running: this version's, or one started before an update."""
+    return next((pid for pid in paths.read_pid(PIDS) if pid != os.getpid() and _alive(pid)), None)
 
 
 def code_version(repo: Path = REPO) -> Optional[str]:
@@ -172,14 +174,14 @@ def keep() -> int:
         return 0
     if running_keeper():
         return 0  # already kept by another one
-    STOP.unlink(missing_ok=True)
-    PID.parent.mkdir(parents=True, exist_ok=True)
-    PID.write_text(str(os.getpid()))
+    for s in STOPS:
+        s.unlink(missing_ok=True)
+    paths.write_here(PIDS, str(os.getpid()))
     note(f"keeper started (pid {os.getpid()})")
     prune()
     failures = 0
     try:
-        while not STOP.exists():
+        while not stopping():
             if answering(settings.app_port):
                 # Started some other way (run.bat): leave it, look again later.
                 time.sleep(30)
@@ -193,9 +195,9 @@ def keep() -> int:
             copier = threading.Thread(target=_copy, args=(child.stdout,), daemon=True)
             copier.start()
             note(f"app started (pid {child.pid})")
-            while child.poll() is None and not STOP.exists() and not updates.due(code_version()):
+            while child.poll() is None and not stopping() and not updates.due(code_version()):
                 time.sleep(CHECK_EVERY)
-            if child.poll() is None and not STOP.exists():
+            if child.poll() is None and not stopping():
                 _stop(child)
                 copier.join(5)
                 note(f"new version {updates.seen[:7]} on master: app restarted on it")
@@ -213,10 +215,10 @@ def keep() -> int:
             note(f"app stopped by itself after {ran:.0f} s, exit code {child.returncode}: "
                  f"see logs/{log_file('app').name}; starting again in {wait} s")
             end = time.monotonic() + wait
-            while time.monotonic() < end and not STOP.exists():
+            while time.monotonic() < end and not stopping():
                 time.sleep(1)
     finally:
-        PID.unlink(missing_ok=True)
+        PIDS[0].unlink(missing_ok=True)
         note("keeper stopped")
     return 0
 
@@ -226,8 +228,9 @@ def stop() -> int:
     if not pid:
         print("It isn't running in the background.")
         return 0
-    STOP.parent.mkdir(parents=True, exist_ok=True)
-    STOP.write_text("stop")
+    for s in STOPS:  # an older keeper looks in the old place
+        s.parent.mkdir(parents=True, exist_ok=True)
+        s.write_text("stop")
     for _ in range(30):
         if not _alive(pid):
             print("Stopped.")

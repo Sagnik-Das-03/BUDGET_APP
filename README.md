@@ -200,7 +200,7 @@ flowchart LR
 
     REG[("users_registry.yaml<br/>accounts, profiles → db file,<br/>password hashes")]
     DB[("SQLite<br/>ONE active user's file<br/>+ chat history + that user's<br/>own spreadsheet_id setting")]
-    CREDS[("data/credentials/&lt;username&gt;.enc<br/>per-user service account key, encrypted<br/>(optional - falls back to .env)")]
+    CREDS[("data/keys/credentials/&lt;username&gt;.enc<br/>per-user service account key, encrypted<br/>(optional - falls back to .env)")]
     SHEETS[("Google Sheets<br/>THAT user's own spreadsheet<br/>human-editable mirror")]
     MODELS[["Local models<br/>Qwen3 0.6B / 4B-int4<br/>via LiteRT-LM"]]
 

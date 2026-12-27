@@ -16,7 +16,7 @@ def test_tests_get_an_empty_home_of_their_own():
     assert config.UNDER_TEST
     assert REPO_BACKEND not in config.BASE_DIR.resolve().parents and config.BASE_DIR.resolve() != REPO_BACKEND
     assert not (config.BASE_DIR / ".env").exists()  # backend/.env names the real sheets
-    assert REGISTRY_PATH.parent.parent == config.BASE_DIR
+    assert config.BASE_DIR in REGISTRY_PATH.parents
 
 
 def test_no_real_sheet_is_named():

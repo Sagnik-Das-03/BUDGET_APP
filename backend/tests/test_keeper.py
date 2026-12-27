@@ -73,7 +73,7 @@ def test_it_comes_back_by_itself_and_stops_on_purpose(tmp_path):
         assert "Stopped." in stopped.stdout
         keeper.wait(30)
         assert not answers(port) and "app stopped on purpose" in log.read_text()
-        assert not (tmp_path / "data" / ".keeper_pid").exists()
+        assert not (tmp_path / "data" / "run" / ".keeper_pid").exists()
     finally:
         if keeper.poll() is None:
             subprocess.run(["taskkill", "/T", "/F", "/PID", str(keeper.pid)], capture_output=True)
@@ -87,7 +87,7 @@ def test_started_the_old_way_it_starts_again_without_a_window(tmp_path, monkeypa
     scripts.mkdir()
     (scripts / "python.exe").write_bytes(b"")
     monkeypatch.setattr(sys, "executable", str(scripts / "pythonw.exe"))
-    monkeypatch.setattr(keeper, "PID", tmp_path / ".keeper_pid")
+    monkeypatch.setattr(keeper, "PIDS", (tmp_path / ".keeper_pid",))
     started = []
     monkeypatch.setattr(keeper.subprocess, "Popen", lambda command, **kw: started.append((command, kw)))
 
@@ -96,7 +96,7 @@ def test_started_the_old_way_it_starts_again_without_a_window(tmp_path, monkeypa
     assert command[0].lower().endswith(r"system32\conhost.exe") and command[1] == "--headless"
     assert command[2:] == [str(scripts / "python.exe"), "-m", "app.core.keeper"]
     assert kw["creationflags"] == subprocess.CREATE_NO_WINDOW
-    assert not keeper.PID.exists()
+    assert not keeper.PIDS[0].exists()
 
 
 def test_start_with_windows_never_uses_pythonw():
@@ -160,7 +160,7 @@ def test_the_app_restarts_on_a_new_version(tmp_path, monkeypatch):
     """With a stand-in app: master moves, the app is stopped and started
     again at once; stopped on purpose, it isn't."""
     from app.core import keeper
-    for name, value in (("PID", tmp_path / ".pid"), ("STOP", tmp_path / ".stop"), ("LOGS", tmp_path / "logs"),
+    for name, value in (("PIDS", (tmp_path / ".pid",)), ("STOPS", (tmp_path / ".stop",)), ("LOGS", tmp_path / "logs"),
                         ("SETTLE", 0), ("CHECK_EVERY", 0)):
         monkeypatch.setattr(keeper, name, value)
     monkeypatch.setattr(keeper, "answering", lambda port: False)
@@ -174,7 +174,7 @@ def test_the_app_restarts_on_a_new_version(tmp_path, monkeypatch):
         def __init__(self, *a, **kw):
             started.append(self)
             if len(started) == 2:
-                keeper.STOP.write_text("stop")  # the second one: stopped on purpose
+                keeper.STOPS[0].write_text("stop")  # the second one: stopped on purpose
         def poll(self): return None
 
     monkeypatch.setattr(keeper.subprocess, "Popen", App)

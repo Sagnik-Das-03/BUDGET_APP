@@ -15,17 +15,17 @@ import time
 import uuid
 from typing import Callable
 
-from app.core.config import BASE_DIR
+from app.core import paths
 from app.phone_link.store import JsonFile
 
 KEEP_ANSWERED_SECONDS = 30 * 24 * 3600
 MAX_OPEN = 500
 OPEN = ("waiting", "sent", "delivered", "filed")
-_file = JsonFile(BASE_DIR / "data" / "phone_queue.json", {"items": []})
+_file = JsonFile(paths.PHONE_QUEUE, {"items": []})
 _lock = threading.Lock()
 
 
-_skipped = JsonFile(BASE_DIR / "data" / "phone_queue_skipped.json", {})
+_skipped = JsonFile(paths.PHONE_QUEUE_SKIPPED, {})
 
 
 def skipped(account: str, month: str) -> set[str]:

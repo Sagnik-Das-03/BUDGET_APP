@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Optional
 
 from app.core import keeper
+from app.core import paths
 from app.core.config import BASE_DIR, HOME_ID, INSTALLED_PORT, settings
 
 BACKEND = Path(__file__).resolve().parents[2]
@@ -26,7 +27,7 @@ URL = f"http://127.0.0.1:{settings.app_port}"
 START_WITHIN = 90  # seconds: the first start on a slow disk takes a while
 ANSWER_WITHIN = 20
 CLOSE_WITHIN = 150
-PID = BASE_DIR / "data" / ".app_pid"
+PIDS = paths.APP_PID
 
 
 def who() -> str:
@@ -57,7 +58,7 @@ def tell(text: str) -> None:
 
 def prepare() -> None:
     """The first start: the data folder, and a settings file to edit."""
-    (BASE_DIR / "data").mkdir(parents=True, exist_ok=True)
+    paths.DATA.mkdir(parents=True, exist_ok=True)
     example = BACKEND / ".env.example"
     if example.exists() and not (BASE_DIR / ".env").exists():
         # With this copy's own port, not the 8000 of a copy run from the code.
@@ -72,7 +73,7 @@ def launch() -> subprocess.Popen:
     with open(log, "ab") as out:
         child = subprocess.Popen([keeper.console_python(), "-m", "app"], cwd=BACKEND, stdin=subprocess.DEVNULL,
                                 stdout=out, stderr=subprocess.STDOUT, creationflags=keeper.NO_WINDOW)
-    PID.write_text(str(child.pid))
+    paths.write_here(PIDS, str(child.pid))
     return child
 
 
@@ -123,11 +124,7 @@ def _process(pid: int, end: bool = False) -> bool:
 
 
 def running() -> Optional[int]:
-    try:
-        pid = int(PID.read_text())
-    except (OSError, ValueError):
-        return None
-    return pid if _process(pid) else None
+    return next((pid for pid in paths.read_pid(PIDS) if _process(pid)), None)
 
 
 def _wait(until, seconds: float) -> bool:

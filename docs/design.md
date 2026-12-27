@@ -93,7 +93,7 @@ log in once and switch freely between all of them with no further password
 prompt. `admin` is neither an Account nor owned by one; it's a separate,
 flat superuser role, and the *only* one that manages Accounts themselves.
 
-- **`app/security/user_registry.py`** is a small YAML file (`data/users_registry.yaml`)
+- **`app/security/user_registry.py`** is a small YAML file (`data/state/users_registry.yaml`)
   with three things: the list of **tenants** (`username → db file`, plus an
   optional `account` field linking it to its owning Account), the list of
   **accounts** (a login name + hashed password, and an optional `deleted_at`
@@ -156,7 +156,7 @@ flat superuser role, and the *only* one that manages Accounts themselves.
   credentials - even across profiles under the same Account.** (`app/
   sync/scheduler.py`). Each profile has its own `spreadsheet_id` and,
   its own uploaded writer key
-  (`data/credentials/<username>.enc`, validated as a real service-account
+  (`data/keys/credentials/<username>.enc`, validated as a real service-account
   JSON - `type`, `client_email`, `private_key` - then saved encrypted); a
   profile with no key of its own doesn't sync: there is no default key. Its
   reader key (`<username>.reader.enc`) goes to the linked phone only (`app/security/keys.py`). Both are cached in memory and reloaded

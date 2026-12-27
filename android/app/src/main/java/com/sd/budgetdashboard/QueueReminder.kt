@@ -67,8 +67,10 @@ class QueueReminder : BroadcastReceiver() {
     }
 
     private fun unsent(context: Context): Int = try {
-        val file = File(context.filesDir, "budget/data/phone_queue.json")
-        if (!file.exists()) 0
+        // data/state/ since the data folder got its folders (backend/app/core/paths.py); data/ before.
+        val file = listOf("budget/data/state/phone_queue.json", "budget/data/phone_queue.json")
+            .map { File(context.filesDir, it) }.firstOrNull { it.exists() }
+        if (file == null) 0
         else JSONObject(file.readText()).getJSONArray("items").let { items ->
             (0 until items.length()).count { items.getJSONObject(it).getString("state") in setOf("waiting", "sent") }
         }

@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable, Optional
 
-from app.core.config import BASE_DIR
+from app.core import paths
 from app.core.db import session_for
 from app.phone_link.store import JsonFile
 from app.repositories.app_settings import CREDENTIALS_PATH_KEY, SPREADSHEET_ID_KEY, AppSettingRepository
@@ -21,7 +21,7 @@ from app.security import keys
 logger = logging.getLogger("budget_tracker.profile_sync")
 
 RETRY_SECONDS = 60
-_file = JsonFile(BASE_DIR / "data" / "profiles_to_sync.json", {"due": []})
+_file = JsonFile(paths.PROFILES_TO_SYNC, {"due": []})
 _lock = threading.RLock()
 _wanted = threading.Event()
 _worker: Optional[threading.Thread] = None

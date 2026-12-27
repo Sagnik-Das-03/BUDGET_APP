@@ -15,7 +15,7 @@ a single-user local app.
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
-from app.core.config import BASE_DIR
+from app.core import paths
 
 if TYPE_CHECKING:
     from cryptography.fernet import Fernet
@@ -26,9 +26,9 @@ if TYPE_CHECKING:
 # outside data/credentials/, and cryptography - a compiled package - isn't
 # installed there. Importing it at the top crashed the phone on startup.
 
-CREDENTIALS_DIR = BASE_DIR / "data" / "credentials"
+CREDENTIALS_DIR = paths.CREDENTIALS
 
-_KEY_PATH = BASE_DIR / "data" / ".credentials_key"
+_KEY_PATH = paths.CREDENTIALS_KEY
 _fernet: Optional["Fernet"] = None
 
 
