@@ -71,12 +71,17 @@ Made-up data from the demo account (taken with `scripts/screenshots.py`).
   back as one ([split transactions](docs/design.md#split-transactions)).
 - Two-way Google Sheets sync per profile, with report tabs: one for
   the current month, one per year for the months before it, and summaries.
-- `admin` only manages accounts and has no money data of its own.
+- The words that pick a category can be copied to another profile: only the
+  words and category names go, never a transaction or an amount.
+- `admin` only manages accounts and has no money data of its own. It can set a
+  daily backup of the whole app to a drive like a USB stick, and see how fast
+  the app, the Sheets sync and the AI answered over the last week, and what failed.
 
 **On your phone**
 - An Android app hosts the same dashboard, view-only, for any device on your
   Wi-Fi. Transactions noted there count once you accept them on the desktop
   ([phone guide](docs/phone.md)).
+- Every page fits a phone's screen, in light or dark mode.
 
 **AI that stays on your computer** (optional)
 - Ask questions about your money, quick add, and categories filled in. Small
