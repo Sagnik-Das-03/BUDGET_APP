@@ -89,6 +89,8 @@ export interface AccountInfo {
   username: string;
   has_password: boolean;
   tenants: AccountTenant[];
+  /** How its profiles reach Google Sheets, chosen when admin made it. */
+  google?: 'key' | 'signin';
   /** This computer: the tab's own login (lib/tabProfile.ts). */
   tab_token?: string | null;
 }
@@ -101,6 +103,15 @@ export interface SignedInDevice {
   created: number;
   seen: number;
   current: boolean;
+}
+
+/** Account settings, signed in with Google (app/api/google_signin.py). */
+export interface GoogleSignIn {
+  account: string;
+  configured: boolean;
+  email: string | null;
+  signed_in: boolean;
+  without_sheet: string[];
 }
 
 export interface UserStat {
@@ -1059,4 +1070,4 @@ export interface PhoneQueue {
 
 export type Feature =
   'transactions' | 'import' | 'conflicts' | 'compare' | 'trash' | 'settings' | 'sync_logs' | 'ai' | 'admin' | 'docs' |
-  'account_view' | 'phone_inbox' | 'phone_queue' | 'recurring' | 'calendar' | 'transfers' | 'usage' | 'account_settings' | 'devices';
+  'account_view' | 'phone_inbox' | 'phone_queue' | 'recurring' | 'calendar' | 'transfers' | 'usage' | 'account_settings' | 'devices' | 'google_signin';

@@ -41,9 +41,11 @@ def check(text: str) -> dict:
     return parsed
 
 
-def save(name: str, text: str) -> str:
-    """Checks and stores a key as data/credentials/<name>.enc; its path."""
-    check(text)
+def save(name: str, text: str, signin: bool = False) -> str:
+    """Checks and stores a key as data/credentials/<name>.enc; its path.
+    signin: a Google sign-in (app/security/google_signin.py), not a key file."""
+    if not signin:
+        check(text)
     credentials_crypto.CREDENTIALS_DIR.mkdir(parents=True, exist_ok=True)
     path = credentials_crypto.CREDENTIALS_DIR / f"{name}.enc"
     path.write_bytes(encrypt_text(text))
@@ -60,7 +62,8 @@ def email(path: Optional[str]) -> Optional[str]:
     if not path or not Path(path).exists():
         return None
     try:
-        return json.loads(read_service_account_text(path)).get("client_email")
+        info = json.loads(read_service_account_text(path))
+        return info.get("client_email") or info.get("email")  # a Google sign-in: whose
     except Exception:
         return None
 
@@ -105,6 +108,13 @@ def set_account_key(account: str, role: str, text: str) -> list[str]:
     """Stores the account's writer or reader and gives it to every profile of
     the account at once, in place of their own; the profiles that changed."""
     save(_account_key_name(account, role), text)
+    return apply_account_keys(account)
+
+
+def set_account_signin(account: str, text: str) -> list[str]:
+    """A Google sign-in kept as the account's writer: every profile of the
+    account syncs with it, as with an account key."""
+    save(_account_key_name(account, "writer"), text, signin=True)
     return apply_account_keys(account)
 
 

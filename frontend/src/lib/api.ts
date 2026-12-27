@@ -1,4 +1,5 @@
 import type {
+  GoogleSignIn,
   SignedInDevice,
   BackupStatus,
   Debt,
@@ -342,10 +343,20 @@ export const api = {
   // otherwise invisible everywhere (login, the switcher, this listing).
   listLoginAccounts: (includeDeleted?: boolean) =>
     request<{ username: string; deleted_at: string | null }[]>(`/api/account${includeDeleted ? '?include_deleted=true' : ''}`),
-  createAccount: (username: string, adminPassword?: string) =>
+  createAccount: (username: string, adminPassword?: string, google: 'key' | 'signin' = 'key') =>
     request<{ username: string }>('/api/account', {
-      method: 'POST', body: JSON.stringify({ username, admin_password: adminPassword || null }),
+      method: 'POST', body: JSON.stringify({ username, admin_password: adminPassword || null, google }),
     }),
+  // ---------- Google sign-in (app/api/google_signin.py) ----------
+  googleClient: () => request<{ configured: boolean; client: string | null }>('/api/google/client'),
+  setGoogleClient: (text: string, adminPassword?: string) => request<{ configured: boolean; client: string | null }>(
+    '/api/google/client', { method: 'POST', body: JSON.stringify({ text, admin_password: adminPassword || null }) }),
+  clearGoogleClient: (adminPassword?: string) => request<{ configured: boolean; client: string | null }>(
+    '/api/google/client', { method: 'DELETE', body: JSON.stringify({ admin_password: adminPassword || null }) }),
+  googleMe: () => request<GoogleSignIn>('/api/google/me'),
+  googleStart: () => request<{ url: string }>('/api/google/start', { method: 'POST' }),
+  googleMakeSheets: () => request<{ made: string[] }>('/api/google/sheets', { method: 'POST' }),
+  googleSignOut: () => request<{ profiles: string[] }>('/api/google/signout', { method: 'POST' }),
   renameAccount: (username: string, newUsername: string, adminPassword?: string) =>
     request<{ renamed: boolean; username: string }>(`/api/account/${encodeURIComponent(username)}/rename`, {
       method: 'POST', body: JSON.stringify({ new_username: newUsername, admin_password: adminPassword || null }),

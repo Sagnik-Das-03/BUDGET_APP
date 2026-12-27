@@ -1,9 +1,14 @@
 # Plan: Google sign-in
 
-**Status: planned, not built (December 2026).** Build it when someone other
-than the owner is ready to use the app; until then the service-account setup
-does the same job. Decisions below were agreed with the owner; the open
-questions were not.
+**Status: step 1 built for the desktop (December 2026), as a choice per
+account.** When admin makes an account it picks how that account's profiles
+reach Google Sheets, once: **Service account key** (as before) or **Sign in
+with Google**. Admin uploads the sign-in client (a Google Cloud "Desktop app"
+client) on the Admin page; a sign-in account's owner signs in on Account
+settings, on this computer, and every profile gets a new Sheet in their Drive,
+filled from the app at the next sync. Not built yet: sharing the new Sheets
+with the phone's view-only key, steps 2-4 below (phones), and "Use my own
+Google client" per person (admin's client is the one used).
 
 ## Why
 

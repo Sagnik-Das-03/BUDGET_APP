@@ -1,6 +1,7 @@
 import { AiModelsCard } from '../components/AiModelsCard';
 import { BackupCard } from '../components/BackupCard';
 import { SpeedCard } from '../components/SpeedCard';
+import { GoogleClientCard } from '../components/GoogleSignIn';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Check, Folder, FolderTree, List, Loader2, Pencil, Trash2, User, X } from 'lucide-react';
@@ -40,6 +41,7 @@ export function Admin() {
   const [adminPassword, setAdminPassword] = useState('');
 
   const [newAccountUsername, setNewAccountUsername] = useState('');
+  const [newAccountGoogle, setNewAccountGoogle] = useState<'key' | 'signin'>('key');
 
   const [currentAdminPw, setCurrentAdminPw] = useState('');
   const [nextAdminPw, setNextAdminPw] = useState('');
@@ -90,10 +92,11 @@ export function Admin() {
   // one is that account's own job, once logged into it (see Settings),
   // not an admin action at all (see app/api/account_login.py).
   const createAccount = useMutation({
-    mutationFn: () => api.createAccount(newAccountUsername.trim(), adminPassword || undefined),
+    mutationFn: () => api.createAccount(newAccountUsername.trim(), adminPassword || undefined, newAccountGoogle),
     onSuccess: () => {
       invalidateUserQueries();
       setNewAccountUsername('');
+      setNewAccountGoogle('key');
     },
   });
 
@@ -185,6 +188,7 @@ export function Admin() {
       {!readOnly && <div className="mb-6"><BackupCard /></div>}
       {!readOnly && has('ai') && <div className="mb-6"><AiModelsCard /></div>}
       {!readOnly && <div className="mb-6"><SpeedCard /></div>}
+      {!readOnly && has('google_signin') && <div className="mb-6"><GoogleClientCard adminPassword={adminPassword} /></div>}
 
       {(tenantsByAccount.size > 0 || standaloneTenants.length > 0) && (
         <Card className="mb-6 p-4">
@@ -373,6 +377,19 @@ export function Admin() {
                 placeholder="Account username" value={newAccountUsername}
                 onChange={(e) => setNewAccountUsername(e.target.value)}
               />
+              {has('google_signin') && (
+                <fieldset className="flex flex-col gap-1.5 text-sm">
+                  <legend className="mb-1 text-xs text-muted-foreground">How its profiles reach Google Sheets (chosen once)</legend>
+                  <label className="flex items-center gap-2">
+                    <input type="radio" name="new-account-google" checked={newAccountGoogle === 'key'} onChange={() => setNewAccountGoogle('key')} />
+                    Service account key: set on its Account settings
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input type="radio" name="new-account-google" checked={newAccountGoogle === 'signin'} onChange={() => setNewAccountGoogle('signin')} />
+                    Sign in with Google: its owner signs in, Sheets made for them
+                  </label>
+                </fieldset>
+              )}
               <Button
                 disabled={!newAccountUsername.trim() || createAccount.isPending}
                 onClick={() => createAccount.mutate()}

@@ -17,7 +17,7 @@ edit too. An Android app shows the same dashboard on your phone.
 | [Install it](#install-it) | [Everyday use](#everyday-use) |
 | [The phone app](docs/phone.md) | [Connecting Google Sheets](backend/docs/service_account_setup.md) |
 | [Design notes and limits](docs/design.md) | [For developers](#for-developers) |
-| [The command line](docs/cli.md) | [Planned: Google sign-in](docs/plans/google-sign-in.md) |
+| [The command line](docs/cli.md) | [Google sign-in (desktop built, phones planned)](docs/plans/google-sign-in.md) |
 | [How the numbers are worked out](docs/formulas.md) | |
 
 ## Screenshots

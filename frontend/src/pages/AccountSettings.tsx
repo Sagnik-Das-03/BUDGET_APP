@@ -13,6 +13,7 @@ import { KeyRow } from '@/components/KeyRow';
 import { ProfilesHealth } from '@/components/ProfilesHealth';
 import { ScopeNote } from '@/components/ScopeNote';
 import { PhoneLinkCard } from '@/components/PhoneLink';
+import { GoogleSignInCard } from '@/components/GoogleSignIn';
 import { SignedInDevices } from '@/components/SignedInDevices';
 import { usePhoneInbox } from '../lib/usePhoneInbox';
 import { useCapabilities } from '../lib/useCapabilities';
@@ -106,6 +107,7 @@ export function AccountSettings() {
         keyEmails={{ writer: config.data?.account_keys?.writer ?? null, reader: config.data?.account_keys?.reader ?? null }}
       />
 
+      {accountMe.data?.google === 'signin' && has('google_signin') ? <GoogleSignInCard account={account} /> : (
       <Card id="google-keys">
         <CardHeader>
           <CardTitle>Google keys</CardTitle>
@@ -128,6 +130,7 @@ export function AccountSettings() {
           help="Viewer access to the same Sheets: the linked phone gets it to read them. Removing it leaves them with no reader key."
         />
       </Card>
+      )}
 
       {has('phone_inbox') && phone.data && (
         <section className="space-y-2">

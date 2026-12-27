@@ -61,6 +61,7 @@ def _verify_password(password: str, stored: str) -> bool:
 
 
 MIN_PASSWORD_LENGTH = 8  # for a new password; ones set before still work
+GOOGLE_WAYS = ("key", "signin")  # how an account's profiles reach Google Sheets
 
 
 def _end_logins(name: str, account: bool = False, profiles: tuple | list = ()) -> None:
@@ -360,6 +361,11 @@ class UserRegistry:
             return accounts
         return [a for a in accounts if not a.get("deleted_at")]
 
+    def google_way(self, username: Optional[str]) -> str:
+        """"key" or "signin" (add_account); an account from before the choice: "key"."""
+        account = self.get_account(username) if username else None
+        return (account or {}).get("google", "key")
+
     def get_account(self, username: str, include_deleted: bool = False) -> Optional[dict]:
         return next(
             (a for a in self.list_accounts(include_deleted=include_deleted) if a["username"] == username), None,
@@ -375,12 +381,19 @@ class UserRegistry:
         return self.get_account(username) is not None
 
     @_writes
-    def add_account(self, username: str, password: Optional[str] = None) -> None:
+    def add_account(self, username: str, password: Optional[str] = None, google: str = "key") -> None:
+        """google: how its profiles reach Google Sheets, chosen once by admin:
+        "key" (a service account key, set on Account settings) or "signin"
+        (the person signs in with their own Google account)."""
         self.validate_username(username)
+        if google not in GOOGLE_WAYS:
+            raise ValueError(f"Unknown way to reach Google: {google!r}")
         data = self._load()
         if any(a["username"] == username for a in data["accounts"]):
             raise ValueError(f"Account {username!r} already exists")
         entry = {"username": username}
+        if google != "key":
+            entry["google"] = google
         if password:
             entry["password_hash"] = _hash_password(password)
         data["accounts"].append(entry)

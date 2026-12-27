@@ -32,6 +32,7 @@ calendar:   { desktop: true, android: true, demo: true,  routes: [/api/transacti
 compare:    { desktop: true, android: true, demo: true }                                                # Compare page
 trash:      { desktop: true, android: true, demo: edit,  routes: [/api/transactions/trash] }              # Trash page
 settings:   { desktop: true, android: true, demo: true }                                                # Settings page (view-only on the phone)
+google_signin: { desktop: true, android: false, demo: false, routes: [/api/google] }                    # Accounts that sign in with Google instead of a key (chosen when admin makes one)
 account_settings: { desktop: true, android: false, demo: false, needs_writing: true }                      # Account page: password, profiles, account keys
 devices:    { desktop: true, android: false, demo: false, routes: [/api/devices] }                         # Signed-in devices on the Account page: sign one or all others out
 sync_logs:  { desktop: true, android: true, demo: false,  routes: [/api/sync/logs] }                       # Sync Logs drawer

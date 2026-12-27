@@ -1,0 +1,182 @@
+"""Google sign-in for an account admin made to use it (app/security/google_signin.py):
+the choice when making an account, the sign-in client, signing in on this
+computer, a new Sheet per profile, signing out. Google itself is never reached:
+the token exchange and the Sheets service are replaced."""
+import base64
+import json
+import urllib.parse
+
+import pytest
+from sqlalchemy import select
+
+from app.api import google_signin as api
+from app.core import db
+from app.models import Transaction
+from app.models.choices import SyncStatus
+from app.repositories.app_settings import CREDENTIALS_PATH_KEY, SPREADSHEET_ID_KEY, AppSettingRepository
+from app.security import credentials_crypto, google_signin, keys
+from app.sheets import adapter
+from app.security.user_registry import registry
+from app.sync import new_sheets
+from tests.fakes import FakeGoogleSheetsService
+from tests.test_share_on_wifi import HERE, PHONE, Device, shared  # noqa: F401  (the fixture)
+
+CLIENT = json.dumps({"installed": {"client_id": "123-abc.apps.googleusercontent.com", "client_secret": "s3cret-value",
+                                   "redirect_uris": ["http://localhost"]}})
+
+
+def _id_token(email):
+    part = base64.urlsafe_b64encode(json.dumps({"email": email}).encode()).rstrip(b"=").decode()
+    return f"x.{part}.y"
+
+
+@pytest.fixture
+def google(shared, tmp_path, monkeypatch):
+    """Ravi signs in with Google; its keys and the client in a folder of their own."""
+    monkeypatch.setattr(credentials_crypto, "CREDENTIALS_DIR", tmp_path / "credentials")
+    google_signin._pending.clear()
+    data = registry._load()
+    next(a for a in data["accounts"] if a["username"] == "Ravi")["google"] = "signin"
+    registry._save(data)
+    sheets = FakeGoogleSheetsService()
+    monkeypatch.setattr(api, "_sheets", lambda text: sheets)
+    exchanged = []
+
+    def exchange(code, verifier, redirect, client):
+        exchanged.append((code, verifier, redirect))
+        return {"refresh_token": "refresh-1", "access_token": "a", "id_token": _id_token("ravi@example.com")}
+    monkeypatch.setattr(google_signin, "_exchange", exchange)
+    return sheets, exchanged
+
+
+def _signed_in_device():
+    here = Device(HERE)
+    assert here.login("Ravi", "ravi-pw") == 200
+    return here
+
+
+def _start(here):
+    status, body = here.call("POST", "/api/google/start")
+    assert status == 200, body
+    return dict(urllib.parse.parse_qsl(urllib.parse.urlparse(body["url"]).query))
+
+
+def test_admin_chooses_the_way_when_making_an_account(shared):
+    here = Device(HERE)
+    assert here.call("POST", "/api/account", {"username": "Meera", "google": "signin"})[0] == 200
+    assert here.call("POST", "/api/account", {"username": "Kabir"})[0] == 200
+    assert here.call("POST", "/api/account", {"username": "Zoya", "google": "both"})[0] == 422
+    assert (registry.google_way("Meera"), registry.google_way("Kabir"), registry.google_way("Asha")) == ("signin", "key", "key")
+    with pytest.raises(ValueError):
+        registry.add_account("Odd", google="maybe")
+
+
+def test_the_account_page_is_told_which_way(google):
+    here = _signed_in_device()
+    assert here.call("GET", "/api/account/me")[1]["google"] == "signin"
+
+
+def test_the_sign_in_client_is_checked_and_kept_encrypted(google):
+    here = Device(HERE)
+    status, body = here.call("POST", "/api/google/client", {"text": json.dumps({"web": {"client_id": "x"}})})
+    assert status == 400 and "Desktop app" in body["detail"]
+    assert here.call("POST", "/api/google/client", {"text": CLIENT}) == (200, {"configured": True, "client": "123-abc.apps…"})
+    stored = (credentials_crypto.CREDENTIALS_DIR / "google_client.enc").read_bytes()
+    assert b"s3cret-value" not in stored
+    assert google_signin.read_client()["client_secret"] == "s3cret-value"
+    assert here.call("DELETE", "/api/google/client", {})[1]["configured"] is False
+
+
+def test_signing_in_needs_the_client_this_computer_and_a_sign_in_account(google):
+    here = _signed_in_device()
+    status, body = here.call("POST", "/api/google/start")
+    assert status == 409 and "Admin page" in body["detail"]
+    google_signin.save_client(CLIENT)
+    phone = Device(PHONE)
+    assert phone.login("Ravi", "ravi-pw") == 200
+    assert phone.call("POST", "/api/google/start")[0] == 403  # Google sends the browser back to 127.0.0.1
+    asha = Device(HERE)
+    assert asha.login("Asha", "asha-pw") == 200
+    assert asha.call("POST", "/api/google/start")[0] == 409  # a key account
+
+
+def test_the_sign_in_address_asks_only_for_its_own_files_with_pkce(google):
+    google_signin.save_client(CLIENT)
+    asked = _start(_signed_in_device())
+    assert asked["client_id"] == "123-abc.apps.googleusercontent.com"
+    assert asked["redirect_uri"].startswith("http://127.0.0.1:") and asked["redirect_uri"].endswith("/api/google/callback")
+    assert asked["scope"].split() == adapter.SIGNIN_SCOPES and "spreadsheets" not in asked["scope"]
+    assert asked["code_challenge_method"] == "S256" and asked["access_type"] == "offline" and len(asked["state"]) > 20
+
+
+def test_signing_in_gives_every_profile_a_new_sheet_filled_from_the_app(google):
+    sheets, exchanged = google
+    google_signin.save_client(CLIENT)
+    here = _signed_in_device()
+    asked = _start(here)
+    status, page = here.call("GET", f"/api/google/callback?state={asked['state']}&code=the-code")
+    assert status == 200 and b"Signed in with Google" in page
+    assert exchanged and exchanged[0][0] == "the-code" and exchanged[0][2] == asked["redirect_uri"]
+    # The sign-in is the account's writer: its profile syncs with it.
+    writer = keys.account_key("Ravi", "writer")
+    info = json.loads(credentials_crypto.read_service_account_text(writer))
+    assert info["type"] == "authorized_user" and info["refresh_token"] == "refresh-1"
+    assert b"refresh-1" not in open(writer, "rb").read()
+    assert google_signin.signed_in_as("Ravi") == "ravi@example.com"
+    with db.session_for("Ravi.db") as s:
+        settings = AppSettingRepository(s)
+        assert settings.get(CREDENTIALS_PATH_KEY) == writer
+        new = settings.get(SPREADSHEET_ID_KEY)
+        assert new in sheets.spreadsheets and sheets.spreadsheets[new] == "Budget Tracker - Ravi"
+        assert {t.sync_status for t in s.scalars(select(Transaction))} == {SyncStatus.pending}
+    assert registry.get_user("Ravi")["spreadsheet_id"] == new
+    # Done once: asking again makes nothing, and the same answer can't be used twice.
+    assert here.call("POST", "/api/google/sheets") == (200, {"made": []})
+    assert here.call("GET", "/api/google/me")[1] == {
+        "account": "Ravi", "configured": True, "email": "ravi@example.com", "signed_in": True, "without_sheet": []}
+    status, page = here.call("GET", f"/api/google/callback?state={asked['state']}&code=again")
+    assert status == 400 and b"expired" in page
+    # Asha's profiles weren't touched.
+    assert not any("Asha" in t for t in sheets.spreadsheets.values())
+
+
+def test_the_old_sheet_is_remembered(google):
+    with db.session_for("Ravi.db") as s:
+        AppSettingRepository(s).set(SPREADSHEET_ID_KEY, "old-sheet")
+        s.commit()
+    sheets, _ = google
+    made = new_sheets.give_new_sheets("Ravi", "ravi@example.com", sheets)
+    assert made == ["Ravi"]
+    with db.session_for("Ravi.db") as s:
+        assert AppSettingRepository(s).get(new_sheets.OLD_SHEET_KEY) == "old-sheet"
+
+
+def test_google_saying_no_changes_nothing(google):
+    google_signin.save_client(CLIENT)
+    here = _signed_in_device()
+    asked = _start(here)
+    status, page = here.call("GET", f"/api/google/callback?state={asked['state']}&error=access_denied")
+    assert status == 400 and b"access_denied" in page
+    assert keys.account_key("Ravi", "writer") is None
+
+
+def test_signing_out_takes_the_sign_in_from_every_profile(google):
+    google_signin.save_client(CLIENT)
+    here = _signed_in_device()
+    asked = _start(here)
+    here.call("GET", f"/api/google/callback?state={asked['state']}&code=c")
+    assert here.call("POST", "/api/google/signout") == (200, {"profiles": ["Ravi"]})
+    assert google_signin.signed_in_as("Ravi") is None
+    with db.session_for("Ravi.db") as s:
+        assert AppSettingRepository(s).get(CREDENTIALS_PATH_KEY) is None
+
+
+def test_a_sign_in_file_makes_user_credentials_without_reaching_google():
+    creds = adapter.credentials_from({"type": "authorized_user", "client_id": "c", "client_secret": "s",
+                                      "refresh_token": "r", "scopes": adapter.SIGNIN_SCOPES})
+    assert creds.refresh_token == "r" and not hasattr(creds, "service_account_email")
+
+
+def test_the_token_exchange_never_runs_in_tests():
+    with pytest.raises(RuntimeError, match="never reach Google"):
+        google_signin._exchange("c", "v", "r", {"client_id": "i", "client_secret": "s"})
