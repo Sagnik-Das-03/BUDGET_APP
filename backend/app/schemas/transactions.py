@@ -1,10 +1,25 @@
 """Transactions, one or many, and income found by itself."""
+import math
 from datetime import date as date_type, datetime
 from typing import Optional
 
 from pydantic import BaseModel, Field
 
 from app.core.pydantic_compat import FromAttributes, field_validator, list_field
+
+
+def positive_amount(v: float) -> float:
+    """Above zero, and a real number: JSON's NaN and Infinity get past `v <= 0`,
+    and one stored breaks every total and the Sheet's sync."""
+    if not 0 < v < math.inf:
+        raise ValueError("amount must be a positive number (sign is derived from transaction_type)")
+    return v
+
+
+def finite(v: float) -> float:
+    if not math.isfinite(v):
+        raise ValueError("must be a number")
+    return v
 
 
 class TransactionIn(BaseModel):
@@ -26,9 +41,7 @@ class TransactionIn(BaseModel):
     @field_validator("amount")
     @classmethod
     def _positive_amount(cls, v: float) -> float:
-        if v <= 0:
-            raise ValueError("amount must be positive (sign is derived from transaction_type)")
-        return v
+        return positive_amount(v)
 
 
 class TransactionOut(FromAttributes):
@@ -59,7 +72,12 @@ class TransactionOut(FromAttributes):
 
 class SplitPartIn(BaseModel):
     category: str = Field(min_length=1, max_length=64)
-    amount: float = Field(gt=0)
+    amount: float
+
+    @field_validator("amount")
+    @classmethod
+    def _positive_amount(cls, v: float) -> float:
+        return positive_amount(v)
 
 
 class SplitIn(BaseModel):
