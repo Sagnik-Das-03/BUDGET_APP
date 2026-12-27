@@ -12,12 +12,12 @@ from app.api import backup as backup_api
 from app.api import (
     account_login, account_view, accounts, appearance, usage, budgets, categories, category_groups, conflicts, dashboard, data_export, docs_live,
     imports, kpis, llm, phone_inbox, phone_queue, recurring, saved_views, savings_goal, schema, sync, training, transactions, transfers, balances,
-    update, users,
+    timings as timings_api, update, users,
 )
 from app.security import one_login
 from app.security.request_origin import CheckOrigin
 from app.security.auth import is_admin_profile_active, require_admin_profile, require_auth
-from app.core import shutdown, updater
+from app.core import shutdown, timings, updater
 from app.core.config import HOME_ID, settings
 from app.core import db
 from app.core.features import FEATURES, app_routes, check_routes, disabled_feature_for
@@ -41,6 +41,10 @@ else:
     FRONTEND_DIST = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
 
 app = FastAPI(title="Budget Tracker")
+if not settings.read_only_mode:
+    # Added first, so it sits next to the routes and sees which one answered
+    # (Speed and errors on the Admin page). Not on the phone, which only reads.
+    app.add_middleware(timings.TimedRequests)
 
 # The only POSTs a read-only host accepts. The first two decide WHO is looking
 # (a cookie; the Android host replaces them with per-browser versions, see
@@ -178,6 +182,7 @@ app.include_router(phone_inbox.router, dependencies=_auth)
 app.include_router(phone_queue.router, dependencies=_auth)
 app.include_router(phone_queue.link_router)
 app.include_router(update.router, dependencies=_auth)
+app.include_router(timings_api.router, dependencies=_auth)
 check_routes(path for path, _ in app_routes(app.routes))
 
 
@@ -219,6 +224,7 @@ def on_shutdown() -> None:
         profile_sync.sync_before_closing()  # every profile's unsent changes, report tabs at the next start
         scheduler.stop()
         backup.stop()
+        timings.flush()
     llm_router.shutdown()
 
 
