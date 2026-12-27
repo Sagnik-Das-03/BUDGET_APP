@@ -61,8 +61,13 @@ def _start(here):
     return dict(urllib.parse.parse_qsl(urllib.parse.urlparse(body["url"]).query))
 
 
-def test_admin_chooses_the_way_when_making_an_account(shared):
+def test_admin_chooses_the_way_when_making_an_account(shared, tmp_path, monkeypatch):
+    monkeypatch.setattr(credentials_crypto, "CREDENTIALS_DIR", tmp_path / "credentials")
     here = Device(HERE)
+    # Not before the sign-in client is there: nobody could sign in.
+    status, body = here.call("POST", "/api/account", {"username": "Meera", "google": "signin"})
+    assert status == 409 and "sign-in client" in body["detail"] and not registry.get_account("Meera")
+    google_signin.save_client(CLIENT)
     assert here.call("POST", "/api/account", {"username": "Meera", "google": "signin"})[0] == 200
     assert here.call("POST", "/api/account", {"username": "Kabir"})[0] == 200
     assert here.call("POST", "/api/account", {"username": "Zoya", "google": "both"})[0] == 422

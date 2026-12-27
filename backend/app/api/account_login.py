@@ -126,6 +126,10 @@ def create_account(payload: CreateAccountIn):
         raise HTTPException(
             409, f"Account {payload.username!r} already exists (possibly in the trash - restore or permanently delete it first)",
         )
+    if payload.google == "signin":
+        from app.security import google_signin
+        if google_signin.read_client() is None:
+            raise HTTPException(409, "Upload the Google sign-in client first (Admin > Google sign-in).")
     registry.add_account(payload.username, google=payload.google)
     return AccountListEntry(username=payload.username)
 
