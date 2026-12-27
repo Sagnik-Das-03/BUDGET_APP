@@ -46,6 +46,8 @@ class AccountSetPasswordIn(BaseModel):
 class AccountListEntry(BaseModel):
     username: str
     deleted_at: Optional[str] = None
+    google: str = "key"  # how it reaches Google Sheets: "key" or "signin" (Admin shows it)
+    phone_key: bool = False  # it has the phone's view-only key (for a "signin" account, a badge on Admin)
 
 
 class CreateAccountIn(BaseModel):
@@ -109,7 +111,8 @@ def list_accounts(include_deleted: bool = False):
     a soft-deleted account is otherwise invisible everywhere (login, the
     switcher, this listing by default) without being gone."""
     return [
-        AccountListEntry(username=a["username"], deleted_at=a.get("deleted_at"))
+        AccountListEntry(username=a["username"], deleted_at=a.get("deleted_at"), google=registry.google_way(a["username"]),
+                         phone_key=keys.account_key(a["username"], "reader") is not None)
         for a in registry.list_accounts(include_deleted=include_deleted)
     ]
 

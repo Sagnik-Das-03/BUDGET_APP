@@ -1,7 +1,7 @@
 import { AiModelsCard } from '../components/AiModelsCard';
 import { BackupCard } from '../components/BackupCard';
 import { SpeedCard } from '../components/SpeedCard';
-import { GoogleClientCard, GoogleWaysInfo, WayTag } from '../components/GoogleSignIn';
+import { GoogleClientCard, GoogleWaysInfo, WayBadge, WayTag } from '../components/GoogleSignIn';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Check, Folder, FolderTree, Gauge, HardDrive, KeyRound, List, Loader2, Lock, Pencil, Sparkles, Trash2, User, Users, X, type LucideIcon } from 'lucide-react';
@@ -182,6 +182,8 @@ export function Admin() {
   }
 
   const users = stats.data?.users ?? [];
+  const googleWay = new Map((loginAccounts.data ?? []).map((a) => [a.username, a.google ?? 'key'] as const));
+  const phoneKey = new Set((loginAccounts.data ?? []).filter((a) => a.phone_key).map((a) => a.username));
 
   // One root per Account (even one with zero tenants yet), its own tenants
   // nested below it; any tenant with no account (today, just admin itself)
@@ -253,8 +255,9 @@ export function Admin() {
       )}
 
 
+      <div className="mb-6 grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
       {(tenantsByAccount.size > 0 || standaloneTenants.length > 0) && (
-        <Card className="mb-6 p-4">
+        <Card className="p-4">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-semibold">Accounts &amp; profiles</h2>
             <ToggleGroup
@@ -300,6 +303,10 @@ export function Admin() {
                       ) : (
                         <span className="flex items-center gap-1.5">
                           <Folder className="size-3.5 text-muted-foreground" />{account}
+                          <WayBadge way={googleWay.get(account)} />
+                          {googleWay.get(account) === 'signin' && phoneKey.has(account) && (
+                            <Badge variant="outline" className="h-4 px-1.5 text-[10px] font-normal" title="The phone reads its Sheets with a view-only key">Phone key</Badge>
+                          )}
                           {!readOnly && <>
                           <button
                             type="button" className="text-muted-foreground/50 hover:text-foreground"
@@ -342,7 +349,10 @@ export function Admin() {
                 <div className="flex flex-col gap-1">
                   {standaloneTenants.map((t) => (
                     <div key={t.username} className="flex items-center justify-between text-sm font-medium">
-                      <span className="flex items-center gap-1.5"><User className="size-3.5 shrink-0 text-muted-foreground" />{t.username}{t.is_active ? ' · active' : ''}</span>
+                      <span className="flex items-center gap-1.5">
+                        <User className="size-3.5 shrink-0 text-muted-foreground" />{t.username}{t.is_active ? ' · active' : ''}
+                        {t.is_admin && <Badge variant="outline" className="h-4 px-1.5 text-[10px] font-normal" title="Kept on this computer only: never synced to a Sheet">Local</Badge>}
+                      </span>
                       <span className="text-xs font-normal text-muted-foreground">{fmtBytes(t.db_size_bytes)}</span>
                     </div>
                   ))}
@@ -369,9 +379,7 @@ export function Admin() {
           )}
         </Card>
       )}
-
-      {!readOnly && <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[1fr_320px]">
-        <div>
+      {!readOnly && (
           <Card className="p-4">
             <h2 className="mb-1 text-sm font-semibold">Trash</h2>
             <p className="mb-3 text-xs text-muted-foreground">
@@ -408,10 +416,9 @@ export function Admin() {
               </div>
             )}
           </Card>
-        </div>
-
-        <div className="flex flex-col gap-5">
-
+      )}
+      </div>
+      {!readOnly && (
           <Card className="p-4">
             <h2 className="mb-1 text-sm font-semibold">Create a new account</h2>
             <p className="mb-3 text-xs text-muted-foreground">
@@ -448,9 +455,8 @@ export function Admin() {
               {createAccount.isError && <p className="text-xs text-destructive">{(createAccount.error as Error).message}</p>}
             </div>
           </Card>
+      )}
 
-        </div>
-      </div>}
 
       </>}
       {tab === 'google' && <GoogleClientCard />}
