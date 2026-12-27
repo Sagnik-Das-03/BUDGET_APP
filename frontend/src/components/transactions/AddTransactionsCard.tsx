@@ -40,6 +40,12 @@ export function AddTransactionsCard({ rows, categories, defaultAccountName, ai, 
 
   return (
     <Card className="mb-4 gap-0 py-0">
+      {import.meta.env.MODE === 'demo' && (
+        // The website's demo keeps what is added in the page only (src/demo/install.ts).
+        <p className="border-b bg-amber-50 px-6 py-2.5 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+          This is a demo: what you add here is kept only until you reload or close the page.
+        </p>
+      )}
       {ai === 'off' && (
         <p className="border-b px-6 py-2.5 text-xs text-muted-foreground">Typing it in a sentence (Quick add): {AI_OFF_NOTE}</p>
       )}
