@@ -255,3 +255,12 @@ def test_the_phone_is_told_whose_sign_in_made_each_sheet(google):
     sent = keys.for_phone(["Ravi"])
     assert [(p["username"], p.get("google")) for p in sent["registry"]["profiles"]] == [("Ravi", "ravi@example.com")]
     assert "google" not in json.dumps(keys.for_phone(["Asha"])["registry"]["profiles"])
+
+
+def test_the_profiles_table_says_the_account_signs_in_with_google(google):
+    google_signin.save_client(CLIENT)
+    here = _signed_in_device()
+    _sign_in(here)
+    rows = here.call("GET", "/api/account_view/sync")[1]
+    rows = rows["profiles"] if isinstance(rows, dict) else rows
+    assert [(r["name"], r["google"], r["keys"]["writer"]) for r in rows] == [("Ravi", "signin", "account")]

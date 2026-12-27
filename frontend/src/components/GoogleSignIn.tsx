@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Info } from 'lucide-react';
 
 /** Account settings, for an account admin made to sign in with Google
  *  (app/security/google_signin.py): in place of the Google keys card. */
@@ -100,5 +102,35 @@ export function GoogleClientCard() {
       </div>
       {error && <p className="mt-2 text-xs text-destructive">{error.message}</p>}
     </Card>
+  );
+}
+
+/** Admin > Create a new account: what each way to reach Google Sheets is good for. */
+export function GoogleWaysInfo() {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button type="button" aria-label="Which way to choose" className="inline-flex align-middle text-muted-foreground hover:text-foreground">
+          <Info className="size-3.5" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-80 text-xs leading-relaxed">
+        <p className="mb-1 font-semibold">Service account key</p>
+        <ul className="mb-3 list-disc space-y-0.5 pl-4">
+          <li>Keeps using the Sheets you already have.</li>
+          <li>Nothing to sign in to, so nothing runs out.</li>
+          <li>The phone reads with a key that can only view, and only the Sheets shared with it.</li>
+          <li>Needs a Google Cloud setup and each Sheet shared with the key by hand.</li>
+        </ul>
+        <p className="mb-1 font-semibold">Sign in with Google</p>
+        <ul className="list-disc space-y-0.5 pl-4">
+          <li>No Google Cloud for the account's owner: they just pick their Google account.</li>
+          <li>The app makes each profile's Sheet in their own Drive, by itself.</li>
+          <li>The app can see only the files it made, nothing else in their Drive.</li>
+          <li>New Sheets: old ones are left as they were. Signing in happens on this computer.</li>
+        </ul>
+        <p className="mt-3 text-muted-foreground">Chosen once, when the account is made.</p>
+      </PopoverContent>
+    </Popover>
   );
 }

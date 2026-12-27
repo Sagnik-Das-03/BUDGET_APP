@@ -1001,6 +1001,8 @@ export interface ProfileSync {
   error: string;
   /** Whose writer and reader it uses: the account's, its own, or none. */
   keys: { writer: KeyOwner; reader: KeyOwner };
+  /** How its account reaches Google: a service account key, or Sign in with Google. */
+  google?: 'key' | 'signin';
 }
 
 export type KeyOwner = 'account' | 'own' | null;

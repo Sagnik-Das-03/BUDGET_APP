@@ -149,7 +149,7 @@ def status(profiles: list[dict]) -> list[dict]:
         elif scheduler.is_off(name):
             row["state"] = "off"
         out.append({"name": name, "waiting": waiting, "spreadsheet_id": spreadsheet_id if configured else None,
-                    "keys": used, **row})
+                    "keys": used, "google": registry.google_way(user["account"]) if user.get("account") else "key", **row})
     return out
 
 
