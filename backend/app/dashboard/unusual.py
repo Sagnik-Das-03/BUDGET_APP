@@ -56,6 +56,11 @@ def dismiss(session: Session, transaction_id: str) -> None:
 
 
 def unusual(session: Session, start: date_type, end: date_type) -> list[dict]:
+    """Rows from start to end where amount >= MERCHANT_MULTIPLE x usual for its
+    merchant (CATEGORY_MULTIPLE x for its category, with under MIN_SEEN earlier
+    rows of the merchant), and amount - usual >= MIN_GAP_SHARE x the median
+    month's spending. Usual: the median of the LOOK_BACK_DAYS before start.
+    The LIMIT most unusual (largest multiple) first."""
     by_merchant: dict[str, list[float]] = defaultdict(list)
     by_category: dict[str, list[float]] = defaultdict(list)
     by_month: dict[str, float] = defaultdict(float)

@@ -33,7 +33,9 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
-          cache-dependency-path: backend/requirements.txt
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
       - if: steps.page.outputs.changed == 'true'
         uses: actions/setup-node@v7
         with:
@@ -48,7 +50,7 @@ jobs:
         run: |
           python -m venv backend/.venv
           grep -v '^litert-lm-api' backend/requirements.txt > /tmp/requirements.txt
-          backend/.venv/bin/pip install -q -r /tmp/requirements.txt playwright pillow
+          backend/.venv/bin/pip install -q -r /tmp/requirements.txt -r backend/requirements-dev.txt
       - if: steps.page.outputs.changed == 'true'
         # The pages the change can show on, from this pull request and from master,
         # kept only where they look different (compare_with in the script).

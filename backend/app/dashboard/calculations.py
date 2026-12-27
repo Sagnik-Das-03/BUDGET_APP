@@ -161,7 +161,9 @@ def _bucket(category: Category) -> str:
 
 
 def totals(session: Session, date_from: Optional[date_type] = None, date_to: Optional[date_type] = None) -> dict:
-    """'expenses' is everything in a group that counts as spending. Every other
+    """net = income - expenses; savings rate = net / income (0 with no income).
+
+    'expenses' is everything in a group that counts as spending. Every other
     group is money that's still yours, so it is left out of 'expenses' and
     therefore still counted in Net Savings and the savings rate. 'groups' has
     one total per category group (zero included, so each group always has a

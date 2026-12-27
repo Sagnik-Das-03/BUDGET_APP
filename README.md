@@ -18,6 +18,7 @@ edit too. An Android app shows the same dashboard on your phone.
 | [The phone app](docs/phone.md) | [Connecting Google Sheets](backend/docs/service_account_setup.md) |
 | [Design notes and limits](docs/design.md) | [For developers](#for-developers) |
 | [The command line](docs/cli.md) | [Planned: Google sign-in](docs/plans/google-sign-in.md) |
+| [How the numbers are worked out](docs/formulas.md) | |
 
 ## Screenshots
 
@@ -225,6 +226,7 @@ budget_tracker/
     sync_now.bat       one sync from the command line
     load_demo.bat      fills the demo account's profiles
     install_phone.bat  builds the signed phone app and installs it over USB
+    release.py         a new version: checks, tags master, builds and checks the phone app, publishes
     release_phone.bat  attaches the signed phone app to a tag's GitHub release
     release_windows.bat  has GitHub make the setup file and attach it to a tag's release
   backend/
@@ -263,9 +265,13 @@ to the backend. `run.bat` doesn't use it: that serves the built app.
 
 ```
 cd backend
-python -m pytest tests/
+pip install -r requirements-dev.txt
+python -m pytest
 ```
 They use temporary databases and a fake Google Sheets: no network, no keys.
+They run in parallel, one per CPU (`backend/pytest.ini`); add `-n0` to run them
+one after another. Lint: `ruff check backend/app backend/tests backend/scripts scripts installer`
+from the repo folder (what it checks: `ruff.toml`). CI uses the same versions.
 
 ### Comparing local AI models
 

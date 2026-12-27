@@ -85,8 +85,11 @@ def validate(formula: str, names: set[str]) -> None:
 
 
 def evaluate(formula: str, variables: dict[str, float]) -> tuple[Optional[float], Optional[str]]:
-    """Returns (value, None) or (None, reason) - never raises, so one broken
-    KPI can't take down the rest of the dashboard."""
+    """A formula uses numbers, + - * /, brackets and the names kpi_variables()
+    gives (income, expenses, net, and each group by its key), like
+    "income - savings - investment", for the period shown. Returns (value,
+    None) or (None, reason), such as dividing by zero this period - never
+    raises, so one broken KPI can't take down the rest of the dashboard."""
     try:
         value = _walk(_parse(formula), variables)
         return (value, None) if math.isfinite(value) else (None, "The result is too large")
