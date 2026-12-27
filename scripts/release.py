@@ -1,0 +1,151 @@
+"""Publish a version: tag master, build the signed phone app, check it, and put
+it in that tag's GitHub release. Publishing starts GitHub's work on the
+Windows setup file (.github/workflows/installer.yml).
+
+    py -3.13 scripts/release.py v1.64 --notes notes.md   tag and publish a new version
+    py -3.13 scripts/release.py                          publish the tag this commit has again
+    add --dry-run to only run the checks
+
+Stops before changing anything unless: on master, nothing uncommitted, the same
+commit as GitHub's master, and the version is the next one after the last tag.
+Then it checks the app it built: signed with the app's own key (or phones
+refuse the update) and showing that version. Standard library only."""
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+APK = ROOT / "android" / "app" / "build" / "outputs" / "apk" / "release" / "app-release.apk"
+# The app's signing certificate (public, not the key). A different one means
+# the wrong key, and every installed phone app would refuse the update.
+CERT_SHA256 = "d1a3fa57fe8d96622d79c4d8ec0cf3fad1a02db00fc7881105479b4977c19f1f"
+VERSION = re.compile(r"^v(\d+)\.(\d+)$")
+
+
+def git(*args: str) -> str:
+    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+
+
+def gh() -> str:
+    return shutil.which("gh") or str(Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "GitHub CLI" / "gh.exe")
+
+
+def version(tag: str) -> tuple[int, int] | None:
+    found = VERSION.match(tag)
+    return (int(found[1]), int(found[2])) if found else None
+
+
+def is_next(tag: str, tags: list[str]) -> bool:
+    """v1.64 after v1.63, or v2.0 after v1.x; not a gap, not a repeat."""
+    new = version(tag)
+    known = sorted(filter(None, map(version, tags)))
+    if new is None:
+        return False
+    if not known:
+        return True
+    major, minor = known[-1]
+    return new in ((major, minor + 1), (major + 1, 0))
+
+
+def problems(*, branch: str, dirty: bool, head: str, remote: str, tag: str, tags: list[str], notes: str) -> list[str]:
+    found = []
+    if branch != "master":
+        found.append(f"On {branch}: releases come from master.")
+    if dirty:
+        found.append("There are uncommitted changes: they would not be in the release.")
+    if head != remote:
+        found.append("master isn't the same commit as on GitHub: pull or push first.")
+    if not is_next(tag, tags):
+        last = max(tags, key=lambda t: version(t) or (0, 0), default="none")
+        found.append(f"{tag} isn't the next version (the last one is {last}).")
+    if not notes.strip():
+        found.append("The release notes are empty.")
+    return found
+
+
+def cert_of(apksigner_output: str) -> str | None:
+    found = re.search(r"certificate SHA-256 digest: ([0-9a-f]{64})", apksigner_output)
+    return found[1] if found else None
+
+
+def version_name_of(aapt_output: str) -> str | None:
+    found = re.search(r"versionName='([^']*)'", aapt_output)
+    return found[1] if found else None
+
+
+def build_tools() -> Path:
+    sdk = Path(os.environ.get("ANDROID_HOME") or Path(os.environ.get("LOCALAPPDATA", "")) / "Android" / "Sdk")
+    versions = sorted((sdk / "build-tools").glob("*"), key=lambda p: [int(n) for n in re.findall(r"\d+", p.name)])
+    if not versions:
+        sys.exit(f"No Android build-tools in {sdk}.")
+    return versions[-1]
+
+
+def check_apk(apk: Path, tag: str) -> list[str]:
+    tools = build_tools()
+    signer = subprocess.run([str(tools / "apksigner.bat"), "verify", "--print-certs", str(apk)],
+                            capture_output=True, text=True)
+    badging = subprocess.run([str(tools / "aapt.exe"), "dump", "badging", str(apk)], capture_output=True, text=True)
+    found = []
+    if cert_of(signer.stdout) != CERT_SHA256:
+        found.append("The app isn't signed with the app's key: phones would refuse the update.")
+    if version_name_of(badging.stdout) != tag.removeprefix("v"):
+        found.append(f"The app shows version {version_name_of(badging.stdout)}, not {tag.removeprefix('v')}.")
+    return found
+
+
+def stop(found: list[str]) -> None:
+    if found:
+        sys.exit("Stopped, nothing published:\n- " + "\n- ".join(found))
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("tag", nargs="?", help="the new version, like v1.64; leave out to publish this commit's tag again")
+    parser.add_argument("--notes", type=Path, help="the release notes (the tag's message)")
+    parser.add_argument("--dry-run", action="store_true", help="only run the checks")
+    args = parser.parse_args()
+
+    if args.tag:
+        if not args.notes:
+            parser.error("a new version needs --notes")
+        git("fetch", "-q", "budget-tracker", "master", "--tags")
+        stop(problems(branch=git("branch", "--show-current"), dirty=bool(git("status", "--porcelain")),
+                      head=git("rev-parse", "HEAD"), remote=git("rev-parse", "budget-tracker/master"),
+                      tag=args.tag, tags=git("tag", "--list", "v*").split(),
+                      notes=args.notes.read_text(encoding="utf-8")))
+        tag = args.tag
+    else:
+        tag = subprocess.run(["git", "describe", "--tags", "--exact-match", "--match", "v*"],
+                             cwd=ROOT, capture_output=True, text=True).stdout.strip()
+        stop([] if tag else ["This commit has no version tag: give one, like v1.64."])
+        stop(["There are uncommitted changes: the app would not match " + tag] if git("status", "--porcelain") else [])
+    print(f"Checks passed for {tag}.")
+    if args.dry_run:
+        return
+
+    if args.tag:
+        git("tag", "-a", tag, "-F", str(args.notes.resolve()))
+        git("push", "-q", "budget-tracker", tag)
+        print(f"Tagged and pushed {tag}.")
+    # --no-daemon: VS Code's Java extension keeps a Gradle running whose Java can't build Android apps.
+    subprocess.run(["gradlew.bat", "assembleRelease", "--no-daemon", "-q"], cwd=ROOT / "android", shell=True, check=True)
+    stop(check_apk(APK, tag))
+    named = APK.with_name(f"budget-tracker-{tag}-{git('rev-list', '--count', 'HEAD')}.apk")
+    shutil.copyfile(APK, named)
+    print(f"Built and checked {named.name}.")
+
+    exists = subprocess.run([gh(), "release", "view", tag], cwd=ROOT, capture_output=True).returncode == 0
+    # Inside the repo, without --repo: --notes-from-tag needs the local tag.
+    command = (["release", "upload", tag, str(named), "--clobber"] if exists else
+               ["release", "create", tag, str(named), "--verify-tag", "--notes-from-tag", "--title", tag])
+    subprocess.run([gh(), *command], cwd=ROOT, check=True)
+    print(f"Published {tag}. GitHub now makes the Windows setup file and adds it (a few minutes).")
+
+
+if __name__ == "__main__":
+    main()

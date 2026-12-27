@@ -1,0 +1,6 @@
+# For working on the app, not for running it (the installer and the phone leave
+# these out): tests, lint and the screenshots. CI installs the same versions.
+pytest==9.2.0
+pytest-xdist==3.9.0
+ruff==0.17.8
+playwright==1.66.1

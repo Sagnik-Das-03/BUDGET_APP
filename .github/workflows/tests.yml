@@ -20,12 +20,15 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
-          cache-dependency-path: backend/requirements.txt
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
       # The local AI model's runtime is optional and large; the tests stand in for it.
-      - run: grep -v '^litert-lm-api' backend/requirements.txt > /tmp/requirements.txt && pip install -r /tmp/requirements.txt
-      # Lint for real mistakes only (undefined or unused names, syntax), not style.
-      # Test fixtures imported from another file look "redefined" to it: F811 off there.
-      - run: pip install ruff==0.17.8 && ruff check --isolated --select F,E9 --per-file-ignores "backend/tests/*:F811" backend/app backend/tests scripts
+      # requirements-dev.txt: the same test and lint tools, at the same versions, as on the laptop.
+      - run: grep -v '^litert-lm-api' backend/requirements.txt > /tmp/requirements.txt && pip install -r /tmp/requirements.txt -r backend/requirements-dev.txt
+      # What counts as a mistake: ruff.toml.
+      - run: ruff check backend/app backend/tests backend/scripts scripts installer
+      # In parallel (backend/pytest.ini).
       - run: python -m pytest -q -W ignore -p no:cacheprovider
         working-directory: backend
         env:

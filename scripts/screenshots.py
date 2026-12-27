@@ -4,7 +4,7 @@ throwaway copy with made-up data, never from the app you use.
     python scripts/screenshots.py <out folder> [page ...]
     python scripts/screenshots.py <out folder> --compare <git ref>
 
-Needs Playwright (pip install playwright) and Chrome. Pages: dashboard,
+Needs Playwright (backend/requirements-dev.txt) and Chrome. Pages: dashboard,
 transactions, recurring, import, settings, account, training and admin (all of
 them if none are named).
 
