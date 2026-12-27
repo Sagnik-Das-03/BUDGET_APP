@@ -14,7 +14,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 
 const METRICS: { key: TrendMetric; label: string }[] = [
   { key: 'savings_rate', label: 'Share saved' }, { key: 'income', label: 'Income' },
-  { key: 'expenses', label: 'Expenses' }, { key: 'net', label: 'Net savings' },
+  { key: 'expenses', label: 'Expenses' }, { key: 'net', label: 'Net savings' }, { key: 'net_worth', label: 'Net worth' },
 ];
 // With the colors, so that a line isn't known by its color alone.
 const SYMBOLS = ['circle', 'rect', 'triangle', 'diamond'];

@@ -917,9 +917,28 @@ export interface ProfileOverview extends ProfileFigures {
   before: ProfileFigures | null;
   /** What its tracked accounts hold now; null when none is tracked. */
   balance: number | null;
+  /** Bank + put into investments - owed, now; null without a tracked bank account. */
+  net_worth?: NetWorth | null;
 }
 
-export type TrendMetric = 'savings_rate' | 'income' | 'expenses' | 'net';
+export interface NetWorth {
+  total: number;
+  bank: number;
+  /** Paid into the Investments group over all time, not what it is worth now. */
+  invested: number;
+  owed: number;
+}
+
+/** A loan or card, for net worth (Settings → Money owed). */
+export interface Debt {
+  name: string;
+  /** Expense rows here (an EMI, the card's bill) pay it down between amounts typed in. */
+  category: string | null;
+  owed: number | null;
+  checked: { date: string; owed: number } | null;
+}
+
+export type TrendMetric = 'savings_rate' | 'income' | 'expenses' | 'net' | 'net_worth';
 
 /** One value per month and profile; null where there is none. */
 export interface ProfileTrends {

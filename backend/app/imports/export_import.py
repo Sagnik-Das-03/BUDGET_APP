@@ -24,8 +24,8 @@ from typing import Any, Optional
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.money import balances
-from app.models import BalanceCheck, SavedView, SavingsGoal, TransactionSource, TransactionType
+from app.money import balances, networth
+from app.models import BalanceCheck, Debt, DebtCheck, SavedView, SavingsGoal, TransactionSource, TransactionType
 from app.repositories.accounts import AccountRepository
 from app.repositories.budgets import BudgetRepository
 from app.repositories.categories import CategoryRepository
@@ -90,6 +90,11 @@ def export_tenant_data(session: Session, tenant_username: str) -> dict[str, Any]
         "balances": [
             {"account": names[c.account_id], "date": c.date.isoformat(), "balance": c.balance}
             for c in session.scalars(select(BalanceCheck))
+        ],
+        # Loans and cards (app/money/networth.py), typed in the same way.
+        "debts": [
+            {"name": d.name, "category": d.category, "date": c.date.isoformat(), "owed": c.owed}
+            for c, d in session.execute(select(DebtCheck, Debt).join(Debt, Debt.id == DebtCheck.debt_id).order_by(Debt.name, DebtCheck.date))
         ],
         "transactions": [
             {
@@ -206,11 +211,13 @@ def import_tenant_data(session: Session, data: dict[str, Any], profile: Optional
     for b in data.get("balances", []):
         acct_repo.get_or_create(b["account"])
         balances.record(session, b["account"], datetime.fromisoformat(b["date"]).date(), b["balance"])
+    for d in data.get("debts", []):
+        networth.save(session, d["name"], datetime.fromisoformat(d["date"]).date(), d["owed"], d.get("category"))
 
     session.commit()
     return {
         "categories": len(data.get("categories", [])), "accounts": len(data.get("accounts", [])),
         "budgets": len(data.get("budgets", [])), "savings_goals": len(data.get("savings_goals", [])),
-        "balances": len(data.get("balances", [])),
+        "balances": len(data.get("balances", [])), "debts": len(data.get("debts", [])),
         "transactions_created": created, "transactions_skipped_existing": skipped_existing,
     }

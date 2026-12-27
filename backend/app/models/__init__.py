@@ -9,6 +9,7 @@ from app.models.sync import SyncMeta, SyncLog
 from app.models.ai import ChatThread, ChatMessage, AskCorrection, AiRule, AiRound
 from app.models.transfers import TransferLink, TransferDismissal
 from app.models.balances import BalanceCheck
+from app.models.debts import Debt, DebtCheck
 from app.models.splits import SplitLink
 from app.models.imports import ImportDraft
 
@@ -20,5 +21,5 @@ __all__ = [
     "AppSetting", "SavedView",
     "SyncMeta", "SyncLog",
     "ChatThread", "ChatMessage", "AskCorrection", "AiRule", "AiRound",
-    "TransferLink", "TransferDismissal", "BalanceCheck", "SplitLink", "ImportDraft",
+    "TransferLink", "TransferDismissal", "BalanceCheck", "Debt", "DebtCheck", "SplitLink", "ImportDraft",
 ]

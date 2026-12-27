@@ -106,6 +106,15 @@ def clear(session: Session, account_name: str) -> int:
     return session.execute(delete(BalanceCheck).where(BalanceCheck.account_id == acct.id)).rowcount
 
 
+def tracked(session: Session) -> list[Account]:
+    """The accounts with a balance typed in."""
+    return list(session.scalars(select(Account).where(Account.id.in_(select(BalanceCheck.account_id))).order_by(Account.name)))
+
+
+def month_end(year: int, month: int) -> date_type:
+    return date_type(year, month, monthrange(year, month)[1])
+
+
 def _month_ends(first: date_type, today: date_type) -> list[date_type]:
     """The end of each month from `first`'s to last month's, then today."""
     out, y, m = [], first.year, first.month

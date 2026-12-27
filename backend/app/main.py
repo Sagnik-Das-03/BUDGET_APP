@@ -11,7 +11,7 @@ from app import backup
 from app.api import backup as backup_api
 from app.api import (
     account_login, account_view, accounts, appearance, usage, budgets, categories, category_groups, conflicts, dashboard, data_export, docs_live,
-    imports, kpis, llm, phone_inbox, phone_queue, recurring, saved_views, savings_goal, schema, sync, training, transactions, transfers, balances,
+    imports, kpis, llm, phone_inbox, phone_queue, recurring, saved_views, savings_goal, schema, sync, training, transactions, transfers, balances, debts,
     timings as timings_api, update, users,
 )
 from app.security import one_login
@@ -158,6 +158,7 @@ app.include_router(kpis.router, dependencies=_auth)
 app.include_router(recurring.router, dependencies=_auth)
 app.include_router(transfers.router, dependencies=_auth)
 app.include_router(balances.router, dependencies=_auth)
+app.include_router(debts.router, dependencies=_auth)
 # Docs data: admin profile only (see auth.require_admin_profile).
 _docs = _auth + [Depends(require_admin_profile)]
 app.include_router(schema.router, dependencies=_docs)
