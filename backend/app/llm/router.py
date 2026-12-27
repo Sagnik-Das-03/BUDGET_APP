@@ -4,6 +4,7 @@ import re
 import threading
 from typing import Any, Optional
 
+from app.core import timings
 from app.core.config import settings
 from app.llm import models_store
 from app.llm.config import EAGER_TASKS, RECOMMENDED, model_path
@@ -186,28 +187,30 @@ class LLMRouter:
                 enable=True, provider=litert_lm.LiteRtLmConstraintProviderType.LL_GUIDANCE,
             )
 
-        engine = self._engine_for_model(model_key)
-        try:
-            response = self._send_message(
-                engine, prompt, system_message=system_message, max_output_tokens=max_output_tokens,
-                enable_thinking=enable_thinking, constrained_decoding_config=constrained_decoding_config,
-                response_format=response_format,
-            )
-        except Exception:
-            if self._engine_backend.get(model_key) != "gpu":
-                raise
-            # The documented GPU failure mode: engine CREATION succeeded but
-            # this actual inference call failed outright. Retry once on a
-            # fresh CPU engine for this model - _engine_for_model() replaces
-            # the cached GPU engine with it, so every later call for this
-            # model skips GPU entirely instead of paying this failure again.
-            logger.exception("GPU inference failed for model %r - falling back to CPU", model_key)
-            engine = self._engine_for_model(model_key, backend="cpu")
-            response = self._send_message(
-                engine, prompt, system_message=system_message, max_output_tokens=max_output_tokens,
-                enable_thinking=enable_thinking, constrained_decoding_config=constrained_decoding_config,
-                response_format=response_format,
-            )
+        # Speed and errors on the Admin page: per feature and model.
+        with timings.timed("ai", f"{task} · {model_key}"):
+            engine = self._engine_for_model(model_key)
+            try:
+                response = self._send_message(
+                    engine, prompt, system_message=system_message, max_output_tokens=max_output_tokens,
+                    enable_thinking=enable_thinking, constrained_decoding_config=constrained_decoding_config,
+                    response_format=response_format,
+                )
+            except Exception:
+                if self._engine_backend.get(model_key) != "gpu":
+                    raise
+                # The documented GPU failure mode: engine CREATION succeeded but
+                # this actual inference call failed outright. Retry once on a
+                # fresh CPU engine for this model - _engine_for_model() replaces
+                # the cached GPU engine with it, so every later call for this
+                # model skips GPU entirely instead of paying this failure again.
+                logger.exception("GPU inference failed for model %r - falling back to CPU", model_key)
+                engine = self._engine_for_model(model_key, backend="cpu")
+                response = self._send_message(
+                    engine, prompt, system_message=system_message, max_output_tokens=max_output_tokens,
+                    enable_thinking=enable_thinking, constrained_decoding_config=constrained_decoding_config,
+                    response_format=response_format,
+                )
 
         for block in response.get("content", []):
             if isinstance(block, dict) and block.get("type") == "text":

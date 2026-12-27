@@ -8,7 +8,7 @@ from pathlib import Path
 
 from apscheduler.schedulers.background import BackgroundScheduler
 
-from app.core import db
+from app.core import db, timings
 from app.core.config import settings
 from app.core.db import session_for, session_scope
 from app.repositories.app_settings import (
@@ -264,12 +264,15 @@ def run_once(wait: float = 0) -> dict:
                 return {"error": "The profile is being switched - try again in a moment."}
             CategoryRepository(session).ensure_defaults()
             AccountRepository(session).ensure_default()
-            summary = run_sync_cycle(
-                session, sheets, spreadsheet_id,
-                sort_descending=_current_sort_descending, tab_sort_descending=_current_tab_sort_descending,
-                progress=lambda *step: _report_step(generation, *step),
-                give_way=_closing.is_set,
-            )
+            with timings.timed("sync", registry.stored_active() or "") as watch:
+                summary = run_sync_cycle(
+                    session, sheets, spreadsheet_id,
+                    sort_descending=_current_sort_descending, tab_sort_descending=_current_tab_sort_descending,
+                    progress=lambda *step: _report_step(generation, *step),
+                    give_way=_closing.is_set,
+                )
+                if summary.get("errors"):
+                    watch.fail("; ".join(summary["errors"]))
         paused = summary.get("reports") == REPORTS_PAUSED
         ok = not summary.get("errors")
         error_text = None if ok else "; ".join(summary["errors"])
@@ -358,13 +361,16 @@ def sync_profile(username: str) -> Optional[str]:
                 path = usable_key(repo.get(CREDENTIALS_PATH_KEY))
                 if not spreadsheet_id or not path or not syncs(username, spreadsheet_id):
                     return None  # not synced at all
-                summary = run_sync_cycle(
-                    session, GoogleSheetsService(path), spreadsheet_id,
-                    sort_descending=repo.get(SHEET_SORT_DIRECTION_KEY) != "asc",
-                    tab_sort_descending=repo.get(PERIOD_TAB_SORT_DIRECTION_KEY) != "asc",
-                    give_way=lambda: _open_profile_waiting.is_set() or _closing.is_set()
-                    or registry.stored_active() == username,
-                )
+                with timings.timed("sync", username) as watch:
+                    summary = run_sync_cycle(
+                        session, GoogleSheetsService(path), spreadsheet_id,
+                        sort_descending=repo.get(SHEET_SORT_DIRECTION_KEY) != "asc",
+                        tab_sort_descending=repo.get(PERIOD_TAB_SORT_DIRECTION_KEY) != "asc",
+                        give_way=lambda: _open_profile_waiting.is_set() or _closing.is_set()
+                        or registry.stored_active() == username,
+                    )
+                    if summary["errors"]:
+                        watch.fail("; ".join(summary["errors"]))
                 session.commit()
                 if summary["errors"]:
                     return "; ".join(summary["errors"])

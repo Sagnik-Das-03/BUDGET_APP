@@ -1,6 +1,6 @@
 import type {
   BackupStatus,
-  Account, AccountInfo, PageVisit, BalanceRecorded, BalancesView, AccountViewData, AppUser, AskResponse, Budget, BudgetAlert, BudgetVsActual, Category, CategoryDrilldownNode,
+  Account, AccountInfo, PageVisit, Timings, BalanceRecorded, BalancesView, AccountViewData, AppUser, AskResponse, Budget, BudgetAlert, BudgetVsActual, Category, CategoryDrilldownNode,
   BudgetSuggestion, CategoryGroup, Forecast, KpiDefinition, SpendingDays, KpiFormat, KpiPreview, KpiValue, Merchant, RecurringList, KpiVariable,
   CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow, CurrencySetting,
   AiModels, EssentialSplit, FrequentEntry, Highlights, ImportCommitResult, ImportDraft, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
@@ -213,6 +213,7 @@ export const api = {
   // ---------- local AI features ----------
   llmStatus: () => request<LlmStatus>('/api/llm/status'),
   aiModels: () => request<AiModels>('/api/llm/models'),
+  timings: (days: number) => request<Timings>(`/api/timings?days=${days}`),
   downloadModel: (key: string) => request<AiModels>(`/api/llm/models/${key}/download`, { method: 'POST' }),
   removeModel: (key: string) => request<AiModels>(`/api/llm/models/${key}`, { method: 'DELETE' }),
   chooseTaskModel: (task: string, model: string | null) =>

@@ -57,6 +57,27 @@ export interface AccountTenant {
 }
 
 /** Settings > Most used pages; times in seconds since 1970. */
+/** Speed and errors on the Admin page (backend/app/core/timings.py). */
+export interface TimingRow {
+  key: string;
+  count: number;
+  errors: number;
+  refused: number;
+  average_ms: number;
+  typical_ms: number;
+  slow_ms: number;
+  max_ms: number;
+  last_error: { at: number; what: string } | null;
+}
+
+export interface Timings {
+  days: number;
+  since: string | null;
+  request: TimingRow[];
+  sync: TimingRow[];
+  ai: TimingRow[];
+}
+
 export interface PageVisit {
   path: string;
   count: number;
