@@ -34,19 +34,21 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-from app.core.config import BASE_DIR
+from app.core import paths
 from app.security import backup_lock
 
 logger = logging.getLogger("budget_tracker.backup")
 
-DATA = BASE_DIR / "data"
-STATE = DATA / "backup.json"
+DATA = paths.DATA
+STATE = paths.BACKUP_STATE
 SUBFOLDER = "BudgetTracker backups"
 KEEP = 14
 LOG_KEEP = 60  # entries in the Admin page's log
 EVERY_SECONDS = 3600
 LOCKED = ".age"
-SKIP = {"logs", "backup.json"}  # logs are big and rebuilt; the state says where backups go, not what's in them
+# Left out, as paths inside the data folder: logs are big and rebuilt, run/ only
+# says which process is which, and the state says where backups go, not what's in them.
+SKIP = {"logs", "run", STATE.relative_to(DATA).as_posix(), "backup.json"}  # the last: a run in the old layout (app/core/paths.py)
 
 _lock = threading.Lock()
 _stop = threading.Event()
@@ -166,18 +168,25 @@ def _check_db(path: Path) -> int:
 
 
 def _copy_all(target: Path) -> dict:
+    """Everything in the data folder but SKIP, folders and all. A database is
+    copied with SQLite's own backup, wherever it sits (profiles/)."""
     manifest = {"created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "databases": {}, "files": []}
-    for item in sorted(DATA.iterdir()):
-        if item.name in SKIP or item.suffix == ".tmp":
-            continue
-        if item.suffix == ".db" and item.is_file():
-            manifest["databases"][item.name] = _copy_db(item, target / item.name)
-        elif item.is_dir():
-            shutil.copytree(item, target / item.name)
-            manifest["files"].append(item.name + "/")
-        elif item.is_file() and not item.name.endswith(("-wal", "-shm", "-journal")):
-            shutil.copy2(item, target / item.name)
-            manifest["files"].append(item.name)
+
+    def walk(folder: Path) -> None:
+        for item in sorted(folder.iterdir()):
+            rel = item.relative_to(DATA).as_posix()
+            if rel in SKIP or item.suffix == ".tmp":
+                continue
+            if item.is_dir():
+                (target / rel).mkdir(parents=True, exist_ok=True)
+                walk(item)
+            elif item.suffix == ".db":
+                manifest["databases"][rel] = _copy_db(item, target / rel)
+            elif not item.name.endswith(("-wal", "-shm", "-journal")):
+                shutil.copy2(item, target / rel)
+                manifest["files"].append(rel)
+
+    walk(DATA)
     (target / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return manifest
 
@@ -411,8 +420,14 @@ def _restore_folder(day: Path, data: Path) -> Path:
             shutil.copy2(item, data / item.name)
     if (aside / "logs").is_dir():
         shutil.copytree(aside / "logs", data / "logs")
-    if (aside / STATE.name).is_file():  # keeps backing up to the same drive
-        shutil.copy2(aside / STATE.name, data / STATE.name)
+    # Keeps backing up to the same drive. From either layout: a backup made
+    # before data/ had folders goes back loose, and paths.tidy() sorts it next start.
+    state = STATE.relative_to(DATA)
+    kept = next((k for k in (aside / state, aside / state.name) if k.is_file()), None)
+    if kept:
+        target = data / state if (data / "profiles").is_dir() else data / state.name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(kept, target)
     return aside
 
 

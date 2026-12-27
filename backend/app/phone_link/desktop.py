@@ -19,7 +19,7 @@ from typing import Optional
 
 from sqlalchemy import select as sql_select
 
-from app.core.config import BASE_DIR
+from app.core import paths
 from app.money import currency
 from app.core.db import session_for
 from app.models import Transaction, TransactionType
@@ -44,8 +44,8 @@ MAX_PHONES = 10
 DUPLICATE_DAYS = 2  # a bank often books a payment later
 KEEP_DONE_SECONDS = 400 * 24 * 3600
 
-_LINK_PATH = BASE_DIR / "data" / ".phone_link"
-_inbox_file = JsonFile(BASE_DIR / "data" / "phone_inbox.json", {"items": {}})
+_LINK_PATH = paths.PHONE_LINK
+_inbox_file = JsonFile(paths.PHONE_INBOX, {"items": {}})
 
 _lock = threading.RLock()        # the link and the session
 _inbox_lock = threading.RLock()  # the inbox file

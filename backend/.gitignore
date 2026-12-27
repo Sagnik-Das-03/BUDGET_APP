@@ -6,15 +6,8 @@ __pycache__/
 .pytest_cache/
 .venv/
 venv/
-data/*.db
-data/*.db-journal
-data/*.bak
-data/*.yaml
-data/*.tmp
-data/credentials/*.enc
-data/.account_session_secret
-data/.credentials_key
-data/.phone_link*
+# All of it: profiles, keys and state, in whatever folder (app/core/paths.py).
+data/
 *.log
 # .litertlm model files for local AI features - large binaries, fetched/placed
 # manually (see app/llm/config.py and .env's LITE_LLM_MODELS_DIR).

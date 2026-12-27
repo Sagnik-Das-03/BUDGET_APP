@@ -14,11 +14,12 @@ Where things live: bundled code sits next to this file. Everything written at
 runtime goes to the app's private storage (env_setup.py's BUDGET_TRACKER_HOME),
 which survives app updates:
 
-    data/                        users_registry.yaml, the local mirror of the
+    data/state/                  users_registry.yaml, the local mirror of the
                                   manifest sheet (see viewers.py) - who can
                                   log in here, refreshed automatically, never
-                                  hand-edited - plus one SQLite file per
-                                  profile.
+                                  hand-edited.
+    data/profiles/               one SQLite file per profile
+                                  (the layout: app/core/paths.py).
 
 The READ-ONLY service account key is in neither place: it's added from the
 app's Security card and stored encrypted by the phone's keystore (KeyVault.kt),

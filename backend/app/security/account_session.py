@@ -19,12 +19,12 @@ import threading
 import time
 from typing import Optional
 
-from app.core.config import BASE_DIR
+from app.core import paths
 
-_SECRET_PATH = BASE_DIR / "data" / ".account_session_secret"
+_SECRET_PATH = paths.SESSION_SECRET
 # Logins that no longer count before they expire: a name's logins from before
 # its password changed ("after"), and single tokens logged out ("ended").
-_ENDED_PATH = BASE_DIR / "data" / ".ended_logins.json"
+_ENDED_PATH = paths.ENDED_LOGINS
 _ended_lock = threading.Lock()
 # A profile opened by another device gets a token for "profile.<name>"
 # (app/security/one_login.py). Usernames can't contain ".", so it can never

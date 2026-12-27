@@ -139,7 +139,7 @@ def test_closing_waits_for_a_slow_app_and_for_its_process_to_end(tmp_path, monke
     pid_file = tmp_path / ".app_pid"
     pid_file.write_text(str(app.pid))
     answers = iter([False, False, True])
-    monkeypatch.setattr(launcher, "PID", pid_file)
+    monkeypatch.setattr(launcher, "PIDS", (pid_file,))
     monkeypatch.setattr(launcher.keeper, "console_python", lambda: sys.executable)
     monkeypatch.setattr(launcher.keeper, "note", lambda text: None)
     monkeypatch.setattr(launcher, "healthy", lambda: next(answers))
@@ -159,8 +159,8 @@ def test_closing_waits_for_a_slow_app_and_for_its_process_to_end(tmp_path, monke
 @pytest.mark.skipif(os.name != "nt", reason="the installed app is Windows only")
 def test_a_stuck_app_is_ended_but_never_another_program(tmp_path, monkeypatch):
     app = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
-    monkeypatch.setattr(launcher, "PID", tmp_path / ".app_pid")
-    launcher.PID.write_text(str(app.pid))
+    monkeypatch.setattr(launcher, "PIDS", (tmp_path / ".app_pid",))
+    launcher.PIDS[0].write_text(str(app.pid))
     monkeypatch.setattr(launcher, "ANSWER_WITHIN", 0.5)
     monkeypatch.setattr(launcher.keeper, "note", lambda text: None)
     monkeypatch.setattr(launcher.keeper, "answering", lambda port: False)

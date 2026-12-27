@@ -2,6 +2,7 @@
 route, syncs per profile, AI answers per feature and model, for 7 days."""
 import asyncio
 import json
+from pathlib import Path
 from datetime import date, timedelta
 
 import pytest
@@ -17,7 +18,7 @@ def fresh(monkeypatch):
 
 
 def test_tests_never_write_the_real_file():
-    assert timings.PATH.parent != (timings.BASE_DIR / "data")
+    assert Path(__file__).resolve().parents[1] not in timings.PATH.resolve().parents  # not this checkout's data/
 
 
 def get(app, path):

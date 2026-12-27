@@ -9,7 +9,7 @@ import threading
 import time
 from typing import Callable, Optional
 
-from app.core.config import BASE_DIR
+from app.core import paths
 from app.phone_link import queue, wire
 from app.phone_link.wire import Keys, Refused
 
@@ -19,7 +19,7 @@ ACTIVE_SECONDS = 300
 STAY_SECONDS = 60  # after the last word from the desktop
 NEARBY_SECONDS = 20  # the desktop calls every few seconds
 
-_PLAIN = BASE_DIR / "data" / ".phone_link_host"
+_PLAIN = paths.PHONE_LINK_HOST
 
 
 class PlainStore:

@@ -13,16 +13,16 @@ from typing import Callable, Optional
 
 import yaml
 
-from app.core.config import BASE_DIR
+from app.core import paths
 
 logger = logging.getLogger(__name__)
 
-REGISTRY_PATH = BASE_DIR / "data" / "users_registry.yaml"
+REGISTRY_PATH = paths.REGISTRY
 # Where this file used to live, back when it was JSON - _load() migrates it
 # once, in place, the first time this runs after the switch (see _load's
 # docstring), then renames the original aside as a .bak rather than deleting
 # it outright.
-_LEGACY_JSON_PATH = BASE_DIR / "data" / "users_registry.json"
+_LEGACY_JSON_PATH = paths.REGISTRY_JSON
 _USERNAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 _PBKDF2_ITERATIONS = 200_000
 ADMIN_USERNAME = "admin"

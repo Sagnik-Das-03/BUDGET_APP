@@ -81,9 +81,26 @@ it stops. To control it by hand:
 
 Its logs are in `backend/data/logs/` (one file per day, kept for 30 days).
 
+## The data folder
+
+Everything the app keeps is in `backend/data/` (installed: `%LOCALAPPDATA%\BudgetTracker\data`):
+
+| Folder | What's in it |
+|---|---|
+| `profiles/` | One SQLite database per profile. |
+| `state/` | The list of accounts and profiles (`users_registry.yaml`), backup settings and the app's other small files. |
+| `keys/` | Secrets: the key that locks each profile's Google key, the Google keys themselves, the login secret, the phone link. Never share or sync this folder. |
+| `run/` | Only while the app runs: which process is which. |
+| `logs/` | One file a day, kept for 30 days. |
+
+An older folder, with everything loose in `data/`, is sorted into these the first
+time a newer version starts. Files are only moved, not changed, and if one can't
+move, everything goes back and it's tried again at the next start
+(`app/core/paths.py`).
+
 ## If the profile list is lost
 
-The list of accounts and profiles is `backend/data/users_registry.yaml`. Each
+The list of accounts and profiles is `backend/data/state/users_registry.yaml`. Each
 profile's database keeps its own entry too, so if that file is deleted or
 broken, the app writes it again from the databases the next time it starts
 (a broken file is kept as `users_registry.yaml.broken`). Nothing to run.

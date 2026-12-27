@@ -19,7 +19,7 @@ import subprocess
 import sys
 
 FILES = re.compile(
-    r"(^|/)(\.env|\.credentials_key|users_registry\.yaml|dashboard_credentials\.json|signing\.properties"
+    r"(^|/)(\.env|\.credentials_key|\.account_session_secret|\.phone_link\w*|users_registry\.yaml|dashboard_credentials\.json|signing\.properties"
     r"|CLAUDE\.local\.md)$|\.(enc|db|sqlite3?|p12|jks|keystore)$", re.IGNORECASE)
 ALLOWED_FILES = re.compile(r"(^|/)\.env\.example$")
 # A key's marker alone is fine (code that looks for keys names it); with its

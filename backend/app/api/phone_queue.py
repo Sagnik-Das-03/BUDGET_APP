@@ -10,7 +10,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from app.api.account_view import logged_in_account
-from app.core.config import BASE_DIR
+from app.core import paths
 from app.phone_link import entry, host, queue
 from app.phone_link.wire import Refused
 from app.schemas import TransactionIn
@@ -136,7 +136,7 @@ def get_file(account: str = Depends(logged_in_account)):
 
 def _outbox(account: str) -> Path:
     """The last file made, one per account. It is sealed, so it may wait here."""
-    folder = BASE_DIR / "data" / "queue_files"
+    folder = paths.QUEUE_FILES
     folder.mkdir(parents=True, exist_ok=True)
     return folder / f"{hashlib.sha256(account.encode()).hexdigest()[:16]}.json"
 

@@ -16,7 +16,7 @@ import urllib.request
 from typing import Iterator, Optional
 from urllib.parse import urlsplit
 
-from app.core.config import BASE_DIR
+from app.core import paths
 from app.llm.config import MODEL_DISPLAY_NAMES, MODEL_FILES, MODEL_SOURCES, RECOMMENDED, model_path
 
 logger = logging.getLogger("budget_tracker.models")
@@ -26,7 +26,7 @@ SPARE = 1024 ** 3  # kept free on the drive besides the model, for its caches an
 
 
 # Which model does which task: only what the admin set. A task with none is off.
-CHOICES = BASE_DIR / "data" / "ai_tasks.json"
+CHOICES = paths.AI_TASKS
 TASK_NAMES = {
     "autocomplete": "Suggestions while you type",
     "categorize": "Choosing categories",

@@ -23,7 +23,7 @@ service-account*.json
 *.jks
 *.keystore
 signing.properties
-backend/data/.keeper_pid
+backend/data/
 __pycache__/
 
 # scripts/build_site.py

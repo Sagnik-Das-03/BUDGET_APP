@@ -306,7 +306,7 @@ fake.get_rows = real
 viewers.load_readers(json.dumps({{"list": None, "profiles": readers()["profiles"]}}))
 viewers.refresh_all()
 assert status()["profiles"] == [] and "link this phone" in status()["error"]
-assert not list((viewers.BASE_DIR / "data").glob("viewer_*.db"))
+assert not list(viewers.paths.PROFILES.glob("viewer_*.db"))
 viewers.Readers.take(readers())
 viewers.refresh_all()
 assert [p["transactions"] for p in status()["profiles"]] == counts
@@ -314,7 +314,7 @@ assert [p["transactions"] for p in status()["profiles"]] == counts
 # Taking an account off the phone takes its profiles and their copies off at once.
 viewers.Readers.take(readers("Asha-HDFC", "Asha-SBI", accounts=("Asha",)))
 assert [p["name"] for p in status()["profiles"]] == ["Asha-HDFC", "Asha-SBI"]
-assert not (viewers.BASE_DIR / "data" / "viewer_Ravi.db").exists()
+assert not (viewers.paths.PROFILES / "viewer_Ravi.db").exists()
 viewers.Readers.take(readers())
 viewers.refresh_all()
 assert [p["transactions"] for p in status()["profiles"]] == counts
@@ -341,7 +341,7 @@ assert [p["name"] for p in status()["profiles"]] == ["Asha-HDFC", "Asha-SBI", "R
 del config[4]; del fake.data[("s3", "Config")]; del fake.data[("s2", "Config")]
 
 # Online: local leftovers go, the Sheet's rows come back.
-stray = viewers.BASE_DIR / "data" / "viewer_Gone.db"; stray.write_bytes(b"x")
+stray = viewers.paths.PROFILES / "viewer_Gone.db"; stray.write_bytes(b"x")
 fake.data[("s3", "Transactions")] = fake.data[("s3", "Transactions")][:4]
 viewers.rebuild_all()
 assert not stray.exists() and [p["transactions"] for p in status()["profiles"]] == [59, 59, 3]

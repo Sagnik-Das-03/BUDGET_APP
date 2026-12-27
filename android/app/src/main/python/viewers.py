@@ -37,7 +37,7 @@ from datetime import date as date_type
 from sqlalchemy import delete, func, select
 
 from app.money import currency
-from app.core.config import BASE_DIR
+from app.core import paths
 from app.money.currency import parse_amount
 from app.dashboard import recurring
 from app.core.db import create_empty_db, db_file_size, delete_db_file, session_for
@@ -365,7 +365,7 @@ def _write_registry(data: dict) -> None:
     listed = {user["db_file"] for user in data["users"]}
     for name in [n for n in _session_factories if _db_file_for(n) not in listed]:
         _session_factories.pop(name).kw["bind"].dispose()
-    for path in (BASE_DIR / "data").glob("viewer_*.db"):
+    for path in (paths.PROFILES).glob("viewer_*.db"):
         if path.name not in listed:
             delete_db_file(path.name)
 
@@ -432,7 +432,7 @@ def _profile_updates(found: list[dict]) -> bool:
             if old in _readers["profiles"]:
                 _readers["profiles"][name] = _readers["profiles"].pop(old)
             _session_factories.pop(old, None)
-            src, dst = BASE_DIR / "data" / _db_file_for(old), BASE_DIR / "data" / _db_file_for(name)
+            src, dst = paths.PROFILES / _db_file_for(old), paths.PROFILES / _db_file_for(name)
             if src.exists() and not dst.exists():
                 delete_db_file(_db_file_for(name))  # its -wal/-shm leftovers, if any
                 os.replace(src, dst)
@@ -468,7 +468,7 @@ def _session_factory_for(name: str):
 
         db_file = registry.get_db_file(name)
         create_empty_db(db_file)  # ensures the file + schema exist first
-        path = BASE_DIR / "data" / db_file
+        path = paths.PROFILES / db_file
         # NullPool: no connection outlives its request, so rebuild_all() can
         # replace the file without anyone still reading the old one.
         engine = create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False}, poolclass=NullPool)
@@ -565,7 +565,7 @@ def rebuild_all() -> None:
                 raise RuntimeError(_NO_SHEET + " Nothing was deleted.")
             _session_factories.clear()
             published = {_db_file_for(name) for name in list_viewers()}
-            for path in (BASE_DIR / "data").glob("viewer_*.db"):  # also people no longer published
+            for path in (paths.PROFILES).glob("viewer_*.db"):  # also people no longer published
                 delete_db_file(path.name)
             for db_file in sorted(published):
                 create_empty_db(db_file)
