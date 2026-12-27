@@ -1,17 +1,13 @@
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CloudOff, Lock, Plus, Search, Sparkles, Trash2, Unlock, X } from 'lucide-react';
-import { useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
-import { monthSpan, yearBounds } from '../lib/dates';
 import { useLocalStorage } from '../lib/useLocalStorage';
 import { useConfirmDialog } from '../lib/useConfirmDialog';
 import { useUndo } from '../lib/undo';
-import type { FrequentEntry, RecurringIncomeSuggestion, SavedView, Transaction, ViewFilters } from '../lib/types';
-import { fmtMoneyExact } from '../lib/format';
+import type { Transaction, ViewFilters } from '../lib/types';
 import {
-  ANY, CURRENT_MONTH, CURRENT_YEAR, buildQueryParams, computeTotals, draftFromTransaction, emptyRow, toUpdate,
-  type EditDraft, type NewRow,
+  ANY, buildQueryParams, computeTotals, draftFromTransaction, toUpdate, type EditDraft,
 } from '../lib/transactionRows';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -26,18 +22,19 @@ import { RecurringIncomeNotice } from '@/components/transactions/RecurringIncome
 import { SavedViewsBar } from '@/components/transactions/SavedViewsBar';
 import { CompareViewsTable } from '@/components/transactions/CompareViewsTable';
 import { TotalsBar } from '@/components/transactions/TotalsBar';
-import { NewRowsTable } from '@/components/transactions/NewRowsTable';
 import { EditTransactionRow, TransactionRow } from '@/components/transactions/TransactionRow';
 import { Pagination } from '@/components/transactions/Pagination';
 import { SplitDialog } from '@/components/transactions/SplitDialog';
 import { MultiSelectFilter } from '@/components/MultiSelectFilter';
-import { AmountFilter, type AmountRange } from '@/components/AmountFilter';
+import { AmountFilter } from '@/components/AmountFilter';
 import { WhenFilter, describeWhen } from '@/components/WhenFilter';
-import type { Period } from '@/components/SpendingMap';
 import { SaveViewPopover } from '@/components/SaveViewPopover';
 import { ModelBadge } from '@/components/ModelBadge';
 import { TransferDialog } from '@/components/TransferDialog';
-import { AI_OFF_NOTE, useCapabilities } from '@/lib/useCapabilities';
+import { useCapabilities } from '@/lib/useCapabilities';
+import { useTransactionFilters } from '../lib/useTransactionFilters';
+import { useNewRows } from '../lib/useNewRows';
+import { AddTransactionsCard } from '@/components/transactions/AddTransactionsCard';
 
 
 export function Transactions() {
@@ -45,48 +42,22 @@ export function Transactions() {
   const ai = aiFor('query_parse');  // AI search and Quick add
   const queryClient = useQueryClient();
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
-  // Defaults to the current month (not all-time) - with potentially years of
-  // history, loading everything by default is slow and rarely what you want
-  // to see first. "Clear" (below) still resets to all-time, same as before.
-  const [year, setYear] = useState(CURRENT_YEAR);
-  const [month, setMonth] = useState(CURRENT_MONTH);
-  const [category, setCategory] = useState<string[]>([]);
-  const [categoryExclude, setCategoryExclude] = useState(false);
-  const [account, setAccount] = useState<string[]>([]);
-  const [accountExclude, setAccountExclude] = useState(false);
-  const [type, setType] = useState('');
-  const [search, setSearch] = useState('');
-  const [amount, setAmount] = useState<AmountRange>({ min: '', max: '' });
-  // Not part of a saved view: it's about the Sheet right now, not a kind of transaction.
-  const [notSynced, setNotSynced] = useState(false);
-  // One day, or from one to another, instead of a year and month.
-  const [dates, setDates] = useState({ from: '', to: '' });
-  const filters = useMemo(() => ({
-    ...buildQueryParams({ year, month, category, categoryExclude, account, accountExclude, type, search, amountMin: amount.min, amountMax: amount.max }),
-    date_from: dates.from || undefined, date_to: dates.to || undefined,
-    not_synced: notSynced || undefined,
-  }), [year, month, category, categoryExclude, account, accountExclude, type, search, amount, dates, notSynced]);
-  // A moment later, not on every key.
-  const [appliedFilters, setAppliedFilters] = useState(filters);
-  useEffect(() => {
-    const timer = setTimeout(() => setAppliedFilters(filters), 250);
-    return () => clearTimeout(timer);
-  }, [filters]);
+  const f = useTransactionFilters();
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const newRows = useNewRows();
+  const [page, setPage] = useState(1);
+  // New filters: back to page 1, nothing selected.
   useEffect(() => {
     setSelected(new Set());
     setPage(1);
-  }, [appliedFilters]);
-  const [showAddForm, setShowAddForm] = useState(false);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [newRows, setNewRows] = useState<NewRow[]>([emptyRow()]);
-  const [page, setPage] = useState(1);
+  }, [f.applied]);
   const [pageSize, setPageSize] = useLocalStorage('budget_tracker.transactionsPageSize', 50);
   const [dateSortDir, setDateSortDir] = useLocalStorage<'asc' | 'desc'>('budget_tracker.transactionsDateSort', 'desc');
   // Not remembered: the page opens by date.
   const [amountSortDir, setAmountSortDir] = useState<'asc' | 'desc' | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
-  const [quickAddText, setQuickAddText] = useState('');
   // Not gated on !readOnly - applying/comparing a saved view is read-only
   // too (only creating/deleting one is desktop-only, gated further below).
   const savedViewsQuery = useQuery({ queryKey: ['savedViews'], queryFn: () => api.listSavedViews() });
@@ -126,8 +97,8 @@ export function Transactions() {
   // Shown as the placeholder of a blank Account field - that's where the row goes.
   const defaultAccountName = accounts.data?.find((a) => a.is_default)?.name;
   const transactions = useQuery({
-    queryKey: ['transactions', appliedFilters],
-    queryFn: () => api.listTransactions(appliedFilters),
+    queryKey: ['transactions', f.applied],
+    queryFn: () => api.listTransactions(f.applied),
     placeholderData: keepPreviousData,
   });
 
@@ -263,153 +234,25 @@ export function Transactions() {
   const pagedRows = sortedTransactions.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const allVisibleSelected = !!pagedRows.length && pagedRows.every((t) => selected.has(t.transaction_id));
 
-  const validRows = newRows.filter((r) => r.description.trim() && r.category && parseFloat(r.amount) > 0);
-
-  function updateRow(id: number, patch: Partial<NewRow>) {
-    setNewRows((rows) => rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
-  }
   const dismissRecurringIncome = useMutation({
     mutationFn: (amount: number) => api.dismissRecurringIncome(amount),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['recurringIncome'] }),
   });
-  function addRecurringIncomeRow(s: RecurringIncomeSuggestion) {
-    setShowAddForm(true);
-    const row: NewRow = {
-      ...emptyRow(), description: s.description, amount: String(s.amount),
-      transaction_type: 'Income', category: s.category, account: s.account,
-      categoryTouched: true, amountTouched: true,
-    };
-    // A blank first row (nobody's typed into it yet) is replaced rather
-    // than appended to, so clicking the suggestion right after opening the
-    // page doesn't leave a pointless empty row sitting above it.
-    setNewRows((rows) => (rows.length === 1 && !rows[0].description && !rows[0].amount ? [row] : [...rows, row]));
-  }
-  function addRow() {
-    setNewRows((rows) => [...rows, emptyRow()]);
-  }
-  function removeRow(id: number) {
-    setNewRows((rows) => (rows.length > 1 ? rows.filter((r) => r.id !== id) : rows));
-  }
-
-  const suggestTimers = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
-
-  function onDescriptionChange(rowId: number, value: string) {
-    updateRow(rowId, { description: value, suggestion: undefined, suggestionDurationSec: undefined });
-    const existing = suggestTimers.current.get(rowId);
-    if (existing) clearTimeout(existing);
-    if (value.trim().length < 2) return;
-    suggestTimers.current.set(rowId, setTimeout(async () => {
-      try {
-        const rowDate = newRows.find((r) => r.id === rowId)?.date;
-        const autocompleteStart = Date.now();
-        const [{ suggestion }, { category: suggestedCategory, amount: suggestedAmount }] = await Promise.all([
-          api.autocomplete(value, rowDate),
-          api.categorize(value),
-        ]);
-        const suggestionDurationSec = (Date.now() - autocompleteStart) / 1000;
-        if (suggestion) updateRow(rowId, { suggestion, suggestionDurationSec });
-        // Never override a category/amount the user already touched -
-        // suggestedAmount only ever comes from a recurring-transaction rule
-        // where every past occurrence charged the exact same amount (e.g.
-        // rent, a subscription), never from the LLM, so it's safe to
-        // prefill rather than just hint at.
-        setNewRows((rows) => rows.map((r) => {
-          if (r.id !== rowId) return r;
-          const next = { ...r };
-          if (!r.categoryTouched && !r.category && suggestedCategory) next.category = suggestedCategory;
-          if (!r.amountTouched && !r.amount && suggestedAmount != null) next.amount = String(suggestedAmount);
-          return next;
-        }));
-      } catch {
-        // Local AI features are optional - fail silently if unavailable.
-      }
-    }, 400));
-  }
-
-  function acceptSuggestion(rowId: number, suggestion: string) {
-    updateRow(rowId, { description: suggestion, suggestion: undefined });
-  }
-
-  const bulkCreateTxn = useMutation({
-    mutationFn: () => api.bulkCreateTransactions(validRows.map((r) => ({
-      date: r.date, description: r.description, amount: parseFloat(r.amount),
-      transaction_type: r.transaction_type, category: r.category, account: r.account || null,
-    }))),
-    onSuccess: () => {
-      setShowAddForm(false);
-      setNewRows([emptyRow()]);
-      queryClient.invalidateQueries({ queryKey: ['transactions'] });
-      queryClient.invalidateQueries({ queryKey: ['recurringIncome'] });
-    },
-  });
-
-  function currentFiltersSnapshot(): ViewFilters {
-    return { year, month, category, categoryExclude, account, accountExclude, type, search, amountMin: amount.min, amountMax: amount.max };
-  }
-
-  /** Shows this time: as a year or a month where it is one, so that the fields say so. */
-  function showPeriod({ date_from, date_to }: Period) {
-    const whole = yearBounds(date_from.slice(0, 4));
-    const inMonth = monthSpan(date_from.slice(0, 7));
-    const isYear = date_from === whole.date_from && date_to === whole.date_to;
-    const isMonth = date_from === inMonth.date_from && date_to === inMonth.date_to;
-    setYear(isYear || isMonth ? date_from.slice(0, 4) : '');
-    setMonth(isMonth ? String(Number(date_from.slice(5, 7))) : '');
-    setDates(isYear || isMonth ? { from: '', to: '' } : { from: date_from, to: date_to });
-  }
-
-  // The Dashboard opens a day, week, month or year here, or one category of it.
-  const [params, setParams] = useSearchParams();
-  useEffect(() => {
-    const [from, to] = [params.get('from'), params.get('to')];
-    const only = params.get('category');
-    if (!only && !(from && to)) return;
-    if (only) { setCategory([only]); setCategoryExclude(false); setAccount([]); setAccountExclude(false); setType(''); setSearch(''); setAmount({ min: '', max: '' }); }
-    if (from && to) showPeriod({ date_from: from, date_to: to }); else showAllTime();
-    setParams({}, { replace: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params]);
-
-  function showAllTime() {
-    setYear(''); setMonth(''); setDates({ from: '', to: '' });
-  }
-
-  /** Back to how the page opens: everything of this month. */
   function resetFilters() {
-    setYear(CURRENT_YEAR); setMonth(CURRENT_MONTH); setDates({ from: '', to: '' });
+    f.reset();
     setAiSearchDuration(null);
-    setCategory([]); setCategoryExclude(false);
-    setAccount([]); setAccountExclude(false);
-    setType(''); setSearch(''); setAmount({ min: '', max: '' });
-    setNotSynced(false);
   }
 
-  const narrowed = !!(category.length || account.length || type || search || amount.min || amount.max);
-  const changed = narrowed || notSynced || year !== CURRENT_YEAR || month !== CURRENT_MONTH || !!dates.from || !!dates.to;
-  const when = { year, month, ...dates };
-
-const saveView = useMutation({
+  const saveView = useMutation({
     // Saved views are category/type/search presets, not a snapshot frozen to
     // whenever they were created - year/month are deliberately left out so
     // applyView() always fills in the CURRENT month below, every time the
     // view is used, not just the month it happened to be saved in.
-    mutationFn: (name: string) => api.createSavedView(name, { ...currentFiltersSnapshot(), year: '', month: '' }),
+    mutationFn: (name: string) => api.createSavedView(name, f.snapshot()),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['savedViews'] }),
   });
   function saveCurrentView(name: string) {
     saveView.mutate(name);
-  }
-
-  function applyView(view: SavedView) {
-    // Always the CURRENT month, regardless of whatever year/month is stored
-    // on the view (older views saved before this change may still have one
-    // baked in) - a saved view is a reusable category/type filter, not a
-    // pin to a specific month.
-    setYear(CURRENT_YEAR); setMonth(CURRENT_MONTH); setDates({ from: '', to: '' });
-    setCategory(view.filters.category); setCategoryExclude(view.filters.categoryExclude);
-    setAccount(view.filters.account); setAccountExclude(view.filters.accountExclude);
-    setType(view.filters.type); setSearch(view.filters.search);
-    setAmount({ min: view.filters.amountMin ?? '', max: view.filters.amountMax ?? '' });
   }
 
   const deleteViewMutation = useMutation({
@@ -444,74 +287,18 @@ const saveView = useMutation({
     })),
   });
 
-  const quickAddStartRef = useRef(0);
-  const [quickAddDuration, setQuickAddDuration] = useState<number | null>(null);
-  const quickAdd = useMutation({
-    mutationFn: (text: string) => api.quickAdd(text),
-    onSuccess: (parsed) => {
-      setQuickAddDuration((Date.now() - quickAddStartRef.current) / 1000);
-      setQuickAddText('');
-      setShowAddForm(true);
-      const filled: NewRow = {
-        ...emptyRow(), date: parsed.date, description: parsed.description, amount: String(parsed.amount),
-        transaction_type: parsed.transaction_type, category: parsed.category, account: parsed.account,
-        categoryTouched: !!parsed.category, categoryThinking: !parsed.category,
-      };
-      if (!parsed.category) {
-        api.quickAddCategory(parsed.description).catch(() => ({ category: '' })).then(({ category: found }) =>
-          setNewRows((rows) => rows.map((r) => (r.id === filled.id
-            ? { ...r, categoryThinking: false, category: r.category || r.categoryTouched ? r.category : found } : r))));
-      }
-      setNewRows((rows) => {
-        const emptyIdx = rows.findIndex((r) => !r.description.trim() && !parseFloat(r.amount));
-        if (emptyIdx >= 0) {
-          const copy = [...rows];
-          copy[emptyIdx] = filled;
-          return copy;
-        }
-        return [...rows, filled];
-      });
-    },
-  });
-
-  // Favourites: one click fills a row the way it's usually entered, dated today.
-  const frequent = useQuery({ queryKey: ['frequent'], queryFn: api.frequent, enabled: !readOnly && showAddForm });
-  function addFavourite(f: FrequentEntry) {
-    const filled: NewRow = {
-      ...emptyRow(), description: f.description, amount: String(f.amount), transaction_type: f.transaction_type,
-      category: f.category, account: f.account, categoryTouched: true, amountTouched: true,
-    };
-    setNewRows((rows) => {
-      const emptyIdx = rows.findIndex((r) => !r.description.trim() && !parseFloat(r.amount));
-      return emptyIdx >= 0 ? rows.map((r, i) => (i === emptyIdx ? filled : r)) : [...rows, filled];
-    });
-  }
-
-  function runQuickAdd() {
-    const text = quickAddText.trim();
-    if (!text || quickAdd.isPending) return;
-    quickAddStartRef.current = Date.now();
-    setQuickAddDuration(null);
-    quickAdd.mutate(text);
-  }
-
   const aiSearchStartRef = useRef(0);
   const [aiSearchDuration, setAiSearchDuration] = useState<number | null>(null);
   const aiSearch = useMutation({
     mutationFn: (text: string) => api.searchParse(text),
     onSuccess: (parsed) => {
       setAiSearchDuration((Date.now() - aiSearchStartRef.current) / 1000);
-      if (parsed.date_from && parsed.date_to) showPeriod({ date_from: parsed.date_from, date_to: parsed.date_to });
-      else { showAllTime(); setDates({ from: parsed.date_from ?? '', to: parsed.date_to ?? '' }); }
-      setAmount({ min: String(parsed.amount_min ?? ''), max: String(parsed.amount_max ?? '') });
-      setCategory(parsed.category); setCategoryExclude(parsed.category_exclude);
-      setAccount(parsed.account); setAccountExclude(parsed.account_exclude);
-      setType(parsed.type); setSearch(parsed.search);
+      f.applyParsed(parsed);
     },
   });
 
   function runAiSearch() {
-    const text = search.trim();
+    const text = f.search.trim();
     if (!text || aiSearch.isPending) return;
     aiSearchStartRef.current = Date.now();
     setAiSearchDuration(null);
@@ -546,7 +333,7 @@ const saveView = useMutation({
       {!readOnly && !!recurringIncome.data?.length && (
         <RecurringIncomeNotice
           items={recurringIncome.data} open={recurringOpen} onOpenChange={setRecurringOpen}
-          onAdd={addRecurringIncomeRow} onDiscard={(a) => dismissRecurringIncome.mutate(a)}
+          onAdd={(s) => { setShowAddForm(true); newRows.addRecurringIncome(s); }} onDiscard={(a) => dismissRecurringIncome.mutate(a)}
           discarding={dismissRecurringIncome.isPending}
         />
       )}
@@ -555,17 +342,17 @@ const saveView = useMutation({
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input
-            type="search" aria-label="Search transactions" value={search}
+            type="search" aria-label="Search transactions" value={f.search}
             placeholder={ai === 'ready' ? 'Search: zomato txns > 500, then Enter for "last month" and more' : 'Search: zomato, >500, 450…'}
             title="Looks in the description, notes, category and account. Amounts work too: 450, >500, over 1k, <200 or 500-1000. -salary leaves those out, zomato|swiggy finds either."
-            onChange={(e) => { setSearch(e.target.value); aiSearch.reset(); setAiSearchDuration(null); }}
+            onChange={(e) => { f.setSearch(e.target.value); aiSearch.reset(); setAiSearchDuration(null); }}
             onKeyDown={(e) => { if (e.key === 'Enter' && ai === 'ready') runAiSearch(); }}
             className={ai === 'ready' ? 'h-10 pr-28 pl-9' : 'h-10 pl-9'}
           />
           {ai === 'ready' && (
             <Button
               variant="ghost" size="sm" className="absolute top-1 right-1 text-primary hover:text-primary"
-              disabled={aiSearch.isPending || !search.trim()} onClick={runAiSearch}
+              disabled={aiSearch.isPending || !f.search.trim()} onClick={runAiSearch}
               title={'Turns a sentence like "food over 500 since June" into filters, on this computer. Enter does the same.'}
             >
               <Sparkles className="size-3.5" /> {aiSearch.isPending ? 'Thinking…' : 'Ask AI'}
@@ -583,36 +370,32 @@ const saveView = useMutation({
         )}
         <div className="flex flex-wrap items-center gap-2">
           <WhenFilter
-            when={when}
-            onPeriod={(p) => (p ? showPeriod(p) : showAllTime())}
-            onDates={(from, to) => {
-              setDates({ from, to });
-              // Without days it's this month again, rather than everything.
-              setYear(from || to ? '' : CURRENT_YEAR); setMonth(from || to ? '' : CURRENT_MONTH);
-            }}
+            when={f.when}
+            onPeriod={(p) => (p ? f.showPeriod(p) : f.showAllTime())}
+            onDates={f.showDates}
           />
           <MultiSelectFilter
             label="Category"
             options={categories.data?.map((c) => ({ value: c.name, label: c.name })) ?? []}
-            selected={category}
-            onSelectedChange={setCategory}
-            exclude={categoryExclude}
-            onExcludeChange={setCategoryExclude}
+            selected={f.category}
+            onSelectedChange={f.setCategory}
+            exclude={f.categoryExclude}
+            onExcludeChange={f.setCategoryExclude}
           />
           <MultiSelectFilter
             label="Bank account"
             options={accounts.data?.map((a) => ({ value: a.name, label: a.name })) ?? []}
-            selected={account}
-            onSelectedChange={setAccount}
-            exclude={accountExclude}
-            onExcludeChange={setAccountExclude}
+            selected={f.account}
+            onSelectedChange={f.setAccount}
+            exclude={f.accountExclude}
+            onExcludeChange={f.setAccountExclude}
           />
-          <Select value={type || ANY} onValueChange={(v) => setType(v === ANY ? '' : v)}>
+          <Select value={f.type || ANY} onValueChange={(v) => f.setType(v === ANY ? '' : v)}>
             <SelectTrigger
               size="sm" aria-label="Type"
-              className={type ? 'gap-1.5 bg-accent font-medium text-accent-foreground dark:bg-accent' : 'gap-1.5 font-medium'}
+              className={f.type ? 'gap-1.5 bg-accent font-medium text-accent-foreground dark:bg-accent' : 'gap-1.5 font-medium'}
             >
-              <SelectValue>{type || 'Type'}</SelectValue>
+              <SelectValue>{f.type || 'Type'}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={ANY}>Income and expenses</SelectItem>
@@ -620,32 +403,28 @@ const saveView = useMutation({
               <SelectItem value="Expense">Expense</SelectItem>
             </SelectContent>
           </Select>
-          <AmountFilter amount={amount} onChange={setAmount} />
+          <AmountFilter amount={f.amount} onChange={f.setAmount} />
           <Button
-            variant="outline" size="sm" aria-pressed={notSynced}
+            variant="outline" size="sm" aria-pressed={f.notSynced}
             title="Transactions not in the Google Sheet as they are here: waiting to be sent, failed, or in conflict"
-            className={notSynced ? 'bg-accent font-medium text-accent-foreground dark:bg-accent' : 'font-medium'}
-            onClick={() => {
-              // Whenever they were made: opens on all time, narrow it from there.
-              if (!notSynced) showAllTime();
-              setNotSynced(!notSynced);
-            }}
+            className={f.notSynced ? 'bg-accent font-medium text-accent-foreground dark:bg-accent' : 'font-medium'}
+            onClick={f.toggleNotSynced}
           >
             <CloudOff className="size-3.5" /> Not synced
           </Button>
-          {changed && (
+          {f.changed && (
             <Button variant="ghost" size="sm" onClick={resetFilters}>
               <X className="size-4" /> Reset
             </Button>
           )}
-          {!readOnly && narrowed && <SaveViewPopover onSave={saveCurrentView} />}
+          {!readOnly && f.narrowed && <SaveViewPopover onSave={saveCurrentView} />}
         </div>
       </div>
 
       {savedViews.length > 0 && (
         <SavedViewsBar
           views={savedViews} compareIds={compareIds} onToggleCompare={toggleCompare}
-          onApply={applyView} onDelete={readOnly ? undefined : deleteView}
+          onApply={f.applyView} onDelete={readOnly ? undefined : deleteView}
         />
       )}
 
@@ -679,68 +458,10 @@ const saveView = useMutation({
       )}
 
       {!readOnly && showAddForm && (
-        <Card className="mb-4 gap-0 py-0">
-          {ai === 'off' && (
-            <p className="border-b px-6 py-2.5 text-xs text-muted-foreground">Typing it in a sentence (Quick add): {AI_OFF_NOTE}</p>
-          )}
-          {ai === 'ready' && (
-            <div className="flex flex-wrap items-center gap-2 border-b px-6 py-3">
-              <div className="relative min-w-0 flex-1 basis-64">
-                <Sparkles className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-primary" aria-hidden />
-                <Input
-                  autoFocus aria-label="Quick add" placeholder="Type it in a sentence: Zomato 250 today" value={quickAddText}
-                  onChange={(e) => setQuickAddText(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') runQuickAdd(); }}
-                  className="pl-9"
-                />
-              </div>
-              <Button variant="outline" disabled={quickAdd.isPending || !quickAddText.trim()} onClick={runQuickAdd}>
-                {quickAdd.isPending ? 'Filling in…' : 'Fill in'}
-              </Button>
-              {newRows.some((r) => r.categoryThinking) && <ModelBadge task="query_parse" />}
-              {quickAdd.isError && <span className="w-full text-sm text-destructive">{(quickAdd.error as Error).message}</span>}
-              {!quickAdd.isPending && quickAddDuration !== null && (
-                <span className="w-full text-xs text-muted-foreground">{newRows.some((r) => r.categoryThinking)
-                    ? 'Filled in below. These words are new, so AI is choosing the category. Pick one yourself if you like.'
-                    : 'Filled in below. Check it, then save.'}</span>
-              )}
-            </div>
-          )}
-          {(frequent.data ?? []).length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 border-b px-6 py-2.5" role="group" aria-label="Favourites">
-              <span className="mr-1 text-xs text-muted-foreground">Often:</span>
-              {frequent.data!.map((f) => (
-                <button
-                  key={`${f.description}|${f.transaction_type}|${f.category}|${f.account}`} type="button" onClick={() => addFavourite(f)}
-                  title={`${f.category}, ${f.account}: entered ${f.times} times lately. Fills a row dated today.`}
-                  className="rounded-full border px-2.5 py-0.5 text-xs hover:bg-accent"
-                >
-                  {f.description} <span className="text-muted-foreground tabular-nums">{fmtMoneyExact(f.amount)}</span>
-                </button>
-              ))}
-            </div>
-          )}
-          <NewRowsTable
-            rows={newRows} categories={categories.data ?? []} defaultAccountName={defaultAccountName}
-            onChange={updateRow} onDescriptionChange={onDescriptionChange}
-            onAcceptSuggestion={acceptSuggestion} onRemove={removeRow}
-          />
-          <div className="flex flex-wrap items-center gap-2 border-t px-6 py-3">
-            <Button variant="outline" size="sm" onClick={addRow}>
-              <Plus className="size-4" /> Add row
-            </Button>
-            <Button size="sm" disabled={validRows.length === 0 || bulkCreateTxn.isPending} onClick={() => bulkCreateTxn.mutate()}>
-              {bulkCreateTxn.isPending
-                ? 'Saving…'
-                : `Save ${validRows.length} Transaction${validRows.length === 1 ? '' : 's'}`}
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => { setShowAddForm(false); setNewRows([emptyRow()]); setQuickAddText(''); setQuickAddDuration(null); }}>Cancel</Button>
-            <span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
-              Autocomplete <ModelBadge task="autocomplete" />
-            </span>
-            {bulkCreateTxn.isError && <span className="text-sm text-destructive">{(bulkCreateTxn.error as Error).message}</span>}
-          </div>
-        </Card>
+        <AddTransactionsCard
+          rows={newRows} categories={categories.data ?? []} defaultAccountName={defaultAccountName}
+          ai={ai} onClose={() => setShowAddForm(false)}
+        />
       )}
 
       <Card className="py-0">
@@ -781,8 +502,8 @@ const saveView = useMutation({
             {!pagedRows.length ? (
               <TableRow><TableCell colSpan={readOnly ? 6 : 9}>
                 <div className="flex flex-col items-center gap-3 py-8 text-sm text-muted-foreground">
-                  {transactions.isPending ? 'Loading…' : describeWhen(when) === 'All time' ? 'No transactions match these filters.' : `Nothing found in this time: ${describeWhen(when)}.`}
-                  {!transactions.isPending && describeWhen(when) !== 'All time' && <Button variant="outline" size="sm" onClick={showAllTime}>Look in all time</Button>}
+                  {transactions.isPending ? 'Loading…' : describeWhen(f.when) === 'All time' ? 'No transactions match these filters.' : `Nothing found in this time: ${describeWhen(f.when)}.`}
+                  {!transactions.isPending && describeWhen(f.when) !== 'All time' && <Button variant="outline" size="sm" onClick={f.showAllTime}>Look in all time</Button>}
                 </div>
               </TableCell></TableRow>
             ) : pagedRows.map((t) => (
