@@ -3,29 +3,68 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import { fmtMs as ms } from '../lib/duration';
 import type { TimingRow } from '../lib/types';
+import { matches, nextSort, sortRows, type Sort } from '../lib/tableSort';
+import { ArrowDown, ArrowUp, ArrowUpDown, Search } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 
 const SHOWN = 8;
 
+type Col = 'key' | 'count' | 'typical_ms' | 'slow_ms' | 'max_ms' | 'errors';
+const COLS: { key: Col; label: string; title?: string }[] = [
+  { key: 'count', label: 'Times' },
+  { key: 'typical_ms', label: 'Typical', title: 'Half took this long or less' },
+  { key: 'slow_ms', label: 'Slowest 5%', title: '95 in 100 took this long or less' },
+  { key: 'max_ms', label: 'Slowest' },
+  { key: 'errors', label: 'Failed' },
+];
+
+function SortHeader({ col, label, title, sort, onSort, right }: {
+  col: Col; label: string; title?: string; sort: Sort<Col> | null; onSort: (c: Col) => void; right?: boolean;
+}) {
+  const on = sort?.key === col;
+  const Icon = !on ? ArrowUpDown : sort.dir === 'asc' ? ArrowUp : ArrowDown;
+  return (
+    <th className={cn('py-1 pr-3 font-medium last:pr-0', right && 'text-right')}
+      aria-sort={on ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+      <button type="button" title={title} onClick={() => onSort(col)}
+        className={cn('inline-flex items-center gap-1 rounded hover:text-foreground', on && 'text-foreground')}>
+        {label}<Icon className={cn('size-3', !on && 'opacity-40')} aria-hidden="true" />
+      </button>
+    </th>
+  );
+}
+
 function Section({ title, what, rows }: { title: string; what: string; rows: TimingRow[] }) {
   const [all, setAll] = useState(false);
+  const [search, setSearch] = useState('');
+  const [sort, setSort] = useState<Sort<Col> | null>(null);
   if (!rows.length) return <p className="text-sm text-muted-foreground">{title}: nothing yet.</p>;
-  const shown = all ? rows : rows.slice(0, SHOWN);
+  const found = sortRows(
+    rows.filter((r) => matches(`${r.key} ${r.last_error?.what ?? ''}`, search)), sort,
+    (r, key) => (key === 'key' ? r.key : r[key]),
+  );
+  const shown = all || search ? found : found.slice(0, SHOWN);
+  const onSort = (c: Col) => setSort(nextSort(sort, c, c !== 'key'));
   return (
     <div>
-      <h3 className="mb-1 text-sm font-semibold">{title}</h3>
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">{title}</h3>
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search"
+            aria-label={`Search ${title}`} className="h-8 w-48 pl-7 text-sm" />
+        </div>
+      </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="text-left text-xs text-muted-foreground">
             <tr>
-              <th className="py-1 pr-3 font-medium">{what}</th>
-              <th className="py-1 pr-3 text-right font-medium">Times</th>
-              <th className="py-1 pr-3 text-right font-medium" title="Half took this long or less">Typical</th>
-              <th className="py-1 pr-3 text-right font-medium" title="95 in 100 took this long or less">Slowest 5%</th>
-              <th className="py-1 pr-3 text-right font-medium">Slowest</th>
-              <th className="py-1 text-right font-medium">Failed</th>
+              <SortHeader col="key" label={what} sort={sort} onSort={onSort} />
+              {COLS.map((c) => <SortHeader key={c.key} col={c.key} label={c.label} title={c.title} sort={sort} onSort={onSort} right />)}
             </tr>
           </thead>
           <tbody>
@@ -51,10 +90,11 @@ function Section({ title, what, rows }: { title: string; what: string; rows: Tim
             ))}
           </tbody>
         </table>
+        {found.length === 0 && <p className="py-2 text-sm text-muted-foreground">Nothing matches “{search}”.</p>}
       </div>
-      {rows.length > SHOWN && (
+      {!search && found.length > SHOWN && (
         <Button size="sm" variant="ghost" className="mt-1" onClick={() => setAll(!all)}>
-          {all ? 'Show fewer' : `Show all ${rows.length}`}
+          {all ? 'Show fewer' : `Show all ${found.length}`}
         </Button>
       )}
     </div>

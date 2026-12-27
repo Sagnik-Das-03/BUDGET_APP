@@ -110,7 +110,7 @@ export function GoogleWaysInfo() {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button type="button" aria-label="Which way to choose" className="inline-flex align-middle text-muted-foreground hover:text-foreground">
+        <button type="button" aria-label="Which way to choose" className="ml-0.5 inline-flex align-[-2px] text-muted-foreground hover:text-foreground">
           <Info className="size-3.5" />
         </button>
       </PopoverTrigger>

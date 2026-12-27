@@ -4,7 +4,9 @@ import { SpeedCard } from '../components/SpeedCard';
 import { GoogleClientCard, GoogleWaysInfo } from '../components/GoogleSignIn';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Check, Folder, FolderTree, List, Loader2, Pencil, Trash2, User, X } from 'lucide-react';
+import { Check, Folder, FolderTree, Gauge, HardDrive, KeyRound, List, Loader2, Lock, Pencil, Sparkles, Trash2, User, Users, X, type LucideIcon } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { cn } from '@/lib/utils';
 import { api } from '../lib/api';
 import { useCapabilities } from '../lib/useCapabilities';
 import { useConfirmDialog } from '../lib/useConfirmDialog';
@@ -27,8 +29,22 @@ function fmtBytes(n: number): string {
 // visit, rather than re-prompting per action. admin has no Settings link of
 // its own (it's not a financial profile), so its own password control lives
 // here instead.
+type AdminTab = 'accounts' | 'google' | 'backups' | 'ai' | 'speed' | 'security';
+
 export function Admin() {
   const { readOnly, has } = useCapabilities();
+  const [params, setParams] = useSearchParams();
+  const tabs: { id: AdminTab; label: string; icon: LucideIcon }[] = [
+    { id: 'accounts', label: 'Accounts', icon: Users },
+    ...(has('google_signin') ? [{ id: 'google' as const, label: 'Google sign-in', icon: KeyRound }] : []),
+    { id: 'backups', label: 'Backups', icon: HardDrive },
+    ...(has('ai') ? [{ id: 'ai' as const, label: 'AI models', icon: Sparkles }] : []),
+    { id: 'speed', label: 'Speed and errors', icon: Gauge },
+    { id: 'security', label: 'Admin password', icon: Lock },
+  ];
+  const asked = params.get('tab') as AdminTab | null;
+  const tab: AdminTab = readOnly ? 'accounts' : tabs.find((t) => t.id === asked)?.id ?? 'accounts';
+  const setTab = (id: AdminTab) => setParams(id === 'accounts' ? {} : { tab: id }, { replace: true });
   const queryClient = useQueryClient();
   const { confirm, dialog } = useConfirmDialog();
   const stats = useQuery({ queryKey: ['userStats'], queryFn: () => api.getUserStats() });
@@ -164,6 +180,24 @@ export function Admin() {
           : 'Manage user profiles - each one is a fully separate database, with its own (optional) Google Sheet.'}
       </p>
 
+      <div className="lg:grid lg:grid-cols-[12rem_minmax(0,1fr)] lg:items-start lg:gap-8">
+        {!readOnly && (
+          <nav aria-label="Admin sections" className="-mx-1 mb-5 flex gap-1 overflow-x-auto px-1 pb-1 lg:sticky lg:top-4 lg:mx-0 lg:mb-0 lg:flex-col lg:overflow-visible lg:px-0">
+            {tabs.map((t) => (
+              <button
+                key={t.id} type="button" onClick={() => setTab(t.id)} aria-current={tab === t.id ? 'page' : undefined}
+                className={cn(
+                  'flex shrink-0 items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm transition-colors',
+                  tab === t.id ? 'bg-accent font-medium text-accent-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+                )}
+              >
+                <t.icon className="size-4" aria-hidden="true" />{t.label}
+              </button>
+            ))}
+          </nav>
+        )}
+        <div className="min-w-0">
+      {tab === 'accounts' && <>
       {stats.data && (
         <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Card className="p-4">
@@ -185,10 +219,6 @@ export function Admin() {
         </div>
       )}
 
-      {!readOnly && <div className="mb-6"><BackupCard /></div>}
-      {!readOnly && has('ai') && <div className="mb-6"><AiModelsCard /></div>}
-      {!readOnly && <div className="mb-6"><SpeedCard /></div>}
-      {!readOnly && has('google_signin') && <div className="mb-6"><GoogleClientCard /></div>}
 
       {(tenantsByAccount.size > 0 || standaloneTenants.length > 0) && (
         <Card className="mb-6 p-4">
@@ -307,7 +337,7 @@ export function Admin() {
         </Card>
       )}
 
-      {!readOnly && <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[1fr_320px]">
+      {!readOnly && <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[1fr_320px]">
         <div>
           <Card className="p-4">
             <h2 className="mb-1 text-sm font-semibold">Trash</h2>
@@ -379,7 +409,7 @@ export function Admin() {
               />
               {has('google_signin') && (
                 <fieldset className="flex flex-col gap-1.5 text-sm">
-                  <legend className="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground">How its profiles reach Google Sheets (chosen once) <GoogleWaysInfo /></legend>
+                  <legend className="mb-1 text-xs text-muted-foreground">How its profiles reach Google Sheets (chosen once) <GoogleWaysInfo /></legend>
                   <label className="flex items-center gap-2">
                     <input type="radio" name="new-account-google" checked={newAccountGoogle === 'key'} onChange={() => setNewAccountGoogle('key')} />
                     Service account key: set on its Account settings
@@ -400,6 +430,15 @@ export function Admin() {
             </div>
           </Card>
 
+        </div>
+      </div>}
+
+      </>}
+      {tab === 'google' && <GoogleClientCard />}
+      {tab === 'backups' && <BackupCard />}
+      {tab === 'ai' && <AiModelsCard />}
+      {tab === 'speed' && <SpeedCard />}
+      {tab === 'security' && <div className="max-w-md">
           <Card className="p-4">
             <h2 className="mb-1 text-sm font-semibold">Admin password</h2>
             <p className="mb-3 text-xs text-muted-foreground">
@@ -434,8 +473,9 @@ export function Admin() {
               {changeAdminPw.isError && <p className="text-xs text-destructive">{(changeAdminPw.error as Error).message}</p>}
             </div>
           </Card>
-        </div>
       </div>}
+        </div>
+      </div>
 
       {dialog}
     </>
