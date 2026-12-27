@@ -76,15 +76,20 @@ def test_the_account_page_is_told_which_way(google):
     assert here.call("GET", "/api/account/me")[1]["google"] == "signin"
 
 
-def test_the_sign_in_client_is_checked_and_kept_encrypted(google):
+def test_the_sign_in_client_is_checked_and_kept_encrypted(google, monkeypatch):
     here = Device(HERE)
+    # Like Backups: admin, on this computer; no second password to type.
+    monkeypatch.setattr(api, "is_admin_profile_active", lambda: False)
+    assert here.call("POST", "/api/google/client", {"text": CLIENT})[0] == 403
+    monkeypatch.setattr(api, "is_admin_profile_active", lambda: True)
+    assert Device(PHONE).call("POST", "/api/google/client", {"text": CLIENT})[0] in (401, 403)  # another device
     status, body = here.call("POST", "/api/google/client", {"text": json.dumps({"web": {"client_id": "x"}})})
     assert status == 400 and "Desktop app" in body["detail"]
     assert here.call("POST", "/api/google/client", {"text": CLIENT}) == (200, {"configured": True, "client": "123-abc.apps…"})
     stored = (credentials_crypto.CREDENTIALS_DIR / "google_client.enc").read_bytes()
     assert b"s3cret-value" not in stored
     assert google_signin.read_client()["client_secret"] == "s3cret-value"
-    assert here.call("DELETE", "/api/google/client", {})[1]["configured"] is False
+    assert here.call("DELETE", "/api/google/client")[1]["configured"] is False
 
 
 def test_signing_in_needs_the_client_this_computer_and_a_sign_in_account(google):

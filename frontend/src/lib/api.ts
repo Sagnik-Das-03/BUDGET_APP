@@ -349,10 +349,9 @@ export const api = {
     }),
   // ---------- Google sign-in (app/api/google_signin.py) ----------
   googleClient: () => request<{ configured: boolean; client: string | null }>('/api/google/client'),
-  setGoogleClient: (text: string, adminPassword?: string) => request<{ configured: boolean; client: string | null }>(
-    '/api/google/client', { method: 'POST', body: JSON.stringify({ text, admin_password: adminPassword || null }) }),
-  clearGoogleClient: (adminPassword?: string) => request<{ configured: boolean; client: string | null }>(
-    '/api/google/client', { method: 'DELETE', body: JSON.stringify({ admin_password: adminPassword || null }) }),
+  setGoogleClient: (text: string) => request<{ configured: boolean; client: string | null }>(
+    '/api/google/client', { method: 'POST', body: JSON.stringify({ text }) }),
+  clearGoogleClient: () => request<{ configured: boolean; client: string | null }>('/api/google/client', { method: 'DELETE' }),
   googleMe: () => request<GoogleSignIn>('/api/google/me'),
   googleStart: () => request<{ url: string }>('/api/google/start', { method: 'POST' }),
   googleMakeSheets: () => request<{ made: string[]; shared: string[] }>('/api/google/sheets', { method: 'POST' }),

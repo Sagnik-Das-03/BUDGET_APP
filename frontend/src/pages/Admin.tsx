@@ -188,7 +188,7 @@ export function Admin() {
       {!readOnly && <div className="mb-6"><BackupCard /></div>}
       {!readOnly && has('ai') && <div className="mb-6"><AiModelsCard /></div>}
       {!readOnly && <div className="mb-6"><SpeedCard /></div>}
-      {!readOnly && has('google_signin') && <div className="mb-6"><GoogleClientCard adminPassword={adminPassword} /></div>}
+      {!readOnly && has('google_signin') && <div className="mb-6"><GoogleClientCard /></div>}
 
       {(tenantsByAccount.size > 0 || standaloneTenants.length > 0) && (
         <Card className="mb-6 p-4">
