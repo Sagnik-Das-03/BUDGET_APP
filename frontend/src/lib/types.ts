@@ -323,6 +323,14 @@ export interface ChatMessage {
   created_at: string;
 }
 
+/** What another profile did with shared rules: words it lacked were added,
+ *  words it knew kept their meaning, a category it lacks was skipped. */
+export interface RulesTaken {
+  added: number;
+  kept: number;
+  skipped: { words: string; category: string }[];
+}
+
 export interface LlmStatus {
   available: boolean;
   reason: string | null;
