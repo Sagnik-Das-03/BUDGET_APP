@@ -8,13 +8,15 @@ client) on the Admin page; a sign-in account's owner signs in on Account
 settings, on this computer, and every profile gets a new Sheet in their Drive,
 filled from the app at the next sync. Each new Sheet is shared read-only with
 the account's view-only key (set on the same page), so phones keep reading
-with it. Step 3 is built too: the phone can sign in with Google itself and
+with it. The desktop part was tried for real on 2026-12-27 with a test Google
+account in a throwaway copy: sign-in, a new Sheet, and the first sync all
+worked. Step 3 is built too: the phone can sign in with Google itself and
 reads with it any profile the desktop sent no view-only key for (Settings >
 Google; it finds its Sheets in the list the desktop link sends, not through a
-Drive folder). Not built yet: step 2, step 4 (the queue sheet; phones still
-add through the desktop link), and "Use my own Google client" per person
-(admin's client is the one used). Not yet tried against real Google: open
-question 4 below is still to confirm with a test Google account.
+Drive folder). The phone part isn't tried on a real phone yet: open question 4
+below is still to confirm. Not built yet: step 2, step 4 (the queue sheet;
+phones still add through the desktop link), and "Use my own Google client" per
+person (admin's client is the one used).
 
 ## Why
 
