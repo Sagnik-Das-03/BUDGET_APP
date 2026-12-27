@@ -300,3 +300,21 @@ def test_signing_out_offline_still_forgets_it_here(google):
     # _revoke can't reach Google (here: never under tests): forgotten here all the same.
     assert here.call("POST", "/api/google/signout") == (200, {"profiles": ["Ravi"]})
     assert google_signin.signed_in_as("Ravi") is None
+
+
+def test_signing_out_keeps_google_access_another_account_still_uses(google, monkeypatch):
+    """Two app accounts on one Google account: Google would end both, so the
+    first to sign out only forgets it here."""
+    google_signin.save_client(CLIENT)
+    here = _signed_in_device()
+    _sign_in(here)
+    same = json.dumps({"type": "authorized_user", "client_id": "c", "client_secret": "s", "refresh_token": "refresh-2",
+                       "email": "ravi@example.com"})
+    keys.set_account_signin("Asha", same)
+    ended = []
+    monkeypatch.setattr(google_signin, "_revoke", ended.append)
+    assert here.call("POST", "/api/google/signout")[0] == 200
+    assert ended == [] and google_signin.signed_in_as("Ravi") is None
+    assert google_signin.signed_in_as("Asha") == "ravi@example.com"
+    google_signin.sign_out("Asha")  # the last one: ended at Google
+    assert ended == ["refresh-2"]
