@@ -1,7 +1,7 @@
 import { AiModelsCard } from '../components/AiModelsCard';
 import { BackupCard } from '../components/BackupCard';
 import { SpeedCard } from '../components/SpeedCard';
-import { GoogleClientCard, GoogleWaysInfo } from '../components/GoogleSignIn';
+import { GoogleClientCard, GoogleWaysInfo, WayTag } from '../components/GoogleSignIn';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Check, Folder, FolderTree, List, Loader2, Pencil, Trash2, User, X } from 'lucide-react';
@@ -379,14 +379,14 @@ export function Admin() {
               />
               {has('google_signin') && (
                 <fieldset className="flex flex-col gap-1.5 text-sm">
-                  <legend className="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground">How its profiles reach Google Sheets (chosen once) <GoogleWaysInfo /></legend>
+                  <legend className="mb-1 text-xs text-muted-foreground">How its profiles reach Google Sheets (chosen once) <GoogleWaysInfo /></legend>
                   <label className="flex items-center gap-2">
                     <input type="radio" name="new-account-google" checked={newAccountGoogle === 'key'} onChange={() => setNewAccountGoogle('key')} />
-                    Service account key: set on its Account settings
+                    <span>Service account key: set on its Account settings <WayTag way="key" /></span>
                   </label>
                   <label className="flex items-center gap-2">
                     <input type="radio" name="new-account-google" checked={newAccountGoogle === 'signin'} onChange={() => setNewAccountGoogle('signin')} />
-                    Sign in with Google: its owner signs in, Sheets made for them
+                    <span>Sign in with Google: its owner signs in, Sheets made for them <WayTag way="signin" /></span>
                   </label>
                 </fieldset>
               )}
