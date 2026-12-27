@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { answerFor, keyOf } from '../demo/install';
+import { answerFor, demoServer, keyOf } from '../demo/install';
+import type { Transaction } from '../lib/types';
 import cases from './demoKeys.json';
 
 const at = (path: string) => new URL(path, 'https://example.org');
@@ -16,6 +17,14 @@ describe('the demo', () => {
     answers: {
       'GET /api/dashboard/summary?range=this_month': { status: 200, body: { month: 'December' } },
       'GET /api/dashboard/summary?range=all_time': { status: 200, body: { month: 'all' } },
+      'GET /api/accounts': { status: 200, body: [{ name: 'Savings' }, { name: 'Main bank', is_default: true }] },
+      'GET /api/transactions': {
+        status: 200,
+        body: [
+          { transaction_id: 'TXN-2026-000001', date: '2026-12-20', description: 'Rent', amount: 22000, category: 'Rent', account: 'Main bank', transaction_type: 'Expense' },
+          { transaction_id: 'TXN-2026-000002', date: '2026-11-03', description: 'Salary', amount: 90000, category: 'Salary', account: 'Main bank', transaction_type: 'Income' },
+        ],
+      },
     },
   };
 
@@ -25,11 +34,30 @@ describe('the demo', () => {
     expect(answerFor(rec, 'GET', at('/api/budgets')).status).toBe(404);
   });
 
-  it('refuses every change, saying it is a demo', () => {
+  it('refuses every other change, saying it is a demo', () => {
     for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
       const { status, body } = answerFor(rec, method, at('/api/dashboard/summary?range=this_month'));
       expect(status).toBe(403);
       expect((body as { detail: string }).detail).toMatch(/demo/);
     }
+  });
+
+  it('keeps added transactions in the page, in the list they belong to, until deleted', () => {
+    const server = demoServer(rec, () => new Date('2026-12-27T10:00:00Z'));
+    const list = (q: string) => server('GET', at(`/api/transactions?${q}`), null).body as Transaction[];
+    const [tea] = server('POST', at('/api/transactions/bulk'), {
+      transactions: [{ date: '2026-12-24', description: 'Tea stall', amount: 40, transaction_type: 'Expense', category: 'Food', account: null }],
+    }).body as Transaction[];
+    expect(tea.account).toBe('Main bank');  // no account picked: the default one
+    expect(tea.period_key).toBe('2026-12');
+    expect(list('year=2026&month=12').map((t) => t.description)).toEqual(['Tea stall', 'Rent']);  // newest first
+    expect(list('year=2026&month=12&search=tea')).toHaveLength(1);
+    expect(list('year=2026&month=11').map((t) => t.description)).toEqual(['Salary']);  // any month, not only the recorded one
+    expect(list('type=Income').map((t) => t.description)).toEqual(['Salary']);
+    expect(list('year=2026&month=12&category=Food&category_exclude=true').some((t) => t.description === 'Tea stall')).toBe(false);
+    expect(server('DELETE', at(`/api/transactions/${tea.transaction_id}`), null).status).toBe(200);
+    expect(list('year=2026&month=12').map((t) => t.description)).toEqual(['Rent']);
+    // A recorded row can't be deleted.
+    expect(server('DELETE', at('/api/transactions/TXN-2026-000001'), null).status).toBe(403);
   });
 });

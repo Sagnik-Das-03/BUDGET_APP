@@ -102,6 +102,9 @@ def record(out: Path, server_python: Path) -> int:
                     page.get_by_role("radio", name=name, exact=True).first.click()
                     page.wait_for_load_state("networkidle")
                     page.wait_for_timeout(800)
+            # Every transaction once: the demo filters them itself, so any search or month works.
+            page.evaluate("fetch('/api/transactions').then((r) => r.json())")
+            page.wait_for_load_state("networkidle")
             browser.close()
 
     text = json.dumps({"recorded_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "answers": answers},
