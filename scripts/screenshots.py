@@ -65,7 +65,7 @@ PAGES = {
     "admin": ("/admin", ADMIN, "Admin.tsx"),
 }
 FULL_PAGE = {"account", "admin"}  # their lower cards matter too
-LEFT_OUT = ("GOOGLE", "SHEET", "SPREADSHEET", "BUDGET_TRACKER_HOME", "APP_PORT", "AUTH_")
+LEFT_OUT = ("GOOGLE", "SHEET", "SPREADSHEET", "BUDGET_TRACKER_HOME", "APP_PORT", "AUTH_", "FEATURES_")
 
 
 class Refused(RuntimeError):
@@ -322,14 +322,16 @@ DESKTOP = {"width": 1400, "height": 900}
 
 
 @contextmanager
-def throwaway(server_python: Path, app: Path = ROOT):
+def throwaway(server_python: Path, app: Path = ROOT, platform: str | None = None):
     """A copy of the app with its own new temp folder, its own port, no Google
     settings and made-up data in the demo account only; gone afterwards.
-    Gives its Api and the two passwords, made now and never stored."""
+    Gives its Api and the two passwords, made now and never stored.
+    `platform`: which column of features.yaml it follows (the desktop's if None)."""
     home = Path(tempfile.mkdtemp(prefix="budget-screenshots-"))
     check_home(home)
     check_port(PORT)
-    server = subprocess.Popen([str(server_python), "-m", "app"], cwd=app / "backend", env=clean_env(home, PORT),
+    env = clean_env(home, PORT) | ({"FEATURES_PLATFORM": platform} if platform else {})
+    server = subprocess.Popen([str(server_python), "-m", "app"], cwd=app / "backend", env=env,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         api = Api(PORT)

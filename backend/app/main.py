@@ -20,7 +20,7 @@ from app.security.auth import is_admin_profile_active, require_admin_profile, re
 from app.core import shutdown, timings, updater
 from app.core.config import HOME_ID, settings
 from app.core import db
-from app.core.features import FEATURES, app_routes, check_routes, disabled_feature_for
+from app.core.features import DEMO_EDIT, FEATURES, app_routes, check_routes, disabled_feature_for
 from app.core.db import init_db, session_scope
 from app.llm.router import llm_router
 from app.repositories.accounts import AccountRepository
@@ -145,8 +145,11 @@ def capabilities(request: Request):
     """What the login screen may know before anyone has logged in. can_close:
     "Sync and close" works here (this computer, and a server that can stop)."""
     here = one_login.trusted(request.client.host if request.client else None)
-    return {"read_only": settings.read_only_mode, "features": FEATURES,
-            "can_close": not settings.read_only_mode and here and shutdown.available()}
+    out = {"read_only": settings.read_only_mode, "features": FEATURES,
+           "can_close": not settings.read_only_mode and here and shutdown.available()}
+    if settings.features_platform == "demo":  # what the website's demo can change (frontend/src/demo/install.ts)
+        out["demo_edit"] = DEMO_EDIT
+    return out
 
 
 _auth = [Depends(require_auth)]

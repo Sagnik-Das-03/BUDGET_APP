@@ -11,18 +11,22 @@ from app.core.config import settings
 logger = logging.getLogger("budget_tracker.features")
 
 _PLATFORMS = ("desktop", "android")
-_KEYS = {*_PLATFORMS, "routes", "needs_writing"}
+DEMO = "demo"  # the website's demo: false, true (to look at) or edit (frontend/src/demo/install.ts)
+_KEYS = {*_PLATFORMS, DEMO, "routes", "needs_writing"}
 
 
 class Feature(NamedTuple):
     on: bool
     routes: tuple[str, ...]
+    edit: bool = False  # the demo only: its changes work in the page
 
 
 def parse(text: str, platform: str, read_only: bool) -> dict[str, Feature]:
     """Strict on purpose: a typo in the file should stop the start with a
-    sentence saying where, not quietly leave a feature on. Both platforms are
-    checked on either, so a phone-only mistake shows up on the desktop."""
+    sentence saying where, not quietly leave a feature on. Every platform is
+    checked on each, so a phone-only mistake shows up on the desktop."""
+    if platform not in (*_PLATFORMS, DEMO):
+        raise ValueError(f"features.yaml: no platform called {platform!r}")
     data = yaml.safe_load(text)
     if not isinstance(data, dict):
         raise ValueError("features.yaml: no features in it")
@@ -35,16 +39,18 @@ def parse(text: str, platform: str, read_only: bool) -> dict[str, Feature]:
         for p in _PLATFORMS:
             if not isinstance(row.get(p), bool):
                 raise ValueError(f"features.yaml: {name} needs '{p}: true' or '{p}: false'")
+        if row.get(DEMO) not in (True, False, "edit"):
+            raise ValueError(f"features.yaml: {name} needs '{DEMO}: true', '{DEMO}: false' or '{DEMO}: edit'")
         needs_writing, routes = row.get("needs_writing", False), row.get("routes", [])
         if not isinstance(needs_writing, bool):
             raise ValueError(f"features.yaml: {name} needs 'needs_writing: true' or 'false'")
         if not isinstance(routes, list) or not all(isinstance(r, str) and r.startswith("/") for r in routes):
             raise ValueError(f"features.yaml: {name} needs routes as a list, like [/api/something]")
-        on = row[platform]
+        on = row[platform] is not False
         if on and read_only and needs_writing:
             logger.warning("features.yaml: %s needs editing, which this read-only host can't do - left off", name)
             on = False
-        out[name] = Feature(on, tuple(r.rstrip("/") for r in routes))
+        out[name] = Feature(on, tuple(r.rstrip("/") for r in routes), platform == DEMO and row[DEMO] == "edit")
     return out
 
 
@@ -94,6 +100,8 @@ def disabled_feature_for(path: str, features: Optional[dict[str, Feature]] = Non
 # pkgutil, not open(): inside the Android app this package isn't a folder.
 _LOADED = parse(
     (pkgutil.get_data("app.core", "features.yaml") or b"").decode("utf-8"),
-    "android" if settings.read_only_mode else "desktop", settings.read_only_mode,
+    settings.features_platform or ("android" if settings.read_only_mode else "desktop"), settings.read_only_mode,
 )
 FEATURES: dict[str, bool] = {name: feature.on for name, feature in _LOADED.items()}
+# What the website's demo can change in the page; empty everywhere else.
+DEMO_EDIT: list[str] = [name for name, feature in _LOADED.items() if feature.edit]

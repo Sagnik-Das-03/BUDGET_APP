@@ -83,7 +83,8 @@ def record(out: Path, server_python: Path) -> int:
             return  # a file or an empty answer: the pages don't read it
         answers[key_of("GET", response.url)] = {"status": response.status, "body": body}
 
-    with s.throwaway(server_python) as (api, password, _):
+    # The demo's column of backend/app/core/features.yaml: what it shows and what it can change.
+    with s.throwaway(server_python, platform="demo") as (api, password, _):
         set_the_scene(api)
         with sync_playwright() as p:
             browser = p.chromium.launch(channel="chrome", headless=True)

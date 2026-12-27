@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { answerFor, demoServer, keyOf } from '../demo/install';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { HANDLERS, answerFor, demoServer, keyOf } from '../demo/install';
 import type { Transaction } from '../lib/types';
 import cases from './demoKeys.json';
 
@@ -17,6 +19,7 @@ describe('the demo', () => {
     answers: {
       'GET /api/dashboard/summary?range=this_month': { status: 200, body: { month: 'December' } },
       'GET /api/dashboard/summary?range=all_time': { status: 200, body: { month: 'all' } },
+      'GET /api/capabilities': { status: 200, body: { demo_edit: ['transactions', 'trash'] } },
       'GET /api/accounts': { status: 200, body: [{ name: 'Savings' }, { name: 'Main bank', is_default: true }] },
       'GET /api/transactions': {
         status: 200,
@@ -77,5 +80,20 @@ describe('the demo', () => {
     expect(server('PUT', at(`/api/transactions/${rent}`), {}).status).toBe(404);
     // Anything else still says it's a demo.
     expect(server('POST', at(`/api/transactions/TXN-2026-000002/split`), { parts: [] }).status).toBe(403);
+  });
+
+  it('changes only what features.yaml marks demo: edit', () => {
+    const viewOnly = { ...rec, answers: { ...rec.answers, 'GET /api/capabilities': { status: 200, body: { demo_edit: ['transactions'] } } } };
+    const server = demoServer(viewOnly, () => new Date('2026-12-27T10:00:00Z'));
+    server('DELETE', at('/api/transactions/TXN-2026-000001'), null);
+    // The Trash isn't editable here: restoring is refused, as on any other change.
+    expect(server('POST', at('/api/transactions/TXN-2026-000001/restore'), null).status).toBe(403);
+  });
+
+  it('has handlers for every feature features.yaml marks demo: edit, and for no other', () => {
+    const yaml = readFileSync(resolve(__dirname, '../../../backend/app/core/features.yaml'), 'utf8');
+    const edit = [...yaml.matchAll(/^(\w+):\s*\{[^}]*\bdemo:\s*edit\b/gm)].map((m) => m[1]);
+    expect(edit.length).toBeGreaterThan(0);
+    expect(Object.keys(HANDLERS).sort()).toEqual(edit.sort());
   });
 });

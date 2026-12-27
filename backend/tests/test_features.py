@@ -19,6 +19,14 @@ def test_the_shipped_file_is_valid_for_both():
     assert phone["phone_queue"].on and not phone["phone_inbox"].on
 
 
+def test_the_demo_shows_and_changes_what_its_column_says():
+    demo = parse(TEXT, "demo", False)
+    assert demo["transactions"].on and demo["transactions"].edit and demo["trash"].edit
+    assert demo["recurring"].on and not demo["recurring"].edit  # to look at only
+    assert not any(demo[n].on for n in ("import", "ai", "admin", "phone_inbox", "account_settings"))
+    assert not any(f.edit for f in parse(TEXT, "desktop", False).values())  # edit means something in the demo only
+
+
 def test_a_read_only_host_never_gets_a_writing_feature():
     everything_on = TEXT.replace("android: false", "android: true")
     phone = parse(everything_on, "android", True)
@@ -28,15 +36,22 @@ def test_a_read_only_host_never_gets_a_writing_feature():
 @pytest.mark.parametrize("broken", [
     "", "just text", "a: true",
     "a: { desktop: true }",
+    "a: { desktop: true, android: true }",  # no demo
     "a: { desktop: true, android: yse }",
-    "a: { desktop: true, android: true, route: [/api/a] }",
-    "a: { desktop: true, android: true, routes: /api/a }",
-    "a: { desktop: true, android: true, routes: [api/a] }",
-    "a: { desktop: true, android: true, needs_writing: maybe }",
+    "a: { desktop: true, android: true, demo: false, route: [/api/a] }",
+    "a: { desktop: true, android: true, demo: false, routes: /api/a }",
+    "a: { desktop: true, android: true, demo: false, routes: [api/a] }",
+    "a: { desktop: true, android: true, demo: false, needs_writing: maybe }",
+    "a: { desktop: true, android: true, demo: maybe }",
 ])
 def test_a_typo_is_reported(broken):
     with pytest.raises(ValueError, match="features.yaml"):
         parse(broken, "desktop", False)
+
+
+def test_an_unknown_platform_is_reported():
+    with pytest.raises(ValueError, match="no platform"):
+        parse(TEXT, "ios", False)
 
 
 @pytest.mark.parametrize("typo", [

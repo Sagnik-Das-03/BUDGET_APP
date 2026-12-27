@@ -11,7 +11,7 @@
  * Dashboard's figures stay as recorded. Any other change says this is a demo.
  */
 import { setNumbersShown } from '../lib/numbers';
-import type { Transaction, TrashedTransaction } from '../lib/types';
+import type { Feature, Transaction, TrashedTransaction } from '../lib/types';
 
 interface Recording {
   recorded_at: string;
@@ -62,75 +62,112 @@ export function matches(t: Transaction, q: URLSearchParams): boolean {
   return words.every((w) => text.includes(w));
 }
 
-/** The demo's answers, with this page's own changes to the transactions on top:
- *  added, edited, deleted to the Trash, brought back or deleted for good. */
-export function demoServer(rec: Recording, today: () => Date) {
-  const accounts = (rec.answers['GET /api/accounts']?.body ?? []) as { name: string; is_default?: boolean }[];
-  const primary = accounts.find((a) => a.is_default)?.name ?? accounts[0]?.name ?? 'Primary';
-  const recorded = rec.answers['GET /api/transactions']?.body as Transaction[] | undefined;
-  const rows = new Map((recorded ?? []).map((t) => [t.transaction_id, t]));
-  const trash = new Map<string, TrashedTransaction>();
-  let next = 1;
+/** What a handler can use: the page's own copy of the transactions, kept until it's reloaded. */
+export interface DemoState {
+  rows: Map<string, Transaction>;
+  trash: Map<string, TrashedTransaction>;
+  primary: string;
+  today: () => Date;
+  nextId: () => string;
+}
 
-  /** A row as the server would save it: from what the form sent, over what it was. */
-  function put(row: Record<string, unknown>, before?: Transaction): Transaction {
-    const now = today().toISOString();
-    const date = String(row.date ?? before?.date);
-    const t: Transaction = {
-      ...(before ?? { transaction_id: `TXN-DEMO-${String(next++).padStart(6, '0')}`, source: 'app', created_at: now, notes: null }),
-      date, description: String(row.description ?? before?.description ?? ''),
-      amount: Number(row.amount ?? before?.amount), category: String(row.category ?? before?.category ?? ''),
-      transaction_type: (row.transaction_type ?? before?.transaction_type) === 'Income' ? 'Income' : 'Expense',
-      account: String(row.account || primary), period_key: date.slice(0, 7), sync_status: 'pending', updated_at: now,
-    } as Transaction;
-    rows.set(t.transaction_id, t);
-    return t;
-  }
-  function remove(id: string) {
-    const t = rows.get(id);
-    if (!t) return false;
-    rows.delete(id);
-    trash.set(id, { ...t, deleted_at: today().toISOString(), can_permanently_delete: true });
-    return true;
-  }
-  function restore(id: string) {
-    const t = trash.get(id);
-    if (!t) return false;
-    trash.delete(id);
-    const { deleted_at: _d, can_permanently_delete: _c, ...row } = t;
-    rows.set(id, row);
-    return true;
-  }
-  const ids = (body: unknown) => ((body as { transaction_ids?: string[] })?.transaction_ids ?? []);
-  const ok = (body: unknown): Answer => ({ status: 200, body });
-  const newestFirst = (a: Transaction, b: Transaction) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+/** One change the demo can make in the page: a method, the address it answers, what it does. */
+interface Handler {
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  path: RegExp;
+  run: (s: DemoState, req: { url: URL; body: unknown; match: RegExpMatchArray }) => Answer;
+}
+
+const ok = (body: unknown): Answer => ({ status: 200, body });
+const notFound: Answer = { status: 404, body: { detail: 'Not found.' } };
+const ids = (body: unknown) => ((body as { transaction_ids?: string[] })?.transaction_ids ?? []);
+const newestFirst = (a: Transaction, b: Transaction) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+const ID = '(?!bulk$|trash$|days$|frequent$|recurring_income$)([^/]+)';  // a transaction, not one of the fixed addresses
+
+/** A row as the server would save it: from what the form sent, over what it was. */
+function put(s: DemoState, row: Record<string, unknown>, before?: Transaction): Transaction {
+  const now = s.today().toISOString();
+  const date = String(row.date ?? before?.date);
+  const t = {
+    ...(before ?? { transaction_id: s.nextId(), source: 'app', created_at: now, notes: null }),
+    date, description: String(row.description ?? before?.description ?? ''),
+    amount: Number(row.amount ?? before?.amount), category: String(row.category ?? before?.category ?? ''),
+    transaction_type: (row.transaction_type ?? before?.transaction_type) === 'Income' ? 'Income' : 'Expense',
+    account: String(row.account || s.primary), period_key: date.slice(0, 7), sync_status: 'pending', updated_at: now,
+  } as Transaction;
+  s.rows.set(t.transaction_id, t);
+  return t;
+}
+function toTrash(s: DemoState, id: string) {
+  const t = s.rows.get(id);
+  if (!t) return false;
+  s.rows.delete(id);
+  s.trash.set(id, { ...t, deleted_at: s.today().toISOString(), can_permanently_delete: true });
+  return true;
+}
+function restore(s: DemoState, id: string) {
+  const t = s.trash.get(id);
+  if (!t) return false;
+  s.trash.delete(id);
+  const { deleted_at: _d, can_permanently_delete: _c, ...row } = t;
+  s.rows.set(id, row);
+  return true;
+}
+
+/**
+ * The changes each feature can make in the demo, under its name in
+ * backend/app/core/features.yaml. Only those with `demo: edit` there are used,
+ * and a test checks that every `edit` has handlers here and nothing else does.
+ * Anything without a handler gets the recorded answer, or "this is a demo".
+ */
+export const HANDLERS: Partial<Record<Feature, Handler[]>> = {
+  transactions: [
+    // Filtered here, so any search, filter or month works (the recording has every row once).
+    { method: 'GET', path: /^\/api\/transactions$/, run: (s, { url }) => ok([...s.rows.values()].filter((t) => matches(t, url.searchParams)).sort(newestFirst)) },
+    { method: 'POST', path: /^\/api\/transactions$/, run: (s, { body }) => ok(put(s, body as Record<string, unknown>)) },
+    { method: 'POST', path: /^\/api\/transactions\/bulk$/, run: (s, { body }) => ok(((body as { transactions?: Record<string, unknown>[] })?.transactions ?? []).map((r) => put(s, r))) },
+    { method: 'PUT', path: new RegExp(`^/api/transactions/${ID}$`), run: (s, { body, match }) => {
+      const before = s.rows.get(decodeURIComponent(match[1]));
+      return before ? ok(put(s, body as Record<string, unknown>, before)) : notFound;
+    } },
+    { method: 'DELETE', path: new RegExp(`^/api/transactions/${ID}$`), run: (s, { match }) => (toTrash(s, decodeURIComponent(match[1])) ? ok({ deleted: match[1] }) : notFound) },
+    { method: 'POST', path: /^\/api\/transactions\/bulk_delete$/, run: (s, { body }) => ok({ deleted_count: ids(body).filter((i) => toTrash(s, i)).length }) },
+  ],
+  trash: [
+    { method: 'GET', path: /^\/api\/transactions\/trash$/, run: (s) => ok([...s.trash.values()].reverse()) },
+    { method: 'POST', path: new RegExp(`^/api/transactions/${ID}/restore$`), run: (s, { match }) => {
+      const id = decodeURIComponent(match[1]);
+      return restore(s, id) ? ok(s.rows.get(id)) : notFound;
+    } },
+    { method: 'POST', path: /^\/api\/transactions\/bulk_restore$/, run: (s, { body }) => ok({ restored_count: ids(body).filter((i) => restore(s, i)).length }) },
+    { method: 'DELETE', path: new RegExp(`^/api/transactions/${ID}/permanent$`), run: (s, { match }) => (s.trash.delete(decodeURIComponent(match[1])) ? ok({ deleted: match[1] }) : notFound) },
+    { method: 'POST', path: /^\/api\/transactions\/bulk_permanent_delete$/, run: (s, { body }) => {
+      const gone = ids(body).filter((i) => s.trash.delete(i)).length;
+      return ok({ deleted: gone, blocked: 0, not_found: ids(body).length - gone });
+    } },
+  ],
+};
+
+/** The demo's answers, with the handlers of each feature features.yaml lets it change. */
+export function demoServer(rec: Recording, today: () => Date) {
+  const capabilities = rec.answers['GET /api/capabilities']?.body as { demo_edit?: Feature[] } | undefined;
+  const accounts = (rec.answers['GET /api/accounts']?.body ?? []) as { name: string; is_default?: boolean }[];
+  const recorded = (rec.answers['GET /api/transactions']?.body ?? []) as Transaction[];
+  let next = 1;
+  const state: DemoState = {
+    rows: new Map(recorded.map((t) => [t.transaction_id, t])),
+    trash: new Map(),
+    primary: accounts.find((a) => a.is_default)?.name ?? accounts[0]?.name ?? 'Primary',
+    today,
+    nextId: () => `TXN-DEMO-${String(next++).padStart(6, '0')}`,
+  };
+  const live = (capabilities?.demo_edit ?? []).flatMap((f) => HANDLERS[f] ?? []);
 
   return (method: string, url: URL, body: unknown): Answer => {
-    const m = method.toUpperCase(), path = url.pathname;
-    if (!recorded || !path.startsWith('/api/transactions')) return answerFor(rec, m, url);
-    const one = path.match(/^\/api\/transactions\/([^/]+)(\/restore|\/permanent)?$/);
-    const id = one ? decodeURIComponent(one[1]) : '';
-    if (m === 'GET' && path === '/api/transactions') {
-      // Filtered here, so any search, filter or month works (the recording has every row once).
-      return ok([...rows.values()].filter((t) => matches(t, url.searchParams)).sort(newestFirst));
-    }
-    if (m === 'GET' && path === '/api/transactions/trash') return ok([...trash.values()].reverse());
-    if (m === 'POST' && path === '/api/transactions') return ok(put(body as Record<string, unknown>));
-    if (m === 'POST' && path === '/api/transactions/bulk') {
-      return ok(((body as { transactions?: Record<string, unknown>[] })?.transactions ?? []).map((r) => put(r)));
-    }
-    if (m === 'POST' && path === '/api/transactions/bulk_delete') return ok({ deleted_count: ids(body).filter(remove).length });
-    if (m === 'POST' && path === '/api/transactions/bulk_restore') return ok({ restored_count: ids(body).filter(restore).length });
-    if (m === 'POST' && path === '/api/transactions/bulk_permanent_delete') {
-      const gone = ids(body).filter((i) => trash.delete(i)).length;
-      return ok({ deleted: gone, blocked: 0, not_found: ids(body).length - gone });
-    }
-    if (one && !['bulk', 'trash', 'days', 'frequent', 'recurring_income'].includes(id)) {
-      const known = { status: 404, body: { detail: 'Not found.' } };
-      if (m === 'PUT' && !one[2]) return rows.has(id) ? ok(put(body as Record<string, unknown>, rows.get(id))) : known;
-      if (m === 'DELETE' && !one[2]) return remove(id) ? ok({ deleted: id }) : known;
-      if (m === 'POST' && one[2] === '/restore') return restore(id) ? ok(rows.get(id)) : known;
-      if (m === 'DELETE' && one[2] === '/permanent') return trash.delete(id) ? ok({ deleted: id }) : known;
+    const m = method.toUpperCase();
+    for (const h of live) {
+      const match = h.method === m ? url.pathname.match(h.path) : null;
+      if (match) return h.run(state, { url, body, match });
     }
     return answerFor(rec, m, url);
   };

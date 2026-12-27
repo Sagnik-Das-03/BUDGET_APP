@@ -2,7 +2,7 @@ import type {
   BackupStatus,
   Debt,
   Account, AccountInfo, PageVisit, Timings, BalanceRecorded, BalancesView, AccountViewData, AppUser, AskResponse, Budget, BudgetAlert, BudgetVsActual, Category, CategoryDrilldownNode,
-  BudgetSuggestion, CategoryGroup, Forecast, KpiDefinition, SpendingDays, KpiFormat, KpiPreview, KpiValue, Merchant, RecurringList, KpiVariable,
+  BudgetSuggestion, CategoryGroup, Feature, Forecast, KpiDefinition, SpendingDays, KpiFormat, KpiPreview, KpiValue, Merchant, RecurringList, KpiVariable,
   CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow, CurrencySetting,
   AiModels, EssentialSplit, FrequentEntry, Highlights, ImportCommitResult, ImportDraft, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
   MonthlyBreakdownRow, NearbyPhone, PhoneInbox, PhoneQueue, ProfileSync, QuickAddResult, TrashedProfile, RecurringIncomeSuggestion, SavedView, SavingsGoalProgress, SavingsStreak,
@@ -489,7 +489,7 @@ export const api = {
   syncStatus: () => request<SyncStatus>('/api/sync/status'),
   syncConfig: () => request<SyncConfig>('/api/sync/config'),
   /** What this server offers; open before anyone has logged in. */
-  capabilities: () => request<Pick<SyncConfig, 'read_only' | 'features'> & { can_close?: boolean }>('/api/capabilities'),
+  capabilities: () => request<Pick<SyncConfig, 'read_only' | 'features'> & { can_close?: boolean; demo_edit?: Feature[] }>('/api/capabilities'),
   /** Only the installed Windows app answers with a version. */
   updateStatus: () => request<UpdateStatus>('/api/update'),
   checkForUpdate: () => request<UpdateStatus>('/api/update/check', { method: 'POST' }),

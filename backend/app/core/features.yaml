@@ -1,10 +1,15 @@
 # What each version of the app shows. One codebase, one frontend build: the
-# desktop and the phone both read this file, and only this file differs them.
+# desktop, the phone and the website's demo all read this file, and only this
+# file differs them.
 #
 # Flip a value, then restart the desktop app, or rebuild the phone app
 # (tools.bat > Install on the phone).
 #
 #   desktop, android   true or false, both required
+#   demo               the website's demo (scripts/record_demo.py): false, true
+#                      to look at, or edit for changes that work in the page
+#                      until it's reloaded. Each edit needs its handlers in
+#                      frontend/src/demo/install.ts (a test checks both ways).
 #   routes             server addresses that exist only for this feature, refused
 #                      while it's off (and everything below them). Leave out for
 #                      a page built from shared ones. The app won't start if one
@@ -15,20 +20,21 @@
 # A new feature also needs its name in the Feature type in
 # frontend/src/lib/types.ts, and has('name') around its page or button.
 
-import:     { desktop: true, android: false, routes: [/api/imports], needs_writing: true }    # Import page (CSV, bank PDFs)
-conflicts:  { desktop: true, android: false, routes: [/api/conflicts], needs_writing: true }  # Conflicts page
-account_view: { desktop: true, android: true, routes: [/api/account_view] }                    # All profiles page (an account's profiles side by side)
-phone_inbox: { desktop: true, android: false, routes: [/api/phone_inbox], needs_writing: true } # Phone queue page (accept what the phone sends); linking is on Account settings
-phone_queue: { desktop: false, android: true, routes: [/api/phone_queue, /api/link] }          # Queue page: add on the phone, send to the desktop
-transfers:  { desktop: true, android: false, routes: [/api/transfers], needs_writing: true }  # Mark money moved between your profiles as a transfer
-recurring:  { desktop: true, android: true,  routes: [/api/recurring] }                         # Recurring page (bills, set-aside money and income found by themselves)
-calendar:   { desktop: true, android: true,  routes: [/api/transactions/days] }               # Spending by day, green to red, on the Dashboard
-compare:    { desktop: true, android: true }                                                  # Compare page
-trash:      { desktop: true, android: true,  routes: [/api/transactions/trash] }              # Trash page
-settings:   { desktop: true, android: true }                                                  # Settings page (view-only on the phone)
-account_settings: { desktop: true, android: false, needs_writing: true }                      # Account page: password, profiles, account keys
-sync_logs:  { desktop: true, android: true,  routes: [/api/sync/logs] }                       # Sync Logs drawer
-usage:      { desktop: true, android: false, routes: [/api/usage] }                           # Most used pages, in Settings
-ai:         { desktop: true, android: false, routes: [/api/llm] }                             # Ask, Explain, Quick add, AI search (local models)
-admin:      { desktop: true, android: false, routes: [/api/users/admin/activate] }            # Logging in as admin
-docs:       { desktop: true, android: false,  routes: [/docs, /api/docs, /api/schema] }        # Docs (admin only, wherever it's on)
+transactions: { desktop: true, android: true, demo: edit }                                  # Transactions page; always there, listed for the demo's column
+import:     { desktop: true, android: false, demo: false, routes: [/api/imports], needs_writing: true }    # Import page (CSV, bank PDFs)
+conflicts:  { desktop: true, android: false, demo: false, routes: [/api/conflicts], needs_writing: true }  # Conflicts page
+account_view: { desktop: true, android: true, demo: true, routes: [/api/account_view] }                    # All profiles page (an account's profiles side by side)
+phone_inbox: { desktop: true, android: false, demo: false, routes: [/api/phone_inbox], needs_writing: true } # Phone queue page (accept what the phone sends); linking is on Account settings
+phone_queue: { desktop: false, android: true, demo: false, routes: [/api/phone_queue, /api/link] }          # Queue page: add on the phone, send to the desktop
+transfers:  { desktop: true, android: false, demo: false, routes: [/api/transfers], needs_writing: true }  # Mark money moved between your profiles as a transfer
+recurring:  { desktop: true, android: true, demo: true,  routes: [/api/recurring] }                         # Recurring page (bills, set-aside money and income found by themselves)
+calendar:   { desktop: true, android: true, demo: true,  routes: [/api/transactions/days] }               # Spending by day, green to red, on the Dashboard
+compare:    { desktop: true, android: true, demo: true }                                                # Compare page
+trash:      { desktop: true, android: true, demo: edit,  routes: [/api/transactions/trash] }              # Trash page
+settings:   { desktop: true, android: true, demo: true }                                                # Settings page (view-only on the phone)
+account_settings: { desktop: true, android: false, demo: false, needs_writing: true }                      # Account page: password, profiles, account keys
+sync_logs:  { desktop: true, android: true, demo: false,  routes: [/api/sync/logs] }                       # Sync Logs drawer
+usage:      { desktop: true, android: false, demo: false, routes: [/api/usage] }                           # Most used pages, in Settings
+ai:         { desktop: true, android: false, demo: false, routes: [/api/llm] }                             # Ask, Explain, Quick add, AI search (local models)
+admin:      { desktop: true, android: false, demo: false, routes: [/api/users/admin/activate] }            # Logging in as admin
+docs:       { desktop: true, android: false, demo: false,  routes: [/docs, /api/docs, /api/schema] }        # Docs (admin only, wherever it's on)
