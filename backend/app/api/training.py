@@ -10,6 +10,7 @@ from app.api.llm import category_for
 from app.security.auth import is_admin_profile_active
 from app.core.db import session_for
 from app.llm.router import llm_router
+from app.llm import rules_share
 from app.llm.rules import Rules
 from app.llm.training import MAX_ROUNDS, overview, trainer
 from app.models import AiRule
@@ -122,3 +123,60 @@ def forget(rule_id: int, p: Profile = Depends(open_profile)):
     p.session.delete(rule)
     p.session.commit()
     return overview(p.session, p.db_file)
+
+
+# ---------- sharing the rules (app/llm/rules_share.py) ----------
+
+def _profile_name(profile: Optional[str]) -> str:
+    return profile or registry.get_active() or ""
+
+
+@router.get("/rules/file")
+def rules_file(profile: Optional[str] = None, p: Profile = Depends(open_profile)):
+    """The rules in use, as a file for someone else's app: words and category
+    names only, no transactions or amounts."""
+    from fastapi.responses import JSONResponse
+    name = _profile_name(profile)
+    return JSONResponse(rules_share.file_for(p.session, name),
+                        headers={"Content-Disposition": f'attachment; filename="{_safe(name)} rules.json"'})
+
+
+def _safe(name: str) -> str:
+    return re.sub(r"[^\w -]", "", name)[:40] or "profile"
+
+
+class RulesIn(BaseModel):
+    file: dict
+
+
+@router.post("/rules/file")
+def take_rules_file(payload: RulesIn, p: Profile = Depends(open_profile)):
+    try:
+        items = rules_share.check_file(payload.file)
+        return rules_share.take(p.session, items)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+
+
+class CopyIn(BaseModel):
+    to: str = Field(min_length=1, max_length=64)
+
+
+@router.post("/rules/copy")
+def copy_rules(payload: CopyIn, profile: Optional[str] = None, p: Profile = Depends(open_profile)):
+    """To another profile of the same account."""
+    why_not = rules_share.same_account(_profile_name(profile), payload.to)
+    if why_not:
+        raise HTTPException(400, why_not)
+    items = rules_share.shared(p.session)
+    with session_for(registry.get_db_file(payload.to)) as target:
+        return rules_share.take(target, items)
+
+
+@router.get("/rules/copy_to")
+def copy_targets(profile: Optional[str] = None, p: Profile = Depends(open_profile)):
+    """The account's other profiles, for the Copy rules list."""
+    source = _profile_name(profile)
+    account = registry.account_for_tenant(source)
+    return [u["username"] for u in registry.tenants_for_account(account)
+            if u["username"] != source] if account else []
