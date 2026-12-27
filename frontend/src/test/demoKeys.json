@@ -1,0 +1,7 @@
+[
+  ["/api/dashboard/summary?range=this_month", "GET /api/dashboard/summary?range=this_month"],
+  ["/api/transactions?year=2026&month=12&category_exclude=false", "GET /api/transactions?category_exclude=false&month=12&year=2026"],
+  ["/api/transactions?q=zomato%20ltd&q=blinkit", "GET /api/transactions?q=blinkit&q=zomato ltd"],
+  ["/api/transactions?q=caf%C3%A9+%26+bar", "GET /api/transactions?q=café & bar"],
+  ["/api/categories", "GET /api/categories"]
+]

@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Budget Tracker: your money, on your own computer</title>
+<meta name="description" content="A free, open-source budget tracker that keeps your data on your own computer, with an optional Google Sheets mirror and an Android app.">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<style>
+  :root { --bg:#fbfbf9; --card:#fff; --ink:#1d1f1c; --muted:#5d6259; --line:#e3e5df; --accent:#0d652d; --accent-ink:#fff; --soft:#eaf3ec; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#141613; --card:#1c1f1b; --ink:#ecede9; --muted:#a3a89f; --line:#2d312b; --accent:#5bb974; --accent-ink:#0f1a12; --soft:#1f2a21; }
+  }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif }
+  a { color:var(--accent) }
+  .wrap { max-width:1080px; margin:0 auto; padding:0 20px }
+  header.top { display:flex; align-items:center; gap:10px; padding:18px 0 }
+  header.top img { width:28px; height:28px; border-radius:6px }
+  header.top b { font-size:17px }
+  header.top nav { margin-left:auto; display:flex; gap:18px; font-size:15px }
+  header.top nav a { color:var(--muted); text-decoration:none }
+  header.top nav a:hover { color:var(--ink) }
+  .hero { padding:48px 0 28px; text-align:center }
+  .hero h1 { font-size:clamp(30px,5vw,46px); line-height:1.15; margin:0 0 14px; letter-spacing:-.02em }
+  .hero p { font-size:19px; color:var(--muted); max-width:640px; margin:0 auto 26px }
+  .buttons { display:flex; gap:12px; justify-content:center; flex-wrap:wrap }
+  .btn { display:inline-block; padding:12px 20px; border-radius:10px; font-weight:600; text-decoration:none; border:1px solid var(--line); background:var(--card); color:var(--ink) }
+  .btn.main { background:var(--accent); border-color:var(--accent); color:var(--accent-ink) }
+  .btn:hover { filter:brightness(1.05) }
+  .small { font-size:14px; color:var(--muted) }
+  .shot { margin:34px auto 0; border-radius:12px; border:1px solid var(--line); box-shadow:0 10px 40px rgba(0,0,0,.12); width:100%; height:auto; display:block }
+  section { padding:44px 0; border-top:1px solid var(--line) }
+  h2 { font-size:28px; margin:0 0 20px; letter-spacing:-.01em }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:18px }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px }
+  .card h3 { margin:0 0 8px; font-size:18px }
+  .card ul { margin:0; padding-left:18px; color:var(--muted) }
+  .card li { margin:4px 0 }
+  .pics { display:grid; grid-template-columns:1fr 1fr; gap:18px; align-items:start }
+  .pics figure { margin:0 }
+  .pics img { width:100%; height:auto; border-radius:10px; border:1px solid var(--line) }
+  .pics figcaption { font-size:14px; color:var(--muted); margin-top:6px }
+  .phones { display:flex; gap:14px; justify-content:center }
+  .phones img { width:46%; max-width:200px }
+  .data { background:var(--soft); border-radius:14px; padding:26px; border:1px solid var(--line) }
+  .data ul { margin:0; padding-left:20px }
+  .data li { margin:6px 0 }
+  ol.steps li { margin:8px 0 }
+  code { font-family:ui-monospace,Consolas,monospace; font-size:.92em; background:var(--soft); padding:1px 5px; border-radius:4px }
+  footer { padding:30px 0 50px; color:var(--muted); font-size:14px; border-top:1px solid var(--line) }
+  @media (max-width:700px) { .pics { grid-template-columns:1fr } header.top nav { display:none } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <img src="favicon.svg" alt="">
+    <b>Budget Tracker</b>
+    <nav>
+      <a href="#features">Features</a>
+      <a href="#your-data">Your data</a>
+      <a href="#download">Download</a>
+      <a href="https://github.com/Sagnik-Das-03/budget-tracker">Code</a>
+    </nav>
+  </header>
+
+  <div class="hero">
+    <h1>Your money, on your own computer</h1>
+    <p>A free budget tracker that keeps everything in a database on your computer. Google Sheets is an optional copy you can edit too, and an Android app shows the same dashboard on your phone.</p>
+    <div class="buttons">
+      <a class="btn main" href="demo/">Try the demo</a>
+      <a class="btn" href="#download">Download for Windows</a>
+    </div>
+    <p class="small" style="margin-top:14px">The demo runs in your browser with made-up data. Nothing is sent anywhere, and your changes are gone when you reload.</p>
+    <a href="demo/"><img class="shot" src="screenshots/dashboard.png" width="1400" height="900" alt="The Dashboard: what is left this month, the month-end forecast and what needs attention"></a>
+  </div>
+
+  <section id="features">
+    <h2>What it does</h2>
+    <div class="grid">
+      <div class="card"><h3>The Dashboard</h3><ul>
+        <li>What is left this month after savings, and a forecast for the month's end.</li>
+        <li>Unusual spending, budgets and bills not paid yet, in one place.</li>
+        <li>Every day in a calendar, from green to red.</li>
+        <li>Why this month is different from the last, category by category.</li>
+      </ul></div>
+      <div class="card"><h3>Transactions</h3><ul>
+        <li>Search by words or amount (<code>&gt;500</code>, <code>500-1000</code>), filter and save views.</li>
+        <li>Import bank statements, CSV or PDF.</li>
+        <li>Bills, subscriptions, SIPs and salary are found by themselves.</li>
+        <li>Undo a delete or an edit, or bring it back from the Trash.</li>
+      </ul></div>
+      <div class="card"><h3>Profiles and sync</h3><ul>
+        <li>Each profile is its own database, with its own Google Sheet and currency.</li>
+        <li>Money moved between your profiles counts as a transfer, not spending.</li>
+        <li>Two-way Google Sheets sync. A conflict is shown to you, never overwritten.</li>
+        <li>Net worth: bank balances, savings put in, and what is owed.</li>
+      </ul></div>
+      <div class="card"><h3>Phone and AI</h3><ul>
+        <li>An Android app shows the dashboard on any device on your Wi-Fi.</li>
+        <li>Optional local AI: ask questions about your money and fill in categories.</li>
+        <li>Small models on your own computer: no cloud and no API key.</li>
+        <li>The numbers are always worked out by the app, never by the model.</li>
+      </ul></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>A closer look</h2>
+    <div class="pics">
+      <figure><img src="screenshots/transactions.png" alt="Transactions with filters and totals" loading="lazy"><figcaption>Transactions, with filters and totals</figcaption></figure>
+      <figure><img src="screenshots/recurring.png" alt="Bills, savings and income that repeat" loading="lazy"><figcaption>Bills, savings and income that repeat</figcaption></figure>
+      <figure><img src="screenshots/dashboard-dark.png" alt="The Dashboard in dark mode" loading="lazy"><figcaption>Dark mode</figcaption></figure>
+      <figure><div class="phones"><img src="screenshots/phone-dashboard.png" alt="The Dashboard on a phone" loading="lazy"><img src="screenshots/phone-transactions.png" alt="Transactions on a phone" loading="lazy"></div><figcaption style="text-align:center">On a phone</figcaption></figure>
+    </div>
+  </section>
+
+  <section id="your-data">
+    <h2>Your data</h2>
+    <div class="data">
+      <ul>
+        <li><b>It stays on your computer.</b> Everything is saved in a database file in your own folder. There is no account to sign up for and no server of ours.</li>
+        <li><b>Nothing is sent anywhere</b> unless you turn on Google Sheets sync, and then only to your own Sheet, with a key you make yourself.</li>
+        <li><b>The AI is local.</b> It runs on your computer if you turn it on. No question or amount leaves it.</li>
+        <li><b>Backups can be locked</b> with a key only you hold, so a lost USB stick shows nothing.</li>
+        <li><b>The code is open</b> under the MIT licence: anyone can read exactly what it does.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="download">
+    <h2>Download</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>Windows 10 or 11</h3>
+        <p class="small">Nothing else to install. Open it, type your name, and it opens in your browser.</p>
+        <p><a class="btn main" href="https://github.com/Sagnik-Das-03/budget-tracker/releases/latest/download/BudgetTracker-Setup.exe">BudgetTracker-Setup.exe</a></p>
+        <p class="small">Windows may say it "protected your PC", because the installer isn't signed yet. Choose <i>More info</i>, then <i>Run anyway</i>. <a href="https://github.com/Sagnik-Das-03/budget-tracker/blob/master/docs/install.md">What to expect, updating and removing it</a>.</p>
+      </div>
+      <div class="card">
+        <h3>Android</h3>
+        <p class="small">Shows the dashboard from the Windows app on your phone, over your Wi-Fi. It isn't on the Play Store: the APK is on the releases page.</p>
+        <p><a class="btn" href="https://github.com/Sagnik-Das-03/budget-tracker/releases/latest">Latest release</a></p>
+        <p class="small"><a href="https://github.com/Sagnik-Das-03/budget-tracker/blob/master/docs/phone.md">Setting up the phone app</a></p>
+      </div>
+      <div class="card">
+        <h3>From the code</h3>
+        <p class="small">For changing the app, or for the local AI. Needs Python 3.13 and Node.js: clone the repo and double-click <code>run.bat</code>.</p>
+        <p><a class="btn" href="https://github.com/Sagnik-Das-03/budget-tracker">The code on GitHub</a></p>
+        <p class="small"><a href="code/">Explore how the code fits together</a></p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Read more</h2>
+    <div class="grid">
+      <div class="card"><h3><a href="https://github.com/Sagnik-Das-03/budget-tracker/blob/master/docs/design.md">Design notes</a></h3><p class="small">How sync, profiles, transfers and conflicts work, and their limits.</p></div>
+      <div class="card"><h3><a href="https://github.com/Sagnik-Das-03/budget-tracker/blob/master/docs/formulas.md">How the numbers are worked out</a></h3><p class="small">Every figure on the Dashboard, and the formula behind it.</p></div>
+      <div class="card"><h3><a href="https://github.com/Sagnik-Das-03/budget-tracker/blob/master/backend/docs/service_account_setup.md">Connecting Google Sheets</a></h3><p class="small">About five minutes, with your own Google key.</p></div>
+    </div>
+  </section>
+
+  <footer>
+    Budget Tracker is free and open source under the <a href="https://github.com/Sagnik-Das-03/budget-tracker/blob/master/LICENSE">MIT licence</a>.
+    The pictures and the demo use made-up data.
+  </footer>
+</div>
+</body>
+</html>

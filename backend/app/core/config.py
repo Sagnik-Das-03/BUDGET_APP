@@ -93,6 +93,9 @@ class Settings(BaseSettings):
     # read-only middleware. Never set on desktop/Docker, where it stays
     # False and that middleware is a no-op.
     read_only_mode: bool = False
+    # Which column of app/core/features.yaml to follow. Empty: android when
+    # read-only, else desktop. "demo" only for scripts/record_demo.py's copy.
+    features_platform: str = ""
 
     @property
     def lite_llm_dir(self) -> Path:
