@@ -147,7 +147,9 @@ def link(phone, monkeypatch):
     monkeypatch.setattr(wire, "PORT", phone.port)
     phone.tap("unlink")
     phone.tap("on")
-    assert [p["address"] for p in desktop.look_for_new(LOCAL)] == [LOCAL]
+    # Looking again, as a person would: one look listens for 0.8 s, and the
+    # phone may answer later than that while the tests run in parallel.
+    wait_until(lambda: [p["address"] for p in desktop.look_for_new(LOCAL)] == [LOCAL])
     desktop.start_linking(LOCAL, "Asha")
     shown = phone.tap("status")
     assert shown["code"] == desktop.status()["linking"]["code"] and len(shown["code"]) == 6
@@ -244,7 +246,10 @@ def pair(tmp_path, monkeypatch, desk):
         save = staticmethod(lambda text: saved.update(x=text))
         clear = staticmethod(saved.clear)
 
-    for name, value in (("_store", Store), ("_link", None), ("_loaded", False), ("_pairing", None), ("_active_until", 0.0)):
+    # All of the phone's state, contact times too: what an earlier test in this
+    # process left would change what this one sees (tests share processes).
+    for name, value in (("_store", Store), ("_link", None), ("_loaded", False), ("_pairing", None), ("_active_until", 0.0),
+                        ("_last_contact", 0.0), ("_saved_contact", 0.0)):
         monkeypatch.setattr(host, name, value)
     monkeypatch.setattr(queue, "_file", JsonFile(tmp_path / "queue.json", {"items": []}))
     wires: list = []
