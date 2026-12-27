@@ -412,9 +412,10 @@ viewers._google_token = lambda: "token-1"
 built.clear()
 viewers.refresh_all()
 assert [p["transactions"] for p in status()["profiles"]] == [59, 59, 59] and not status()["error"]
-assert [b["type"] for b in built] == ["service_account", "service_account", "access_token"]
-assert built[-1]["token"] == "token-1"
-creds = adapter.credentials_from(built[-1])
+# The two reader keys, then the sign-in for Ravi (and for the look for its inbox Sheet by name).
+assert [b["type"] for b in built][:3] == ["service_account", "service_account", "access_token"]
+assert set(b["type"] for b in built[2:]) == set(["access_token"]) and built[2]["token"] == "token-1"
+creds = adapter.credentials_from(built[2])
 assert creds.token == "token-1" and not creds.refresh_token  # nothing to keep: a new token each refresh
 """
 
