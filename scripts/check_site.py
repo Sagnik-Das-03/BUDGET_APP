@@ -89,6 +89,8 @@ def run(folder: Path) -> list[str]:
                 .then(r => r.ok && (r.headers.get('content-type') || '').startsWith('image/') ? null : i.src)))
                 .then(all => all.filter(Boolean))""")
             check.that(not broken, f"landing page pictures load {broken or ''}")
+            video = page.evaluate("fetch(document.querySelector('#tour video').src).then(r => [r.status, r.headers.get('content-type')])")
+            check.that(video == [200, "video/webm"], f"the tour video is there (scripts/record_video.py) {video}")
             apk = page.locator("#apk").get_attribute("href") or ""
             check.that(apk.endswith(".apk"), f"the Android button downloads the APK itself ({apk})")
             page.get_by_role("link", name="Try the demo").click()

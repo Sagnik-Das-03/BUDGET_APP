@@ -37,6 +37,7 @@
   .card h3 { margin:0 0 8px; font-size:18px }
   .card ul { margin:0; padding-left:18px; color:var(--muted) }
   .card li { margin:4px 0 }
+  video.shot { aspect-ratio:1280/800; background:#f4f4f5 }
   .pics { display:grid; grid-template-columns:1fr 1fr; gap:18px; align-items:start }
   .pics figure { margin:0 }
   .pics img { width:100%; height:auto; border-radius:10px; border:1px solid var(--line) }
@@ -75,6 +76,12 @@
     <p class="small" style="margin-top:14px">The demo runs in your browser with made-up data. Nothing is sent anywhere, and your changes are gone when you reload.</p>
     <a href="demo/"><img class="shot" src="screenshots/dashboard.png" width="1400" height="900" alt="The Dashboard: what is left this month, the month-end forecast and what needs attention"></a>
   </div>
+
+  <section id="tour">
+    <h2>See it in under a minute</h2>
+    <p>A recording of the demo: the Dashboard, then adding a transaction, finding it, deleting it and bringing it back.</p>
+    <video class="shot" src="demo.webm" controls muted playsinline preload="none" poster="screenshots/dashboard.png" width="1280" height="800"></video>
+  </section>
 
   <section id="features">
     <h2>What it does</h2>

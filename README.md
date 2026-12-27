@@ -4,6 +4,9 @@ A personal budget tracker that runs on your own computer. A local SQLite
 database is the source of truth, and Google Sheets is an optional mirror you can
 edit too. An Android app shows the same dashboard on your phone.
 
+[Try the demo](https://sagnik-das-03.github.io/budget-tracker/demo/) in your browser, with made-up data, or
+[watch a one-minute tour](https://sagnik-das-03.github.io/budget-tracker/demo.webm).
+
 - **Never loses data**: every write lands in SQLite first; Sheets sync retries.
 - **Never depends on row numbers**: each transaction has a permanent
   `TXN-YYYY-NNNNNN` ID, and sync finds rows by it.
