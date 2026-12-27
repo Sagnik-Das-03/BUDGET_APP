@@ -1,0 +1,8 @@
+# Line endings: stored with LF, and checked out with LF on every computer too,
+# so files are the same everywhere and no edit flips a whole file. Windows'
+# own scripts keep CRLF, which cmd needs.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.iss text eol=crlf
