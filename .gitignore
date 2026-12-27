@@ -25,3 +25,6 @@ service-account*.json
 signing.properties
 backend/data/.keeper_pid
 __pycache__/
+
+# scripts/build_site.py
+site-out/

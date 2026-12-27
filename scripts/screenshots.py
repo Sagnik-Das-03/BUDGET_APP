@@ -29,6 +29,7 @@ The guards are code, not good intentions (tests/test_screenshots_guard.py):
   copy starts with; it is given a random one-time password first;
 - a fresh browser with no cookies or sign-ins of yours.
 """
+from contextlib import contextmanager
 import json
 import os
 import re
@@ -320,18 +321,16 @@ WIDER_THAN_THE_SCREEN = """() => {
 DESKTOP = {"width": 1400, "height": 900}
 
 
-def run(out: Path, pages: list[str], server_python: Path, app: Path = ROOT, label: str | None = None,
-        phone: bool = False, dark: bool = False) -> list[Path]:
-    """Pictures of `pages` from the app in `app` (this checkout, or the one
-    --compare builds); `label` replaces the version label so both match."""
-    from playwright.sync_api import sync_playwright  # only needed here
-
+@contextmanager
+def throwaway(server_python: Path, app: Path = ROOT):
+    """A copy of the app with its own new temp folder, its own port, no Google
+    settings and made-up data in the demo account only; gone afterwards.
+    Gives its Api and the two passwords, made now and never stored."""
     home = Path(tempfile.mkdtemp(prefix="budget-screenshots-"))
     check_home(home)
     check_port(PORT)
     server = subprocess.Popen([str(server_python), "-m", "app"], cwd=app / "backend", env=clean_env(home, PORT),
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    saved = []
     try:
         api = Api(PORT)
         api.wait()
@@ -344,7 +343,24 @@ def run(out: Path, pages: list[str], server_python: Path, app: Path = ROOT, labe
         api.call("POST", f"/api/users/{ADMIN}/set_password", {"new_password": admin_password})
         api.call("POST", f"/api/users/{PROFILE}/activate", {})
         api.check()
+        yield api, password, admin_password
+    finally:
+        server.terminate()
+        try:
+            server.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            server.kill()
+        shutil.rmtree(home, ignore_errors=True)
 
+
+def run(out: Path, pages: list[str], server_python: Path, app: Path = ROOT, label: str | None = None,
+        phone: bool = False, dark: bool = False) -> list[Path]:
+    """Pictures of `pages` from the app in `app` (this checkout, or the one
+    --compare builds); `label` replaces the version label so both match."""
+    from playwright.sync_api import sync_playwright  # only needed here
+
+    saved = []
+    with throwaway(server_python, app) as (api, password, admin_password):
         out.mkdir(parents=True, exist_ok=True)
         with sync_playwright() as p:
             browser = p.chromium.launch(channel="chrome", headless=True)
@@ -385,13 +401,6 @@ def run(out: Path, pages: list[str], server_python: Path, app: Path = ROOT, labe
                 page.screenshot(path=str(path), full_page=name in FULL_PAGE)
                 saved.append(path)
             browser.close()
-    finally:
-        server.terminate()
-        try:
-            server.wait(timeout=15)
-        except subprocess.TimeoutExpired:
-            server.kill()
-        shutil.rmtree(home, ignore_errors=True)
     return saved
 
 

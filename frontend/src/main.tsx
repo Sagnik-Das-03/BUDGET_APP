@@ -17,7 +17,10 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 10_000 } },
 })
 
-startTabProfile().finally(() => createRoot(document.getElementById('root')!).render(
+// The website's demo answers from recorded data (src/demo/install.ts); never in the app itself.
+const demo = import.meta.env.MODE === 'demo' ? import('./demo/install').then((m) => m.install()) : Promise.resolve();
+
+demo.then(startTabProfile).finally(() => createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ThemeProvider>
       <QueryClientProvider client={queryClient}>
