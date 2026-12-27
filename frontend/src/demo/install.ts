@@ -6,12 +6,12 @@
  * and saves each answer the pages asked for (public/demo-api.json at build
  * time). Here, fetch answers /api/ from that file, and the clock is stopped at
  * the moment it was recorded, so "this month" always matches the data.
- * Transactions can be added and deleted again, in this page only, until it is
- * reloaded: they show in the Transactions list, not in the Dashboard's totals,
- * which are recorded. Any other change says this is a demo.
+ * Transactions can be added, edited, deleted and brought back from the Trash,
+ * in this page only, until it is reloaded: the Transactions page shows it, the
+ * Dashboard's figures stay as recorded. Any other change says this is a demo.
  */
 import { setNumbersShown } from '../lib/numbers';
-import type { Transaction } from '../lib/types';
+import type { Transaction, TrashedTransaction } from '../lib/types';
 
 interface Recording {
   recorded_at: string;
@@ -19,7 +19,7 @@ interface Recording {
   answers: Record<string, { status: number; body: unknown }>;
 }
 
-const READ_ONLY = 'This is a demo with made-up data: only adding transactions works here. Download the app to try the rest.';
+const READ_ONLY = 'This is a demo with made-up data: only transactions can be changed here, until you reload. Download the app to try the rest.';
 
 /** Query parameters decoded and in a fixed order, so the same question always
  *  has the same key: the same as key_of() in scripts/record_demo.py. */
@@ -62,46 +62,75 @@ export function matches(t: Transaction, q: URLSearchParams): boolean {
   return words.every((w) => text.includes(w));
 }
 
-/** The demo's answers, with the transactions added in this page on top. */
+/** The demo's answers, with this page's own changes to the transactions on top:
+ *  added, edited, deleted to the Trash, brought back or deleted for good. */
 export function demoServer(rec: Recording, today: () => Date) {
-  const added: Transaction[] = [];
-  let next = 1;
   const accounts = (rec.answers['GET /api/accounts']?.body ?? []) as { name: string; is_default?: boolean }[];
   const primary = accounts.find((a) => a.is_default)?.name ?? accounts[0]?.name ?? 'Primary';
-  const all = rec.answers['GET /api/transactions']?.body as Transaction[] | undefined;
+  const recorded = rec.answers['GET /api/transactions']?.body as Transaction[] | undefined;
+  const rows = new Map((recorded ?? []).map((t) => [t.transaction_id, t]));
+  const trash = new Map<string, TrashedTransaction>();
+  let next = 1;
 
-  function add(row: Record<string, unknown>): Transaction {
-    const date = String(row.date);
+  /** A row as the server would save it: from what the form sent, over what it was. */
+  function put(row: Record<string, unknown>, before?: Transaction): Transaction {
     const now = today().toISOString();
+    const date = String(row.date ?? before?.date);
     const t: Transaction = {
-      transaction_id: `TXN-DEMO-${String(next++).padStart(6, '0')}`,
-      date, description: String(row.description ?? ''), amount: Number(row.amount),
-      transaction_type: row.transaction_type === 'Income' ? 'Income' : 'Expense',
-      category: String(row.category ?? ''), account: String(row.account || primary),
-      period_key: date.slice(0, 7), notes: (row.notes as string | null) ?? null, source: 'app',
-      sync_status: 'pending', created_at: now, updated_at: now,
-    };
-    added.push(t);
+      ...(before ?? { transaction_id: `TXN-DEMO-${String(next++).padStart(6, '0')}`, source: 'app', created_at: now, notes: null }),
+      date, description: String(row.description ?? before?.description ?? ''),
+      amount: Number(row.amount ?? before?.amount), category: String(row.category ?? before?.category ?? ''),
+      transaction_type: (row.transaction_type ?? before?.transaction_type) === 'Income' ? 'Income' : 'Expense',
+      account: String(row.account || primary), period_key: date.slice(0, 7), sync_status: 'pending', updated_at: now,
+    } as Transaction;
+    rows.set(t.transaction_id, t);
     return t;
   }
+  function remove(id: string) {
+    const t = rows.get(id);
+    if (!t) return false;
+    rows.delete(id);
+    trash.set(id, { ...t, deleted_at: today().toISOString(), can_permanently_delete: true });
+    return true;
+  }
+  function restore(id: string) {
+    const t = trash.get(id);
+    if (!t) return false;
+    trash.delete(id);
+    const { deleted_at: _d, can_permanently_delete: _c, ...row } = t;
+    rows.set(id, row);
+    return true;
+  }
+  const ids = (body: unknown) => ((body as { transaction_ids?: string[] })?.transaction_ids ?? []);
+  const ok = (body: unknown): Answer => ({ status: 200, body });
+  const newestFirst = (a: Transaction, b: Transaction) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
 
   return (method: string, url: URL, body: unknown): Answer => {
     const m = method.toUpperCase(), path = url.pathname;
-    if (m === 'POST' && path === '/api/transactions/bulk') {
-      return { status: 200, body: ((body as { transactions?: Record<string, unknown>[] })?.transactions ?? []).map(add) };
-    }
-    if (m === 'POST' && path === '/api/transactions') return { status: 200, body: add(body as Record<string, unknown>) };
-    const own = path.match(/^\/api\/transactions\/(TXN-DEMO-\d+)$/);
-    if (m === 'DELETE' && own) {
-      const i = added.findIndex((t) => t.transaction_id === own[1]);
-      if (i >= 0) added.splice(i, 1);
-      return { status: 200, body: { deleted: own[1] } };
-    }
-    if (m === 'GET' && path === '/api/transactions' && all) {
+    if (!recorded || !path.startsWith('/api/transactions')) return answerFor(rec, m, url);
+    const one = path.match(/^\/api\/transactions\/([^/]+)(\/restore|\/permanent)?$/);
+    const id = one ? decodeURIComponent(one[1]) : '';
+    if (m === 'GET' && path === '/api/transactions') {
       // Filtered here, so any search, filter or month works (the recording has every row once).
-      const rows = [...added, ...all].filter((t) => matches(t, url.searchParams));
-      rows.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));  // newest first, as the app sorts
-      return { status: 200, body: rows };
+      return ok([...rows.values()].filter((t) => matches(t, url.searchParams)).sort(newestFirst));
+    }
+    if (m === 'GET' && path === '/api/transactions/trash') return ok([...trash.values()].reverse());
+    if (m === 'POST' && path === '/api/transactions') return ok(put(body as Record<string, unknown>));
+    if (m === 'POST' && path === '/api/transactions/bulk') {
+      return ok(((body as { transactions?: Record<string, unknown>[] })?.transactions ?? []).map((r) => put(r)));
+    }
+    if (m === 'POST' && path === '/api/transactions/bulk_delete') return ok({ deleted_count: ids(body).filter(remove).length });
+    if (m === 'POST' && path === '/api/transactions/bulk_restore') return ok({ restored_count: ids(body).filter(restore).length });
+    if (m === 'POST' && path === '/api/transactions/bulk_permanent_delete') {
+      const gone = ids(body).filter((i) => trash.delete(i)).length;
+      return ok({ deleted: gone, blocked: 0, not_found: ids(body).length - gone });
+    }
+    if (one && !['bulk', 'trash', 'days', 'frequent', 'recurring_income'].includes(id)) {
+      const known = { status: 404, body: { detail: 'Not found.' } };
+      if (m === 'PUT' && !one[2]) return rows.has(id) ? ok(put(body as Record<string, unknown>, rows.get(id))) : known;
+      if (m === 'DELETE' && !one[2]) return remove(id) ? ok({ deleted: id }) : known;
+      if (m === 'POST' && one[2] === '/restore') return restore(id) ? ok(rows.get(id)) : known;
+      if (m === 'DELETE' && one[2] === '/permanent') return trash.delete(id) ? ok({ deleted: id }) : known;
     }
     return answerFor(rec, m, url);
   };
@@ -128,7 +157,7 @@ function banner() {
   bar.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:60;padding:6px 14px;border-radius:999px;'
     + 'background:#0d652d;color:#fff;font:500 13px system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.25);white-space:nowrap';
   const site = import.meta.env.BASE_URL.replace(/demo\/?$/, '');
-  bar.innerHTML = `Demo with made-up data: what you add stays until you reload · <a href="${site}" style="color:#fff;text-decoration:underline">Download the app</a>`;
+  bar.innerHTML = `Demo with made-up data: your changes last until you reload · <a href="${site}" style="color:#fff;text-decoration:underline">Download the app</a>`;
   document.body.appendChild(bar);
 }
 

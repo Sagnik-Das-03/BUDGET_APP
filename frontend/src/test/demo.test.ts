@@ -57,7 +57,25 @@ describe('the demo', () => {
     expect(list('year=2026&month=12&category=Food&category_exclude=true').some((t) => t.description === 'Tea stall')).toBe(false);
     expect(server('DELETE', at(`/api/transactions/${tea.transaction_id}`), null).status).toBe(200);
     expect(list('year=2026&month=12').map((t) => t.description)).toEqual(['Rent']);
-    // A recorded row can't be deleted.
-    expect(server('DELETE', at('/api/transactions/TXN-2026-000001'), null).status).toBe(403);
+  });
+
+  it('edits, deletes to the Trash, brings back and deletes for good, in the page', () => {
+    const server = demoServer(rec, () => new Date('2026-12-27T10:00:00Z'));
+    const list = () => (server('GET', at('/api/transactions?year=2026&month=12'), null).body as Transaction[]).map((t) => `${t.description} ${t.amount}`);
+    const trash = () => (server('GET', at('/api/transactions/trash'), null).body as Transaction[]).map((t) => t.description);
+    const rent = 'TXN-2026-000001';
+    server('PUT', at(`/api/transactions/${rent}`), { date: '2026-12-20', description: 'Rent, December', amount: 21000, transaction_type: 'Expense', category: 'Rent', account: null });
+    expect(list()).toEqual(['Rent, December 21000']);
+    server('DELETE', at(`/api/transactions/${rent}`), null);
+    expect(list()).toEqual([]);
+    expect(trash()).toEqual(['Rent, December']);
+    server('POST', at(`/api/transactions/${rent}/restore`), null);  // the Undo after a delete
+    expect(list()).toEqual(['Rent, December 21000']);
+    server('POST', at('/api/transactions/bulk_delete'), { transaction_ids: [rent] });
+    expect(server('POST', at('/api/transactions/bulk_permanent_delete'), { transaction_ids: [rent] }).body).toMatchObject({ deleted: 1 });
+    expect(trash()).toEqual([]);
+    expect(server('PUT', at(`/api/transactions/${rent}`), {}).status).toBe(404);
+    // Anything else still says it's a demo.
+    expect(server('POST', at(`/api/transactions/TXN-2026-000002/split`), { parts: [] }).status).toBe(403);
   });
 });
