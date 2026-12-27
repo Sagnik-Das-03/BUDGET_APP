@@ -91,7 +91,7 @@ if errorlevel 1 (
 :published
 echo.
 echo Published. The link to send, always the newest version:
-echo   https://github.com/Sagnik-Das-03/BUDGET_APP/releases/latest/download/%SETUP%
+echo   https://github.com/Sagnik-Das-03/budget-tracker/releases/latest/download/%SETUP%
 echo Phones get their update from tools.bat, 5: this doesn't include it.
 echo.
 pause

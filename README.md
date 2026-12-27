@@ -96,7 +96,7 @@ Made-up data from the demo account (taken with `scripts/screenshots.py`).
 ## Install it
 
 **On Windows 10 or 11, nothing else needed:** download
-[BudgetTracker-Setup.exe](https://github.com/Sagnik-Das-03/BUDGET_APP/releases/latest/download/BudgetTracker-Setup.exe),
+[BudgetTracker-Setup.exe](https://github.com/Sagnik-Das-03/budget-tracker/releases/latest/download/BudgetTracker-Setup.exe),
 open it, type your name. [What to expect, updating and removing it](docs/install.md).
 
 ## Set it up from the code
@@ -300,3 +300,7 @@ sentences with the filters they should become, on made-up transactions.
 
 `run.bat` uses Python 3.13 (`py -3.13`) in its own environment, whatever else is
 installed.
+
+## Licence
+
+MIT: see [LICENSE](LICENSE). The code only: your data and Google Sheets are never in this repo.
