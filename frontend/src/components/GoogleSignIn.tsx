@@ -98,6 +98,15 @@ export function GoogleClientCard() {
   const set = (data: { configured: boolean; client: string | null }) => queryClient.setQueryData(['googleClient'], data);
   const upload = useMutation({ mutationFn: api.setGoogleClient, onSuccess: set });
   const clear = useMutation({ mutationFn: api.clearGoogleClient, onSuccess: set });
+  const { confirm, dialog } = useConfirmDialog();
+  async function askRemove() {
+    const ok = await confirm(
+      'Accounts already signed in keep syncing, but nobody can sign in with Google again, and no new account can be made ' +
+      'to use it, until the file is uploaded again.',
+      { title: 'Remove the Google sign-in client?', confirmLabel: 'Remove' },
+    );
+    if (ok) clear.mutate();
+  }
   const error = (upload.error ?? clear.error) as Error | null;
   return (
     <Card className="p-4">
@@ -114,10 +123,11 @@ export function GoogleClientCard() {
         <input ref={picker} type="file" accept=".json,application/json" hidden aria-label="Google sign-in client file"
           onChange={async (e) => { const f = e.target.files?.[0]; if (f) upload.mutate(await f.text()); e.target.value = ''; }} />
         {status.data?.configured && (
-          <Button size="sm" variant="outline" disabled={clear.isPending} onClick={() => clear.mutate()}>Remove</Button>
+          <Button size="sm" variant="outline" disabled={clear.isPending} onClick={askRemove}>Remove</Button>
         )}
       </div>
       {error && <p className="mt-2 text-xs text-destructive">{error.message}</p>}
+      {dialog}
     </Card>
   );
 }
