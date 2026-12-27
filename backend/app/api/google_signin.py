@@ -92,13 +92,38 @@ def start(request: Request, account_session: Optional[str] = fastapi.Cookie(defa
     return {"url": url}
 
 
+_PAGE_STYLE = """
+:root{color-scheme:light dark;--bg:#f6f7f9;--card:#fff;--fg:#14171c;--muted:#5b6370;--line:#e3e6ea;
+--primary:#2672cf;--ok:#047857;--bad:#cf3a39;--on:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#171a20;--fg:#e8eaee;--muted:#9aa3af;--line:#2a2f37;
+--ok:#34d399;--bad:#f87171;--on:#0f1115}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--fg);
+font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:1.5rem}
+main{width:100%;max-width:28rem;background:var(--card);border:1px solid var(--line);border-radius:14px;
+padding:2rem;box-shadow:0 1px 2px rgb(0 0 0/.04),0 8px 24px rgb(0 0 0/.06);text-align:center}
+.icon{width:52px;height:52px;margin:0 auto 1rem;border-radius:50%;display:grid;place-items:center;color:var(--on)}
+.ok .icon{background:var(--ok)}.bad .icon{background:var(--bad)}
+h1{font-size:1.25rem;margin:0 0 .5rem}
+p{margin:0 0 1.5rem;color:var(--muted)}
+a{display:inline-block;background:var(--primary);color:#fff;text-decoration:none;font-weight:500;
+padding:.6rem 1.1rem;border-radius:8px}
+a:hover{filter:brightness(1.08)}a:focus-visible{outline:2px solid var(--primary);outline-offset:3px}
+.brand{margin-top:1.5rem;font-size:.8rem;color:var(--muted)}
+"""
+_ICONS = {True: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', False: '<path d="M7 7l10 10M17 7L7 17"/>'}
+
+
 def _page(title: str, text: str, ok: bool) -> HTMLResponse:
-    colour = "#0d652d" if ok else "#b42318"
+    """The page Google sends the browser back to: in the app's own look, light or dark."""
+    icon = (f'<div class="icon" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" '
+            f'stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">{_ICONS[ok]}</svg></div>')
     return HTMLResponse(
-        f"<!doctype html><meta charset=utf-8><title>{html.escape(title)}</title>"
-        f"<body style='font:16px system-ui,sans-serif;max-width:34rem;margin:15vh auto;padding:0 1rem'>"
-        f"<h1 style='font-size:1.3rem;color:{colour}'>{html.escape(title)}</h1><p>{html.escape(text)}</p>"
-        f"<p><a href='/account-settings'>Back to Account settings</a></p>", status_code=200 if ok else 400)
+        f"<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+        f"<title>{html.escape(title)} · Budget Tracker</title><style>{_PAGE_STYLE}</style>"
+        f"<main class='{'ok' if ok else 'bad'}'>{icon}<h1>{html.escape(title)}</h1><p>{html.escape(text)}</p>"
+        f"<a href='/account-settings'>Back to Account settings</a><div class=brand>Budget Tracker</div></main></html>",
+        status_code=200 if ok else 400)
 
 
 @router.get("/callback", response_class=HTMLResponse)

@@ -247,3 +247,12 @@ def test_a_phone_key_set_later_is_shared_the_sheets(google):
     # Another key: shared again with that one.
     keys.set_account_key("Ravi", "reader", READER.replace("reader@", "other@"))
     assert api.share_now("Ravi") == ["Ravi"] and sheets.shares[-1][1] == "other@example.invalid"
+
+
+def test_the_profiles_table_says_the_account_signs_in_with_google(google):
+    google_signin.save_client(CLIENT)
+    here = _signed_in_device()
+    _sign_in(here)
+    rows = here.call("GET", "/api/account_view/sync")[1]
+    rows = rows["profiles"] if isinstance(rows, dict) else rows
+    assert [(r["name"], r["google"], r["keys"]["writer"]) for r in rows] == [("Ravi", "signin", "account")]
