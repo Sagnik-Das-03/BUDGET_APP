@@ -150,7 +150,7 @@ export function MonthsChart({ title, controls, rows, value, format, axis, colors
   return (
     <Card>
       <CardHeader className="gap-2">
-        <div className="flex min-h-8 flex-wrap items-center gap-3 pr-14">
+        <div className="flex min-h-8 flex-wrap items-center gap-3 sm:pr-14">
           <CardTitle className="flex items-center gap-2 text-sm font-semibold">{title}</CardTitle>
           {controls}
           {(yearOf(first, !fy) !== yearOf(last, !fy) || severalYears) && <YearKindToggle />}

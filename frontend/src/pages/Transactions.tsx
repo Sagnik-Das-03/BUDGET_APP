@@ -765,15 +765,16 @@ const saveView = useMutation({
                     else setDateSortDir(dateSortDir === 'asc' ? 'desc' : 'asc');
                   }}
                 />
-              </TableHead><TableHead>Description</TableHead><TableHead>Category</TableHead>
-              <TableHead>Bank account</TableHead><TableHead>Type</TableHead>
+              </TableHead><TableHead>Description</TableHead><TableHead className="hidden md:table-cell">Category</TableHead>
+              {/* On a phone these go under the description (TransactionRow): room for the amount. */}
+              <TableHead className="hidden md:table-cell">Bank account</TableHead><TableHead className="hidden md:table-cell">Type</TableHead>
               <TableHead className="text-right" aria-sort={!amountSortDir ? 'none' : amountSortDir === 'asc' ? 'ascending' : 'descending'}>
                 <SortButton
                   label="Amount" dir={amountSortDir}
                   onClick={() => { setPage(1); setAmountSortDir(amountSortDir === 'desc' ? 'asc' : 'desc'); }}
                 />
               </TableHead>
-              {!readOnly && <><TableHead>Sync</TableHead><TableHead></TableHead></>}
+              {!readOnly && <><TableHead className="hidden md:table-cell">Sync</TableHead><TableHead></TableHead></>}
             </TableRow>
           </TableHeader>
           <TableBody>

@@ -3,6 +3,7 @@ throwaway copy with made-up data, never from the app you use.
 
     python scripts/screenshots.py <out folder> [page ...]
     python scripts/screenshots.py <out folder> --compare <git ref>
+    add --phone for a phone's width (390 px), --dark for dark mode
 
 Needs Playwright (backend/requirements-dev.txt) and Chrome. Pages: dashboard,
 transactions, recurring, import, settings, account, training and admin (all of
@@ -300,7 +301,27 @@ class Api:
         check_only_demo(accounts, me, active[0] if len(active) == 1 else None)
 
 
-def run(out: Path, pages: list[str], server_python: Path, app: Path = ROOT, label: str | None = None) -> list[Path]:
+PHONE = {"width": 390, "height": 844}
+# What sticks out past a phone's screen, outside anything that scrolls sideways:
+# the whole page then gets wider and the browser lays it out too wide.
+WIDER_THAN_THE_SCREEN = """() => {
+  const out = [], w = document.documentElement.clientWidth;
+  for (const el of document.querySelectorAll('body *')) {
+    const r = el.getBoundingClientRect();
+    if (r.right <= w + 1 || r.width === 0) continue;
+    let p = el.parentElement, scrolls = false;
+    while (p) { const s = getComputedStyle(p); if (/auto|scroll|hidden/.test(s.overflowX)) { scrolls = true; break; } p = p.parentElement; }
+    if (scrolls) continue;
+    const kids = [...el.children].some(c => c.getBoundingClientRect().right > w + 1);
+    if (!kids) out.push(`${el.tagName.toLowerCase()}.${[...el.classList].slice(0, 4).join('.')} (${Math.round(r.right)}px)`);
+  }
+  return out.slice(0, 8);
+}"""
+DESKTOP = {"width": 1400, "height": 900}
+
+
+def run(out: Path, pages: list[str], server_python: Path, app: Path = ROOT, label: str | None = None,
+        phone: bool = False, dark: bool = False) -> list[Path]:
     """Pictures of `pages` from the app in `app` (this checkout, or the one
     --compare builds); `label` replaces the version label so both match."""
     from playwright.sync_api import sync_playwright  # only needed here
@@ -327,7 +348,8 @@ def run(out: Path, pages: list[str], server_python: Path, app: Path = ROOT, labe
         out.mkdir(parents=True, exist_ok=True)
         with sync_playwright() as p:
             browser = p.chromium.launch(channel="chrome", headless=True)
-            context = browser.new_context(viewport={"width": 1400, "height": 900}, device_scale_factor=1, color_scheme="light")
+            context = browser.new_context(viewport=PHONE if phone else DESKTOP, device_scale_factor=1,
+                                          color_scheme="dark" if dark else "light", is_mobile=phone, has_touch=phone)
             page = context.new_page()
             # Errors in the page (a script or style the browser refused, say) are printed.
             page.on("console", lambda m: m.type == "error" and print(f"page error: {m.text}", file=sys.stderr))
@@ -356,6 +378,9 @@ def run(out: Path, pages: list[str], server_python: Path, app: Path = ROOT, labe
                 if label is not None:  # "v1.62" on master, "v1.62+3" here: not a change to show
                     page.evaluate("""label => { for (const el of document.querySelectorAll('body *'))
                         if (!el.children.length && /^v\\d+\\.\\d+(\\+\\d+)?$/.test(el.textContent.trim())) el.textContent = label; }""", label)
+                if phone:
+                    for wide in page.evaluate(WIDER_THAN_THE_SCREEN):
+                        print(f"{name}: wider than a phone: {wide}", file=sys.stderr)
                 path = out / f"{name}.png"
                 page.screenshot(path=str(path), full_page=name in FULL_PAGE)
                 saved.append(path)
@@ -428,13 +453,14 @@ def main() -> int:
             print(f"Refused: {e}")
             return 1
         return 0
-    pages = sys.argv[2:] or list(PAGES)
+    flags = {"--phone", "--dark"}
+    pages = [a for a in sys.argv[2:] if a not in flags] or list(PAGES)
     unknown = [p for p in pages if p not in PAGES]
     if unknown:
         print(f"Unknown page(s): {', '.join(unknown)}. Known: {', '.join(PAGES)}")
         return 2
     try:
-        for path in run(Path(sys.argv[1]), pages, venv):
+        for path in run(Path(sys.argv[1]), pages, venv, phone="--phone" in sys.argv, dark="--dark" in sys.argv):
             print(path)
     except Refused as e:
         print(f"Refused: {e}")

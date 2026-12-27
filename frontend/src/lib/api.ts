@@ -10,6 +10,7 @@ import type {
 } from './types';
 import { clearLoginGate } from './loginGate';
 import { setTabAccount, setTabToken, tabHeaders } from './tabProfile';
+import { errorMessage, NOT_ANSWERING } from './errors';
 
 // Thrown by request() below - `status` lets a caller tell one failure from
 // another without re-parsing the message text.
@@ -22,21 +23,18 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
-    headers: { 'Content-Type': 'application/json' },
-    ...options,
-  });
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      headers: { 'Content-Type': 'application/json' },
+      ...options,
+    });
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw e;
+    throw new ApiError(NOT_ANSWERING, 0);  // not "Failed to fetch"
+  }
   if (!res.ok) {
-    const body = await res.text();
-    // FastAPI's error body is {"detail": "..."} - surface that clean
-    // sentence instead of the raw "403: {...}" blob whenever it parses.
-    let message = body;
-    try {
-      const parsed = JSON.parse(body);
-      if (parsed && typeof parsed.detail === 'string') message = parsed.detail;
-    } catch {
-      // not JSON - fall back to the raw body text as-is
-    }
+    const message = errorMessage(res.status, await res.text());
     // Another device whose login ran out (backend/app/security/one_login.py): back to the login screen.
     if (res.status === 401 && message === 'Log in first.' && window.location.pathname !== '/login') {
       clearLoginGate();

@@ -38,8 +38,12 @@ export function TransactionRow({
         </TableCell>
       )}
       <TableCell className={`whitespace-nowrap ${readOnly ? 'pl-6' : ''}`}>{t.date}</TableCell>
-      <TableCell className="max-w-[380px] whitespace-normal break-words"><ShortDescription full={t.description} short={t.short_description} /></TableCell>
-      <TableCell>
+      <TableCell className="max-w-[380px] whitespace-normal break-words">
+        <ShortDescription full={t.description} short={t.short_description} />
+        {/* A phone has no Category, Bank account and Type columns: room for the amount. The category stays. */}
+        <div className="text-xs text-muted-foreground md:hidden">{t.category}</div>
+      </TableCell>
+      <TableCell className="hidden md:table-cell">
         {t.category}
         {t.transfer_profile && (
           <div className="text-xs text-muted-foreground">
@@ -52,12 +56,12 @@ export function TransactionRow({
           </div>
         )}
       </TableCell>
-      <TableCell>{t.account}</TableCell>
-      <TableCell>{t.transaction_type}</TableCell>
+      <TableCell className="hidden md:table-cell">{t.account}</TableCell>
+      <TableCell className="hidden md:table-cell">{t.transaction_type}</TableCell>
       <TableCell className="text-right tabular-nums">{fmtMoneyExact(t.amount)}</TableCell>
       {!readOnly && (
         <>
-          <TableCell><Badge variant={SYNC_VARIANT[t.sync_status] ?? 'secondary'}>{t.sync_status}</Badge></TableCell>
+          <TableCell className="hidden md:table-cell"><Badge variant={SYNC_VARIANT[t.sync_status] ?? 'secondary'}>{t.sync_status}</Badge></TableCell>
           <TableCell className="whitespace-nowrap">
             <Button variant="outline" size="sm" disabled={locked} onClick={onEdit}>
               <Pencil className="size-4" />
@@ -102,6 +106,28 @@ export function EditTransactionRow({ t, draft, onChange, categories, valid, savi
   onSave: () => void;
   onCancel: () => void;
 }) {
+  const account = (
+    <Input type="text" value={draft.account} aria-label="Bank account"
+      onChange={(e) => onChange({ ...draft, account: e.target.value })} className="w-28" />
+  );
+  const type = (
+    <Select value={draft.transaction_type} onValueChange={(v) => onChange({ ...draft, transaction_type: v })}>
+      <SelectTrigger size="sm" className="w-[110px]" aria-label="Type"><SelectValue /></SelectTrigger>
+      <SelectContent>
+        <SelectItem value="Expense">Expense</SelectItem>
+        <SelectItem value="Income">Income</SelectItem>
+      </SelectContent>
+    </Select>
+  );
+  const category = (
+    <Select value={draft.category || ANY} onValueChange={(v) => onChange({ ...draft, category: v === ANY ? '' : v })}>
+      <SelectTrigger size="sm" className="w-[150px]" aria-label="Category"><SelectValue placeholder="Category…" /></SelectTrigger>
+      <SelectContent>
+        <SelectItem value={ANY}>Category…</SelectItem>
+        {categories.filter((c) => !c.is_transfer || c.name === draft.category).map((c) => <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>)}
+      </SelectContent>
+    </Select>
+  );
   return (
     <TableRow data-state="selected">
       <TableCell className="pl-6" />
@@ -113,34 +139,17 @@ export function EditTransactionRow({ t, draft, onChange, categories, valid, savi
         <Input type="text" value={draft.description}
           onChange={(e) => onChange({ ...draft, description: e.target.value })}
           className="min-w-[160px]" />
+        {/* A phone has no Category, Bank account and Type columns: the same fields here. */}
+        <div className="mt-1.5 space-y-1.5 md:hidden">{category}{account}{type}</div>
       </TableCell>
-      <TableCell>
-        <Select value={draft.category || ANY} onValueChange={(v) => onChange({ ...draft, category: v === ANY ? '' : v })}>
-          <SelectTrigger size="sm" className="w-[150px]"><SelectValue placeholder="Category…" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ANY}>Category…</SelectItem>
-            {categories.filter((c) => !c.is_transfer || c.name === draft.category).map((c) => <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>)}
-          </SelectContent>
-        </Select>
-      </TableCell>
-      <TableCell>
-        <Input type="text" value={draft.account}
-          onChange={(e) => onChange({ ...draft, account: e.target.value })} className="w-28" />
-      </TableCell>
-      <TableCell>
-        <Select value={draft.transaction_type} onValueChange={(v) => onChange({ ...draft, transaction_type: v })}>
-          <SelectTrigger size="sm" className="w-[110px]"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="Expense">Expense</SelectItem>
-            <SelectItem value="Income">Income</SelectItem>
-          </SelectContent>
-        </Select>
-      </TableCell>
+      <TableCell className="hidden md:table-cell">{category}</TableCell>
+      <TableCell className="hidden md:table-cell">{account}</TableCell>
+      <TableCell className="hidden md:table-cell">{type}</TableCell>
       <TableCell>
         <Input type="number" step="0.01" value={draft.amount}
           onChange={(e) => onChange({ ...draft, amount: e.target.value })} className="w-28 text-right" />
       </TableCell>
-      <TableCell><Badge variant={SYNC_VARIANT[t.sync_status] ?? 'secondary'}>{t.sync_status}</Badge></TableCell>
+      <TableCell className="hidden md:table-cell"><Badge variant={SYNC_VARIANT[t.sync_status] ?? 'secondary'}>{t.sync_status}</Badge></TableCell>
       <TableCell className="whitespace-nowrap">
         <Button size="sm" disabled={!valid || saving} onClick={onSave}>
           {saving ? 'Saving…' : 'Save'}

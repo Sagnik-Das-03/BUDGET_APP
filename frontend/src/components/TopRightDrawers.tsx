@@ -24,7 +24,7 @@ export function TopRightDrawers() {
   const { has, aiFor } = useCapabilities();
   const ai = aiFor('query_parse');  // Ask
   return (
-    <div className="fixed right-4 top-2.5 z-40 flex md:right-6 md:top-4 items-center gap-2">
+    <div className="fixed right-3 top-2.5 z-40 flex items-center gap-1 md:right-6 md:top-4 md:gap-2">
       <NumbersToggle />
       <ModeToggle />
       {ai === 'off' && (
