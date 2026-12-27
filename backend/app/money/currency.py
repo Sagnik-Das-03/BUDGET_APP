@@ -1,5 +1,6 @@
 """Which currency a profile's amounts are in. Only how a number looks changes;
 nothing is ever converted, and nothing adds up two currencies."""
+import math
 import re
 from typing import NamedTuple, Optional
 
@@ -65,14 +66,17 @@ def parse_amount(value: str) -> Optional[float]:
     """Strips a currency symbol or code and thousands commas. A cell of a Sheet
     often comes back the way Sheets shows it, e.g. "₹2,000.00". Stripping the
     prefix as a whole token first (rather than just filtering to digits/./-)
-    avoids "Rs."'s own period being mistaken for the decimal point."""
+    avoids "Rs."'s own period being mistaken for the decimal point. Only a
+    real number: Python reads "inf", "NaN" and "1e400" as numbers too, and
+    one stored breaks every total."""
     cleaned = _PREFIX_RE.sub("", value, count=1).replace(",", "").strip()
     if not cleaned:
         return None
     try:
-        return float(cleaned)
+        number = float(cleaned)
     except ValueError:
         return None
+    return number if math.isfinite(number) else None
 
 
 def get(session: Session) -> Currency:

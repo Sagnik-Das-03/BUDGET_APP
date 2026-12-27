@@ -116,10 +116,13 @@ def pull(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str,
         counts[action] = counts.get(action, 0) + 1
 
     counts["vanished"] = _resend_vanished(tx_repo, sync_repo, in_sheet)
-    session.commit()
-
+    # New ids go in the Sheet before they're kept here. The other way round, a
+    # failed write left the row without its id, the next pull added it again
+    # under another one, and the first was sent back: one row became two.
+    # If this fails, the caller undoes the pull and the next one starts over.
     if rewrites:
         sheets.update_rows(spreadsheet_id, TRANSACTIONS_SHEET, rewrites)
+    session.commit()
 
     return {"counts": counts, "id_to_row_number": id_to_row_number}
 
@@ -210,8 +213,33 @@ def compact_and_sort(sheets: GoogleSheetsService, spreadsheet_id: str, descendin
 
     reordered = final_rows != non_blank
     if removed or reordered:
+        # Rewriting the whole tab: not if someone changed it since it was read
+        # (on the phone, say), or their change would be lost. Next time, then.
+        if sheets.get_rows(spreadsheet_id, TRANSACTIONS_SHEET) != raw_rows:
+            return {"removed_blank": 0, "reordered": False, "changed_meanwhile": True}
         sheets.overwrite(spreadsheet_id, TRANSACTIONS_SHEET, [mapping.HEADERS] + final_rows)
     return {"removed_blank": removed, "reordered": reordered}
+
+
+def _where_now(sheets: GoogleSheetsService, spreadsheet_id: str, batch: list[tuple[int, list[str], str]],
+               appends: list[tuple[list[str], str]]) -> list[tuple[int, list[str], str]]:
+    """The batch with each row's number as the Sheet has it now. Rows are
+    numbered from the read at the start of the sync, which can be a minute
+    old (waiting on Google's limit): a row deleted or added above since
+    would put an update on another transaction's row. A row no longer in
+    the Sheet is added at the end instead, as any row gone from it is."""
+    now_at: dict[str, int] = {}
+    for offset, raw in enumerate(sheets.get_rows(spreadsheet_id, TRANSACTIONS_SHEET)[1:]):
+        tid = str(raw[0]).strip() if raw and raw[0] else ""
+        if tid:
+            now_at.setdefault(tid, offset + 2)
+    placed = []
+    for _, row, sent_hash in batch:
+        if row[0] in now_at:
+            placed.append((now_at[row[0]], row, sent_hash))
+        else:
+            appends.append((row, sent_hash))
+    return placed
 
 
 def push(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str,
@@ -250,7 +278,7 @@ def push(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str,
             progress("push", "running", {"done": done, "total": total})
 
     for start in range(0, len(updates), BATCH_ROWS):
-        batch = updates[start:start + BATCH_ROWS]
+        batch = _where_now(sheets, spreadsheet_id, updates[start:start + BATCH_ROWS], appends)
         sheets.update_rows(spreadsheet_id, TRANSACTIONS_SHEET, {n: row for n, row, _ in batch})
         note_sent([(row, sent_hash) for _, row, sent_hash in batch])
     for start in range(0, len(appends), BATCH_ROWS):
@@ -290,6 +318,7 @@ def run_sync_cycle(session: Session, sheets: GoogleSheetsService, spreadsheet_id
         progress("pull", "done", pull_result["counts"])
     except Exception as e:
         logger.exception("pull phase failed")
+        session.rollback()  # nothing half-read is kept: the log below is saved on its own
         sync_repo.log(f"Pull failed: {e}", LogLevel.error)
         session.commit()
         summary["errors"].append(f"pull: {e}")
