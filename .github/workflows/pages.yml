@@ -63,7 +63,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}  # to look up the newest release's APK for its button
       # The landing page's tour video, recorded from the demo just built.
-      - run: backend/.venv/bin/python scripts/record_video.py site-out
+      - run: |
+          backend/.venv/bin/python -m playwright install ffmpeg  # Playwright's own, to write the video
+          backend/.venv/bin/python scripts/record_video.py site-out
       # The built site in a browser: the demo's pages, and adding, editing, deleting,
       # undo and the Trash. A failure stops here, so nothing broken is published.
       - run: backend/.venv/bin/python scripts/check_site.py site-out
