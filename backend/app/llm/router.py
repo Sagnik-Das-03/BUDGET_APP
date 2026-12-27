@@ -54,10 +54,6 @@ class LLMRouter:
             return None
         return "No AI model is set for this yet: add one on the Admin page and choose it for this feature."
 
-    @property
-    def unavailable_reason(self) -> Optional[str]:
-        return self.reason()
-
     def model_for(self, task: str) -> Optional[str]:
         """The model set for the task on the Admin page, if its file is there."""
         wanted = models_store.task_model(task)
@@ -118,7 +114,7 @@ class LLMRouter:
 
     def warm_up(self) -> None:
         if not self.available:
-            logger.warning("LLM features disabled: %s", self.unavailable_reason)
+            logger.warning("LLM features disabled: %s", self.reason())
             return
         for task in EAGER_TASKS:
             model_key = self.model_for(task)

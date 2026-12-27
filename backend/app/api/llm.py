@@ -50,7 +50,7 @@ def _refresh_trailing_date(text: str, new_date: Optional[date_type]) -> str:
 def llm_status():
     return {
         "available": llm_router.available,
-        "reason": llm_router.unavailable_reason,
+        "reason": llm_router.reason(),
         # Only the tasks with a model set: a feature whose task is missing here is off.
         "models": {task: MODEL_DISPLAY_NAMES.get(key, key) for task in RECOMMENDED if (key := llm_router.model_for(task))},
     }
