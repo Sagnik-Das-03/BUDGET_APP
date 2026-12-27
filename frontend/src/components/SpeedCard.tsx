@@ -93,7 +93,7 @@ function Section({ title, what, rows }: { title: string; what: string; rows: Tim
         {found.length === 0 && <p className="py-2 text-sm text-muted-foreground">Nothing matches “{search}”.</p>}
       </div>
       {!search && found.length > SHOWN && (
-        <Button size="sm" variant="ghost" className="mt-1" onClick={() => setAll(!all)}>
+        <Button size="sm" variant="ghost" className="-ml-3 mt-1" onClick={() => setAll(!all)}>
           {all ? 'Show fewer' : `Show all ${found.length}`}
         </Button>
       )}

@@ -46,7 +46,7 @@ export function Admin() {
   const tab: AdminTab = readOnly ? 'accounts' : tabs.find((t) => t.id === asked)?.id ?? 'accounts';
   const setTab = (id: AdminTab) => setParams(id === 'accounts' ? {} : { tab: id }, { replace: true });
   const queryClient = useQueryClient();
-  const { confirm, dialog } = useConfirmDialog();
+  const { confirm, confirmPassword, dialog } = useConfirmDialog();
   const stats = useQuery({ queryKey: ['userStats'], queryFn: () => api.getUserStats() });
   const loginAccounts = useQuery({ queryKey: ['loginAccounts'], queryFn: () => api.listLoginAccounts() });
   const trashedAccounts = useQuery({
@@ -54,7 +54,6 @@ export function Admin() {
     select: (all) => all.filter((a) => a.deleted_at),
   });
   const [treeViewMode, setTreeViewMode] = useState<'tree' | 'list'>('tree');
-  const [adminPassword, setAdminPassword] = useState('');
 
   const [newAccountUsername, setNewAccountUsername] = useState('');
   const [newAccountGoogle, setNewAccountGoogle] = useState<'key' | 'signin'>('key');
@@ -74,43 +73,70 @@ export function Admin() {
   }
 
   const deleteAccount = useMutation({
-    mutationFn: (username: string) => api.deleteAccount(username, adminPassword || undefined),
+    mutationFn: ({ username, pw }: { username: string; pw?: string }) => api.deleteAccount(username, pw),
     onSuccess: invalidateUserQueries,
   });
 
   const restoreAccount = useMutation({
-    mutationFn: (username: string) => api.restoreAccount(username, adminPassword || undefined),
+    mutationFn: ({ username, pw }: { username: string; pw?: string }) => api.restoreAccount(username, pw),
     onSuccess: invalidateUserQueries,
   });
 
   const permanentlyDeleteAccount = useMutation({
-    mutationFn: (username: string) => api.deleteAccountPermanent(username, adminPassword || undefined),
+    mutationFn: ({ username, pw }: { username: string; pw?: string }) => api.deleteAccountPermanent(username, pw),
     onSuccess: invalidateUserQueries,
   });
 
+  /** Confirms an admin action, asking for admin's password when one is set:
+   *  the password (undefined when there is none), or null for Cancel. */
+  async function authorize(message: string, options: { title: string; confirmLabel: string; destructive?: boolean }) {
+    if (admin?.has_password) {
+      const pw = await confirmPassword(`${message} Type the admin password to go ahead.`, options);
+      return pw === null ? null : pw;
+    }
+    return (await confirm(message, options)) ? undefined : null;
+  }
+
   async function handleDeleteAccount(username: string, profileCount: number) {
-    const ok = await confirm(
+    const pw = await authorize(
       `Move account "${username}" (and its ${profileCount} profile${profileCount === 1 ? '' : 's'}) to the trash? ` +
-      'Nothing is deleted - it can be restored from the trash below at any time.',
+      'Nothing is deleted - it can be restored from the trash at any time.',
       { title: 'Delete account', confirmLabel: 'Move to trash' },
     );
-    if (ok) deleteAccount.mutate(username);
+    if (pw !== null) deleteAccount.mutate({ username, pw });
+  }
+
+  async function handleRestoreAccount(username: string) {
+    const pw = await authorize(`Restore account "${username}" and its profiles?`,
+      { title: 'Restore account', confirmLabel: 'Restore', destructive: false });
+    if (pw !== null) restoreAccount.mutate({ username, pw });
   }
 
   async function handlePermanentlyDeleteAccount(username: string, profileCount: number) {
-    const ok = await confirm(
+    const pw = await authorize(
       `Permanently delete account "${username}" and all ${profileCount} of its profile${profileCount === 1 ? '' : 's'}? ` +
       'This cannot be undone - every transaction in each profile is gone for good.',
       { title: 'Permanently delete', confirmLabel: 'Delete forever' },
     );
-    if (ok) permanentlyDeleteAccount.mutate(username);
+    if (pw !== null) permanentlyDeleteAccount.mutate({ username, pw });
+  }
+
+  // A wrong password or a refusal, whichever action it came from, shown at the top of the tab.
+  const accountError = (deleteAccount.error ?? restoreAccount.error ?? permanentlyDeleteAccount.error) as Error | null;
+
+  async function handleCreateAccount() {
+    const name = newAccountUsername.trim();
+    const pw = admin?.has_password
+      ? await authorize(`Create account "${name}"?`, { title: 'Create account', confirmLabel: 'Create', destructive: false })
+      : undefined;
+    if (pw !== null) createAccount.mutate(pw);
   }
 
   // Admin creates/renames ACCOUNTS only - adding or renaming a PROFILE under
   // one is that account's own job, once logged into it (see Settings),
   // not an admin action at all (see app/api/account_login.py).
   const createAccount = useMutation({
-    mutationFn: () => api.createAccount(newAccountUsername.trim(), adminPassword || undefined, newAccountGoogle),
+    mutationFn: (pw?: string) => api.createAccount(newAccountUsername.trim(), pw, newAccountGoogle),
     onSuccess: () => {
       invalidateUserQueries();
       setNewAccountUsername('');
@@ -119,8 +145,8 @@ export function Admin() {
   });
 
   const renameAccount = useMutation({
-    mutationFn: ({ username, newUsername }: { username: string; newUsername: string }) =>
-      api.renameAccount(username, newUsername, adminPassword || undefined),
+    mutationFn: ({ username, newUsername, pw }: { username: string; newUsername: string; pw?: string }) =>
+      api.renameAccount(username, newUsername, pw),
     onSuccess: () => {
       invalidateUserQueries();
       setRenamingAccount(null);
@@ -132,10 +158,6 @@ export function Admin() {
     mutationFn: () => api.setUserPassword(admin!.username, nextAdminPw, currentAdminPw || undefined),
     onSuccess: () => {
       invalidateUserQueries();
-      // The freshly-set password immediately becomes correct for the
-      // "authorize" field below too, so changing/setting it here doesn't
-      // force retyping it a second time to create or delete a user next.
-      setAdminPassword(nextAdminPw);
       setCurrentAdminPw('');
       setNextAdminPw('');
     },
@@ -147,13 +169,16 @@ export function Admin() {
     renameAccount.reset();
   }
 
-  function submitRenameAccount(username: string) {
+  async function submitRenameAccount(username: string) {
     const newUsername = renameValue.trim();
     if (!newUsername || newUsername === username) {
       setRenamingAccount(null);
       return;
     }
-    renameAccount.mutate({ username, newUsername });
+    const pw = admin?.has_password
+      ? await authorize(`Rename account "${username}" to "${newUsername}"?`, { title: 'Rename account', confirmLabel: 'Rename', destructive: false })
+      : undefined;
+    if (pw !== null) renameAccount.mutate({ username, newUsername, pw });
   }
 
   const users = stats.data?.users ?? [];
@@ -184,14 +209,14 @@ export function Admin() {
 
       <div className={cn(!readOnly && 'grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 sm:gap-6 lg:gap-8')}>
         {!readOnly && (
-          <nav aria-label="Admin sections" className="sticky top-4 flex flex-col gap-1 sm:w-48">
+          <nav aria-label="Admin sections" className="sticky top-4 flex flex-col gap-0.5 rounded-xl border bg-card p-1.5 shadow-sm sm:w-52">
             {tabs.map((t) => (
               <button
                 key={t.id} type="button" onClick={() => setTab(t.id)} aria-current={tab === t.id ? 'page' : undefined}
                 title={t.label} aria-label={t.label}
                 className={cn(
                   'flex shrink-0 items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm transition-colors',
-                  tab === t.id ? 'bg-accent font-medium text-accent-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+                  tab === t.id ? 'bg-primary/10 font-medium text-primary' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
                 )}
               >
                 <t.icon className="size-4 shrink-0" aria-hidden="true" /><span className="hidden sm:inline">{t.label}</span>
@@ -201,6 +226,11 @@ export function Admin() {
         )}
         <div className="min-w-0">
       {tab === 'accounts' && <>
+      {accountError && (
+        <p role="alert" className="mb-4 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          {accountError.message}
+        </p>
+      )}
       {stats.data && (
         <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Card className="p-4">
@@ -360,7 +390,7 @@ export function Admin() {
                         <Button
                           variant="outline" size="sm" className="h-7 text-xs"
                           disabled={restoreAccount.isPending}
-                          onClick={() => restoreAccount.mutate(a.username)}
+                          onClick={() => handleRestoreAccount(a.username)}
                         >
                           Restore
                         </Button>
@@ -377,28 +407,10 @@ export function Admin() {
                 })}
               </div>
             )}
-            {deleteAccount.isError && <p className="mt-3 text-sm text-destructive">{(deleteAccount.error as Error).message}</p>}
-            {restoreAccount.isError && <p className="mt-3 text-sm text-destructive">{(restoreAccount.error as Error).message}</p>}
-            {permanentlyDeleteAccount.isError && (
-              <p className="mt-3 text-sm text-destructive">{(permanentlyDeleteAccount.error as Error).message}</p>
-            )}
           </Card>
         </div>
 
         <div className="flex flex-col gap-5">
-          <Card className="p-4">
-            <Label htmlFor="admin-authorize-pw" className="text-sm font-semibold">Authorize</Label>
-            <p className="mb-3 mt-1 text-xs text-muted-foreground">
-              Required to create or delete a user, if a password is set (see "Admin password").
-            </p>
-            <Input
-              id="admin-authorize-pw"
-              type="password"
-              placeholder="Admin password"
-              value={adminPassword}
-              onChange={(e) => setAdminPassword(e.target.value)}
-            />
-          </Card>
 
           <Card className="p-4">
             <h2 className="mb-1 text-sm font-semibold">Create a new account</h2>
@@ -429,7 +441,7 @@ export function Admin() {
               )}
               <Button
                 disabled={!newAccountUsername.trim() || createAccount.isPending}
-                onClick={() => createAccount.mutate()}
+                onClick={handleCreateAccount}
               >
                 Create account
               </Button>
