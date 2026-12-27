@@ -3,7 +3,7 @@ Each phase commits independently so a later-phase failure (e.g. report regenerat
 hitting a quota error) never rolls back an already-successful pull or push - the
 whole point of spec section 21 ("must not lose user data on API failure")."""
 import logging
-from typing import Callable
+from typing import Callable, Optional
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -292,82 +292,84 @@ def push(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str,
 WRONG_SHEET = "Not synced: this profile's data was about to go to another profile's Sheet."
 
 
-def run_sync_cycle(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str,
-                    sort_descending: bool = True, tab_sort_descending: bool = True,
-                    progress: Progress = _no_progress,
-                    give_way: Callable[[], bool] = lambda: False) -> SyncSummary:
-    """`give_way`: something more urgent wants to sync, so leave the report
-    tabs for another time."""
-    sync_repo = SyncRepository(session)
-    summary = SyncSummary(pull=None, push=None, compact=None, periods_discovered=[],
-                           reports=None, tab_order=None, errors=[])
-    # A profile's database knows its own Sheet: never pair its data with
-    # another one. That once put one profile's settings in another's Config
-    # tab, and the phone showed them.
-    own = AppSettingRepository(session).get(SPREADSHEET_ID_KEY)
-    if own and own != spreadsheet_id:
-        logger.error("Not syncing: this profile's data belongs to another Sheet")
-        summary["errors"].append(WRONG_SHEET)
-        return summary
+class _Cycle:
+    """One sync cycle's shared state, so each step below is a function of its
+    own (run_sync_cycle runs them in order). A failed step is logged, noted in
+    the summary and the progress, and the next step still runs."""
 
-    progress("pull", "running", {})
+    def __init__(self, session: Session, sheets: GoogleSheetsService, spreadsheet_id: str, progress: Progress):
+        self.session, self.sheets, self.spreadsheet_id, self.progress = session, sheets, spreadsheet_id, progress
+        self.sync_repo = SyncRepository(session)
+        self.summary = SyncSummary(pull=None, push=None, compact=None, periods_discovered=[],
+                                   reports=None, tab_order=None, errors=[])
+
+    def failed(self, e: Exception, *, log: str, key: str, step: str = "", rollback: bool = False) -> None:
+        """`log`: what the Logs page says, before the error; `key`: in the summary."""
+        logger.exception(log)
+        if rollback:
+            self.session.rollback()  # nothing half-read is kept: the log below is saved on its own
+        self.sync_repo.log(f"{log}: {e}", LogLevel.error)
+        self.session.commit()
+        self.summary["errors"].append(f"{key}: {e}")
+        if step:
+            self.progress(step, "failed", {"error": str(e)})
+
+
+def _pull(c: _Cycle) -> Optional[dict]:
+    c.progress("pull", "running", {})
     try:
-        raw_rows = _ensure_transactions_sheet(session, sheets, spreadsheet_id)
-        pull_result = pull(session, sheets, spreadsheet_id, raw_rows)
-        summary["pull"] = pull_result["counts"]
-        progress("pull", "done", pull_result["counts"])
+        raw_rows = _ensure_transactions_sheet(c.session, c.sheets, c.spreadsheet_id)
+        result = pull(c.session, c.sheets, c.spreadsheet_id, raw_rows)
+        c.summary["pull"] = result["counts"]
+        c.progress("pull", "done", result["counts"])
+        return result
     except Exception as e:
-        logger.exception("pull phase failed")
-        session.rollback()  # nothing half-read is kept: the log below is saved on its own
-        sync_repo.log(f"Pull failed: {e}", LogLevel.error)
-        session.commit()
-        summary["errors"].append(f"pull: {e}")
-        progress("pull", "failed", {"error": str(e)})
-        pull_result = None
+        c.failed(e, log="Pull failed", key="pull", step="pull", rollback=True)
+        return None
 
+
+def _push(c: _Cycle, pull_result: Optional[dict], sort_descending: bool) -> None:
+    if pull_result is None:
+        # Without the Sheet's rows, every changed transaction would look
+        # new and be appended as a duplicate. They stay pending instead.
+        c.progress("push", "skipped", {})
+        return
     try:
-        if pull_result is None:
-            # Without the Sheet's rows, every changed transaction would look
-            # new and be appended as a duplicate. They stay pending instead.
-            progress("push", "skipped", {})
-        else:
-            progress("push", "running", {})
-            summary["push"] = push(session, sheets, spreadsheet_id, pull_result["id_to_row_number"], sort_descending, progress)
-            sync_repo.touch_meta(spreadsheet_id, TRANSACTIONS_SHEET)
-            session.commit()
-            progress("push", "done", summary["push"])
+        c.progress("push", "running", {})
+        c.summary["push"] = push(c.session, c.sheets, c.spreadsheet_id, pull_result["id_to_row_number"],
+                                 sort_descending, c.progress)
+        c.sync_repo.touch_meta(c.spreadsheet_id, TRANSACTIONS_SHEET)
+        c.session.commit()
+        c.progress("push", "done", c.summary["push"])
     except Exception as e:
-        logger.exception("push phase failed")
-        sync_repo.log(f"Push failed: {e}", LogLevel.error)
-        session.commit()
-        summary["errors"].append(f"push: {e}")
-        progress("push", "failed", {"error": str(e)})
+        c.failed(e, log="Push failed", key="push", step="push")
 
-    progress("tidy", "running", {})
+
+def _tidy(c: _Cycle, sort_descending: bool) -> None:
+    c.progress("tidy", "running", {})
     try:
-        summary["compact"] = compact_and_sort(sheets, spreadsheet_id, descending=sort_descending)
-        progress("tidy", "done", summary["compact"])
+        c.summary["compact"] = compact_and_sort(c.sheets, c.spreadsheet_id, descending=sort_descending)
+        c.progress("tidy", "done", c.summary["compact"])
     except Exception as e:
-        logger.exception("sheet compaction/sort failed")
-        sync_repo.log(f"Sheet compaction failed: {e}", LogLevel.error)
-        session.commit()
-        summary["errors"].append(f"compact: {e}")
-        progress("tidy", "failed", {"error": str(e)})
+        c.failed(e, log="Sheet compaction failed", key="compact", step="tidy")
 
-    progress("months", "running", {})
+
+def _months(c: _Cycle) -> None:
+    c.progress("months", "running", {})
     try:
-        periods_mod.ensure_periods_for_transactions(session)
-        discovered = periods_mod.discover_sheet_periods(session, sheets, spreadsheet_id)
-        summary["periods_discovered"] = discovered
-        session.commit()
-        progress("months", "done", {"found": len(discovered)})
+        periods_mod.ensure_periods_for_transactions(c.session)
+        discovered = periods_mod.discover_sheet_periods(c.session, c.sheets, c.spreadsheet_id)
+        c.summary["periods_discovered"] = discovered
+        c.session.commit()
+        c.progress("months", "done", {"found": len(discovered)})
     except Exception as e:
-        logger.exception("period discovery failed")
-        sync_repo.log(f"Period discovery failed: {e}", LogLevel.error)
-        session.commit()
-        summary["errors"].append(f"periods: {e}")
-        progress("months", "failed", {"error": str(e)})
+        c.failed(e, log="Period discovery failed", key="periods", step="months")
 
+
+def _reports(c: _Cycle, give_way: Callable[[], bool]) -> bool:
+    """The report tabs, only when something they show may have changed; then
+    the Config tab. Returns whether anything changed."""
+    session, summary = c.session, c.summary
     # Regenerating every report tab costs ~5 Sheets API writes each (21 tabs at the
     # time of writing) - firing that on every cycle regardless of whether anything
     # actually changed is what was blowing through the 60-writes-per-minute-per-user
@@ -383,7 +385,7 @@ def run_sync_cycle(session: Session, sheets: GoogleSheetsService, spreadsheet_id
     # Read before the tabs are written: a currency chosen meanwhile then differs
     # from this, and the next cycle writes them again.
     # The same when a new month begins and another one is merged into its year.
-    written_for = f"{spreadsheet_id} {currency.get(session).code} {periods_mod.first_separate_month()}"
+    written_for = f"{c.spreadsheet_id} {currency.get(session).code} {periods_mod.first_separate_month()}"
     data_changed = (
         pull_counts.get("created", 0) > 0
         or pull_counts.get("updated", 0) > 0
@@ -394,7 +396,7 @@ def run_sync_cycle(session: Session, sheets: GoogleSheetsService, spreadsheet_id
         or app_settings.get(REPORTS_WRITTEN_KEY) != written_for
     )
     if data_changed:
-        progress("reports", "running", {})
+        c.progress("reports", "running", {})
         app_settings.clear(REPORTS_WRITTEN_KEY)
         session.commit()
         tx_repo = TransactionRepository(session)
@@ -402,57 +404,51 @@ def run_sync_cycle(session: Session, sheets: GoogleSheetsService, spreadsheet_id
         left_over = 0 if summary["push"] else tx_repo.count_waiting()[0]
         try:
             result = reports_mod.regenerate_all(
-                session, sheets, spreadsheet_id,
-                on_tab=lambda done, total: progress("reports", "running", {"done": done, "total": total}),
+                session, c.sheets, c.spreadsheet_id,
+                on_tab=lambda done, total: c.progress("reports", "running", {"done": done, "total": total}),
                 # A change made meanwhile shouldn't wait minutes for this.
                 should_stop=lambda: give_way() or tx_repo.count_waiting()[0] > left_over,
             )
             if result is None:
                 summary["reports"] = REPORTS_PAUSED
-                progress("reports", "skipped", {"paused": True})
+                c.progress("reports", "skipped", {"paused": True})
             else:
                 summary["reports"] = result
                 for year in result.get("years_not_merged", []):
-                    sync_repo.log(f"The Sheet has a tab called {year} that isn't one of this app's reports, so it was left alone "
-                                  f"and the months of {year} keep their own tabs. Rename it to have them merged.", LogLevel.warn)
+                    c.sync_repo.log(f"The Sheet has a tab called {year} that isn't one of this app's reports, so it was left alone "
+                                    f"and the months of {year} keep their own tabs. Rename it to have them merged.", LogLevel.warn)
                 app_settings.set(REPORTS_WRITTEN_KEY, written_for)
                 session.commit()
-                progress("reports", "done", {})
+                c.progress("reports", "done", {})
         except Exception as e:
-            logger.exception("report regeneration failed")
-            sync_repo.log(f"Report regeneration failed: {e}", LogLevel.error)
-            session.commit()
-            summary["errors"].append(f"reports: {e}")
-            progress("reports", "failed", {"error": str(e)})
+            c.failed(e, log="Report regeneration failed", key="reports", step="reports")
     else:
-        progress("reports", "skipped", {})
+        c.progress("reports", "skipped", {})
         summary["reports"] = "skipped (nothing changed this cycle)"
     if summary["reports"] != REPORTS_PAUSED:
         try:
             # Settings (category colours, budgets, chart colours, balances...)
             # change no transaction: their tab on its own, when it differs.
-            reports_mod.config_tab_if_changed(session, sheets, spreadsheet_id)
+            reports_mod.config_tab_if_changed(session, c.sheets, c.spreadsheet_id)
         except Exception as e:
-            logger.exception("config tab failed")
-            sync_repo.log(f"Couldn't write the Config tab: {e}", LogLevel.error)
-            session.commit()
-            summary["errors"].append(f"config: {e}")
+            c.failed(e, log="Couldn't write the Config tab", key="config")
+    return data_changed
 
-    progress("tab_order", "running", {})
+
+def _tab_order(c: _Cycle, tab_sort_descending: bool) -> None:
+    c.progress("tab_order", "running", {})
     try:
         # Runs after report regeneration so any dated tab created THIS cycle
         # (a newly-discovered period) is already present to be placed in order,
         # rather than staying out of place until the next cycle catches it.
-        summary["tab_order"] = periods_mod.reorder_period_tabs(
-            session, sheets, spreadsheet_id, descending=tab_sort_descending)
-        progress("tab_order", "done", {})
+        c.summary["tab_order"] = periods_mod.reorder_period_tabs(
+            c.session, c.sheets, c.spreadsheet_id, descending=tab_sort_descending)
+        c.progress("tab_order", "done", {})
     except Exception as e:
-        logger.exception("period tab reorder failed")
-        sync_repo.log(f"Period tab reorder failed: {e}", LogLevel.error)
-        session.commit()
-        summary["errors"].append(f"tab_order: {e}")
-        progress("tab_order", "failed", {"error": str(e)})
+        c.failed(e, log="Period tab reorder failed", key="tab_order", step="tab_order")
 
+
+def _log_cycle(c: _Cycle, data_changed: bool) -> None:
     # pull() still has to run every cycle regardless (it's the only way to notice
     # something added outside the app - the mobile quick-add form, a manual sheet
     # edit) - but a cycle that finds and pushes nothing doesn't need to log
@@ -460,11 +456,37 @@ def run_sync_cycle(session: Session, sheets: GoogleSheetsService, spreadsheet_id
     # the Logs page. Errors always log, changed or not. A compaction pass that
     # actually removed or reordered rows counts as activity too, even though
     # it never touches the DB and so doesn't warrant regenerating reports.
+    summary = c.summary
     compact_result = summary.get("compact") or {}
     compact_changed = compact_result.get("removed_blank", 0) > 0 or compact_result.get("reordered", False)
     tab_order_changed = (summary.get("tab_order") or {}).get("reordered", False)
     if data_changed or compact_changed or tab_order_changed or summary["errors"]:
         level = LogLevel.error if summary["errors"] else LogLevel.info
-        sync_repo.log(f"Sync cycle complete: {dict(summary)}", level)
-    session.commit()
-    return summary
+        c.sync_repo.log(f"Sync cycle complete: {dict(summary)}", level)
+    c.session.commit()
+
+
+def run_sync_cycle(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str,
+                    sort_descending: bool = True, tab_sort_descending: bool = True,
+                    progress: Progress = _no_progress,
+                    give_way: Callable[[], bool] = lambda: False) -> SyncSummary:
+    """Pull, push, tidy the Sheet, months, report tabs, tab order, in that
+    order. `give_way`: something more urgent wants to sync, so leave the
+    report tabs for another time."""
+    c = _Cycle(session, sheets, spreadsheet_id, progress)
+    # A profile's database knows its own Sheet: never pair its data with
+    # another one. That once put one profile's settings in another's Config
+    # tab, and the phone showed them.
+    own = AppSettingRepository(session).get(SPREADSHEET_ID_KEY)
+    if own and own != spreadsheet_id:
+        logger.error("Not syncing: this profile's data belongs to another Sheet")
+        c.summary["errors"].append(WRONG_SHEET)
+        return c.summary
+    pull_result = _pull(c)
+    _push(c, pull_result, sort_descending)
+    _tidy(c, sort_descending)
+    _months(c)
+    data_changed = _reports(c, give_way)
+    _tab_order(c, tab_sort_descending)
+    _log_cycle(c, data_changed)
+    return c.summary
