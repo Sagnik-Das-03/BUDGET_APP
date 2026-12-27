@@ -1,5 +1,6 @@
 import type {
   BackupStatus,
+  Debt,
   Account, AccountInfo, PageVisit, Timings, BalanceRecorded, BalancesView, AccountViewData, AppUser, AskResponse, Budget, BudgetAlert, BudgetVsActual, Category, CategoryDrilldownNode,
   BudgetSuggestion, CategoryGroup, Forecast, KpiDefinition, SpendingDays, KpiFormat, KpiPreview, KpiValue, Merchant, RecurringList, KpiVariable,
   CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow, CurrencySetting,
@@ -519,6 +520,10 @@ export const api = {
   syncNow: () => request<{ queued?: boolean }>('/api/sync/now', { method: 'POST' }),
   syncAndClose: () => request<{ closing: boolean }>('/api/sync/close', { method: 'POST' }),
   backupStatus: () => request<BackupStatus>('/api/backup'),
+  debts: () => request<Debt[]>('/api/debts'),
+  saveDebt: (debt: { name: string; date: string; owed: number; category: string | null }) =>
+    request<unknown>('/api/debts', { method: 'POST', body: JSON.stringify(debt) }),
+  removeDebt: (name: string) => request<unknown>(`/api/debts/${encodeURIComponent(name)}`, { method: 'DELETE' }),
   backupFolder: (folder: string | null) =>
     request<BackupStatus>('/api/backup/folder', { method: 'POST', body: JSON.stringify({ folder }) }),
   backupNow: () => request<BackupStatus>('/api/backup/now', { method: 'POST' }),

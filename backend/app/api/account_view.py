@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.money import balances, currency, transfers
+from app.money import balances, currency, networth, transfers
 from app.security.account_session import verify_token
 from app.dashboard import calculations as calc
 from app.core.db import session_for
@@ -124,11 +124,22 @@ def account_view(range: str = "this_month", account: str = fastapi.Depends(logge
                 "before": _figures(session, *before) if before else None,
                 # What its tracked accounts hold now; None when none is (it records only some of its money).
                 "balance": balances.total_now(session),
+                # Bank plus what was put into investments, less what's owed; None without a tracked bank account.
+                "net_worth": networth.worth_on(session, today),
             })
             by_month[user["username"]] = _by_month(session)
             shown = currency.get(session).shown
             moved += [{**f, "currency": shown} for f in transfers.flows(session, user["username"], start, end) if f["to"] in own]
-    return {"account": account, "profiles": rows, "trend": _trend(by_month, range, today),
+    trend = _trend(by_month, range, today)
+    # Net worth at each month's end, in the same months as the chart; a second
+    # look at each profile, since the months are known only once all are read.
+    worth = {}
+    for user in _own(account):
+        with session_for(user["db_file"]) as session:
+            worth[user["username"]] = networth.on_months(session, trend["months"], today)
+    for s in trend["series"]:
+        s["net_worth"] = worth.get(s["profile"], [None] * len(trend["months"]))
+    return {"account": account, "profiles": rows, "trend": trend,
             "transfers": sorted(moved, key=lambda f: -f["total"])}
 
 

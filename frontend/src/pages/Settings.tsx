@@ -18,6 +18,7 @@ import { ColorSwatchInput } from '@/components/ColorSwatchInput';
 import { CategoryGroupsCard } from '@/components/CategoryGroupsCard';
 import { CustomKpisCard } from '@/components/CustomKpisCard';
 import { BalancesSettings } from '@/components/BalancesSettings';
+import { DebtsSettings } from '@/components/DebtsSettings';
 import { MostUsedPages } from '@/components/MostUsedPages';
 import { SETTINGS_TABS, SettingsTabs } from '@/components/SettingsTabs';
 import { KeyRow } from '@/components/KeyRow';
@@ -602,6 +603,7 @@ export function Settings() {
 
       {tab === 'accounts' && <>
       {!readOnly && <BalancesSettings />}
+      {!readOnly && <DebtsSettings />}
       </>}
 
       {!readOnly && <>

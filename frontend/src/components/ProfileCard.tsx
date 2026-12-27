@@ -86,6 +86,17 @@ export function ProfileCard({ p, color, best, groups, moves }: {
             <dt className="text-muted-foreground">Balance now</dt><dd className="font-medium tabular-nums">{fmtMoney(p.balance, p.currency)}</dd>
           </div>
         )}
+        {p.net_worth && (
+          <div className="flex flex-col gap-0.5">
+            <div className="flex justify-between" title="What the bank accounts hold, plus what was put into investments, less what is owed">
+              <dt className="text-muted-foreground">Net worth</dt><dd className="font-semibold tabular-nums">{fmtMoney(p.net_worth.total, p.currency)}</dd>
+            </div>
+            <p className="text-right text-xs text-muted-foreground tabular-nums">
+              {fmtMoney(p.net_worth.bank, p.currency)} in the bank + {fmtMoney(p.net_worth.invested, p.currency)} put in
+              {p.net_worth.owed > 0 && <> − {fmtMoney(p.net_worth.owed, p.currency)} owed</>}
+            </p>
+          </div>
+        )}
       </dl>
       <p className="mt-auto truncate text-xs text-muted-foreground">
         {p.top_category ? <>Most spent on <span className="text-foreground">{p.top_category.name}</span>, {fmtMoney(p.top_category.total, p.currency)}</> : 'Nothing spent'}
