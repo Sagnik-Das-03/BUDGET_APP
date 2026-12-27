@@ -118,7 +118,9 @@ def test_only_the_admin_profile_sees_or_sets_backups(home, monkeypatch):
     from app.api import backup as route
     data, drive = home
     monkeypatch.setattr(route, "is_admin_profile_active", lambda: False)
-    for call in (lambda: route.set_folder(route.FolderIn(folder=str(drive))), route.get_status, route.back_up_now):
+    for call in (lambda: route.set_folder(route.FolderIn(folder=str(drive))), route.get_status, route.back_up_now,
+                 lambda: route.make_key(route.NewKeyIn()), lambda: route.check_key(route.KeyIn(private_key="x")),
+                 route.export_locked, route.remove_unlocked):
         with pytest.raises(HTTPException) as refused:  # accounts and profiles don't see it at all
             call()
         assert refused.value.status_code == 403
@@ -126,3 +128,130 @@ def test_only_the_admin_profile_sees_or_sets_backups(home, monkeypatch):
     monkeypatch.setattr(route, "is_admin_profile_active", lambda: True)
     assert route.set_folder(route.FolderIn(folder=str(drive)))["last_error"] == ""
     assert backup.status()["kept"] == [date.today().isoformat()]
+
+
+# Locked backups: a key pair, the private key never kept (app/security/backup_lock.py).
+
+def _count(path):
+    con = sqlite3.connect(path)  # closed, or Windows won't let the restore move the folder
+    try:
+        return con.execute("SELECT COUNT(*) FROM transactions").fetchone()[0]
+    finally:
+        con.close()
+
+
+def _locked_day(drive):
+    return drive / backup.SUBFOLDER / f"{date.today().isoformat()}{backup.LOCKED}"
+
+
+def test_a_new_key_pauses_backups_until_it_is_checked_then_locks_each_day(home):
+    from app.security import backup_lock
+    from app.security.backup_lock import WrongKey
+    data, drive = home
+    backup.set_folder(str(drive))
+    private = backup.new_key()
+    assert private.startswith("AGE-SECRET-KEY-1") and backup.status()["public_key"].startswith("age1")
+    out = backup.run(force=True)
+    assert out["last_error"] == backup.PAUSED and not _locked_day(drive).exists()  # nobody gets backups they can't open
+    with pytest.raises(WrongKey):
+        backup.check_key(backup_lock.new_pair()[1])  # someone else's key
+    with pytest.raises(WrongKey, match="isn't a backup key"):
+        backup.check_key("not a key")
+    out = backup.check_key(private)
+    assert out["key_checked"] and out["last_error"] == "" and _locked_day(drive).is_file()
+    assert not (drive / backup.SUBFOLDER / date.today().isoformat()).exists()  # no unlocked copy on the drive
+    sealed = _locked_day(drive).read_bytes()
+    assert sealed.startswith(b"age-encryption.org/v1") and b"users:" not in sealed and b"transactions" not in sealed
+    assert backup.check_key(private)["opened"] == date.today().isoformat()  # opens it all the way through
+    with pytest.raises(ValueError):
+        backup.new_key()  # replacing a key is a choice, never an accident
+
+
+def test_the_private_key_is_never_stored(home):
+    data, drive = home
+    backup.set_folder(str(drive))
+    private = backup.new_key()
+    backup.check_key(private)
+    for f in [*data.rglob("*"), *drive.rglob("*")]:
+        if f.is_file():
+            assert private.encode() not in f.read_bytes(), f
+
+
+def test_a_locked_day_restores_only_with_its_key(home):
+    from app.security import backup_lock
+    from app.security.backup_lock import WrongKey
+    data, drive = home
+    backup.set_folder(str(drive))
+    private = backup.new_key()
+    backup.check_key(private)
+    _db(data / "aaa.db", 10)
+    with pytest.raises(ValueError, match="needs the backup key"):
+        backup.restore(_locked_day(drive), data)
+    with pytest.raises(WrongKey):
+        backup.restore(_locked_day(drive), data, private=backup_lock.new_pair()[1])
+    assert _count(data / "aaa.db") == 13  # a wrong key changes nothing
+    aside = backup.restore(_locked_day(drive), data, private=private)
+    assert _count(data / "aaa.db") == 3 and _count(data / "bbb.db") == 5 and _count(aside / "aaa.db") == 13
+    assert (data / "credentials" / "key.json").exists() and (data / "backup.json").exists()
+
+
+def test_a_crafted_locked_file_cannot_write_outside_the_restore(home, tmp_path):
+    import zipfile
+    from app.security import backup_lock
+    data, drive = home
+    public, private = backup_lock.new_pair()  # anyone with a public key can lock a file to it
+    zipped, evil = tmp_path / "evil.zip", tmp_path / "evil.age"
+    with zipfile.ZipFile(zipped, "w") as z:
+        z.writestr("manifest.json", '{"databases": {}}')
+        z.writestr("../../outside.txt", "gotcha")
+    backup_lock.lock(zipped, evil, public)
+    with pytest.raises(ValueError, match="outside the backup"):
+        backup.restore(evil, data, private=private)
+    assert not any(p.name == "outside.txt" for p in tmp_path.rglob("*")) and (data / "aaa.db").exists()
+
+
+def test_a_download_is_locked_with_the_checked_key(home, tmp_path):
+    from app.security import backup_lock
+    data, drive = home
+    with pytest.raises(ValueError, match="key first"):
+        backup.export_locked()
+    private = backup.new_key()
+    with pytest.raises(ValueError, match="key first"):
+        backup.export_locked()  # made but not checked yet
+    backup.check_key(private)  # no drive set: checks the key alone
+    path = backup.export_locked()
+    try:
+        backup_lock.unlock(path, tmp_path / "out.zip", private)
+        import zipfile
+        with zipfile.ZipFile(tmp_path / "out.zip") as z:
+            assert {"aaa.db", "bbb.db", "manifest.json", "credentials/key.json"} <= set(z.namelist())
+            assert "backup.json" not in z.namelist() and not any(n.startswith("logs/") for n in z.namelist())
+    finally:
+        path.unlink()
+
+
+def test_unlocked_days_go_only_once_a_locked_one_is_there(home):
+    data, drive = home
+    backup.set_folder(str(drive))
+    root = drive / backup.SUBFOLDER
+    (root / "2026-01-01").mkdir(parents=True)
+    with pytest.raises(ValueError, match="no locked backup"):
+        backup.remove_unlocked()
+    backup.check_key(backup.new_key())
+    assert backup.status()["unlocked_days"] == 1
+    out = backup.remove_unlocked()
+    assert out["unlocked_days"] == 0 and out["kept"] == [date.today().isoformat()]
+
+
+def test_locked_and_unlocked_days_age_out_together(home):
+    data, drive = home
+    backup.set_folder(str(drive))
+    root = drive / backup.SUBFOLDER
+    root.mkdir()
+    for d in range(1, 10):
+        (root / f"2026-01-{d:02d}").mkdir()
+        (root / f"2026-02-{d:02d}{backup.LOCKED}").write_bytes(b"x")
+    backup.check_key(backup.new_key())
+    kept = backup.status()["kept"]
+    assert len(kept) == backup.KEEP and kept[0] == date.today().isoformat()
+    assert "2026-01-01" not in kept and "2026-02-09" in kept
