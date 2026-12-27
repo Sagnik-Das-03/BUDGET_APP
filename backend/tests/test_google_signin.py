@@ -180,3 +180,23 @@ def test_a_sign_in_file_makes_user_credentials_without_reaching_google():
 def test_the_token_exchange_never_runs_in_tests():
     with pytest.raises(RuntimeError, match="never reach Google"):
         google_signin._exchange("c", "v", "r", {"client_id": "i", "client_secret": "s"})
+
+
+def test_a_key_name_cannot_leave_the_credentials_folder(google):
+    with pytest.raises(ValueError):
+        keys.save("../outside", CLIENT, signin=True)
+    with pytest.raises(ValueError):
+        keys.stored("../../x")
+
+
+def test_a_failed_sheet_shows_no_error_text(google, monkeypatch):
+    google_signin.save_client(CLIENT)
+    here = _signed_in_device()
+    asked = _start(here)
+
+    def boom(*a):
+        raise RuntimeError("secret detail from deep inside")
+    monkeypatch.setattr(new_sheets, "give_new_sheets", boom)
+    status, page = here.call("GET", f"/api/google/callback?state={asked['state']}&code=c")
+    assert status == 400 and b"Make their Sheets" in page and b"secret detail" not in page
+    assert google_signin.signed_in_as("Ravi") == "ravi@example.com"

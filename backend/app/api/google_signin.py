@@ -2,6 +2,7 @@
 Admin page, and signing in from Account settings for an account that admin
 made to sign in with Google."""
 import html
+import logging
 from typing import Optional
 
 import fastapi
@@ -17,6 +18,7 @@ from app.security.user_registry import registry
 from app.sheets.adapter import GoogleSheetsService
 from app.sync import new_sheets
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/google", tags=["google"])
 
 
@@ -102,9 +104,10 @@ def callback(state: str = "", code: str = "", error: str = ""):
         return _page("Not signed in", str(e), False)
     try:
         made = new_sheets.give_new_sheets(account, google_signin.signed_in_as(account) or "", _sheets(text))
-    except Exception as e:  # signed in all the same: the Sheets can be made from Account settings
+    except Exception:  # signed in all the same: the Sheets can be made from Account settings
+        log.exception("Google sign-in: making the Sheets failed")
         return _page("Signed in, but the Sheets weren't made",
-                     f"{e}. Press Make their Sheets on Account settings to try again.", False)
+                     "Google didn't make them. Press Make their Sheets on Account settings to try again.", False)
     return _page("Signed in with Google",
                  f"{account} syncs with your Google account now. "
                  + (f"New Sheets made for {', '.join(made)}; they fill in at the next sync. " if made else "")

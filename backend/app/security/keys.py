@@ -15,6 +15,7 @@ All are stored encrypted under data/credentials/. Profile and account names
 never hold a dot, so "<name>.reader.enc" and "account.<name>.<role>.enc"
 can't meet a writer's "<name>.enc"."""
 import json
+import os
 from pathlib import Path
 from typing import Optional
 
@@ -41,21 +42,30 @@ def check(text: str) -> dict:
     return parsed
 
 
+def _path(name: str) -> str:
+    """data/credentials/<name>.enc, refusing a name that would leave that folder."""
+    base = os.path.normpath(credentials_crypto.CREDENTIALS_DIR)
+    path = os.path.normpath(os.path.join(base, f"{name}.enc"))
+    if not path.startswith(base + os.sep):
+        raise ValueError("Not a key name")
+    return path
+
+
 def save(name: str, text: str, signin: bool = False) -> str:
     """Checks and stores a key as data/credentials/<name>.enc; its path.
     signin: a Google sign-in (app/security/google_signin.py), not a key file."""
     if not signin:
         check(text)
     credentials_crypto.CREDENTIALS_DIR.mkdir(parents=True, exist_ok=True)
-    path = credentials_crypto.CREDENTIALS_DIR / f"{name}.enc"
-    path.write_bytes(encrypt_text(text))
-    return str(path)
+    path = _path(name)
+    Path(path).write_bytes(encrypt_text(text))
+    return path
 
 
 def stored(name: str) -> Optional[str]:
     """The path of a key stored by save(), if it's there."""
-    path = credentials_crypto.CREDENTIALS_DIR / f"{name}.enc"
-    return str(path) if path.exists() else None
+    path = _path(name)
+    return path if os.path.exists(path) else None
 
 
 def email(path: Optional[str]) -> Optional[str]:
