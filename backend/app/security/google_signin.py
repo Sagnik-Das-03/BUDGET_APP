@@ -31,6 +31,7 @@ from typing import Optional
 
 from app.core.config import UNDER_TEST
 from app.security import credentials_crypto, keys
+from app.security.user_registry import registry
 from app.sheets.adapter import SIGNIN_SCOPES
 
 log = logging.getLogger(__name__)
@@ -190,9 +191,14 @@ def sign_out(account: str) -> list[str]:
     that lost it. Offline, it's forgotten here all the same and the person
     can remove the app under their Google account's third-party access."""
     path = keys.account_key(account, "writer")
+    email = signed_in_as(account)
+    # Google ends the app's access for the whole Google account: not while
+    # another app account still signs in with the same one.
+    shared = email and any(signed_in_as(a["username"]) == email
+                           for a in registry.list_accounts() if a["username"] != account)
     try:
         token = json.loads(credentials_crypto.read_service_account_text(path)).get("refresh_token") if path else None
-        if token:
+        if token and not shared:
             _revoke(token)
     except Exception:
         log.warning("Google sign-in: couldn't end the sign-in at Google; forgotten here only", exc_info=True)
