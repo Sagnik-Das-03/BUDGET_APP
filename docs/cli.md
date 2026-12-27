@@ -89,6 +89,22 @@ broken, the app writes it again from the databases the next time it starts
 (a broken file is kept as `users_registry.yaml.broken`). Nothing to run.
 Losing the whole `data` folder still needs a backup of the folder.
 
+## Putting a backup back
+
+The daily backup (Admin page) writes one day per folder, or one locked
+`.age` file per day once backups have a key. Close the app first, then from
+`backend`:
+
+| Command | What it does |
+|---|---|
+| `python -m app.backup restore "E:\BudgetTracker backups\2026-12-26"` | Puts that day back. What was there moves to `data-before-restore-…` first. |
+| `python -m app.backup restore "E:\BudgetTracker backups\2026-12-27.age"` | The same for a locked day or a downloaded copy. It asks for the backup key (`AGE-SECRET-KEY-1…`) and doesn't show it as you paste. |
+| `… restore "<file>.age" --key-file key.txt` | Reads the key from the file the Admin page gave you instead. |
+
+A locked file is in the standard age format, so the `age` tool opens it too,
+without this app: `age -d -i key.txt 2026-12-27.age > backup.zip`.
+Without the key nothing opens it: keep the key somewhere other than the backup drive.
+
 ## For developers
 
 From `budget_tracker\backend`, with `.venv` active, after

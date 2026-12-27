@@ -715,6 +715,13 @@ export interface BackupStatus {
   drives?: string[];
   /** Newest first: each backup, failure, and a day skipped because the drive wasn't connected. */
   log: { at: string; result: 'ok' | 'skipped' | 'failed'; message: string }[];
+  /** Backups are locked with this public key ("age1…"); the private key is never kept. */
+  public_key: string | null;
+  /** The private key was pasted back once: until then backups wait. */
+  key_checked: boolean;
+  key_made_at: string | null;
+  /** Day folders on the drive from before the key: anyone with the drive can read them. */
+  unlocked_days: number;
 }
 
 export interface SyncStatus {

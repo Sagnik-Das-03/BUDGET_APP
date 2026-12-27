@@ -8,6 +8,8 @@ google-auth==2.63.7
 google-auth-httplib2==0.4.4
 httplib2==0.32.1
 cryptography==51.0.1
+# Locks backups with a key pair (age format): app/security/backup_lock.py. Desktop only.
+pyrage==1.4.0
 PyYAML==6.0.5
 apscheduler==3.11.4
 typer==0.29.5

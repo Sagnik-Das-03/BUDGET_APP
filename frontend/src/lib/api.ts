@@ -522,6 +522,24 @@ export const api = {
   backupFolder: (folder: string | null) =>
     request<BackupStatus>('/api/backup/folder', { method: 'POST', body: JSON.stringify({ folder }) }),
   backupNow: () => request<BackupStatus>('/api/backup/now', { method: 'POST' }),
+  /** A key pair: the answer carries the private key this once. */
+  backupNewKey: (replace: boolean) =>
+    request<BackupStatus & { private_key: string }>('/api/backup/key', { method: 'POST', body: JSON.stringify({ replace }) }),
+  backupCheckKey: (private_key: string) =>
+    request<BackupStatus & { opened: string | null }>('/api/backup/key/check', { method: 'POST', body: JSON.stringify({ private_key }) }),
+  backupRemoveUnlocked: () => request<BackupStatus>('/api/backup/remove-unlocked', { method: 'POST' }),
+  /** Everything, locked with the backup key, as a file to save. */
+  backupExport: async (): Promise<{ blob: Blob; name: string }> => {
+    let res: Response;
+    try {
+      res = await fetch('/api/backup/export');
+    } catch {
+      throw new ApiError(NOT_ANSWERING, 0);
+    }
+    if (!res.ok) throw new ApiError(errorMessage(res.status, await res.text()), res.status);
+    const name = /filename="?([^";]+)"?/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? 'budget-tracker.age';
+    return { blob: await res.blob(), name };
+  },
   syncOff: (off: boolean) => request('/api/sync/off', { method: 'POST', body: JSON.stringify({ off }) }),
   setSheetSortDirection: (descending: boolean) =>
     request<{ sheet_sort_descending: boolean }>('/api/sync/sort_direction', { method: 'POST', body: JSON.stringify({ descending }) }),

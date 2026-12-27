@@ -11,19 +11,31 @@ It runs on the first open each day and is looked at every hour after: an
 unplugged drive is tried again later, and the Settings page says so.
 `restore()` puts a backup back while the app is closed, keeping what was
 there aside first:  python -m app.backup restore "E:\\BudgetTracker backups\\2026-12-26"
-(only app.core.config is loaded, so no database is open while it moves them)."""
+(only app.core.config is loaded, so no database is open while it moves them).
+
+Locked backups: once a key pair is made (app/security/backup_lock.py), each
+day is one file, "YYYY-MM-DD.age", that only the private key opens. The app
+keeps the public key alone. The unlocked copy is put together in a temporary
+folder on this computer and never reaches the drive; backups wait until the
+new key has been pasted back once, so nobody is left with backups they can't
+open. restore asks for the key:  python -m app.backup restore "E:\\…\\2026-12-27.age"
+"""
 import json
 import logging
+import os
 import shutil
 import sqlite3
 import string
 import sys
+import tempfile
 import threading
+import zipfile
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Optional
 
 from app.core.config import BASE_DIR
+from app.security import backup_lock
 
 logger = logging.getLogger("budget_tracker.backup")
 
@@ -33,6 +45,7 @@ SUBFOLDER = "BudgetTracker backups"
 KEEP = 14
 LOG_KEEP = 60  # entries in the Admin page's log
 EVERY_SECONDS = 3600
+LOCKED = ".age"
 SKIP = {"logs", "backup.json"}  # logs are big and rebuilt; the state says where backups go, not what's in them
 
 _lock = threading.Lock()
@@ -57,19 +70,28 @@ def _today() -> str:
     return date.today().isoformat()
 
 
+def _day(p: Path) -> Optional[str]:
+    """"2026-12-27" for that day's folder or locked file; None for anything else."""
+    name = p.name[:-len(LOCKED)] if p.is_file() and p.name.endswith(LOCKED) else p.name if p.is_dir() else ""
+    try:
+        date.fromisoformat(name)
+    except ValueError:
+        return None
+    return name
+
+
 def _days(root: Path) -> list[Path]:
-    """The day folders in a backup folder, newest first."""
+    """The days in a backup folder, folders and locked files alike, newest first."""
     if not root.is_dir():
         return []
-    out = []
-    for p in root.iterdir():
-        try:
-            date.fromisoformat(p.name)
-        except ValueError:
-            continue
-        if p.is_dir():
-            out.append(p)
-    return sorted(out, key=lambda p: p.name, reverse=True)
+    return sorted((p for p in root.iterdir() if _day(p)), key=lambda p: (_day(p), p.is_file()), reverse=True)
+
+
+def _drop(p: Path) -> None:
+    if p.is_dir():
+        shutil.rmtree(p, ignore_errors=True)
+    else:
+        p.unlink(missing_ok=True)
 
 
 def status() -> dict:
@@ -77,15 +99,21 @@ def status() -> dict:
     folder = state.get("folder")
     root = Path(folder) / SUBFOLDER if folder else None
     last_day = state.get("last_day")
+    days = _days(root) if root else []
     return {
         "folder": folder,
         "drive_found": bool(folder and Path(folder).is_dir()),
         "last_at": state.get("last_at"),
         "last_error": state.get("last_error") or "",
         "days_since": (date.today() - date.fromisoformat(last_day)).days if last_day else None,
-        "kept": [p.name for p in _days(root)] if root else [],
+        "kept": [_day(p) for p in days],
         "keep": KEEP,
         "log": state.get("log", []),
+        # Locking: the public key only. The private one is never here.
+        "public_key": state.get("public_key"),
+        "key_checked": bool(state.get("key_checked")),
+        "key_made_at": state.get("key_made_at"),
+        "unlocked_days": sum(p.is_dir() for p in days),
     }
 
 
@@ -154,6 +182,23 @@ def _copy_all(target: Path) -> dict:
     return manifest
 
 
+def _locked_copy(target: Path, public: str) -> None:
+    """Everything, zipped and locked into one file. The unlocked copy stays in a
+    temporary folder on this computer, removed straight after."""
+    with tempfile.TemporaryDirectory(prefix="budget-backup-") as tmp:
+        folder, zipped = Path(tmp) / "backup", Path(tmp) / "backup.zip"
+        folder.mkdir()
+        _copy_all(folder)
+        with zipfile.ZipFile(zipped, "w", zipfile.ZIP_DEFLATED) as z:
+            for f in sorted(folder.rglob("*")):
+                if f.is_file():
+                    z.write(f, f.relative_to(folder).as_posix())
+        backup_lock.lock(zipped, target, public)
+
+
+PAUSED = "Backups are paused until the new key is checked: paste it in below to show it was saved."
+
+
 def run(force: bool = False) -> dict:
     """Today's backup, unless it's done (or `force`). What happened, as status()."""
     with _lock:
@@ -162,6 +207,12 @@ def run(force: bool = False) -> dict:
         if not folder or (not force and state.get("last_day") == _today()):
             return status()
         root = Path(folder) / SUBFOLDER
+        public = state.get("public_key")
+        if public and not state.get("key_checked"):
+            state["last_error"] = PAUSED
+            _log(state, "skipped", "waiting for the new key to be checked")
+            _write(state)
+            return status()
         try:
             if not Path(folder).is_dir():
                 # Not an error: skipped, and looked at again in an hour.
@@ -170,26 +221,116 @@ def run(force: bool = False) -> dict:
                 _write(state)
                 return status()
             root.mkdir(exist_ok=True)
-            final = root / _today()
-            partial = root / f"{_today()}.partial"
-            shutil.rmtree(partial, ignore_errors=True)
-            partial.mkdir()
-            _copy_all(partial)
-            if final.exists():  # Back up now, a second time today
-                shutil.rmtree(final)
-            partial.rename(final)
+            if public:
+                final = root / f"{_today()}{LOCKED}"
+                partial = root / f"{_today()}{LOCKED}.partial"
+                partial.unlink(missing_ok=True)
+                _locked_copy(partial, public)
+                partial.replace(final)  # Back up now, a second time today, replaces the first
+                _drop(root / _today())  # an unlocked copy of the same day, from before the key
+            else:
+                final = root / _today()
+                partial = root / f"{_today()}.partial"
+                shutil.rmtree(partial, ignore_errors=True)
+                partial.mkdir()
+                _copy_all(partial)
+                if final.exists():  # Back up now, a second time today
+                    shutil.rmtree(final)
+                partial.rename(final)
             for old in _days(root)[KEEP:]:
-                shutil.rmtree(old, ignore_errors=True)
+                _drop(old)
             state.update(last_day=_today(), last_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
                          last_error="")
-            sizes = sum(f.stat().st_size for f in final.rglob("*") if f.is_file())
-            _log(state, "ok", f"Backed up to {final} ({sizes / 1e6:.1f} MB)")
+            sizes = final.stat().st_size if final.is_file() else sum(f.stat().st_size for f in final.rglob("*") if f.is_file())
+            _log(state, "ok", f"Backed up to {final} ({sizes / 1e6:.1f} MB{', locked' if public else ''})")
             logger.info("Backed up to %s", final)
         except Exception as e:
             logger.warning("Backup failed: %s", e)
             state["last_error"] = str(e)
             _log(state, "failed", str(e))
         _write(state)
+    return status()
+
+
+def new_key(replace: bool = False) -> str:
+    """A fresh key pair: the public key is kept, the private one returned to be
+    shown once. Backups wait until check_key() has seen it."""
+    with _lock:
+        state = _read()
+        if state.get("public_key") and not replace:
+            raise ValueError("Backups already have a key. Replacing it leaves older backups needing the old one.")
+        public, private = backup_lock.new_pair()
+        state.update(public_key=public, key_checked=False,
+                     key_made_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+        _write(state)
+    return private
+
+
+def _newest_locked(root: Path, since: str) -> Optional[Path]:
+    """The newest locked day made with the current key (on or after the day it was made)."""
+    return next((p for p in _days(root) if p.is_file() and _day(p) >= since[:10]), None)
+
+
+def check_key(private: str) -> dict:
+    """Is this the private key the backups are locked with? It must match the
+    public key, and it opens the newest locked backup made with it, all the way
+    through. Never stored. The first check lets paused backups run."""
+    state = _read()
+    public = state.get("public_key")
+    if not public:
+        raise ValueError("Backups have no key yet.")
+    if not backup_lock.matches(private, public):
+        raise backup_lock.WrongKey("That's not the key these backups are locked with.")
+    opened = None
+    folder = state.get("folder")
+    newest = _newest_locked(Path(folder) / SUBFOLDER, state.get("key_made_at", "")) if folder and Path(folder).is_dir() else None
+    if newest:
+        with tempfile.TemporaryDirectory(prefix="budget-backup-") as tmp:
+            zipped = Path(tmp) / "backup.zip"
+            backup_lock.unlock(newest, zipped, private)
+            with zipfile.ZipFile(zipped) as z:
+                if z.testzip() is not None or "manifest.json" not in z.namelist():
+                    raise ValueError(f"{newest.name} opened, but what's inside is damaged.")
+        opened = _day(newest)
+    with _lock:
+        state = _read()
+        first = not state.get("key_checked")
+        state["key_checked"] = True
+        if state.get("last_error") == PAUSED:
+            state["last_error"] = ""
+        _write(state)
+    out = run(force=True) if first and folder else status()
+    return {**out, "opened": opened}
+
+
+def export_locked() -> Path:
+    """Everything, locked with the backup key, in a temporary file for the
+    caller to send and then delete."""
+    state = _read()
+    if not state.get("public_key") or not state.get("key_checked"):
+        raise ValueError("Make and check a backup key first: a download is locked with it.")
+    fd, name = tempfile.mkstemp(prefix="budget-export-", suffix=LOCKED)
+    os.close(fd)
+    target = Path(name)
+    try:
+        _locked_copy(target, state["public_key"])
+    except Exception:
+        target.unlink(missing_ok=True)
+        raise
+    return target
+
+
+def remove_unlocked() -> dict:
+    """Deletes the day folders from before the key, once a locked day is on the drive."""
+    with _lock:
+        folder = _read().get("folder")
+        root = Path(folder) / SUBFOLDER if folder else None
+        days = _days(root) if root else []
+        if not any(p.is_file() for p in days):
+            raise ValueError("There's no locked backup on the drive yet: the unlocked ones are all you have.")
+        for p in days:
+            if p.is_dir():
+                shutil.rmtree(p)
     return status()
 
 
@@ -232,11 +373,28 @@ def removable_drives() -> list[str]:
     return sorted(found)
 
 
-def restore(day: Path, data: Path = DATA) -> Path:
+def restore(day: Path, data: Path = DATA, private: Optional[str] = None) -> Path:
     """Puts a backup's files back into `data`, with the app closed. What was
     there moves to a "data-before-restore-…" folder next to it first, so a
-    restore can itself be undone. Returns that folder."""
+    restore can itself be undone. Returns that folder. A locked day needs its
+    private key; it's opened in a temporary folder first."""
     day = Path(day)
+    if day.is_file():
+        if not private:
+            raise ValueError(f"{day.name} is locked: it needs the backup key.")
+        with tempfile.TemporaryDirectory(prefix="budget-restore-") as tmp:
+            zipped, opened = Path(tmp) / "backup.zip", Path(tmp) / "backup"
+            backup_lock.unlock(day, zipped, private)
+            with zipfile.ZipFile(zipped) as z:
+                for member in z.namelist():  # a file made to look like a backup can't write outside its folder
+                    if not (opened / member).resolve().is_relative_to(opened.resolve()):
+                        raise ValueError(f"{day.name} holds a file outside the backup: {member}")
+                z.extractall(opened)
+            return _restore_folder(opened, data)
+    return _restore_folder(day, data)
+
+
+def _restore_folder(day: Path, data: Path) -> Path:
     manifest = json.loads((day / "manifest.json").read_text(encoding="utf-8"))
     for name in manifest["databases"]:
         _check_db(day / name)  # never put back a copy that doesn't open
@@ -266,11 +424,30 @@ def _app_running(port: int = 8000) -> bool:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3 or sys.argv[1] != "restore":
+    args = sys.argv[1:]
+    key_file = None
+    if "--key-file" in args:
+        at = args.index("--key-file")
+        key_file = args[at + 1] if at + 1 < len(args) else None
+        del args[at:at + 2]
+    if len(args) != 2 or args[0] != "restore" or ("--key-file" in sys.argv and not key_file):
         print('Usage: python -m app.backup restore "<backup folder>\\YYYY-MM-DD"')
+        print('       python -m app.backup restore "<backup folder>\\YYYY-MM-DD.age" [--key-file key.txt]')
         sys.exit(2)
     if _app_running():
         print("Close the app first (it's answering on port 8000): its databases can't be swapped while open.")
         sys.exit(1)
-    aside = restore(Path(sys.argv[2]))
-    print(f"Restored {sys.argv[2]}. What was there before is in {aside}")
+    source, key = Path(args[1]), None
+    if source.is_file():
+        if key_file:
+            key = next((line for line in Path(key_file).read_text(encoding="utf-8").splitlines()
+                        if line.strip().startswith("AGE-SECRET-KEY-")), "")
+        else:
+            import getpass
+            key = getpass.getpass("Backup key (AGE-SECRET-KEY-1…, not shown as you paste): ")
+    try:
+        aside = restore(source, private=key)
+    except ValueError as e:  # a wrong key, a locked file without one: said plainly, no trace
+        print(e)
+        sys.exit(1)
+    print(f"Restored {args[1]}. What was there before is in {aside}")
