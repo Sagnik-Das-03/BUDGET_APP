@@ -42,7 +42,10 @@ _lock = threading.Lock()
 
 
 class SignInError(ValueError):
-    pass
+    """A message of the app's own, fit to show (never an exception's text from below)."""
+    def __init__(self, message: str):
+        super().__init__(message)
+        self.message = message
 
 
 # ---------- the sign-in client (Admin page) ----------

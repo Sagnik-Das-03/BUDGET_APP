@@ -101,7 +101,7 @@ def callback(state: str = "", code: str = "", error: str = ""):
     try:
         account, text = google_signin.finish(state, code)
     except google_signin.SignInError as e:
-        return _page("Not signed in", str(e), False)
+        return _page("Not signed in", e.message, False)
     try:
         made = new_sheets.give_new_sheets(account, google_signin.signed_in_as(account) or "", _sheets(text))
     except Exception:  # signed in all the same: the Sheets can be made from Account settings
