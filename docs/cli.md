@@ -3,6 +3,21 @@
 Everything here runs on the computer that holds the app, from a terminal. The
 app's own window is not needed, and most of it works while the app runs.
 
+## The tools menu
+
+Double-click `tools.bat` in the `budget_tracker` folder. Each choice runs one
+script from `scripts\`, which can also be run on its own.
+
+| Choice | Script | What it does |
+|---|---|---|
+| 1 Start with Windows | `scripts\autostart.bat` | Turns starting at login on or off, or shows whether it is on. |
+| 2 Sync now | `scripts\sync_now.bat` | One sync with the Google Sheet, without opening the app. |
+| 3 Fill demo profiles | `scripts\load_demo.bat` | Fills the demo account's profiles with made-up transactions up to today. |
+| 6 Redact a statement | `scripts\redact.bat` | A masked copy of a bank statement, safe to share for a new parser. |
+| 4 Install on the phone | `scripts\install_phone.bat` | Builds the phone app and installs it over USB, keeping its data. |
+| 5 Publish to GitHub (phone) | `scripts\release_phone.bat` | Builds, checks and publishes the phone app for the version tag this commit has (`scripts/release.py`). |
+| 7 Publish to GitHub (Windows) | `scripts\release_windows.bat` | Has GitHub make the setup file for the tagged version and attach it. |
+
 ## Getting started
 
 The commands need `backend/.venv`, which `run.bat` creates the first time.
@@ -73,3 +88,38 @@ profile's database keeps its own entry too, so if that file is deleted or
 broken, the app writes it again from the databases the next time it starts
 (a broken file is kept as `users_registry.yaml.broken`). Nothing to run.
 Losing the whole `data` folder still needs a backup of the folder.
+
+## For developers
+
+From `budget_tracker\backend`, with `.venv` active, after
+`pip install -r requirements-dev.txt` once:
+
+| Command | What it does |
+|---|---|
+| `python -m pytest` | All backend tests, in parallel (one per CPU). Add `-n0` to run them one after another, or a file such as `tests/test_release.py` to run only that. |
+| `python scripts/formulas_doc.py` | Writes `docs/formulas.md` again from the code. The tests do it too, and fail when it changed. |
+| `python -m scripts.load_demo` | Fills the demo profiles (as tools.bat 3). `--dry-run` only shows what it would add. |
+| `python -m scripts.grade_search` | Grades *Ask AI* on made-up transactions. `fresh` runs only the set not used for tuning. Needs an AI model. |
+| `python -m scripts.bench_llm` | Compares the AI models on a labelled test set. `--models qwen3_0_6b,smol_lm2`, `--tasks categorize`. Stop the app first. |
+
+From `budget_tracker`, with `backend\.venv` still active (ruff and Playwright are in it):
+
+| Command | What it does |
+|---|---|
+| `ruff check backend/app backend/tests backend/scripts scripts installer` | Lint: real mistakes only (`ruff.toml`). |
+| `cd frontend && npx tsc -b && npx oxlint && npx vitest run` | Frontend types, lint and tests. |
+| `python scripts/screenshots.py <folder> [page ...]` | Screenshots from a throwaway copy with made-up data. `--compare master` takes before and after pictures, as a pull request's check does. |
+| `py -3.13 -I scripts/check_secrets.py master HEAD` | Fails if the change adds a key, a private file or private data. |
+
+GitHub runs the same checks on every pull request.
+
+## Releasing a version
+
+From `budget_tracker`, on `master`, with the notes in a file:
+
+| Command | What it does |
+|---|---|
+| `py -3.13 scripts/release.py v1.64 --notes notes.md` | Checks first: on master, nothing uncommitted, the same as GitHub, the next version, notes not empty. Then tags, builds the phone app, checks its signature and version, and publishes it. GitHub then makes the Windows setup file and adds it. |
+| `py -3.13 scripts/release.py v1.64 --notes notes.md --dry-run` | Only the checks. |
+| `py -3.13 scripts/release.py` | Publishes the phone app again for the tag this commit already has (tools.bat 5). |
+| `py -3.13 installer/build.py` | What the setup file installs, into `installer/out/app` (GitHub does this; for trying it here). |
