@@ -10,10 +10,10 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
-from app.api.users import _require_admin
 from app.core.config import settings
 from app.security import google_signin, one_login
 from app.security.account_session import verify_token
+from app.security.auth import is_admin_profile_active
 from app.security.user_registry import registry
 from app.sheets.adapter import GoogleSheetsService
 from app.sync import new_sheets
@@ -24,7 +24,6 @@ router = APIRouter(prefix="/api/google", tags=["google"])
 
 class ClientIn(BaseModel):
     text: str = Field(min_length=2, max_length=20000)
-    admin_password: Optional[str] = None
 
 
 def _sheets(text: str):
@@ -46,9 +45,17 @@ def client_status():
     return {"configured": google_signin.read_client() is not None, "client": google_signin.client_hint()}
 
 
+def _admin_here() -> None:
+    """Like Backups and AI models: admin, logged in on this computer."""
+    if one_login.other_device():
+        raise HTTPException(403, "The sign-in client is set on the computer itself.")
+    if not is_admin_profile_active():
+        raise HTTPException(403, "Only admin sets the sign-in client.")
+
+
 @router.post("/client")
 def set_client(payload: ClientIn):
-    _require_admin(payload.admin_password)
+    _admin_here()
     try:
         google_signin.save_client(payload.text)
     except google_signin.SignInError as e:
@@ -57,8 +64,8 @@ def set_client(payload: ClientIn):
 
 
 @router.delete("/client")
-def clear_client(admin_password: Optional[str] = fastapi.Body(default=None, embed=True)):
-    _require_admin(admin_password)
+def clear_client():
+    _admin_here()
     google_signin.clear_client()
     return client_status()
 

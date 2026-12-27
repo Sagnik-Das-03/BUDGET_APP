@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import { Button } from '@/components/ui/button';
@@ -71,12 +72,13 @@ export function GoogleSignInCard({ account }: { account: string }) {
 }
 
 /** Admin page: the Google Cloud "Desktop app" client that Google sign-in uses. */
-export function GoogleClientCard({ adminPassword }: { adminPassword: string }) {
+export function GoogleClientCard() {
   const queryClient = useQueryClient();
+  const picker = useRef<HTMLInputElement>(null);
   const status = useQuery({ queryKey: ['googleClient'], queryFn: api.googleClient });
   const set = (data: { configured: boolean; client: string | null }) => queryClient.setQueryData(['googleClient'], data);
-  const upload = useMutation({ mutationFn: (text: string) => api.setGoogleClient(text, adminPassword || undefined), onSuccess: set });
-  const clear = useMutation({ mutationFn: () => api.clearGoogleClient(adminPassword || undefined), onSuccess: set });
+  const upload = useMutation({ mutationFn: api.setGoogleClient, onSuccess: set });
+  const clear = useMutation({ mutationFn: api.clearGoogleClient, onSuccess: set });
   const error = (upload.error ?? clear.error) as Error | null;
   return (
     <Card className="p-4">
@@ -87,7 +89,10 @@ export function GoogleClientCard({ adminPassword }: { adminPassword: string }) {
       </p>
       <p className="mb-2 text-sm">{status.data?.configured ? <>Set: <code>{status.data.client}</code></> : 'Not set.'}</p>
       <div className="flex flex-wrap items-center gap-2">
-        <input type="file" accept=".json,application/json" aria-label="Google sign-in client file" className="text-sm"
+        <Button size="sm" disabled={upload.isPending} onClick={() => picker.current?.click()}>
+          {status.data?.configured ? 'Replace file' : 'Upload file'}
+        </Button>
+        <input ref={picker} type="file" accept=".json,application/json" hidden aria-label="Google sign-in client file"
           onChange={async (e) => { const f = e.target.files?.[0]; if (f) upload.mutate(await f.text()); e.target.value = ''; }} />
         {status.data?.configured && (
           <Button size="sm" variant="outline" disabled={clear.isPending} onClick={() => clear.mutate()}>Remove</Button>
