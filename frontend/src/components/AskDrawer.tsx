@@ -89,7 +89,7 @@ const EXAMPLES = [
 
 const CONFIDENCE_STYLE: Record<'high' | 'medium' | 'low', string> = {
   high: 'text-muted-foreground',
-  medium: 'text-amber-600 dark:text-amber-500',
+  medium: 'text-amber-700 dark:text-amber-500',
   low: 'text-destructive',
 };
 

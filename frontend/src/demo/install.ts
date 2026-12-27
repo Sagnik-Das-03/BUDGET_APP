@@ -189,8 +189,8 @@ function stopTheClock(at: number) {
 }
 
 function banner() {
-  const bar = document.createElement('div');
-  bar.setAttribute('role', 'note');
+  const bar = document.createElement('aside');
+  bar.setAttribute('aria-label', 'About this demo');
   bar.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:60;padding:6px 14px;border-radius:999px;'
     + 'background:#0d652d;color:#fff;font:500 13px system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.25);white-space:nowrap';
   const site = import.meta.env.BASE_URL.replace(/demo\/?$/, '');
