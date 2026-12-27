@@ -32,3 +32,12 @@ def session():
 def sheets():
     from tests.fakes import FakeGoogleSheetsService
     return FakeGoogleSheetsService()
+
+
+@pytest.fixture(autouse=True)
+def _timings_apart(tmp_path, monkeypatch):
+    """Speed and errors (app/core/timings.py) go to a file of each test's own,
+    never next to the real profiles: syncs and AI answers in tests are timed too."""
+    from app.core import timings
+    monkeypatch.setattr(timings, "PATH", tmp_path / "timings.json")
+    monkeypatch.setattr(timings, "_days", None)

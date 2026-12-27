@@ -1,5 +1,6 @@
 import { AiModelsCard } from '../components/AiModelsCard';
 import { BackupCard } from '../components/BackupCard';
+import { SpeedCard } from '../components/SpeedCard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Check, Folder, FolderTree, List, Loader2, Pencil, Trash2, User, X } from 'lucide-react';
@@ -183,6 +184,7 @@ export function Admin() {
 
       {!readOnly && <div className="mb-6"><BackupCard /></div>}
       {!readOnly && has('ai') && <div className="mb-6"><AiModelsCard /></div>}
+      {!readOnly && <div className="mb-6"><SpeedCard /></div>}
 
       {(tenantsByAccount.size > 0 || standaloneTenants.length > 0) && (
         <Card className="mb-6 p-4">
