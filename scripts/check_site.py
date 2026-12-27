@@ -84,7 +84,10 @@ def run(folder: Path) -> list[str]:
             page.goto(site)
             settle(300)
             check.that(page.get_by_role("heading", name="Your money, on your own computer").count() == 1, "landing page shows")
-            broken = page.evaluate("[...document.images].filter(i => !i.complete || i.naturalWidth === 0).map(i => i.src)")
+            # Each picture fetched by its address: most load only once scrolled into view.
+            broken = page.evaluate("""() => Promise.all([...document.images].map(i => fetch(i.src)
+                .then(r => r.ok && (r.headers.get('content-type') || '').startsWith('image/') ? null : i.src)))
+                .then(all => all.filter(Boolean))""")
             check.that(not broken, f"landing page pictures load {broken or ''}")
             page.get_by_role("link", name="Try the demo").click()
             settle(2000)
