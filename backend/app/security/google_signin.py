@@ -186,20 +186,31 @@ def _revoke(token: str) -> None:
     urllib.request.urlopen(urllib.request.Request(REVOKE_URL, data=body, method="POST"), timeout=15).close()
 
 
-def sign_out(account: str) -> list[str]:
-    """Ends the sign-in at Google too, then forgets it here; the profiles
-    that lost it. Offline, it's forgotten here all the same and the person
-    can remove the app under their Google account's third-party access."""
-    path = keys.account_key(account, "writer")
+def same_google(account: str) -> list[str]:
+    """The other app accounts signed in with the same Google account."""
     email = signed_in_as(account)
-    # Google ends the app's access for the whole Google account: not while
-    # another app account still signs in with the same one.
-    shared = email and any(signed_in_as(a["username"]) == email
-                           for a in registry.list_accounts() if a["username"] != account)
+    if not email:
+        return []
+    return [a["username"] for a in registry.list_accounts()
+            if a["username"] != account and signed_in_as(a["username"]) == email]
+
+
+def sign_out(account: str) -> list[str]:
+    """Ends the sign-in at Google, then forgets it here; the profiles that
+    lost it. Google ends the app's access for the whole Google account, so
+    the other app accounts signed in with it (same_google; the screen warns
+    first) are signed out here too. Offline, it's forgotten here all the
+    same and the person can remove the app under their Google account's
+    third-party access."""
+    path = keys.account_key(account, "writer")
+    others = same_google(account)
     try:
         token = json.loads(credentials_crypto.read_service_account_text(path)).get("refresh_token") if path else None
-        if token and not shared:
+        if token:
             _revoke(token)
     except Exception:
         log.warning("Google sign-in: couldn't end the sign-in at Google; forgotten here only", exc_info=True)
-    return keys.clear_account_key(account, "writer")
+    cleared = keys.clear_account_key(account, "writer")
+    for other in others:
+        cleared += keys.clear_account_key(other, "writer")
+    return cleared

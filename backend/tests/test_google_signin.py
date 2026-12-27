@@ -144,7 +144,7 @@ def test_signing_in_gives_every_profile_a_new_sheet_filled_from_the_app(google):
     assert here.call("POST", "/api/google/sheets") == (200, {"made": [], "shared": []})
     assert here.call("GET", "/api/google/me")[1] == {
         "account": "Ravi", "configured": True, "email": "ravi@example.com", "signed_in": True, "without_sheet": [],
-        "not_shared": []}
+        "not_shared": [], "same_google": []}
     status, page = here.call("GET", f"/api/google/callback?state={asked['state']}&code=again")
     assert status == 400 and b"expired" in page
     # Asha's profiles weren't touched.
@@ -294,19 +294,18 @@ def test_signing_out_offline_still_forgets_it_here(google):
     assert google_signin.signed_in_as("Ravi") is None
 
 
-def test_signing_out_keeps_google_access_another_account_still_uses(google, monkeypatch):
-    """Two app accounts on one Google account: Google would end both, so the
-    first to sign out only forgets it here."""
+def test_signing_out_signs_out_every_app_account_on_that_google_account(google, monkeypatch):
+    """Google ends the app's access for the whole Google account: the screen
+    warns (same_google), then every app account on it is signed out here too."""
     google_signin.save_client(CLIENT)
     here = _signed_in_device()
     _sign_in(here)
     same = json.dumps({"type": "authorized_user", "client_id": "c", "client_secret": "s", "refresh_token": "refresh-2",
                        "email": "ravi@example.com"})
     keys.set_account_signin("Asha", same)
+    assert here.call("GET", "/api/google/me")[1]["same_google"] == ["Asha"]
     ended = []
     monkeypatch.setattr(google_signin, "_revoke", ended.append)
-    assert here.call("POST", "/api/google/signout")[0] == 200
-    assert ended == [] and google_signin.signed_in_as("Ravi") is None
-    assert google_signin.signed_in_as("Asha") == "ravi@example.com"
-    google_signin.sign_out("Asha")  # the last one: ended at Google
-    assert ended == ["refresh-2"]
+    status, body = here.call("POST", "/api/google/signout")
+    assert status == 200 and ended == ["refresh-1"] and "Ravi" in body["profiles"]
+    assert google_signin.signed_in_as("Ravi") is None and google_signin.signed_in_as("Asha") is None
