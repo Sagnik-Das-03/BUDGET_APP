@@ -66,6 +66,10 @@ logger = logging.getLogger("budget_dashboard.viewers")
 # each time the process starts.
 _readers: dict = {"registry": None, "profiles": {}}
 _save_readers = None  # link_glue.py: keeps them in the KeyVault
+# link_glue.py: a fresh Google access token from this phone's own sign-in
+# (GoogleAuth.kt), or None when it isn't signed in. Used for a profile the
+# desktop sent no reader key for: an account that signs in with Google.
+_google_token = None
 
 # One pull or rebuild at a time, whoever asked: the timer, or a button.
 _refresh_lock = threading.Lock()
@@ -276,9 +280,21 @@ def load_readers(text: str) -> None:
 
 
 def _sheets_client(name: str) -> Optional[GoogleSheetsService]:
-    """The named profile's own reader."""
+    """The named profile's own reader key; without one, this phone's Google
+    sign-in (it reads only: nothing here ever writes to a Sheet)."""
     text = _readers["profiles"].get(name)
-    return GoogleSheetsService(key_text=text) if text else None
+    if text:
+        return GoogleSheetsService(key_text=text)
+    token = _google_token() if _google_token else None
+    return GoogleSheetsService(key_text=json.dumps({"type": "access_token", "token": token})) if token else None
+
+
+def _made_by(name: str) -> str:
+    """The Google account whose sign-in made the profile's Sheet, as the desktop sent it."""
+    for p in (_readers["registry"] or {}).get("profiles") or []:
+        if isinstance(p, dict) and p.get("username") == name and isinstance(p.get("google"), str):
+            return p["google"]
+    return ""
 
 
 def list_viewers() -> list[str]:
@@ -506,8 +522,10 @@ def _pull_everyone() -> None:
             failed.append(name)
     if _profile_updates(found):
         _apply_list()
+    google = sorted({_made_by(n) for n in failed + no_key} - {""})
     errors = ([f"Couldn't read: {', '.join(failed)}"] if failed else []) + \
-        ([f"No reader key for {', '.join(no_key)}: add one in that profile's Settings on the desktop."] if no_key else [])
+        ([f"No reader key for {', '.join(no_key)}: add one on the desktop, or sign in with Google here."] if no_key else []) + \
+        ([f"Their Sheets belong to {', '.join(google)}: sign in with that Google account here."] if google else [])
     _status["error"] = " ".join(errors)
     failed += no_key
     if len(failed) < len(list_viewers()):

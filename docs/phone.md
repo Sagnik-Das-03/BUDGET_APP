@@ -30,6 +30,15 @@ which can only view it. The one thing you can add there is its queue.
    no separate one for the Wi-Fi. Onboarded profiles show up automatically
    within a minute.
 
+**An account that signs in with Google** on the desktop needs no reader
+service account: the desktop shares its Sheets with the account's view-only
+key if one is set, and otherwise the phone signs in itself. On the phone,
+Settings > Google > **Sign in with Google**, with the Google account that
+signed in on the desktop. It reads only, and only the Sheets the app made.
+This needs an **Android** client in the same Google Cloud project as the
+desktop's sign-in client (package `com.sd.budgetdashboard` and the signing
+key's SHA-1); without it the phone says so.
+
 To try the phone's version without a phone (made-up data, no Google account):
 `python tests/android_host.py 8123 <an empty folder>` from `backend`, then open
 `http://127.0.0.1:8123` (account `Asha` / `asha-pw`,

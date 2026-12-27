@@ -47,6 +47,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,6 +77,7 @@ import com.sd.budgetdashboard.Connection
 import com.sd.budgetdashboard.DataStatus
 import com.sd.budgetdashboard.MainActivity
 import com.sd.budgetdashboard.DesktopLink
+import com.sd.budgetdashboard.GoogleAuth
 import com.sd.budgetdashboard.PORT
 import com.sd.budgetdashboard.Phase
 import com.sd.budgetdashboard.Profile
@@ -383,6 +387,10 @@ fun HomeScreen(
                 )
                 }
                 HomeTab.SETTINGS -> {
+                    GoogleCard(
+                        onDone = { message -> scope.launch { snackbar.showSnackbar(message) } },
+                        onSignedIn = { runData("Signed in. Up to date with Google Sheets.") { PyHost.refresh() } },
+                    )
                     QuickAddCard(status)
                     SecurityCard(status)
                     if (update == null) AppVersionCard(updateState, now, onCheck = { checkForUpdate(quiet = false) })
@@ -773,6 +781,61 @@ private fun ProfileRow(profile: Profile) {
         }
         Spacer(Modifier.width(8.dp))
         Muted("%,d transactions".format(profile.transactions))
+    }
+}
+
+/** For an account that signs in with Google on the desktop: the phone reads its Sheets with this. */
+@Composable
+private fun GoogleCard(onDone: (String) -> Unit, onSignedIn: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var signedIn by remember { mutableStateOf(GoogleAuth.signedIn(context)) }
+    var email by remember { mutableStateOf(GoogleAuth.email(context)) }
+    var busy by remember { mutableStateOf(false) }
+    fun signedIn(found: String?) {
+        signedIn = true
+        email = found
+        onSignedIn()
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        busy = false
+        try {
+            signedIn(GoogleAuth.finish(context, result.data))
+        } catch (e: Exception) {
+            onDone(GoogleAuth.message(e))
+        }
+    }
+    Section("Google", "Only for an account that signs in with Google on the desktop") {
+        if (signedIn) {
+            SettingRow(R.drawable.ic_key, "Signed in", email ?: "With your Google account", "Sign out") {
+                GoogleAuth.signOut(context)
+                signedIn = false
+                email = null
+                onDone("Signed out here. To cut the app off completely, remove it under your Google account's third-party access.")
+            }
+        } else {
+            FilledTonalButton(
+                enabled = !busy, modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    busy = true
+                    scope.launch {
+                        try {
+                            when (val step = withContext(Dispatchers.IO) { GoogleAuth.begin(context, pickAgain = true) }) {
+                                is GoogleAuth.Step.Done -> { busy = false; signedIn(step.email) }
+                                is GoogleAuth.Step.Ask -> {
+                                    MainActivity.keepUnlockedOnce = true
+                                    picker.launch(IntentSenderRequest.Builder(step.intent.intentSender).build())
+                                }
+                            }
+                        } catch (e: Exception) {
+                            busy = false
+                            onDone(GoogleAuth.message(e))
+                        }
+                    }
+                },
+            ) { Text("Sign in with Google") }
+            Muted("Use the Google account that signed in on the desktop. The phone only reads: it can open just the Sheets this app made. Profiles with a view-only key from the desktop don't need this.")
+        }
     }
 }
 
