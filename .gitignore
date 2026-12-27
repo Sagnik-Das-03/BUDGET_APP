@@ -28,3 +28,4 @@ __pycache__/
 
 # scripts/build_site.py
 site-out/
+demo-api.json  # scripts/build_site.py records it beside site-out/
