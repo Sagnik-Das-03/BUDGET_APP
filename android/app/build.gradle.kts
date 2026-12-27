@@ -84,7 +84,7 @@ android {
         versionCode = providers.gradleProperty("versionCode").map { it.toInt() }.orElse(gitCount).get()
         buildConfigField(
             "String", "UPDATE_URL",
-            "\"" + providers.gradleProperty("updateUrl").getOrElse("https://api.github.com/repos/Sagnik-Das-03/BUDGET_APP/releases/latest") + "\"",
+            "\"" + providers.gradleProperty("updateUrl").getOrElse("https://api.github.com/repos/Sagnik-Das-03/budget-tracker/releases/latest") + "\"",
         )
         versionName = gitVersion.get()
 

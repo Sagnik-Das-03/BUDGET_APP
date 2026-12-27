@@ -74,7 +74,7 @@ class Settings(BaseSettings):
     # The installed Windows app asks GitHub now and then for a newer version
     # (app/core/updater.py). Another update_url is only for testing that.
     check_for_updates: bool = True
-    update_url: str = "https://api.github.com/repos/Sagnik-Das-03/BUDGET_APP/releases/latest"
+    update_url: str = "https://api.github.com/repos/Sagnik-Das-03/budget-tracker/releases/latest"
     # Lets other devices on the same Wi-Fi open the desktop app. They log in
     # with their account, each into its own profile. See app/__main__.py and
     # app/security/one_login.py.

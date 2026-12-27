@@ -4,7 +4,7 @@ For Windows 10 or 11 (64-bit). You need nothing else: no Python, no Google
 account, no administrator password.
 
 1. **Download**
-   [BudgetTracker-Setup.exe](https://github.com/Sagnik-Das-03/BUDGET_APP/releases/latest/download/BudgetTracker-Setup.exe).
+   [BudgetTracker-Setup.exe](https://github.com/Sagnik-Das-03/budget-tracker/releases/latest/download/BudgetTracker-Setup.exe).
 2. **Open it.** Windows may show a blue box, "Windows protected your PC". It does
    that for programs that haven't paid for a certificate. Choose **More info**, then
    **Run anyway**, but only if you downloaded it from the link above.
