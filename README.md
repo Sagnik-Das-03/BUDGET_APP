@@ -110,7 +110,8 @@ For changing the app, or for the local AI. It needs Python 3.13 and Node.js.
    http://127.0.0.1:8000 in your browser.
 2. Type your name on the welcome screen. That makes your account and a first
    profile, *Personal*, and opens the Dashboard - no Google account needed yet.
-   There is no password until you set one in Account settings. More accounts are
+   There is no password until you set one in Account settings, which also lists
+   where you're logged in, so you can sign a browser or device out. More accounts are
    added on the `admin` profile ([why it's apart](docs/design.md#profiles-accounts-and-admin)).
 3. When you're ready to turn on sync, follow [Connecting Google Sheets](backend/docs/service_account_setup.md)
    (about 5 minutes) to get a service account key, then upload it and set

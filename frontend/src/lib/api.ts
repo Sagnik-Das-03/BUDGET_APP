@@ -1,4 +1,5 @@
 import type {
+  SignedInDevice,
   BackupStatus,
   Debt,
   Account, AccountInfo, PageVisit, Timings, BalanceRecorded, BalancesView, AccountViewData, AppUser, AskResponse, Budget, BudgetAlert, BudgetVsActual, Category, CategoryDrilldownNode,
@@ -326,6 +327,9 @@ export const api = {
     return out;
   },
   accountMe: () => request<AccountInfo>('/api/account/me'),
+  signedInDevices: () => request<SignedInDevice[]>('/api/devices'),
+  signOutDevice: (id: string) => request<{ signed_out: number }>(`/api/devices/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  signOutOtherDevices: () => request<{ signed_out: number }>('/api/devices/sign_out_others', { method: 'POST' }),
 
   // ---------- most used pages (Settings) ----------
   pageVisited: (path: string) =>

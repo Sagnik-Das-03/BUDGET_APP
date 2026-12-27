@@ -33,6 +33,7 @@ compare:    { desktop: true, android: true, demo: true }                        
 trash:      { desktop: true, android: true, demo: edit,  routes: [/api/transactions/trash] }              # Trash page
 settings:   { desktop: true, android: true, demo: true }                                                # Settings page (view-only on the phone)
 account_settings: { desktop: true, android: false, demo: false, needs_writing: true }                      # Account page: password, profiles, account keys
+devices:    { desktop: true, android: false, demo: false, routes: [/api/devices] }                         # Signed-in devices on the Account page: sign one or all others out
 sync_logs:  { desktop: true, android: true, demo: false,  routes: [/api/sync/logs] }                       # Sync Logs drawer
 usage:      { desktop: true, android: false, demo: false, routes: [/api/usage] }                           # Most used pages, in Settings
 ai:         { desktop: true, android: false, demo: false, routes: [/api/llm] }                             # Ask, Explain, Quick add, AI search (local models)

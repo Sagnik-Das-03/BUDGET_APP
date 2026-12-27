@@ -93,6 +93,16 @@ export interface AccountInfo {
   tab_token?: string | null;
 }
 
+/** One login of the account (Account settings > Signed-in devices). Times in seconds. */
+export interface SignedInDevice {
+  id: string;
+  device: string;
+  where: string;
+  created: number;
+  seen: number;
+  current: boolean;
+}
+
 export interface UserStat {
   username: string;
   is_active: boolean;
@@ -1049,4 +1059,4 @@ export interface PhoneQueue {
 
 export type Feature =
   'transactions' | 'import' | 'conflicts' | 'compare' | 'trash' | 'settings' | 'sync_logs' | 'ai' | 'admin' | 'docs' |
-  'account_view' | 'phone_inbox' | 'phone_queue' | 'recurring' | 'calendar' | 'transfers' | 'usage' | 'account_settings';
+  'account_view' | 'phone_inbox' | 'phone_queue' | 'recurring' | 'calendar' | 'transfers' | 'usage' | 'account_settings' | 'devices';

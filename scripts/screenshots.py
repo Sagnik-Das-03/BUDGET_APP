@@ -61,10 +61,11 @@ PAGES = {
     "import": ("/import", PROFILE, "Import.tsx"),
     "settings": ("/settings", PROFILE, "Settings.tsx"),
     "account": ("/account", PROFILE, "AccountView.tsx"),
+    "account_settings": ("/account-settings", PROFILE, "AccountSettings.tsx"),
     "training": ("/training", PROFILE, "Training.tsx"),
     "admin": ("/admin", ADMIN, "Admin.tsx"),
 }
-FULL_PAGE = {"account", "admin"}  # their lower cards matter too
+FULL_PAGE = {"account", "account_settings", "admin"}  # their lower cards matter too
 LEFT_OUT = ("GOOGLE", "SHEET", "SPREADSHEET", "BUDGET_TRACKER_HOME", "APP_PORT", "AUTH_", "FEATURES_")
 
 
