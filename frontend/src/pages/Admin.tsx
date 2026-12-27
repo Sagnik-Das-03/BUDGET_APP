@@ -8,7 +8,6 @@ import { Check, Folder, FolderTree, Gauge, HardDrive, KeyRound, List, Loader2, L
 import { useSearchParams } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import { api } from '../lib/api';
-import { cn } from '@/lib/utils';
 import { useCapabilities } from '../lib/useCapabilities';
 import { useConfirmDialog } from '../lib/useConfirmDialog';
 import { Button } from '@/components/ui/button';
