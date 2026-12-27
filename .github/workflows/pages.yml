@@ -8,12 +8,13 @@ on:
   release:
     types: [published]
   workflow_dispatch:
-  # A change to the site is built (not published) to show it still builds.
+  # A change to the site is built and checked (not published).
   pull_request:
     paths:
       - site/**
       - scripts/build_site.py
       - scripts/record_demo.py
+      - scripts/check_site.py
       - frontend/src/demo/**
       - .github/workflows/pages.yml
 
@@ -53,6 +54,9 @@ jobs:
           grep -v '^litert-lm-api' backend/requirements.txt > /tmp/requirements.txt
           backend/.venv/bin/pip install -q -r /tmp/requirements.txt -r backend/requirements-dev.txt
       - run: backend/.venv/bin/python scripts/build_site.py site-out
+      # The built site in a browser: the demo's pages, and adding, editing, deleting,
+      # undo and the Trash. A failure stops here, so nothing broken is published.
+      - run: backend/.venv/bin/python scripts/check_site.py site-out
       - uses: actions/upload-pages-artifact@v4
         with:
           path: site-out
