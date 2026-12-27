@@ -1,24 +1,10 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Navigate, Route, BrowserRouter, Routes, useLocation } from 'react-router-dom';
 import { NavBar } from './components/NavBar';
 import { TopRightDrawers } from './components/TopRightDrawers';
-import { Dashboard } from './pages/Dashboard';
-import { Transactions } from './pages/Transactions';
-import { Import } from './pages/Import';
-import { Compare } from './pages/Compare';
-import { Recurring } from './pages/Recurring';
-import { Training } from './pages/Training';
-import { Conflicts } from './pages/Conflicts';
-import { Trash } from './pages/Trash';
-import { Settings } from './pages/Settings';
-import { Admin } from './pages/Admin';
 import { Login } from './pages/Login';
-import { AccountView } from './pages/AccountView';
-import { AccountSettings } from './pages/AccountSettings';
 import { UndoProvider } from './lib/undo';
-import { Phone } from './pages/Phone';
-import { Queue } from './pages/Queue';
 import { PhoneRequestDialog } from './components/PhoneRequestDialog';
 import { api } from './lib/api';
 import { showCurrency } from './lib/format';
@@ -26,6 +12,36 @@ import { hasPassedLoginGate } from './lib/loginGate';
 import { useCapabilities } from './lib/useCapabilities';
 import { ModeToggle } from './components/ModeToggle';
 import { useNumbersShown } from './lib/numbers';
+
+// Each page is fetched when it is first opened, not all of them with the first
+// screen: the charts alone are most of the app's size.
+// After an update a tab opened before it asks for files that are gone: it
+// loads the new version once instead of showing a blank page.
+function page<T>(load: () => Promise<T>, pick: (m: T) => React.ComponentType) {
+  return lazy(() => load().then((m) => {
+    sessionStorage.removeItem('budget_tracker.reloaded');  // so the next update reloads too
+    return { default: pick(m) };
+  }).catch((e) => {
+    if (sessionStorage.getItem('budget_tracker.reloaded')) throw e;
+    sessionStorage.setItem('budget_tracker.reloaded', '1');
+    location.reload();
+    return new Promise<never>(() => {});
+  }));
+}
+const Dashboard = page(() => import('./pages/Dashboard'), (m) => m.Dashboard);
+const Transactions = page(() => import('./pages/Transactions'), (m) => m.Transactions);
+const Import = page(() => import('./pages/Import'), (m) => m.Import);
+const Compare = page(() => import('./pages/Compare'), (m) => m.Compare);
+const Recurring = page(() => import('./pages/Recurring'), (m) => m.Recurring);
+const Training = page(() => import('./pages/Training'), (m) => m.Training);
+const Conflicts = page(() => import('./pages/Conflicts'), (m) => m.Conflicts);
+const Trash = page(() => import('./pages/Trash'), (m) => m.Trash);
+const Settings = page(() => import('./pages/Settings'), (m) => m.Settings);
+const Admin = page(() => import('./pages/Admin'), (m) => m.Admin);
+const AccountView = page(() => import('./pages/AccountView'), (m) => m.AccountView);
+const AccountSettings = page(() => import('./pages/AccountSettings'), (m) => m.AccountSettings);
+const Phone = page(() => import('./pages/Phone'), (m) => m.Phone);
+const Queue = page(() => import('./pages/Queue'), (m) => m.Queue);
 
 // Admin has no nav link to any of these, but the routes still exist - guard
 // them directly so typing/pasting a URL (or a stale tab) can't land the
@@ -119,7 +135,7 @@ function AppShell() {
           so no amount shows the wrong symbol. */}
       <main key={`${currency.data?.code}:${numbersShown}`} className="min-w-0 flex-1 px-4 pb-8 pt-20 md:px-6 md:pt-16">
         <div className="mx-auto max-w-6xl">
-          {!currency.isPending && <Routes>
+          {!currency.isPending && <Suspense fallback={<p className="p-6 text-sm text-muted-foreground">Loading…</p>}><Routes>
             <Route path="/" element={<RequireLoginGate><RequireNonAdmin><Dashboard /></RequireNonAdmin></RequireLoginGate>} />
             <Route path="/transactions" element={<RequireLoginGate><RequireNonAdmin><Transactions /></RequireNonAdmin></RequireLoginGate>} />
             {has('account_view') && <Route path="/account" element={<RequireLoginGate><RequireNonAdmin><AccountView /></RequireNonAdmin></RequireLoginGate>} />}
@@ -135,7 +151,7 @@ function AppShell() {
             {has('import') && <Route path="/import" element={<RequireLoginGate><RequireNonAdmin><Import /></RequireNonAdmin></RequireLoginGate>} />}
             {has('conflicts') && <Route path="/conflicts" element={<RequireLoginGate><RequireNonAdmin><Conflicts /></RequireNonAdmin></RequireLoginGate>} />}
             <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>}
+          </Routes></Suspense>}
         </div>
       </main>
     </div>
