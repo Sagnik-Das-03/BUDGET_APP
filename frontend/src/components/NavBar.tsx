@@ -155,7 +155,10 @@ export function NavBar() {
             <NavContent onNavigate={() => setOpen(false)} />
           </SheetContent>
         </Sheet>
-        {BRAND}
+        {/* No version here: with the buttons on the right a phone has no room
+            for it. The menu shows it. */}
+        <img src="/favicon.svg?v=2" alt="" className="size-6 shrink-0 rounded-md" />
+        <span className="truncate">Budget Tracker</span>
       </header>
       <aside className={cn('sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r bg-card/80 backdrop-blur supports-backdrop-filter:bg-card/60 md:flex', tinted.className)}
         style={tinted.style}>

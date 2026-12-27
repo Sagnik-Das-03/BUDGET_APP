@@ -75,7 +75,7 @@ export function Dashboard() {
   // '100%' for a chart that should start full-width) or an even flex-1 share.
   function chartItemStyle(id: string, defaultWidth?: string) {
     const w = chartWidths[id];
-    return { flex: w ? `0 0 ${w}px` : defaultWidth ? `1 1 ${defaultWidth}` : '1 1 480px', minWidth: 340 };
+    return { flex: w ? `0 0 ${w}px` : defaultWidth ? `1 1 ${defaultWidth}` : '1 1 480px', minWidth: 'min(340px, 100%)' }; // never wider than a phone
   }
 
   function resizableChart(id: string, node: ReactNode) {

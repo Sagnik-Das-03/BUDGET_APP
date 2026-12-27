@@ -253,7 +253,7 @@ export function CategoryTable({ tree, budgets, split, range, dateBounds, shownDa
   return (
     <Card>
       <CardHeader className="gap-2">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pr-14">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 sm:pr-14">
           <CardTitle className="flex items-center gap-2 text-sm font-semibold"><Tags className="size-4 text-primary" /> Categories, {/^(This|All) /.test(label) ? label.toLowerCase() : label}</CardTitle>
           <ChartTypeToggle value={view} onChange={setView} options={VIEWS} />
         </div>

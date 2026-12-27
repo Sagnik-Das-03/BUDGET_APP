@@ -383,13 +383,21 @@ select.sbtn{padding-right:28px}
 .slinks button:hover{border-color:var(--c)}
 .slinks code{font-size:12.5px}
 .slinks small{display:block;color:var(--muted);font-size:12px}
-.gtabs{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;align-items:start}
-.gtabs .gwhat{display:block;padding:7px 10px;font-size:13px;color:var(--muted)}
-.gtabs .gwhat.bad{color:var(--amber)}
+/* The Sheet drawn like a sheet: green-tinted headers, grid lines, row numbers. */
+.gsheet{--g-head:light-dark(#e6f4ea,#173d24);--g-line:light-dark(#c3e2cc,#2c5a3b);--g-num:light-dark(#f1f8f3,#122a19);--g-ink:light-dark(#0d652d,#8fd4a4);--g-sel:light-dark(#ceead6,#1f5030);border-collapse:collapse;font-size:13px;margin:0 0 14px}
+.gsheet th,.gsheet td{border:1px solid var(--g-line);padding:5px 10px;text-align:left;white-space:nowrap}
+.gsheet thead th{background:var(--g-head);color:var(--g-ink);font-weight:600;font-size:12px;text-align:center}
+.gsheet .rn{background:var(--g-num);color:var(--g-ink);text-align:center;font-size:12px;min-width:30px;padding:5px 6px}
+.gsheet .hrow td:not(.rn){background:var(--g-head);font-weight:600;font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12.5px}
+.gsheet td.c{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12.5px}
+.gsheet tr.sel td{background:var(--g-sel)}
+.gsheet tr.left td:not(.rn){color:var(--amber)}
+.gsheet button{font:inherit;font-family:"JetBrains Mono",ui-monospace,monospace;color:var(--ink);background:none;border:0;padding:0;cursor:pointer;text-align:left}
+.gsheet button:focus-visible{outline:3px solid var(--fe);outline-offset:2px}
+.gsheet tbody tr:hover td:not(.rn){background:color-mix(in srgb,var(--g-sel) 60%,transparent)}
+.gsheet .bad{color:var(--amber)}
 .gdetail{grid-template-columns:minmax(0,1fr)}
 .gdetail:not(:empty){margin-bottom:8px}
-.gcols{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
-.gcols code{font-size:12.5px;border:1px solid var(--rule);border-radius:6px;padding:3px 8px;background:var(--bg)}
 @media(max-width:860px){.sdetail{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:760px){.scols{grid-auto-flow:row;grid-auto-columns:auto;gap:18px}#sedges,#slabels{display:none}}
 .vlog{list-style:none;margin:0;padding:0;max-width:820px}.vser{margin:22px 0 4px;font-size:14px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}#vmore{margin-top:16px}#vfind{min-width:16rem}.vlog>li{border-top:1px solid var(--rule);padding:14px 0}.vhead{display:flex;align-items:baseline;gap:12px}.vhead b{font-size:17px}.vhead time{color:var(--muted);font-size:13px}.vlog ul{margin:6px 0 0;padding-left:20px}.vlog ul li{margin:3px 0;line-height:1.5}.vnone{color:var(--muted)}
@@ -1331,16 +1339,19 @@ async function loadSheet(){
   }catch(e){if(mine===asked)gmeta.textContent='Couldn’t read the Sheet: '+(e.message||e)+'.'}
 }
 const wrong=t=>t.kind==='transactions'?t.tables[0].columns.filter(c=>!c.ok).length:0;
+const letter=i=>(i>=26?letter(Math.floor(i/26)-1):'')+String.fromCharCode(65+i%26);  // A … Z, AA …
 function renderSheet(){
   const cells=sheet.tabs.reduce((n,t)=>n+t.rows*t.cols,0);
   gmeta.innerHTML=`Profile <b>${esc(sheet.profile)}</b> · ${sheet.tabs.length} tab${sheet.tabs.length===1?'':'s'} · ${cells.toLocaleString()} cells · read at ${clock()}`;
-  gtabs.innerHTML=sheet.tabs.map(t=>{const w=wrong(t);return `<button type="button" class="scard${t.title===tab?' sel':''}" aria-pressed="${t.title===tab}" data-g="${esc(t.title)}"><span class="sch"><b>${esc(t.title)}</b><span class="n">${t.rows.toLocaleString()} × ${t.cols}</span></span><span class="gwhat${w?' bad':''}">${w?`${w} column${w===1?' is':'s are'} not as expected`:t.kind==='transactions'?'Your data, can be edited':t.kind==='other'?'Not one of the app’s':t.tables.length+' table'+(t.tables.length===1?'':'s')+', written by the app'}</span></button>`}).join('');
+  // One row per tab, like a sheet listing the Sheet: pick one to see its tables.
+  gtabs.innerHTML=`<div class="scroll"><table class="gsheet"><thead><tr><th class="rn"></th><th>A · Tab</th><th>B · Size</th><th>C · What it holds</th></tr></thead><tbody>${sheet.tabs.map((t,i)=>{const w=wrong(t);return `<tr class="${t.title===tab?'sel':''}" data-g="${esc(t.title)}" style="cursor:pointer"><td class="rn">${i+1}</td><td><button type="button" aria-pressed="${t.title===tab}" data-g="${esc(t.title)}">${esc(t.title)}</button></td><td>${t.rows.toLocaleString()} rows × ${t.cols}</td><td class="${w?'bad':''}">${w?`${w} column${w===1?' is':'s are'} not as expected`:t.kind==='transactions'?'Your data, can be edited':t.kind==='other'?'Not one of the app’s':t.tables.length+' table'+(t.tables.length===1?'':'s')+', written by the app'}</td></tr>`}).join('')}</tbody></table></div>`;
   const t=sheet.tabs.find(x=>x.title===tab);if(!t){gdetail.innerHTML='';return}
   gdetail.innerHTML=`<div><h3>${esc(t.title)}</h3><p class="note">${esc(t.about)} ${t.rows.toLocaleString()} rows × ${t.cols} columns, empty ones included.</p>`
-    +(t.kind==='transactions'?`<div class="scroll"><table><thead><tr><th>Column</th><th>Stored in</th><th>In the Sheet</th></tr></thead><tbody>${t.tables[0].columns.map(c=>`<tr class="${c.ok?'':'left'}"><td class="c">${esc(c.name)}</td><td class="c">${esc(c.stored_in||'')}</td><td>${c.ok?'as expected':c.extra?'extra column, not read by the app':'missing, renamed or moved'}</td></tr>`).join('')}</tbody></table></div>`
-      :t.tables.map(x=>`<h5>${esc(x.title)}</h5><div class="gcols">${x.columns.map(c=>`<code>${esc(c.name)}</code>`).join('')}</div>`).join(''))+'</div>';
+    +(t.kind==='transactions'?`<div class="scroll"><table class="gsheet"><thead><tr><th class="rn"></th><th>Column</th><th>Stored in</th><th>In the Sheet</th></tr></thead><tbody>${t.tables[0].columns.map((c,i)=>`<tr class="${c.ok?'':'left'}"><td class="rn">${letter(i)}</td><td class="c">${esc(c.name)}</td><td class="c">${esc(c.stored_in||'')}</td><td>${c.ok?'as expected':c.extra?'extra column, not read by the app':'missing, renamed or moved'}</td></tr>`).join('')}</tbody></table></div>`
+      // Each table as its header row, under the column letters, as the Sheet shows it.
+      :t.tables.map(x=>`<h5>${esc(x.title)}</h5><div class="scroll"><table class="gsheet"><thead><tr><th class="rn"></th>${x.columns.map((_,i)=>`<th>${letter(i)}</th>`).join('')}</tr></thead><tbody><tr class="hrow"><td class="rn">1</td>${x.columns.map(c=>`<td>${esc(c.name)}</td>`).join('')}</tr></tbody></table></div>`).join(''))+'</div>';
 }
-gtabs.addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(!b)return;tab=b.dataset.g;renderSheet();gtabs.querySelector('.sel')?.focus()});
+gtabs.addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(!b)return;tab=b.dataset.g;renderSheet();gtabs.querySelector('.sel button')?.focus()});
 document.getElementById('greload').addEventListener('click',loadSheet);
 const ro=new ResizeObserver(drawEdges);ro.observe(graph);
 // Only read the database when the tab is actually opened.
