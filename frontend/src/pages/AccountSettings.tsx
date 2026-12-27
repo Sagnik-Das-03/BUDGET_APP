@@ -13,6 +13,7 @@ import { KeyRow } from '@/components/KeyRow';
 import { ProfilesHealth } from '@/components/ProfilesHealth';
 import { ScopeNote } from '@/components/ScopeNote';
 import { PhoneLinkCard } from '@/components/PhoneLink';
+import { SignedInDevices } from '@/components/SignedInDevices';
 import { usePhoneInbox } from '../lib/usePhoneInbox';
 import { useCapabilities } from '../lib/useCapabilities';
 
@@ -96,6 +97,8 @@ export function AccountSettings() {
           {setPassword.isError && <span className="text-sm text-destructive">{(setPassword.error as Error).message}</span>}
         </CardContent>
       </Card>
+
+      {has('devices') && <SignedInDevices />}
 
       <ProfilesHealth
         account={account} tenants={accountMe.data?.tenants ?? []} colorOf={profileColor} tagsOf={tagsOf}

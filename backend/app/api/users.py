@@ -118,12 +118,12 @@ def _to_out(entry: dict, active: str) -> UserOut:
 
 
 @router.get("/tab")
-def tab_token():
+def tab_token(account_session: Optional[str] = Cookie(default=None)):
     """For a tab of this computer's browser that hasn't opened a profile yet:
     a token for the profile it shows now, so it stays there."""
     active = registry.get_active()
     return {"profile": active, "token": None if one_login.other_device() or not active
-            else one_login.profile_token(active)}
+            else one_login.profile_token(active, joins=account_session)}
 
 
 @router.get("", response_model=list[UserOut])
@@ -199,9 +199,10 @@ def activate_user(
             one_login.wrong(host, username)
             raise HTTPException(403, "Incorrect password")
         one_login.right(host)
+    joins = account_session if owning_account else None  # signing that login out ends this profile's too
     if one_login.other_device():
         # Another device opens it for itself; this computer's open profile stays.
-        response.set_cookie(one_login.PROFILE_COOKIE, one_login.profile_token(username),
+        response.set_cookie(one_login.PROFILE_COOKIE, one_login.profile_token(username, joins),
                             httponly=True, samesite="lax", max_age=TOKEN_TTL_SECONDS)
         return UserOut(
             username=username, is_active=True, db_size_bytes=db_file_size(db_file),
@@ -218,7 +219,7 @@ def activate_user(
     return UserOut(
         username=username, is_active=True, db_size_bytes=db_file_size(db_file),
         has_password=registry.has_password(username), account=owning_account,
-        tab_token=one_login.profile_token(username),
+        tab_token=one_login.profile_token(username, joins),
     )
 
 

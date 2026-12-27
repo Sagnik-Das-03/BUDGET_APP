@@ -71,8 +71,9 @@ def trusted(host: Optional[str]) -> bool:
 
 # ---------- per browser ----------
 
-def profile_token(name: str) -> str:
-    return create_token(_PROFILE_PREFIX + name)
+def profile_token(name: str, joins: Optional[str] = None) -> str:
+    """joins: the account login that opened it, so signing that out ends this too."""
+    return create_token(_PROFILE_PREFIX + name, joins=joins)
 
 
 def profile_in(token: Optional[str]) -> Optional[str]:

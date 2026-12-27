@@ -19,6 +19,7 @@ from app.money import currency
 from app.security import keys, one_login
 from app.security.account_session import TOKEN_TTL_SECONDS, create_token, end_token, verify_token
 from app.api.users import _require_admin, typed_password_ok
+from app.api.devices import describe
 from app.core.db import create_empty_db, db_file_size, delete_db_file, session_for
 from app.imports.demo_data import seed_demo_data
 from app.repositories.accounts import AccountRepository
@@ -261,7 +262,7 @@ def login(payload: AccountLoginIn, request: Request, response: Response):
         one_login.wrong(host, payload.username)
         raise HTTPException(403, "Incorrect password")
     one_login.right(host)
-    token = create_token(payload.username)
+    token = create_token(payload.username, *describe(request))
     # Not Secure=True - this app is served over plain http:// on localhost/
     # LAN by default (see docs/phone.md), and Secure would silently stop the
     # browser from ever sending the cookie back there at all.
@@ -292,7 +293,7 @@ def tab(request: Request, account_session: Optional[str] = fastapi.Cookie(defaul
     if not one_login.trusted(request.client.host if request.client else None) \
             or not account or not registry.account_exists(account):
         raise HTTPException(401, "Not logged in")
-    return {"token": create_token(account)}
+    return {"token": create_token(account, joins=account_session)}
 
 
 @router.get("/me", response_model=AccountOut)
@@ -314,7 +315,7 @@ def set_password(username: str, payload: AccountSetPasswordIn, request: Request,
     registry.set_account_password(username, payload.new_password)  # ends every older login
     out = {"updated": True}
     if was_logged_in:  # but not the one that just changed it
-        token = create_token(username)
+        token = create_token(username, *describe(request))
         response.set_cookie(ACCOUNT_COOKIE, token, httponly=True, samesite="lax", max_age=TOKEN_TTL_SECONDS)
         if one_login.trusted(request.client.host if request.client else None):
             out["tab_token"] = token
