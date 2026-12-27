@@ -112,6 +112,8 @@ export interface GoogleSignIn {
   email: string | null;
   signed_in: boolean;
   without_sheet: string[];
+  /** Sheets the view-only key (the phone's) can't read yet. */
+  not_shared: string[];
 }
 
 export interface UserStat {

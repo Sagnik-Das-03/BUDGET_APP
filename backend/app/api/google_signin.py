@@ -69,7 +69,8 @@ def me(account_session: Optional[str] = fastapi.Cookie(default=None)):
     email = google_signin.signed_in_as(account)
     return {"account": account, "configured": google_signin.read_client() is not None, "email": email,
             "signed_in": email is not None,
-            "without_sheet": new_sheets.without_own_sheet(account, email) if email is not None else []}
+            "without_sheet": new_sheets.without_own_sheet(account, email) if email is not None else [],
+            "not_shared": new_sheets.not_shared(account, email) if email is not None else []}
 
 
 @router.post("/start")
@@ -116,15 +117,35 @@ def callback(state: str = "", code: str = "", error: str = ""):
 
 @router.post("/sheets")
 def make_sheets(account_session: Optional[str] = fastapi.Cookie(default=None)):
-    """For profiles added since signing in, or a try that failed."""
+    """For profiles added since signing in, or a try that failed: makes the
+    missing Sheets and shares them with the view-only key."""
     account = _signin_account(account_session)
     email = google_signin.signed_in_as(account)
     if email is None:
         raise HTTPException(409, "Sign in with Google first.")
+    sheets = _signed_in_sheets(account)
+    made = new_sheets.give_new_sheets(account, email, sheets)
+    return {"made": made, "shared": new_sheets.share_with_reader(account, email, sheets)}
+
+
+def _signed_in_sheets(account: str):
     from app.security import keys
     from app.security.credentials_crypto import read_service_account_text
-    text = read_service_account_text(keys.account_key(account, "writer"))
-    return {"made": new_sheets.give_new_sheets(account, email, _sheets(text))}
+    return _sheets(read_service_account_text(keys.account_key(account, "writer")))
+
+
+def share_now(account: str) -> list[str]:
+    """The view-only key was just set: a signed-in account's Sheets are
+    shared with it (app/api/sync.py). A failure leaves them for Make their
+    Sheets on Account settings."""
+    email = google_signin.signed_in_as(account)
+    if email is None or not new_sheets.not_shared(account, email):
+        return []
+    try:
+        return new_sheets.share_with_reader(account, email, _signed_in_sheets(account))
+    except Exception:
+        log.exception("Google sign-in: sharing with the view-only key failed")
+        return []
 
 
 @router.post("/signout")

@@ -35,10 +35,16 @@ export function GoogleSignInCard({ account }: { account: string }) {
         {d?.signed_in ? (
           <>
             <p>Signed in{d.email ? <> as <b className="font-semibold">{d.email}</b></> : ''}.</p>
-            {d.without_sheet.length > 0 && (
+            {(d.without_sheet.length > 0 || d.not_shared.length > 0) && (
               <div className="flex flex-wrap items-center gap-2.5">
-                <span className="text-muted-foreground">No Sheet yet: {d.without_sheet.join(', ')}.</span>
-                <Button size="sm" disabled={sheets.isPending} onClick={() => sheets.mutate()}>Make their Sheets</Button>
+                <span className="text-muted-foreground">
+                  {d.without_sheet.length > 0
+                    ? <>No Sheet yet: {d.without_sheet.join(', ')}.</>
+                    : <>The phone's view-only key can't read these yet: {d.not_shared.join(', ')}.</>}
+                </span>
+                <Button size="sm" disabled={sheets.isPending} onClick={() => sheets.mutate()}>
+                  {d.without_sheet.length > 0 ? 'Make their Sheets' : 'Share with the phone'}
+                </Button>
               </div>
             )}
             <div className="flex flex-wrap gap-2.5">

@@ -107,7 +107,27 @@ export function AccountSettings() {
         keyEmails={{ writer: config.data?.account_keys?.writer ?? null, reader: config.data?.account_keys?.reader ?? null }}
       />
 
-      {accountMe.data?.google === 'signin' && has('google_signin') ? <GoogleSignInCard account={account} /> : (
+      {accountMe.data?.google === 'signin' && has('google_signin') ? (
+      <>
+      <GoogleSignInCard account={account} />
+      <Card>
+        <CardHeader>
+          <CardTitle>Phone's view-only key</CardTitle>
+          <CardDescription>
+            The phone doesn't sign in: it reads {account}'s Sheets with this key. Each Sheet made by the sign-in is
+            shared with it, read-only, by itself. Set on this computer only.
+          </CardDescription>
+        </CardHeader>
+        <KeyRow
+          label="Reader" email={config.data?.account_keys?.reader ?? null}
+          used={config.data?.account_keys?.reader ? profileNames : undefined}
+          upload={async (json) => { const r = await api.uploadAccountCredentials('reader', json); queryClient.invalidateQueries({ queryKey: ['googleMe'] }); return r; }}
+          clear={() => api.clearAccountCredentials('reader')}
+          help="Viewer access to the Sheets the sign-in made: the linked phone gets it to read them."
+        />
+      </Card>
+      </>
+      ) : (
       <Card id="google-keys">
         <CardHeader>
           <CardTitle>Google keys</CardTitle>

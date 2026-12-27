@@ -131,9 +131,10 @@ def test_signing_in_gives_every_profile_a_new_sheet_filled_from_the_app(google):
         assert {t.sync_status for t in s.scalars(select(Transaction))} == {SyncStatus.pending}
     assert registry.get_user("Ravi")["spreadsheet_id"] == new
     # Done once: asking again makes nothing, and the same answer can't be used twice.
-    assert here.call("POST", "/api/google/sheets") == (200, {"made": []})
+    assert here.call("POST", "/api/google/sheets") == (200, {"made": [], "shared": []})
     assert here.call("GET", "/api/google/me")[1] == {
-        "account": "Ravi", "configured": True, "email": "ravi@example.com", "signed_in": True, "without_sheet": []}
+        "account": "Ravi", "configured": True, "email": "ravi@example.com", "signed_in": True, "without_sheet": [],
+        "not_shared": []}
     status, page = here.call("GET", f"/api/google/callback?state={asked['state']}&code=again")
     assert status == 400 and b"expired" in page
     # Asha's profiles weren't touched.
@@ -200,3 +201,44 @@ def test_a_failed_sheet_shows_no_error_text(google, monkeypatch):
     status, page = here.call("GET", f"/api/google/callback?state={asked['state']}&code=c")
     assert status == 400 and b"Make their Sheets" in page and b"secret detail" not in page
     assert google_signin.signed_in_as("Ravi") == "ravi@example.com"
+
+
+READER = json.dumps({"type": "service_account", "project_id": "p", "private_key": "made-up",
+                     "client_email": "reader@example.invalid"})
+
+
+def _sign_in(here):
+    asked = _start(here)
+    assert here.call("GET", f"/api/google/callback?state={asked['state']}&code=c")[0] == 200
+
+
+def test_the_phone_key_can_read_the_new_sheets(google):
+    """The phone never signs in: each new Sheet is shared, read-only, with the view-only key."""
+    sheets, _ = google
+    keys.set_account_key("Ravi", "reader", READER)
+    google_signin.save_client(CLIENT)
+    here = _signed_in_device()
+    _sign_in(here)
+    with db.session_for("Ravi.db") as s:
+        new = AppSettingRepository(s).get(SPREADSHEET_ID_KEY)
+    assert sheets.shares == [(new, "reader@example.invalid", "reader")]
+    assert here.call("GET", "/api/google/me")[1]["not_shared"] == []
+    # Done once.
+    assert here.call("POST", "/api/google/sheets")[1] == {"made": [], "shared": []}
+    assert len(sheets.shares) == 1
+
+
+def test_a_phone_key_set_later_is_shared_the_sheets(google):
+    sheets, _ = google
+    google_signin.save_client(CLIENT)
+    here = _signed_in_device()
+    _sign_in(here)
+    assert sheets.shares == []
+    keys.set_account_key("Ravi", "reader", READER)
+    assert here.call("GET", "/api/google/me")[1]["not_shared"] == ["Ravi"]
+    assert api.share_now("Ravi") == ["Ravi"]
+    assert sheets.shares[0][1:] == ("reader@example.invalid", "reader")
+    assert api.share_now("Ravi") == []
+    # Another key: shared again with that one.
+    keys.set_account_key("Ravi", "reader", READER.replace("reader@", "other@"))
+    assert api.share_now("Ravi") == ["Ravi"] and sheets.shares[-1][1] == "other@example.invalid"

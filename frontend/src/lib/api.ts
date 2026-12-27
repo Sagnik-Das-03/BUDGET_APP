@@ -355,7 +355,7 @@ export const api = {
     '/api/google/client', { method: 'DELETE', body: JSON.stringify({ admin_password: adminPassword || null }) }),
   googleMe: () => request<GoogleSignIn>('/api/google/me'),
   googleStart: () => request<{ url: string }>('/api/google/start', { method: 'POST' }),
-  googleMakeSheets: () => request<{ made: string[] }>('/api/google/sheets', { method: 'POST' }),
+  googleMakeSheets: () => request<{ made: string[]; shared: string[] }>('/api/google/sheets', { method: 'POST' }),
   googleSignOut: () => request<{ profiles: string[] }>('/api/google/signout', { method: 'POST' }),
   renameAccount: (username: string, newUsername: string, adminPassword?: string) =>
     request<{ renamed: boolean; username: string }>(`/api/account/${encodeURIComponent(username)}/rename`, {
