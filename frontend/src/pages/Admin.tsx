@@ -182,18 +182,19 @@ export function Admin() {
           : 'Manage user profiles - each one is a fully separate database, with its own (optional) Google Sheet.'}
       </p>
 
-      <div className="lg:grid lg:grid-cols-[12rem_minmax(0,1fr)] lg:items-start lg:gap-8">
+      <div className={cn(!readOnly && 'grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 sm:gap-6 lg:gap-8')}>
         {!readOnly && (
-          <nav aria-label="Admin sections" className="-mx-1 mb-5 flex gap-1 overflow-x-auto px-1 pb-1 lg:sticky lg:top-4 lg:mx-0 lg:mb-0 lg:flex-col lg:overflow-visible lg:px-0">
+          <nav aria-label="Admin sections" className="sticky top-4 flex flex-col gap-1 sm:w-48">
             {tabs.map((t) => (
               <button
                 key={t.id} type="button" onClick={() => setTab(t.id)} aria-current={tab === t.id ? 'page' : undefined}
+                title={t.label} aria-label={t.label}
                 className={cn(
                   'flex shrink-0 items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm transition-colors',
                   tab === t.id ? 'bg-accent font-medium text-accent-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
                 )}
               >
-                <t.icon className="size-4" aria-hidden="true" />{t.label}
+                <t.icon className="size-4 shrink-0" aria-hidden="true" /><span className="hidden sm:inline">{t.label}</span>
               </button>
             ))}
           </nav>
