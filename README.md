@@ -30,6 +30,10 @@ Made-up data from the demo account (taken with `scripts/screenshots.py`).
 |---|---|
 | ![Transactions with filters and totals](docs/screenshots/transactions.png) | ![Bills, savings and income that repeat](docs/screenshots/recurring.png) |
 
+| Dark mode | On a phone |
+|---|---|
+| ![The Dashboard in dark mode](docs/screenshots/dashboard-dark.png) | <img src="docs/screenshots/phone-dashboard.png" width="190" alt="The Dashboard on a phone"> <img src="docs/screenshots/phone-transactions.png" width="190" alt="Transactions on a phone, with the amount in view"> |
+
 ## Features
 
 **The Dashboard**
