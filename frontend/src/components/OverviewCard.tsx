@@ -1,4 +1,4 @@
-import { safeToSpend } from '../lib/safeToSpend';
+import { leftOver, safeToSpend } from '../lib/safeToSpend';
 import ReactECharts from 'echarts-for-react';
 import { useMemo, type ReactNode } from 'react';
 import type { EChartsOption } from 'echarts';
@@ -51,10 +51,9 @@ export function OverviewCard({ summary: s, forecast, when, goal, goalWhen, revea
   // Moved from and to the account's other profiles: not income or spending,
   // but the money did arrive or leave.
   const movedIn = s.moved_in ?? 0, movedOut = s.moved_out ?? 0;
-  const left = s.income - s.expenses - saved + movedIn - movedOut;
-  // Adds up the same way as `left`, with everything still expected in it.
+  const left = leftOver(s.income, s.expenses, saved, movedIn, movedOut);
   const income = f ? f.income : s.income;
-  const likely = f ? f.income - f.expenses - f.set_aside + movedIn - movedOut : left;
+  const likely = f ? leftOver(f.income, f.expenses, f.set_aside, movedIn, movedOut) : left;
   const safe = f ? safeToSpend(likely, f.everyday_total, f.days_left) : null;
 
   const parts: Part[] = [

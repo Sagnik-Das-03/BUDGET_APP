@@ -39,6 +39,9 @@ def bill_ids(entries: list[Entry], start: date_type, end: date_type, today: date
 
 
 def _usual(per_day: Iterable[float]) -> Optional[float]:
+    """A usual day: the median of the days that had spending (bills left out),
+    over the USUAL_DAYS up to the last day shown (today in this year). Each
+    day on the calendar is coloured by how it compares with it."""
     amounts = [v for v in per_day if v > 0]
     return round(median(amounts), 2) if amounts else None
 

@@ -130,7 +130,12 @@ def _series(key: str, entries: list[Entry], today: date_type) -> Series:
 
 
 def find(entries: list[Entry], today: date_type, skip: Iterable[str] = ()) -> list[Series]:
-    """Every monthly series as it looked on that day, largest first."""
+    """Every monthly series as it looked on that day, largest first. A series
+    is rows with the same words and category, seen in at least MIN_MONTHS of
+    the last WINDOW_MONTHS months (about once a month, and last seen within two
+    months), at a fixed price (60% within 2%) or about the same amount on about
+    the same day (75% within 30%, 60% within 7 days). It is "paid" this month,
+    or "missing" GRACE_DAYS after its usual day."""
     this_month, skip = period_key_for(today), set(skip)
     since = shift_period_key(this_month, -WINDOW_MONTHS)
     recent = [e for e in entries if e.month >= since and e.date <= today]
