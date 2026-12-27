@@ -8,7 +8,8 @@ client) on the Admin page; a sign-in account's owner signs in on Account
 settings, on this computer, and every profile gets a new Sheet in their Drive,
 filled from the app at the next sync. Each new Sheet is shared read-only with
 the account's view-only key (set on the same page), so phones keep reading
-with it. Not built yet: steps 2-4 below (phones), and "Use my own Google
+with it. Tried for real on 2026-12-27 with a test Google account in a throwaway
+copy: sign-in, a new Sheet, and the first sync all worked. Not built yet: steps 2-4 below (phones), and "Use my own Google
 client" per person (admin's client is the one used).
 
 ## Why
