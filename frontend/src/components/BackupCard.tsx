@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { BackupKey } from './BackupKey';
 
 /** On the Admin page: the daily copy of the whole app, every account and profile, on a drive (backend/app/backup.py). */
 export function BackupCard() {
@@ -32,7 +33,7 @@ export function BackupCard() {
         <CardDescription>
           The whole app, every account and profile with their settings, the profile list and the Google keys, copied once a day to a drive you choose, like a USB stick.
           It runs when the app first opens each day and checks every hour; the newest {s.keep} days are kept.
-          A copy holds all your money data: keep the drive somewhere safe.
+          A copy holds all your money data: lock it with a key below, and keep the drive somewhere safe.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3 text-sm">
@@ -72,6 +73,7 @@ export function BackupCard() {
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => choose.mutate(null)}>Stop backups</Button>
           )}
         </div>
+        <BackupKey s={s} onStatus={done} />
         {s.log.length > 0 && (
           <details className="text-xs">
             <summary className="cursor-pointer text-muted-foreground">Backup log ({s.log.length})</summary>
@@ -89,8 +91,8 @@ export function BackupCard() {
           </details>
         )}
         <p className="text-xs text-muted-foreground">
-          To put a backup back: close the app, then in backend run <span className="font-mono">python -m app.backup restore "&lt;drive&gt;\BudgetTracker backups\&lt;day&gt;"</span>.
-          What's there now is kept aside first.
+          To put a backup back: close the app, then in backend run <span className="font-mono">python -m app.backup restore "&lt;drive&gt;\BudgetTracker backups\&lt;day&gt;"</span>,
+          with <span className="font-mono">.age</span> after the day for a locked one: it asks for the key. What's there now is kept aside first.
         </p>
       </CardContent>
     </Card>
