@@ -1,4 +1,5 @@
 import type {
+  YearlyFunds,
   SignedInDevice,
   BackupStatus,
   Debt,
@@ -143,6 +144,10 @@ export const api = {
   kpiVariables: () => request<KpiVariable[]>('/api/kpis/variables'),
   kpiValues: (params: Record<string, QueryValue>) => request<KpiValue[]>(`/api/kpis/values${qs(params)}`),
   recurring: () => request<RecurringList>('/api/recurring'),
+  yearly: () => request<YearlyFunds>('/api/yearly'),
+  addYearly: (name: string, amount: number, month: number, day: number) =>
+    request<YearlyFunds>('/api/yearly', { method: 'POST', body: JSON.stringify({ name, amount, month, day }) }),
+  removeYearly: (id: string) => request<YearlyFunds>(`/api/yearly/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   /** One tap for an expected payment: a copy of its last one, dated today. */
   addRecurring: (key: string) => request<Transaction>('/api/recurring/add', { method: 'POST', body: JSON.stringify({ key }) }),
   frequent: () => request<FrequentEntry[]>('/api/transactions/frequent'),

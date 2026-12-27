@@ -103,6 +103,24 @@ export interface SignedInDevice {
   current: boolean;
 }
 
+/** A cost that comes once a year, spread over the months before it (app/money/yearly.py). */
+export interface YearlyFund {
+  key: string;
+  name: string;
+  amount: number;
+  monthly: number;
+  start: string;
+  due: string;
+  saved: number;
+  months_left: number;
+  source: 'found' | 'added';
+}
+
+export interface YearlyFunds {
+  funds: YearlyFund[];
+  monthly: number;
+}
+
 export interface UserStat {
   username: string;
   is_active: boolean;
@@ -1059,4 +1077,4 @@ export interface PhoneQueue {
 
 export type Feature =
   'transactions' | 'import' | 'conflicts' | 'compare' | 'trash' | 'settings' | 'sync_logs' | 'ai' | 'admin' | 'docs' |
-  'account_view' | 'phone_inbox' | 'phone_queue' | 'recurring' | 'calendar' | 'transfers' | 'usage' | 'account_settings' | 'devices';
+  'account_view' | 'phone_inbox' | 'phone_queue' | 'recurring' | 'calendar' | 'transfers' | 'usage' | 'account_settings' | 'devices' | 'yearly';

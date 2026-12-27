@@ -1,5 +1,7 @@
 import { leftOver, safeToSpend } from '../lib/safeToSpend';
 import ReactECharts from 'echarts-for-react';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '../lib/api';
 import { useMemo, type ReactNode } from 'react';
 import type { EChartsOption } from 'echarts';
 import { Link } from 'react-router-dom';
@@ -40,6 +42,7 @@ export function OverviewCard({ summary: s, forecast, when, goal, goalWhen, revea
   revealed: boolean;
 }) {
   const { has } = useCapabilities();
+  const yearly = useQuery({ queryKey: ['yearly'], queryFn: api.yearly, enabled: has('yearly') });
   const palette = usePalette();
   if (!s) return <Card className="mb-4 h-64" aria-hidden />;
 
@@ -111,6 +114,12 @@ export function OverviewCard({ summary: s, forecast, when, goal, goalWhen, revea
               {safe.perDay > 0
                 ? <>Safe to spend today: <b className="font-semibold text-foreground">{money(safe.perDay)}</b> a day ({money(safe.total)} over {safe.days} days, after bills and savings to come)</>
                 : <>Nothing is safe to spend: the bills and savings still to come need {money(Math.abs(safe.total))} more than is left</>}
+            </p>
+          )}
+          {safe && !!yearly.data?.monthly && (
+            <p className="mt-1 text-sm text-muted-foreground">
+              Put aside <b className="font-semibold text-foreground">{money(yearly.data.monthly)}</b> this month
+              for <Link to="/recurring" className="underline underline-offset-2">yearly costs</Link>
             </p>
           )}
           {!!goal?.goal && (
