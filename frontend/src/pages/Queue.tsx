@@ -113,6 +113,12 @@ export function Queue() {
                 <Button variant="outline" disabled={search.isPending} onClick={() => search.mutate(true)}><Search className="size-4" /> Look for desktop</Button>
               ) : null}
               {error && <p className="w-full text-sm text-destructive">{(error as Error).message}</p>}
+              {data.link.desktop && !data.inbox && (
+                <p className="w-full text-xs text-muted-foreground">
+                  No inbox Sheet yet. To send from anywhere, without the Wi-Fi, set one up on the computer
+                  (Account settings, Phone), then connect to it once on the Wi-Fi.
+                </p>
+              )}
             </CardContent>
             {data.link.desktop && (
               <CardContent className="flex flex-wrap items-center gap-3 border-t pt-4">
