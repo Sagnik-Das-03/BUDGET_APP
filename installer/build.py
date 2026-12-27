@@ -23,9 +23,9 @@ APP = OUT / "app"
 PYTHON = "3.13.17"
 PYTHON_URL = f"https://www.python.org/ftp/python/{PYTHON}/python-{PYTHON}-embed-amd64.zip"
 PYTHON_SHA256 = "9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38"
-# Not needed to run it: the tests' tool. The local AI's runtime goes in; its
-# models are gigabytes, so they're added from the Admin page (app/llm/models_store.py).
-LEFT_OUT = ("pytest",)
+# requirements.txt is what runs the app (the tests' tools are in requirements-dev.txt).
+# The local AI's runtime goes in; its models are gigabytes, so they're added
+# from the Admin page (app/llm/models_store.py).
 GOOGLE_APIS = ("sheets.v4.json", "drive.v3.json")
 
 
@@ -42,7 +42,7 @@ def python_zip() -> Path:
 
 def requirements() -> list[str]:
     lines = [line.split("#")[0].strip() for line in (ROOT / "backend" / "requirements.txt").read_text(encoding="utf-8").splitlines()]
-    return [line for line in lines if line and not line.startswith(LEFT_OUT)]
+    return [line for line in lines if line]
 
 
 def app_files() -> list[str]:

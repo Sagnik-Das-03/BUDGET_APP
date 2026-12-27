@@ -1,0 +1,8 @@
+# Lint for real mistakes only (undefined or unused names, syntax), not style.
+# ruff check backend/app backend/tests backend/scripts scripts installer
+[lint]
+select = ["F", "E9"]
+
+[lint.per-file-ignores]
+# Test fixtures imported from another file look "redefined" to it.
+"backend/tests/*" = ["F811"]
