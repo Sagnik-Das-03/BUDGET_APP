@@ -5,6 +5,7 @@ from typing import Optional
 from pydantic import BaseModel, Field
 
 from app.core.pydantic_compat import field_validator
+from app.schemas.transactions import positive_amount
 
 
 class ImportRowOut(BaseModel):
@@ -47,9 +48,7 @@ class ImportRowIn(BaseModel):
     @field_validator("amount")
     @classmethod
     def _positive_amount(cls, v: float) -> float:
-        if v <= 0:
-            raise ValueError("amount must be positive (sign is derived from transaction_type)")
-        return v
+        return positive_amount(v)
 
 
 class ImportCommitIn(BaseModel):
