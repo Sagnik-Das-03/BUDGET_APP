@@ -1,4 +1,5 @@
 import { AI_OFF_NOTE, useCapabilities } from '../lib/useCapabilities';
+import { ShareRules } from '../components/ShareRules';
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import ReactECharts from 'echarts-for-react';
@@ -342,6 +343,7 @@ function ProfileTraining({ profile }: { profile?: string }) {
             )}
         </CardContent>
       </Card>
+      <ShareRules profile={profile} inUse={rules.filter((r) => r.used).length} />
     </>
   );
 }

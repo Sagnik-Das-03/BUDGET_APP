@@ -5,7 +5,7 @@ import type {
   CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow, CurrencySetting,
   AiModels, EssentialSplit, FrequentEntry, Highlights, ImportCommitResult, ImportDraft, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
   MonthlyBreakdownRow, NearbyPhone, PhoneInbox, PhoneQueue, ProfileSync, QuickAddResult, TrashedProfile, RecurringIncomeSuggestion, SavedView, SavingsGoalProgress, SavingsStreak,
-  SearchParseResult, SplitPart, SpendConcentration, SpendingPattern, SyncConfig, SyncLogEntry, SyncStatus, Totals, Training, Transaction,
+  RulesTaken, SearchParseResult, SplitPart, SpendConcentration, SpendingPattern, SyncConfig, SyncLogEntry, SyncStatus, Totals, Training, Transaction,
   TransferCandidates, TransferSuggestion, TrashedTransaction, UnusualSpend, TrendForRange, UpdateStatus, UserStats, ViewFilters,
 } from './types';
 import { clearLoginGate } from './loginGate';
@@ -274,6 +274,13 @@ export const api = {
   answerTraining: (text: string, category: string | null, profile?: string, wrong = false) =>
     request<Training>(`/api/llm/training/answer${qs({ profile })}`, { method: 'POST', body: JSON.stringify({ text, category, wrong }) }),
   forgetRule: (id: number, profile?: string) => request<Training>(`/api/llm/training/rules/${id}${qs({ profile })}`, { method: 'DELETE' }),
+  // Sharing them (backend/app/llm/rules_share.py): words and category names only.
+  rulesFile: (profile?: string) => request<object>(`/api/llm/training/rules/file${qs({ profile })}`),
+  takeRulesFile: (file: object, profile?: string) =>
+    request<RulesTaken>(`/api/llm/training/rules/file${qs({ profile })}`, { method: 'POST', body: JSON.stringify({ file }) }),
+  copyRules: (to: string, profile?: string) =>
+    request<RulesTaken>(`/api/llm/training/rules/copy${qs({ profile })}`, { method: 'POST', body: JSON.stringify({ to }) }),
+  rulesCopyTargets: (profile?: string) => request<string[]>(`/api/llm/training/rules/copy_to${qs({ profile })}`),
 
   // ---------- saved views ----------
   listSavedViews: () => request<SavedView[]>('/api/saved_views'),
