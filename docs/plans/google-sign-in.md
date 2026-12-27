@@ -13,9 +13,10 @@ account in a throwaway copy: sign-in, a new Sheet, and the first sync all
 worked. Step 3 is built too: the phone can sign in with Google itself and
 reads with it any profile the desktop sent no view-only key for (Settings >
 Google; it finds its Sheets in the list the desktop link sends, not through a
-Drive folder). The phone part isn't tried on a real phone yet: open question 4
-below is still to confirm. Step 4 is built as the *phone inbox Sheet*, for
-service account keys too (see below). Not built yet: step 2, and "Use my own
+Drive folder). Tried on a real phone in a throwaway copy with a test Google
+account: the signed-in phone read the desktop's Sheet (open question 4: yes).
+Step 4 is built as the *phone inbox Sheet*, for service account keys too (see
+below), and worked on that phone over mobile data. Not built yet: step 2, and "Use my own
 Google client" per person (admin's client is the one used).
 
 ## Why
@@ -145,10 +146,9 @@ These could change the plan:
    `127.0.0.1` on the PC, so it fails when the desktop app is open in a
    phone's browser over Wi-Fi. Allow sign-in only on the PC, or use Google's
    "enter a code on another device" sign-in, which allows `drive.file`.
-4. **Can the Android client read the desktop client's files?** Both are in the
-   same Cloud project, which Google's documentation suggests is enough. Check
-   before building step 3; if not, the desktop also shares each sheet with the
-   person's own Google account.
+4. ~~Can the Android client read the desktop client's files?~~ - yes, tried
+   on a real phone: `drive.file` access is shared by the clients of one Cloud
+   project, so the signed-in phone reads the Sheets the desktop made.
 
 To settle while building:
 
