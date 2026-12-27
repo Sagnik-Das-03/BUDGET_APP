@@ -131,7 +131,7 @@ def test_a_new_file_replaces_the_draft_and_discard_empties_it(session, monkeypat
 def test_an_ai_batch_lumping_different_shops_together_is_thrown_out(monkeypatch):
     """A small model once filed a whole statement as runs of "Travel" and "Recharges"."""
     shops = ["Zomato", "Jio", "Blinkit", "Steam", "Rapido", "Flipkart", "Irctc", "Spencers"]
-    monkeypatch.setattr(type(api.llm_router), "available", True)
+    monkeypatch.setattr(type(api.llm_router), "ready", lambda self, task: True)
     answers = {"lumped": ["Travel"] * 7 + ["Food-Order"]}
     monkeypatch.setattr(api.llm_router, "complete_json", lambda *a, **k: {"categories": answers["lumped"]})
     assert api._llm_categorize_batch(shops, ["Travel", "Food-Order"]) is None  # they keep "Other"

@@ -3,13 +3,13 @@ import type {
   Account, AccountInfo, PageVisit, BalanceRecorded, BalancesView, AccountViewData, AppUser, AskResponse, Budget, BudgetAlert, BudgetVsActual, Category, CategoryDrilldownNode,
   BudgetSuggestion, CategoryGroup, Forecast, KpiDefinition, SpendingDays, KpiFormat, KpiPreview, KpiValue, Merchant, RecurringList, KpiVariable,
   CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow, CurrencySetting,
-  EssentialSplit, FrequentEntry, Highlights, ImportCommitResult, ImportDraft, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
+  AiModels, EssentialSplit, FrequentEntry, Highlights, ImportCommitResult, ImportDraft, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
   MonthlyBreakdownRow, NearbyPhone, PhoneInbox, PhoneQueue, ProfileSync, QuickAddResult, TrashedProfile, RecurringIncomeSuggestion, SavedView, SavingsGoalProgress, SavingsStreak,
   SearchParseResult, SplitPart, SpendConcentration, SpendingPattern, SyncConfig, SyncLogEntry, SyncStatus, Totals, Training, Transaction,
   TransferCandidates, TransferSuggestion, TrashedTransaction, UnusualSpend, TrendForRange, UpdateStatus, UserStats, ViewFilters,
 } from './types';
 import { clearLoginGate } from './loginGate';
-import { setTabAccount, setTabToken } from './tabProfile';
+import { setTabAccount, setTabToken, tabHeaders } from './tabProfile';
 
 // Thrown by request() below - `status` lets a caller tell one failure from
 // another without re-parsing the message text.
@@ -212,6 +212,27 @@ export const api = {
 
   // ---------- local AI features ----------
   llmStatus: () => request<LlmStatus>('/api/llm/status'),
+  aiModels: () => request<AiModels>('/api/llm/models'),
+  downloadModel: (key: string) => request<AiModels>(`/api/llm/models/${key}/download`, { method: 'POST' }),
+  removeModel: (key: string) => request<AiModels>(`/api/llm/models/${key}`, { method: 'DELETE' }),
+  chooseTaskModel: (task: string, model: string | null) =>
+    request<AiModels>(`/api/llm/tasks/${task}`, { method: 'PUT', body: JSON.stringify({ model }) }),
+  /** The file itself as the body, with progress (fetch can't report an upload's). */
+  uploadModel: (key: string, file: File, onProgress: (share: number) => void) => new Promise<AiModels>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `/api/llm/models/${key}/upload`);
+    for (const [header, token] of tabHeaders()) xhr.setRequestHeader(header, token);
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+    xhr.onload = () => {
+      let body: { detail?: string } & Partial<AiModels> = {};
+      try { body = JSON.parse(xhr.responseText); } catch { /* not JSON */ }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(body as AiModels);
+      else reject(new ApiError(typeof body.detail === 'string' ? body.detail : `Upload failed (${xhr.status})`, xhr.status));
+    };
+    xhr.onerror = () => reject(new ApiError('The upload stopped. Try again.', 0));
+    xhr.send(file);
+  }),
   autocomplete: (text: string, date?: string) =>
     request<{ suggestion: string }>('/api/llm/autocomplete', { method: 'POST', body: JSON.stringify({ text, date }) }),
   categorize: (description: string) =>

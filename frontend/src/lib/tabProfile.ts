@@ -30,6 +30,12 @@ function read(slot: Slot): string | null {
 }
 
 export const setTabToken = (token: string | null | undefined) => store(PROFILE, token);
+
+/** This tab's tokens, for a call that doesn't go through fetch (an upload with progress). */
+export function tabHeaders(): [string, string][] {
+  return [PROFILE, ACCOUNT].map((slot) => [slot.header, read(slot)] as [string, string | null])
+    .filter((pair): pair is [string, string] => !!pair[1]);
+}
 export const setTabAccount = (token: string | null | undefined) => store(ACCOUNT, token);
 
 function isApi(input: RequestInfo | URL): boolean {

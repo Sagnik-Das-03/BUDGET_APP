@@ -100,7 +100,7 @@ def test_search_and_categories_use_rules_before_the_model(profile, monkeypatch):
 
 def test_a_search_teaches_too(profile, monkeypatch):
     asked = []
-    monkeypatch.setattr(type(llm.llm_router), "available", True)
+    monkeypatch.setattr(type(llm.llm_router), "ready", lambda self, task: True)
     monkeypatch.setattr(llm.llm_router, "complete_json", lambda *a, **k: asked.append(1) or {"category": "Transport"})
     assert llm.search_parse(SearchParseIn(text="commute last month"), profile).used_model
     again = llm.search_parse(SearchParseIn(text="commuting or commute"), profile)

@@ -95,8 +95,8 @@ def answer(session: Session, question: str, thread_id: Optional[int]) -> AskOut:
         message, duration_sec = save(text)
         return AskOut(answer=text, range="this_month", thread_id=thread.id, duration_sec=duration_sec, message_id=message.id)
 
-    if not llm_router.available:
-        return no_answer("AI features aren't available right now.")
+    if not llm_router.ready("query_parse"):
+        return no_answer(llm_router.reason("query_parse"))
     corrections = chat.recent_corrections(limit=5)
     try:
         query = understand(session, question, chat.list_messages(thread.id)[-5:], corrections)

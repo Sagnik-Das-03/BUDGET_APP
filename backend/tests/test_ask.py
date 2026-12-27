@@ -15,7 +15,7 @@ NOTHING = dict(categories=[], exclude_categories=[], transaction_type="ANY", ran
 @pytest.fixture
 def ask(session, monkeypatch):
     seed_demo_data(session)
-    monkeypatch.setattr(LLMRouter, "available", True)
+    monkeypatch.setattr(LLMRouter, "ready", lambda self, task: True)
     prompts = []
 
     def run(question="q", says="", thread=None, **parsed):
@@ -78,5 +78,5 @@ def test_without_a_model_it_still_answers(ask, monkeypatch):
     ask()
     monkeypatch.setattr(asking.llm_router, "complete_json", broken)
     assert "Couldn't understand" in llm.ask(AskIn(question="q"), ask.session).answer
-    monkeypatch.setattr(LLMRouter, "available", False)
-    assert "aren't available" in llm.ask(AskIn(question="q"), ask.session).answer
+    monkeypatch.setattr(LLMRouter, "ready", lambda self, task: False)
+    assert llm.ask(AskIn(question="q"), ask.session).answer == asking.llm_router.reason("query_parse")

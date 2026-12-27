@@ -65,7 +65,7 @@ def _llm_categorize_batch(descriptions: list[str], categories: list[str]) -> Opt
     raised exception here must never break the whole import. A per-row None
     inside the returned list means that one row's guess didn't land (wrong
     length would be a whole-batch failure instead - see the length check)."""
-    if not llm_router.available or not categories:
+    if not llm_router.ready("categorize") or not categories:
         return None
     # Each description once: the same shop can't come back as two things.
     asked = list(dict.fromkeys(descriptions))

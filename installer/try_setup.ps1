@@ -46,6 +46,9 @@ Send '/api/users/Example/activate' @{} | Out-Null
 $before = (Invoke-RestMethod "$url/api/transactions?limit=1" -WebSession $script:session | ConvertTo-Json -Depth 6)
 Check 'the made-up transactions are there' ($before -match 'TXN-')
 Check 'the data is outside the program' ((Get-ChildItem "$data\data\*.db").Count -ge 2)
+& "$app\python\python.exe" -c 'import litert_lm'
+Check 'its Python can load the AI runtime' ($LASTEXITCODE -eq 0)
+Check 'the AI waits for a model, without one' (-not (Invoke-RestMethod "$url/api/llm/status" -WebSession $script:session).available)
 
 foreach ($i in 1..8) {  # keep it busy, as a slow computer would be
   Start-Job { foreach ($n in 1..40) { try { Invoke-RestMethod "$using:url/api/users/stats" -TimeoutSec 20 | Out-Null } catch { } } } | Out-Null

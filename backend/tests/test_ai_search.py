@@ -89,6 +89,6 @@ def test_search_leaves_out_and_finds_either(ask):
 
 
 def test_without_a_model_it_searches_for_the_words(ask, monkeypatch):
-    monkeypatch.setattr(type(llm.llm_router), "available", False)
+    monkeypatch.setattr(type(llm.llm_router), "ready", lambda self, task: False)
     out = llm.search_parse(SearchParseIn(text="bookshop"), ask.session)
     assert (out.search, out.category, out.used_model) == ("bookshop", [], True)

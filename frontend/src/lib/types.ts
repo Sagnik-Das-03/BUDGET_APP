@@ -1,3 +1,27 @@
+/** The local AI's models (Admin page, backend/app/llm/models_store.py). */
+export interface AiModel {
+  key: string;
+  name: string;
+  /** What it is recommended for: a hint only. */
+  for: string;
+  /** The tasks it is set for on the Admin page. */
+  tasks: string[];
+  size: number;
+  here: boolean;
+  file: string;
+  busy: 'download' | 'upload' | null;
+  done: number;
+  error: string | null;
+}
+
+export interface AiModels {
+  /** The AI runtime is installed: without it, no model can run. */
+  runtime: boolean;
+  models: AiModel[];
+  /** chosen null: no model set, so the task's features are off. */
+  tasks: { task: string; name: string; recommended: string; chosen: string | null }[];
+}
+
 export interface UpdateStatus {
   current: string;
   latest: string | null;

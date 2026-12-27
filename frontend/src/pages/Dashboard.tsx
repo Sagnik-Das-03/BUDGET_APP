@@ -393,7 +393,7 @@ export function Dashboard() {
             </SelectContent>
           </Select>
         )}
-        {has('ai') && <InsightButton range={effectiveRange} dateBounds={effectiveBounds} label={categoryLabel} />}
+        <InsightButton range={effectiveRange} dateBounds={effectiveBounds} label={categoryLabel} />
         <Button variant="outline" size="sm" className="gap-1.5 text-xs" onClick={() => setNumbersShown(!revealed)}>
           {revealed ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
           {revealed ? 'Hide numbers' : 'Show numbers'}
@@ -407,7 +407,7 @@ export function Dashboard() {
         </p>
       )}
 
-      {has('ai') && <InsightPanel range={effectiveRange} dateBounds={effectiveBounds} label={categoryLabel} />}
+      <InsightPanel range={effectiveRange} dateBounds={effectiveBounds} label={categoryLabel} />
       <OverviewCard
         summary={s}
         forecast={range === 'this_month' ? forecast.data : undefined}
