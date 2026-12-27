@@ -114,6 +114,14 @@ def test_tidying_never_overwrites_a_tab_changed_since_it_was_read(session, sheet
     assert "Typed meanwhile" in [r[2] for r in real_get(SID, TAB)[1:]]
 
 
+@pytest.mark.parametrize("typed_amount", ["inf", "Infinity", "-inf", "NaN", "1e400"])
+def test_an_amount_typed_in_the_sheet_must_be_a_real_number(session, sheets, typed_amount):
+    start(sheets, [mapping.HEADERS, typed("Typo", amount=typed_amount), typed("Chai", amount="1e2")])
+    out = engine.pull(session, sheets, SID, sheets.get_rows(SID, TAB))
+    assert descriptions(session) == ["Chai"]  # 1e2 is a real number: 100
+    assert out["counts"]["errors"] == 1  # the typo stays in the Sheet, noted in the sync log
+
+
 @pytest.mark.parametrize("bad", [float("inf"), float("-inf"), float("nan"), 0, -5])
 def test_amounts_must_be_real_positive_numbers(bad):
     base = dict(date="2026-12-01", description="x", transaction_type="Expense", category="c")
