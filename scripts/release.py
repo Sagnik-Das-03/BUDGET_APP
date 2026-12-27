@@ -23,6 +23,7 @@ APK = ROOT / "android" / "app" / "build" / "outputs" / "apk" / "release" / "app-
 # The app's signing certificate (public, not the key). A different one means
 # the wrong key, and every installed phone app would refuse the update.
 CERT_SHA256 = "d1a3fa57fe8d96622d79c4d8ec0cf3fad1a02db00fc7881105479b4977c19f1f"
+GRADLEW = ROOT / "android" / "gradlew.bat"
 VERSION = re.compile(r"^v(\d+)\.(\d+)$")
 
 
@@ -133,7 +134,8 @@ def main() -> None:
         git("push", "-q", "budget-tracker", tag)
         print(f"Tagged and pushed {tag}.")
     # --no-daemon: VS Code's Java extension keeps a Gradle running whose Java can't build Android apps.
-    subprocess.run(["gradlew.bat", "assembleRelease", "--no-daemon", "-q"], cwd=ROOT / "android", shell=True, check=True)
+    # The whole path: Windows may not look in the current folder for a bare name.
+    subprocess.run([str(GRADLEW), "assembleRelease", "--no-daemon", "-q"], cwd=GRADLEW.parent, check=True)
     stop(check_apk(APK, tag))
     named = APK.with_name(f"budget-tracker-{tag}-{git('rev-list', '--count', 'HEAD')}.apk")
     shutil.copyfile(APK, named)

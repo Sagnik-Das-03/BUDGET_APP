@@ -40,3 +40,8 @@ def test_reads_the_signature_and_version():
     badging = "package: name='com.budgettracker' versionCode='479' versionName='1.63' platformBuildVersionName='15'"
     assert release.version_name_of(badging) == "1.63"
     assert release.version_name_of("") is None
+
+
+def test_gradle_is_called_by_its_whole_path():
+    # By its bare name, Windows didn't find it when v1.64 was released.
+    assert release.GRADLEW.is_absolute() and release.GRADLEW.is_file()
