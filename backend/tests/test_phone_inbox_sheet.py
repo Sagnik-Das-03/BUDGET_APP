@@ -94,6 +94,9 @@ def test_a_signed_in_account_gets_one_made_and_shared_with_the_phones_key(inbox,
     assert inbox["writer"].shares == [("fake-spreadsheet-1", "reader@example.iam.gserviceaccount.com", "writer")]
     inbox_sheet.share_with_reader("Ravi")
     assert len(inbox["writer"].shares) == 1  # once
+    assert inbox["writer"].find_spreadsheets("Budget Tracker - Ravi inbox") == ["fake-spreadsheet-1"]  # the phone's search
+    inbox_sheet.unlink("Ravi")  # renamed, so a phone looking by name can't pick an inbox nobody reads
+    assert inbox["writer"].find_spreadsheets("Budget Tracker - Ravi inbox") == []
     with pytest.raises(ValueError, match="makes its inbox Sheet"):
         inbox_sheet.link_sheet("Ravi", SHEET)
 

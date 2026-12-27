@@ -51,6 +51,12 @@ _thread: Optional[threading.Thread] = None
 _service = GoogleSheetsService  # tests put a fake here
 
 
+def title(account: str) -> str:
+    """The name a signed-in account's inbox gets: a signed-in phone finds it
+    by this name (android/.../viewers.py), before the desktop told it the id."""
+    return f"Budget Tracker - {account} inbox"
+
+
 def _read() -> dict:
     return _file.read()["accounts"]
 
@@ -121,7 +127,7 @@ def make_sheet(account: str) -> dict:
     writer = _client(account, "writer")
     if writer is None:
         raise ValueError("Sign in with Google first.")
-    sheet = sheet_id(account) or writer.create_spreadsheet(f"Budget Tracker - {account} inbox")
+    sheet = sheet_id(account) or writer.create_spreadsheet(title(account))
     _prepare(writer, sheet)
     _update(account, sheet=sheet, error="")
     share_with_reader(account)
@@ -141,6 +147,16 @@ def share_with_reader(account: str) -> None:
 
 
 def unlink(account: str) -> None:
+    """A signed-in account's old inbox is renamed, so a phone looking for it
+    by name never finds one that's no longer read."""
+    sheet = sheet_id(account)
+    if sheet and registry.google_way(account) == "signin":
+        try:
+            writer = _client(account, "writer")
+            if writer is not None:
+                writer.rename_spreadsheet(sheet, f"{title(account)} (not used)")
+        except Exception:
+            logger.warning("Couldn't rename the old phone inbox Sheet", exc_info=True)
     with _lock:
         data = _file.read()
         data["accounts"].pop(account, None)

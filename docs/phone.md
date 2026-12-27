@@ -203,7 +203,12 @@ account's profiles.
   *Editor* with the writer's and the reader's address (shown above it), and
   paste its link. The reader key can then write to that Sheet, nothing else.
 
-The phone's *Send* then works anywhere; its entries also go up on every
+The phone learns which Sheet it is the next time it meets the computer on the
+Wi-Fi. A phone signed in with Google doesn't have to: it finds the Sheet by
+its name ("Budget Tracker - *account* inbox") on its next refresh. Google
+lets it see only Sheets this app made, and it uses one only if exactly one
+has the inbox tab. *Stop using it* renames the old Sheet, so it isn't found
+again. The phone's *Send* then works anywhere; its entries also go up on every
 refresh. The desktop reads the Sheet every minute and they wait in the Phone
 queue as usual, with the same checks, and only for this account's own
 profiles. Turn on *Accept phone entries automatically* to add them without

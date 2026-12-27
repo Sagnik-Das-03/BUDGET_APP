@@ -469,3 +469,56 @@ def test_the_phone_sends_through_the_inbox_sheet_without_wifi(tmp_path):
     done = subprocess.run([sys.executable, "-c", _PHONE_INBOX_CHECK.format(root=ROOT.as_posix(), home=tmp_path.as_posix())],
                           capture_output=True, text=True, timeout=120)
     assert done.returncode == 0, done.stderr
+
+
+_PHONE_FINDS_INBOX_CHECK = """
+import json, os, sys
+sys.path[:0] = [r"{root}/backend", r"{root}/android/app/src/main/python"]
+os.environ.update(BUDGET_TRACKER_HOME=r"{home}", READ_ONLY_MODE="true")
+sys.dont_write_bytecode = True
+import viewers
+from app.phone_link import inbox_sheet, queue
+from tests.android_host import FakeSheets, readers, tabs
+
+class Sheets(FakeSheets):
+    names = dict()
+    def find_spreadsheets(self, title):
+        return [sid for sid, name in self.names.items() if name == title]
+    def append_rows(self, sheet, tab, rows):
+        self.data.setdefault((sheet, tab), []).extend(rows)
+
+fake = Sheets(tabs())
+viewers.GoogleSheetsService = lambda key_text: fake
+# Ravi signs in with Google; the desktop made its inbox after the last Wi-Fi contact, so sent no id.
+sent = readers("Asha-HDFC", "Asha-SBI")
+next(p for p in sent["registry"]["profiles"] if p["username"] == "Ravi")["google"] = "ravi@example.invalid"
+viewers.Readers.take(sent)
+viewers._google_token = lambda: "token-1"
+coffee = dict(date="2026-12-01", description="Coffee", amount=120.5, transaction_type="Expense", category="Food")
+queue.add("Ravi", "Ravi", "s3", coffee); queue.send("Ravi")
+queue.add("Asha", "Asha-HDFC", "s1", coffee); queue.send("Asha")
+
+# Two with the name, only one with the inbox tab: that one. Asha (a key account) is never looked up.
+fake.names.update({{"look-alike": inbox_sheet.title("Ravi"), "inbox-r": inbox_sheet.title("Ravi"), "inbox-a": inbox_sheet.title("Asha")}})
+fake.data[("inbox-r", inbox_sheet.TAB)] = [inbox_sheet.HEADER]
+fake.data[("inbox-a", inbox_sheet.TAB)] = [inbox_sheet.HEADER]
+assert not viewers.has_inbox("Ravi")
+assert viewers.post_inbox() == 1 and viewers.has_inbox("Ravi") and not viewers.has_inbox("Asha")
+assert len(fake.data[("inbox-r", inbox_sheet.TAB)]) == 2 and len(fake.data[("inbox-a", inbox_sheet.TAB)]) == 1
+
+# Two real inboxes with the name: the phone doesn't guess.
+viewers._found_inbox.clear()
+fake.data[("look-alike", inbox_sheet.TAB)] = [inbox_sheet.HEADER]
+queue.add("Ravi", "Ravi", "s3", coffee); queue.send("Ravi")
+assert viewers.post_inbox() == 0 and not viewers.has_inbox("Ravi")
+
+# Not signed in on the phone: no search at all.
+viewers._google_token = lambda: None
+assert viewers.post_inbox() == 0
+"""
+
+
+def test_a_signed_in_phone_finds_its_inbox_sheet_by_name(tmp_path):
+    done = subprocess.run([sys.executable, "-c", _PHONE_FINDS_INBOX_CHECK.format(root=ROOT.as_posix(), home=tmp_path.as_posix())],
+                          capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stderr

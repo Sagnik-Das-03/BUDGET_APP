@@ -115,7 +115,10 @@ working, which is why it waits until it is needed.
   usual checks, only for that account's own profiles (others are declined).
   The answer goes back on the row, and the phone closes its entry from it.
   *Accept automatically* adds them without asking, except likely duplicates.
-- Works over any network, with no desktop link.
+- Works over any network, with no desktop link. The phone learns the Sheet's
+  id over the desktop link; a signed-in phone also finds it by its name
+  (exactly one match with the inbox tab, or none), so it needs no Wi-Fi
+  contact at all. *Stop using it* renames the old Sheet.
 
 ## Setting it up in Google Cloud (owner, once, about 15 minutes, free)
 

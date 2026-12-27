@@ -116,7 +116,8 @@ export function Queue() {
               {data.link.desktop && !data.inbox && (
                 <p className="w-full text-xs text-muted-foreground">
                   No inbox Sheet yet. To send from anywhere, without the Wi-Fi, set one up on the computer
-                  (Account settings, Phone), then connect to it once on the Wi-Fi.
+                  (Account settings, Phone). Signed in with Google here, the phone finds it by itself on its next
+                  refresh; otherwise connect to the computer once on the Wi-Fi.
                 </p>
               )}
             </CardContent>
