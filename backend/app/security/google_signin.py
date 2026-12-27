@@ -20,6 +20,7 @@ Tests never reach Google: _exchange is the one place that would.
 import base64
 import hashlib
 import json
+import logging
 import secrets
 import threading
 import time
@@ -32,8 +33,11 @@ from app.core.config import UNDER_TEST
 from app.security import credentials_crypto, keys
 from app.sheets.adapter import SIGNIN_SCOPES
 
+log = logging.getLogger(__name__)
+
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
+REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 STATE_SECONDS = 600
 _CLIENT = "google_client"  # data/keys/credentials/google_client.enc
 
@@ -98,8 +102,8 @@ def _b64(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
 
 
-def start(account: str, redirect: str) -> str:
-    """The Google address to open in this computer's browser."""
+def start(account: str, redirect: str) -> tuple[str, str]:
+    """The Google address to open in this computer's browser, and its state."""
     client = read_client()
     if not client:
         raise SignInError("Google sign-in isn't set up: admin adds the sign-in client on the Admin page.")
@@ -114,7 +118,7 @@ def start(account: str, redirect: str) -> str:
         "client_id": client["client_id"], "redirect_uri": redirect, "response_type": "code",
         "scope": " ".join(SIGNIN_SCOPES), "state": state, "access_type": "offline", "prompt": "consent",
         "code_challenge": _b64(hashlib.sha256(verifier.encode()).digest()), "code_challenge_method": "S256",
-    })
+    }), state
 
 
 def _exchange(code: str, verifier: str, redirect: str, client: dict) -> dict:
@@ -173,7 +177,23 @@ def signed_in_as(account: str) -> Optional[str]:
     return (info.get("email") or "") if info.get("type") == "authorized_user" else None
 
 
+def _revoke(token: str) -> None:
+    """Tells Google to end the sign-in, so the token is worth nothing anywhere."""
+    if UNDER_TEST:
+        raise RuntimeError("Tests never reach Google: replace google_signin._revoke")
+    body = urllib.parse.urlencode({"token": token}).encode()
+    urllib.request.urlopen(urllib.request.Request(REVOKE_URL, data=body, method="POST"), timeout=15).close()
+
+
 def sign_out(account: str) -> list[str]:
-    """Forgets the sign-in here; the profiles that lost it. Google keeps
-    listing the app under the person's third-party access until they remove it."""
+    """Ends the sign-in at Google too, then forgets it here; the profiles
+    that lost it. Offline, it's forgotten here all the same and the person
+    can remove the app under their Google account's third-party access."""
+    path = keys.account_key(account, "writer")
+    try:
+        token = json.loads(credentials_crypto.read_service_account_text(path)).get("refresh_token") if path else None
+        if token:
+            _revoke(token)
+    except Exception:
+        log.warning("Google sign-in: couldn't end the sign-in at Google; forgotten here only", exc_info=True)
     return keys.clear_account_key(account, "writer")
