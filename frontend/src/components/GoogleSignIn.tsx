@@ -4,6 +4,7 @@ import { api } from '../lib/api';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Badge } from '@/components/ui/badge';
 import { Info } from 'lucide-react';
 
 /** Account settings, for an account admin made to sign in with Google
@@ -105,24 +106,31 @@ export function GoogleClientCard() {
   );
 }
 
+/** What each way is best at, as a small tag. */
+export function WayTag({ way }: { way: 'key' | 'signin' }) {
+  return way === 'key'
+    ? <Badge variant="outline" className="h-5 border-emerald-600/40 px-1.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">More secure</Badge>
+    : <Badge variant="outline" className="h-5 border-sky-600/40 px-1.5 text-[11px] font-medium text-sky-700 dark:text-sky-400">Easier to use</Badge>;
+}
+
 /** Admin > Create a new account: what each way to reach Google Sheets is good for. */
 export function GoogleWaysInfo() {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button type="button" aria-label="Which way to choose" className="inline-flex align-middle text-muted-foreground hover:text-foreground">
+        <button type="button" aria-label="Which way to choose" className="ml-0.5 inline-flex align-[-2px] text-muted-foreground hover:text-foreground">
           <Info className="size-3.5" />
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-80 text-xs leading-relaxed">
-        <p className="mb-1 font-semibold">Service account key</p>
+        <p className="mb-1 flex items-center gap-2 font-semibold">Service account key <WayTag way="key" /></p>
         <ul className="mb-3 list-disc space-y-0.5 pl-4">
           <li>Keeps using the Sheets you already have.</li>
           <li>Nothing to sign in to, so nothing runs out.</li>
           <li>The phone reads with a key that can only view, and only the Sheets shared with it.</li>
           <li>Needs a Google Cloud setup and each Sheet shared with the key by hand.</li>
         </ul>
-        <p className="mb-1 font-semibold">Sign in with Google</p>
+        <p className="mb-1 flex items-center gap-2 font-semibold">Sign in with Google <WayTag way="signin" /></p>
         <ul className="list-disc space-y-0.5 pl-4">
           <li>No Google Cloud for the account's owner: they just pick their Google account.</li>
           <li>The app makes each profile's Sheet in their own Drive, by itself.</li>
