@@ -51,6 +51,8 @@ export function ShareRules({ profile, inUse }: { profile?: string; inUse: number
     },
   });
   const failed = copy.error ?? take.error ?? save.error;
+  // Only the newest outcome shows: a success after a failure clears it.
+  const start = () => { setDone(''); copy.reset(); take.reset(); save.reset(); };
   const others = targets.data ?? [];
 
   return (
@@ -72,12 +74,12 @@ export function ShareRules({ profile, inUse }: { profile?: string; inUse: number
             <option value="" disabled>{others.length ? 'another profile' : 'no other profile in this account'}</option>
             {others.map((name) => <option key={name} value={name}>{name}</option>)}
           </select>
-          <Button size="sm" variant="outline" disabled={!to || !inUse || copy.isPending} onClick={() => { setDone(''); copy.mutate(); }}>
+          <Button size="sm" variant="outline" disabled={!to || !inUse || copy.isPending} onClick={() => { start(); copy.mutate(); }}>
             <Copy className="size-3.5" /> Copy
           </Button>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" disabled={!inUse || save.isPending} onClick={() => save.mutate()}>
+          <Button size="sm" variant="outline" disabled={!inUse || save.isPending} onClick={() => { start(); save.mutate(); }}>
             <Download className="size-3.5" /> Save as a file
           </Button>
           <Button size="sm" variant="outline" disabled={take.isPending} onClick={() => picker.current?.click()}>
@@ -88,7 +90,7 @@ export function ShareRules({ profile, inUse }: { profile?: string; inUse: number
             onChange={(e) => {
               const file = e.target.files?.[0];
               e.target.value = '';
-              if (file) { setDone(''); take.mutate(file); }
+              if (file) { start(); take.mutate(file); }
             }}
           />
         </div>
