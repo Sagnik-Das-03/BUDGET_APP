@@ -15,7 +15,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_site import serve  # noqa: E402  (served the way GitHub Pages serves it)
 
-SIZE = {"width": 1280, "height": 800}
+SIZE = {"width": 1400, "height": 875}  # as check_site.py: narrower, the demo's note covers Undo
+VIDEO = {"width": 1280, "height": 800}  # the file, scaled down
 NAME = "demo.webm"
 # A dot that follows the mouse, and grows for a moment on a click.
 CURSOR = """
@@ -51,7 +52,7 @@ def tour(page, demo: str) -> None:
 
     page.goto(demo)
     pause(2500)
-    page.mouse.move(640, 400, steps=10)
+    page.mouse.move(700, 440, steps=10)
     scroll(700, 1800)
     scroll(-700, 800)
     go(page.get_by_role("radio", name="This Year", exact=True).first, 2000)
@@ -87,7 +88,7 @@ def record(site_folder: Path) -> Path:
     try:
         with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
             browser = p.chromium.launch(channel="chrome", headless=True)
-            context = browser.new_context(viewport=SIZE, record_video_dir=folder, record_video_size=SIZE)
+            context = browser.new_context(viewport=SIZE, record_video_dir=folder, record_video_size=VIDEO)
             context.add_init_script(CURSOR)
             page = context.new_page()
             tour(page, site + "demo/")
