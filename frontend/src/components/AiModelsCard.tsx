@@ -118,7 +118,7 @@ export function AiModelsCard() {
         <div>
           <h3 className="text-sm font-semibold">Which model does what</h3>
           <p className="mb-2 text-xs text-muted-foreground">
-            {here.length === 0 ? 'Add a model above, then choose it here.' : 'Only the models added above are listed. A feature set to Off stays off.'}
+            {here.length === 0 ? 'Add a model above, then choose it here.' : 'Only the models added above are listed. A feature with no model stays off.'}
           </p>
           <ul className="divide-y rounded-md border">
             {data.tasks.map((t) => {
@@ -138,7 +138,7 @@ export function AiModelsCard() {
                   >
                     <SelectTrigger className="h-8 w-56 text-xs" aria-label={`Model for ${t.name}`}><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value={OFF}>Off</SelectItem>
+                      <SelectItem value={OFF}>No model (feature off)</SelectItem>
                       {here.map((m) => (
                         <SelectItem key={m.key} value={m.key}>{m.name}{m.key === t.recommended ? ' (recommended)' : ''}</SelectItem>
                       ))}
