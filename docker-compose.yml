@@ -1,24 +1,25 @@
+# The app in Docker, with your own data:  docker compose up --build
+#
+# Your profiles, settings and keys stay in backend/data/ on this computer.
+# Google keys are set in the app itself (Account settings, Admin) and kept
+# there encrypted, so nothing else is mounted. backend/.env is optional.
+# For a copy to develop on, with made-up data instead: scripts/docker_dev.py.
 services:
   budget-tracker:
     build:
       context: .
-      dockerfile: Dockerfile
-    ports:
-      - "8000:8000"
+      target: backend
     env_file:
-      - backend/.env
+      - path: backend/.env
+        required: false
     environment:
-      # Overrides whatever GOOGLE_SERVICE_ACCOUNT_KEY_PATH is in backend/.env -
-      # that file has your Windows host path, which doesn't exist inside the
-      # container. The real key file is bind-mounted below instead.
-      - GOOGLE_SERVICE_ACCOUNT_KEY_PATH=/app/credentials.json
+      CHECK_FOR_UPDATES: "false"  # a container is updated by building it again, not by the app
     volumes:
-      # SQLite data survives container recreation.
       - ./backend/data:/app/backend/data
-      # Your service account key, read-only. Adjust the source path (left side)
-      # if credentials.json lives somewhere other than one level above this
-      # repo - see backend/docs/service_account_setup.md.
-      - ../credentials.json:/app/credentials.json:ro
+    ports:
+      # This computer only. To open it to phones on your Wi-Fi, use
+      # "8000:8000" instead (the app still answers only its own addresses).
+      - "127.0.0.1:8000:8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
       interval: 30s

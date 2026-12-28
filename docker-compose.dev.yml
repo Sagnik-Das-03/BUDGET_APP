@@ -1,0 +1,42 @@
+# The development copy, one container: the backend and the page server.
+#
+#   py scripts/docker_dev.py up      (then: check, logs, down, reset)
+#
+# The code folders are bind-mounted read-only from this computer, so a saved
+# file is in the container at once: Python restarts the backend, page changes
+# show in the browser. Its data lives in the dev-home volume inside Docker,
+# made fresh with the demo account and made-up data: never backend/data/, no
+# backend/.env, no Google settings (backend/tests/test_docker_dev.py fails
+# otherwise).
+name: budget-tracker-dev
+
+services:
+  dev:
+    build:
+      context: .
+      target: dev
+    image: budget-tracker-dev  # one name, so a rebuild replaces it (docker_dev.py removes the old one)
+    environment:
+      BUDGET_TRACKER_HOME: /dev-home
+      DEV_CONTAINER: "1"
+      CHECK_FOR_UPDATES: "false"
+      # A Windows folder sends no change events into the container: look instead.
+      WATCHFILES_FORCE_POLLING: "true"
+      VITE_POLL: "1"
+      # Optional, from your shell or the .env file here (git ignores it; the
+      # script makes one): passwords for demo and admin. Never written here.
+      DEV_DEMO_PASSWORD: ${DEV_DEMO_PASSWORD:-}
+      DEV_ADMIN_PASSWORD: ${DEV_ADMIN_PASSWORD:-}
+    volumes:
+      - dev-home:/dev-home
+      - ./backend/app:/app/backend/app:ro
+      - ./backend/scripts:/app/backend/scripts:ro
+      - ./frontend/src:/app/frontend/src:ro
+      - ./frontend/public:/app/frontend/public:ro
+      - ./frontend/index.html:/app/frontend/index.html:ro
+    ports:
+      - "127.0.0.1:8200:8000"  # the backend
+      - "127.0.0.1:8201:5173"  # the pages: open this one
+
+volumes:
+  dev-home:
