@@ -3,6 +3,7 @@
     pythonw -m app.core.launcher          start it if needed, open the browser
     pythonw -m app.core.launcher start    start it without the browser (with Windows)
     pythonw -m app.core.launcher stop     sync and close (before an update or removal)
+    pythonw -m app.core.launcher restart  sync and close, then start it again (Admin > Wi-Fi sharing)
 
 Not the keeper (keeper.py): that one starts the app again whenever it stops, so
 "Sync and close" would only restart it. No console here, so messages are boxes."""
@@ -173,9 +174,24 @@ def stop() -> int:
     return 0 if _wait(lambda: not running(), 10) else 1
 
 
+def restart() -> int:
+    """For a setting read only at the start: what the app asks for itself
+    (app/core/wifi_sharing.py), so it runs apart from it."""
+    if stop():
+        tell("Budget Tracker didn't close, so it wasn't restarted.")
+        return 1
+    problem = start()
+    if problem:
+        tell(problem)
+        return 1
+    return 0
+
+
 def main(command: str = "open") -> int:
     if command == "stop":
         return stop()
+    if command == "restart":
+        return restart()
     problem = start()
     if problem:
         if command == "open":  # with Windows, nobody asked for it just now
