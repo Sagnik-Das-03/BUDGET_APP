@@ -317,3 +317,11 @@ def test_signing_out_signs_out_every_app_account_on_that_google_account(google, 
     status, body = here.call("POST", "/api/google/signout")
     assert status == 200 and ended == ["refresh-1"] and "Ravi" in body["profiles"]
     assert google_signin.signed_in_as("Ravi") is None and google_signin.signed_in_as("Asha") is None
+
+
+def test_the_account_list_says_how_each_reaches_google(google):
+    def listed():
+        return {a["username"]: (a["google"], a["phone_key"]) for a in Device(HERE).call("GET", "/api/account")[1]}
+    assert listed()["Ravi"] == ("signin", False) and listed()["Asha"] == ("key", False)
+    keys.set_account_key("Ravi", "reader", READER)
+    assert listed()["Ravi"] == ("signin", True)

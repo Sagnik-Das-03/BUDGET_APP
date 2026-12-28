@@ -109,7 +109,7 @@ export function BackupNudge() {
     : '';
   if (!text) return null;
   return (
-    <Link to="/admin" className="flex items-center gap-1.5 text-xs font-medium text-amber-700 hover:underline dark:text-amber-400">
+    <Link to="/admin?tab=backups" className="flex items-center gap-1.5 text-xs font-medium text-amber-700 hover:underline dark:text-amber-400">
       <HardDrive className="size-3.5" /> {text}
     </Link>
   );
