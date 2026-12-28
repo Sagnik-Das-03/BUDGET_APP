@@ -11,7 +11,32 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same pull request stops the run still going for the older one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  # What the change touches. Skipped jobs still count as passed checks.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      android: ${{ steps.diff.outputs.android }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: diff
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then echo "android=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          files=$(git diff --name-only "${{ github.event.pull_request.base.sha }}" HEAD)
+          # The phone app bundles the backend's code and the built pages.
+          if echo "$files" | grep -qE '^(android/|backend/app/|backend/requirements|frontend/|scripts/check_apk\.py$|\.github/workflows/tests\.yml$)'; then
+            echo "android=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "android=false" >> "$GITHUB_OUTPUT"
+          fi
+
   backend:
     runs-on: ubuntu-latest
     steps:
@@ -66,6 +91,8 @@ jobs:
           PRIVATE_PATTERNS: ${{ secrets.PRIVATE_PATTERNS }}
 
   android:
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
