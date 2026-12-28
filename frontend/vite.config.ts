@@ -67,8 +67,13 @@ export default defineConfig({
     },
   },
   server: {
+    // VITE_POLL: docker-compose.dev.yml, where a Windows folder sends no change events.
+    watch: process.env.VITE_POLL ? { usePolling: true, interval: 300 } : undefined,
     proxy: {
-      '/api': 'http://127.0.0.1:8000',
+      // The browser's own address goes along (changeOrigin: false), so the
+      // app's check of which address it was asked on, and from which page,
+      // still passes (also in docker-compose.dev.yml's container).
+      '/api': { target: 'http://127.0.0.1:8000', changeOrigin: false },
     },
   },
   build: {

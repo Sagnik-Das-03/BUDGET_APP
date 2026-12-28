@@ -14,6 +14,8 @@ credentials.json
 *.pem
 *.key
 service-account*.json
+# Passwords for the dev copy (docker-compose.dev.yml) and any other local settings.
+.env
 
 # Claude Code plan files, if ever copied into the repo by accident
 .claude/
@@ -28,3 +30,5 @@ __pycache__/
 
 # scripts/build_site.py
 site-out/
+# scripts/build_site.py records the demo's answers beside site-out/
+/demo-api.json

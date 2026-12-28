@@ -13,6 +13,19 @@ account, no administrator password.
 
 The app opens in your browser. Next time, open **Budget Tracker** from the Start menu.
 
+## Already using a copy run from the code
+
+`py scripts/copy_data_out.py --install`, from the code folder with that copy
+closed, copies its data, settings and AI models to the installed app's own
+folder (`%LOCALAPPDATA%\BudgetTracker`), checks every file, then installs the
+newest release and opens it. Nothing in the code folder is changed or
+deleted: remove `backend\data`, `backend\.env` and `backend\models` yourself
+once the installed app shows everything. It refuses while either copy runs,
+and if the installed app already has data.
+
+Removing the installed app (Windows' *Apps*) deletes that folder, data and
+all: make a backup first.
+
 ## First things to do
 
 - **Import** a bank statement (CSV or PDF), or add a transaction on **Transactions**.
@@ -38,12 +51,12 @@ The app opens in your browser. Next time, open **Budget Tracker** from the Start
   and its data in the folder above, after asking. A backup on another drive and
   your Google Sheets are not touched. Updating never removes anything.
 - **The local AI** (Ask, Quick add, AI categories) needs its models, which are
-  too big for the setup file. Log in as admin, and on the Admin page under
-  **AI models** download them (0.4 to 2.3 GB each, from Hugging Face), or
-  upload a copy you already have, such as one from a copy of the app run from
-  the code (`backend\models`). Then, on the same card, choose which model each
-  feature uses (each shows the recommended one). A feature with no model
-  chosen stays off, greyed out with a note.
+  too big for the setup file, and the app comes with none. Log in as admin,
+  and on the Admin page under **AI models** add any LiteRT-LM model (a
+  `.litertlm` file): upload one you have, or paste its Hugging Face download
+  link. Each is named after its file, with its SHA-256 shown so you can check
+  it. Then, on the same card, choose which model each feature uses. A feature
+  with no model chosen stays off, greyed out with a note.
 
 ## If it doesn't start
 

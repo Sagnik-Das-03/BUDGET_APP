@@ -103,7 +103,7 @@ function Waiting({ data }: { data: PhoneInbox }) {
               <TableHead>Profile</TableHead>
               <TableHead>Category</TableHead>
               <TableHead className="text-right">Amount</TableHead>
-              <TableHead className="pr-6"></TableHead>
+              <TableHead className="pr-6"><span className="sr-only">Actions</span></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

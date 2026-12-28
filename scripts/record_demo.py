@@ -61,12 +61,16 @@ def check_private(text: str, words: list[str]) -> None:
 
 
 def set_the_scene(api: "s.Api") -> None:
-    """A bank balance and a card, so net worth shows on All profiles."""
+    """A bank balance and a card, so net worth shows on All profiles, and two
+    yearly costs, so Recurring shows Yearly costs."""
     accounts = api.call("GET", "/api/accounts")
     primary = next((a["name"] for a in accounts if a.get("is_default")), accounts[0]["name"])
     today = datetime.now().date().isoformat()
     api.call("POST", "/api/balances", {"account": primary, "date": today, "balance": 48250})
     api.call("POST", "/api/debts", {"name": "Credit card", "date": today, "owed": 12400})
+    month = datetime.now().month
+    api.call("POST", "/api/yearly", {"name": "Car insurance", "amount": 24000, "month": (month + 2) % 12 + 1, "day": 10})
+    api.call("POST", "/api/yearly", {"name": "Health insurance", "amount": 18000, "month": (month + 6) % 12 + 1, "day": 1})
 
 
 def record(out: Path, server_python: Path) -> int:

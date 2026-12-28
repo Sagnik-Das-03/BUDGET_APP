@@ -14,7 +14,7 @@ from app.api import (
     account_login, account_view, accounts, appearance, usage, budgets, categories, category_groups, conflicts, dashboard, data_export, devices, docs_live,
     google_signin as google_signin_api,
     imports, kpis, llm, phone_inbox, phone_queue, recurring, saved_views, savings_goal, schema, sync, training, transactions, transfers, balances, debts,
-    timings as timings_api, update, users,
+    timings as timings_api, update, users, yearly,
 )
 from app.security import one_login
 from app.security.request_origin import CheckOrigin
@@ -161,6 +161,7 @@ app.include_router(categories.router, dependencies=_auth)
 app.include_router(category_groups.router, dependencies=_auth)
 app.include_router(kpis.router, dependencies=_auth)
 app.include_router(recurring.router, dependencies=_auth)
+app.include_router(yearly.router, dependencies=_auth)
 app.include_router(transfers.router, dependencies=_auth)
 app.include_router(balances.router, dependencies=_auth)
 app.include_router(debts.router, dependencies=_auth)

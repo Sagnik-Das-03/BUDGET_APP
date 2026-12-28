@@ -1,6 +1,7 @@
 import type {
   GoogleSignIn,
   InboxSheet,
+  YearlyFunds,
   SignedInDevice,
   BackupStatus,
   Debt,
@@ -145,6 +146,10 @@ export const api = {
   kpiVariables: () => request<KpiVariable[]>('/api/kpis/variables'),
   kpiValues: (params: Record<string, QueryValue>) => request<KpiValue[]>(`/api/kpis/values${qs(params)}`),
   recurring: () => request<RecurringList>('/api/recurring'),
+  yearly: () => request<YearlyFunds>('/api/yearly'),
+  addYearly: (name: string, amount: number, month: number, day: number) =>
+    request<YearlyFunds>('/api/yearly', { method: 'POST', body: JSON.stringify({ name, amount, month, day }) }),
+  removeYearly: (id: string) => request<YearlyFunds>(`/api/yearly/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   /** One tap for an expected payment: a copy of its last one, dated today. */
   addRecurring: (key: string) => request<Transaction>('/api/recurring/add', { method: 'POST', body: JSON.stringify({ key }) }),
   frequent: () => request<FrequentEntry[]>('/api/transactions/frequent'),
@@ -216,14 +221,15 @@ export const api = {
   llmStatus: () => request<LlmStatus>('/api/llm/status'),
   aiModels: () => request<AiModels>('/api/llm/models'),
   timings: (days: number) => request<Timings>(`/api/timings?days=${days}`),
-  downloadModel: (key: string) => request<AiModels>(`/api/llm/models/${key}/download`, { method: 'POST' }),
+  /** A Hugging Face download link to a .litertlm file. */
+  downloadModel: (url: string) => request<AiModels>('/api/llm/models/download', { method: 'POST', body: JSON.stringify({ url }) }),
   removeModel: (key: string) => request<AiModels>(`/api/llm/models/${key}`, { method: 'DELETE' }),
   chooseTaskModel: (task: string, model: string | null) =>
     request<AiModels>(`/api/llm/tasks/${task}`, { method: 'PUT', body: JSON.stringify({ model }) }),
   /** The file itself as the body, with progress (fetch can't report an upload's). */
-  uploadModel: (key: string, file: File, onProgress: (share: number) => void) => new Promise<AiModels>((resolve, reject) => {
+  uploadModel: (file: File, onProgress: (share: number) => void) => new Promise<AiModels>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', `/api/llm/models/${key}/upload`);
+    xhr.open('POST', `/api/llm/models/upload?name=${encodeURIComponent(file.name)}`);
     for (const [header, token] of tabHeaders()) xhr.setRequestHeader(header, token);
     xhr.setRequestHeader('Content-Type', 'application/octet-stream');
     xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };

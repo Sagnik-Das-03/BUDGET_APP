@@ -1,9 +1,10 @@
 /** The local AI's models (Admin page, backend/app/llm/models_store.py). */
 export interface AiModel {
   key: string;
+  /** Taken from its file name. */
   name: string;
-  /** What it is recommended for: a hint only. */
-  for: string;
+  /** Null while it is still being worked out (a file put in the folder by hand). */
+  sha256: string | null;
   /** The tasks it is set for on the Admin page. */
   tasks: string[];
   size: number;
@@ -19,7 +20,7 @@ export interface AiModels {
   runtime: boolean;
   models: AiModel[];
   /** chosen null: no model set, so the task's features are off. */
-  tasks: { task: string; name: string; recommended: string; chosen: string | null }[];
+  tasks: { task: string; name: string; chosen: string | null }[];
 }
 
 export interface UpdateStatus {
@@ -116,6 +117,24 @@ export interface GoogleSignIn {
   not_shared: string[];
   /** Other app accounts signed in with the same Google account: signing out ends theirs too. */
   same_google: string[];
+}
+
+/** A cost that comes once a year, spread over the months before it (app/money/yearly.py). */
+export interface YearlyFund {
+  key: string;
+  name: string;
+  amount: number;
+  monthly: number;
+  start: string;
+  due: string;
+  saved: number;
+  months_left: number;
+  source: 'found' | 'added';
+}
+
+export interface YearlyFunds {
+  funds: YearlyFund[];
+  monthly: number;
 }
 
 export interface UserStat {
@@ -1088,4 +1107,4 @@ export interface PhoneQueue {
 
 export type Feature =
   'transactions' | 'import' | 'conflicts' | 'compare' | 'trash' | 'settings' | 'sync_logs' | 'ai' | 'admin' | 'docs' |
-  'account_view' | 'phone_inbox' | 'phone_queue' | 'recurring' | 'calendar' | 'transfers' | 'usage' | 'account_settings' | 'devices' | 'google_signin';
+  'account_view' | 'phone_inbox' | 'phone_queue' | 'recurring' | 'calendar' | 'transfers' | 'usage' | 'account_settings' | 'devices' | 'google_signin' | 'yearly';
