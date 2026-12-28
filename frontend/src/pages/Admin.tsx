@@ -218,7 +218,7 @@ export function Admin() {
                 title={t.label} aria-label={t.label}
                 className={cn(
                   'flex shrink-0 items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm transition-colors',
-                  tab === t.id ? 'bg-primary/10 font-medium text-primary' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+                  tab === t.id ? 'bg-accent font-medium text-accent-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
                 )}
               >
                 <t.icon className="size-4 shrink-0" aria-hidden="true" /><span className="hidden sm:inline">{t.label}</span>
