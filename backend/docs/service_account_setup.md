@@ -39,7 +39,12 @@ so it never touches the broad `idenza-vm` compute credential. This takes about
 
 In the profile it belongs to, open **Settings > Google Sheets sync** and upload
 the JSON file as its **Writer key**. It's stored encrypted, for that profile
-only, and you can delete the download afterwards. There is no default key: a
+only, and you can delete the download afterwards. On Windows the key that
+encrypts it is itself kept in Windows' protected store, so a copy of the data
+folder can't open it on another computer or Windows user. A **locked**
+backup carries that key inside its lock, so restoring one on a new computer
+just works; after restoring an **unlocked** backup there, upload the keys
+again and link the phone again (the restore says so). There is no default key: a
 profile without a writer key doesn't sync.
 
 **One key for a whole account:** on the **Account** page (left menu, or
