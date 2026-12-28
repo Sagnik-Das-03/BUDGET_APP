@@ -90,6 +90,8 @@ export interface AccountInfo {
   username: string;
   has_password: boolean;
   tenants: AccountTenant[];
+  /** How its profiles reach Google Sheets, chosen when admin made it. */
+  google?: 'key' | 'signin';
   /** This computer: the tab's own login (lib/tabProfile.ts). */
   tab_token?: string | null;
 }
@@ -102,6 +104,19 @@ export interface SignedInDevice {
   created: number;
   seen: number;
   current: boolean;
+}
+
+/** Account settings, signed in with Google (app/api/google_signin.py). */
+export interface GoogleSignIn {
+  account: string;
+  configured: boolean;
+  email: string | null;
+  signed_in: boolean;
+  without_sheet: string[];
+  /** Sheets the view-only key (the phone's) can't read yet. */
+  not_shared: string[];
+  /** Other app accounts signed in with the same Google account: signing out ends theirs too. */
+  same_google: string[];
 }
 
 /** A cost that comes once a year, spread over the months before it (app/money/yearly.py). */
@@ -1007,6 +1022,8 @@ export interface ProfileSync {
   error: string;
   /** Whose writer and reader it uses: the account's, its own, or none. */
   keys: { writer: KeyOwner; reader: KeyOwner };
+  /** How its account reaches Google: a service account key, or Sign in with Google. */
+  google?: 'key' | 'signin';
 }
 
 export type KeyOwner = 'account' | 'own' | null;
@@ -1078,4 +1095,4 @@ export interface PhoneQueue {
 
 export type Feature =
   'transactions' | 'import' | 'conflicts' | 'compare' | 'trash' | 'settings' | 'sync_logs' | 'ai' | 'admin' | 'docs' |
-  'account_view' | 'phone_inbox' | 'phone_queue' | 'recurring' | 'calendar' | 'transfers' | 'usage' | 'account_settings' | 'devices' | 'yearly';
+  'account_view' | 'phone_inbox' | 'phone_queue' | 'recurring' | 'calendar' | 'transfers' | 'usage' | 'account_settings' | 'devices' | 'google_signin' | 'yearly';

@@ -3,7 +3,7 @@
 **Status: PR 1 (v1.45) and PR 2 built: the account in the link, the
 Config-tab updates, the registry kept in each database, the phone list Sheet
 gone (password reset is now `reset-password` on the command line, see
-[the command line](../cli.md)). PR 3 (several phones) planned (December 2026).** Decided with the owner; see
+[the command line](../cli.md)). PR 3 (several phones, up to 10 per desktop) built too (#84).** Decided with the owner; see
 *Decided* at the end.
 
 ## Why

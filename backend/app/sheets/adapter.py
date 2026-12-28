@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import Optional, Any, Callable, TypeVar
 
 import httplib2
-from google.oauth2 import service_account
+from google.oauth2 import credentials as user_credentials, service_account
 from google_auth_httplib2 import AuthorizedHttp
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
@@ -21,6 +21,9 @@ SCOPES = [
     "https://www.googleapis.com/auth/spreadsheets",
     "https://www.googleapis.com/auth/drive.file",
 ]
+# Signed in with Google: only the files this app made (it makes each
+# profile's Sheet), and the address, to show who is signed in.
+SIGNIN_SCOPES = ["https://www.googleapis.com/auth/drive.file", "openid", "https://www.googleapis.com/auth/userinfo.email"]
 
 T = TypeVar("T")
 
@@ -125,6 +128,14 @@ def with_retry(fn: Callable[[], T], *, retries: int = 4, base_delay: float = 1.5
     raise last_exc  # pragma: no cover
 
 
+def credentials_from(info: dict):
+    """A service account key, or a Google sign-in (app/security/google_signin.py
+    keeps it in the same encrypted place, as an "authorized_user" file)."""
+    if info.get("type") == "authorized_user":
+        return user_credentials.Credentials.from_authorized_user_info(info, scopes=info.get("scopes") or SIGNIN_SCOPES)
+    return service_account.Credentials.from_service_account_info(info, scopes=SCOPES)
+
+
 @dataclass
 class SheetInfo:
     title: str
@@ -144,15 +155,14 @@ class GoogleSheetsService:
         # rest (see app.security.credentials_crypto), so it's read/decrypted into
         # memory here rather than handed to google-auth as a path it would
         # read (and expect to be plain JSON) itself.
-        info = json.loads(key_text or read_service_account_text(credentials_path))
-        creds = service_account.Credentials.from_service_account_info(info, scopes=SCOPES)
+        creds = credentials_from(json.loads(key_text or read_service_account_text(credentials_path)))
         # build(..., http=...) instead of credentials=... (mutually exclusive
         # in googleapiclient) so the underlying httplib2.Http can be given a
         # timeout - see _REQUEST_TIMEOUT_SECONDS above for why that matters.
         http = AuthorizedHttp(creds, http=httplib2.Http(timeout=_REQUEST_TIMEOUT_SECONDS))
         self._sheets = build("sheets", "v4", http=http, cache_discovery=False)
         self._drive = build("drive", "v3", http=http, cache_discovery=False)
-        self.service_account_email = creds.service_account_email
+        self.service_account_email = getattr(creds, "service_account_email", None)  # None when signed in
 
     # ---------- spreadsheet-level ----------
 

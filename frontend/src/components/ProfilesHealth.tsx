@@ -26,22 +26,29 @@ type Cell = { text: string; tone: string; fix?: { label: string; to: string; ope
 function sheetCell(row: ProfileSync | undefined, profile: string): Cell {
   if (!row) return { text: '…', tone: 'text-muted-foreground' };
   if (row.spreadsheet_id) return { text: '✓ Linked', tone: GOOD };
+  if (!row.keys.writer && row.google === 'signin') return { text: 'Not signed in', tone: WAIT, fix: { label: 'Sign in', to: '#google-keys', open: '' } };
   if (!row.keys.writer) return { text: 'No writer key', tone: WAIT, fix: { label: 'Keys', to: '#google-keys', open: '' } };
   return { text: '✗ No Sheet', tone: 'text-destructive', fix: { label: 'Add', to: '/settings?tab=sync', open: profile } };
 }
 
-function keysCell(keys: { writer: KeyOwner; reader: KeyOwner } | undefined): Cell {
-  if (!keys) return { text: '…', tone: 'text-muted-foreground' };
+function keysCell(row: ProfileSync | undefined): Cell {
+  if (!row) return { text: '…', tone: 'text-muted-foreground' };
+  const keys = row.keys;
+  if (row.google === 'signin') {
+    // The sign-in writes; the view-only key, if set, is only for the phone.
+    if (!keys.writer) return { text: 'Sign in with Google', tone: WAIT };
+    return { text: `✓ Signed in with Google${keys.reader ? ', phone key' : ''}`, tone: GOOD };
+  }
   const word = (k: KeyOwner) => (k === 'account' ? "account's" : k === 'own' ? 'own' : 'none');
   if (keys.writer === keys.reader) return { text: keys.writer ? `✓ ${word(keys.writer)}` : 'None', tone: keys.writer ? GOOD : WAIT };
   return { text: `Writer ${word(keys.writer)}, reader ${word(keys.reader)}`, tone: keys.writer && keys.reader ? GOOD : WAIT };
 }
 
-function phoneCell(phone: PhoneInbox | undefined, profile: string, reader: KeyOwner | undefined): Cell {
+function phoneCell(phone: PhoneInbox | undefined, profile: string, reader: KeyOwner | undefined, signin = false): Cell {
   if (!phone?.phone) return { text: '—', tone: 'text-muted-foreground' };
   if (!phone.on_phone) return { text: 'Account not on it', tone: 'text-muted-foreground' };
   if (phone.not_on_phone.includes(profile)) return { text: 'Not yet: connect the phone', tone: WAIT };
-  if (!reader) return { text: 'No reader key', tone: WAIT };
+  if (!reader) return { text: signin ? 'Sign in on the phone' : 'No reader key', tone: WAIT };
   return { text: '✓ On the phone', tone: GOOD };
 }
 
@@ -164,8 +171,8 @@ export function ProfilesHealth({ account, tenants, colorOf, tagsOf, phone, keyEm
                         </span>
                       )}
                     </td>
-                    <td><CellView cell={keysCell(row?.keys)} label="Keys" /></td>
-                    <td><CellView cell={phoneCell(phone, t.username, row?.keys.reader)} label="Phone" /></td>
+                    <td><CellView cell={keysCell(row)} label="Keys" /></td>
+                    <td><CellView cell={phoneCell(phone, t.username, row?.keys.reader, row?.google === 'signin')} label="Phone" /></td>
                     <td className="pr-2 text-right">
                       <Popover>
                         <PopoverTrigger asChild>

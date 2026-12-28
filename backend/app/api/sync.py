@@ -189,6 +189,9 @@ def upload_account_credentials(role: str, payload: CredentialsIn):
     parsed = _checked(payload)
     changed = keys.set_account_key(account, role, payload.credentials_json)
     scheduler.refresh_open_key()
+    if role == "reader" and registry.google_way(account) == "signin":
+        from app.api.google_signin import share_now
+        share_now(account)  # its Sheets live in the owner's Drive: shared with the phone's key
     return {"client_email": parsed["client_email"], "profiles": changed}
 
 

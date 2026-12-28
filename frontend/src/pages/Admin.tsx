@@ -1,10 +1,12 @@
 import { AiModelsCard } from '../components/AiModelsCard';
 import { BackupCard } from '../components/BackupCard';
 import { SpeedCard } from '../components/SpeedCard';
+import { GoogleClientCard, GoogleWaysInfo, WayTag } from '../components/GoogleSignIn';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Check, Folder, FolderTree, List, Loader2, Pencil, Trash2, User, X } from 'lucide-react';
 import { api } from '../lib/api';
+import { cn } from '@/lib/utils';
 import { useCapabilities } from '../lib/useCapabilities';
 import { useConfirmDialog } from '../lib/useConfirmDialog';
 import { Button } from '@/components/ui/button';
@@ -40,6 +42,9 @@ export function Admin() {
   const [adminPassword, setAdminPassword] = useState('');
 
   const [newAccountUsername, setNewAccountUsername] = useState('');
+  const [newAccountGoogle, setNewAccountGoogle] = useState<'key' | 'signin'>('key');
+  // Shared with the Google sign-in card: uploading there turns the choice on here at once.
+  const googleClient = useQuery({ queryKey: ['googleClient'], queryFn: api.googleClient, enabled: has('google_signin') && !readOnly });
 
   const [currentAdminPw, setCurrentAdminPw] = useState('');
   const [nextAdminPw, setNextAdminPw] = useState('');
@@ -90,10 +95,11 @@ export function Admin() {
   // one is that account's own job, once logged into it (see Settings),
   // not an admin action at all (see app/api/account_login.py).
   const createAccount = useMutation({
-    mutationFn: () => api.createAccount(newAccountUsername.trim(), adminPassword || undefined),
+    mutationFn: () => api.createAccount(newAccountUsername.trim(), adminPassword || undefined, newAccountGoogle),
     onSuccess: () => {
       invalidateUserQueries();
       setNewAccountUsername('');
+      setNewAccountGoogle('key');
     },
   });
 
@@ -185,6 +191,7 @@ export function Admin() {
       {!readOnly && <div className="mb-6"><BackupCard /></div>}
       {!readOnly && has('ai') && <div className="mb-6"><AiModelsCard /></div>}
       {!readOnly && <div className="mb-6"><SpeedCard /></div>}
+      {!readOnly && has('google_signin') && <div className="mb-6"><GoogleClientCard /></div>}
 
       {(tenantsByAccount.size > 0 || standaloneTenants.length > 0) && (
         <Card className="mb-6 p-4">
@@ -373,6 +380,23 @@ export function Admin() {
                 placeholder="Account username" value={newAccountUsername}
                 onChange={(e) => setNewAccountUsername(e.target.value)}
               />
+              {has('google_signin') && (
+                <fieldset className="flex flex-col gap-1.5 text-sm">
+                  <legend className="mb-1 text-xs text-muted-foreground">How its profiles reach Google Sheets (chosen once) <GoogleWaysInfo /></legend>
+                  <label className="flex items-center gap-2">
+                    <input type="radio" name="new-account-google" checked={newAccountGoogle === 'key'} onChange={() => setNewAccountGoogle('key')} />
+                    <span>Service account key: set on its Account settings <WayTag way="key" /></span>
+                  </label>
+                  <label className={cn('flex items-center gap-2', !googleClient.data?.configured && 'cursor-not-allowed opacity-60')}>
+                    <input type="radio" name="new-account-google" disabled={!googleClient.data?.configured}
+                      checked={newAccountGoogle === 'signin'} onChange={() => setNewAccountGoogle('signin')} />
+                    <span>Sign in with Google: its owner signs in, Sheets made for them <WayTag way="signin" /></span>
+                  </label>
+                  {googleClient.data && !googleClient.data.configured && (
+                    <p className="pl-6 text-xs text-muted-foreground">Needs the Google sign-in client: upload it under Google sign-in first.</p>
+                  )}
+                </fieldset>
+              )}
               <Button
                 disabled={!newAccountUsername.trim() || createAccount.isPending}
                 onClick={() => createAccount.mutate()}

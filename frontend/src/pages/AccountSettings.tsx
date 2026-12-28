@@ -13,6 +13,7 @@ import { KeyRow } from '@/components/KeyRow';
 import { ProfilesHealth } from '@/components/ProfilesHealth';
 import { ScopeNote } from '@/components/ScopeNote';
 import { PhoneLinkCard } from '@/components/PhoneLink';
+import { GoogleSignInCard } from '@/components/GoogleSignIn';
 import { SignedInDevices } from '@/components/SignedInDevices';
 import { usePhoneInbox } from '../lib/usePhoneInbox';
 import { useCapabilities } from '../lib/useCapabilities';
@@ -106,6 +107,27 @@ export function AccountSettings() {
         keyEmails={{ writer: config.data?.account_keys?.writer ?? null, reader: config.data?.account_keys?.reader ?? null }}
       />
 
+      {accountMe.data?.google === 'signin' && has('google_signin') ? (
+      <>
+      <GoogleSignInCard account={account} />
+      <Card>
+        <CardHeader>
+          <CardTitle>Phone's view-only key</CardTitle>
+          <CardDescription>
+            The phone doesn't sign in: it reads {account}'s Sheets with this key. Each Sheet made by the sign-in is
+            shared with it, read-only, by itself. Set on this computer only.
+          </CardDescription>
+        </CardHeader>
+        <KeyRow
+          label="Reader" email={config.data?.account_keys?.reader ?? null}
+          used={config.data?.account_keys?.reader ? profileNames : undefined}
+          upload={async (json) => { const r = await api.uploadAccountCredentials('reader', json); queryClient.invalidateQueries({ queryKey: ['googleMe'] }); return r; }}
+          clear={() => api.clearAccountCredentials('reader')}
+          help="Viewer access to the Sheets the sign-in made: the linked phone gets it to read them."
+        />
+      </Card>
+      </>
+      ) : (
       <Card id="google-keys">
         <CardHeader>
           <CardTitle>Google keys</CardTitle>
@@ -128,6 +150,7 @@ export function AccountSettings() {
           help="Viewer access to the same Sheets: the linked phone gets it to read them. Removing it leaves them with no reader key."
         />
       </Card>
+      )}
 
       {has('phone_inbox') && phone.data && (
         <section className="space-y-2">

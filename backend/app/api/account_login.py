@@ -9,7 +9,7 @@ session cookie this sets, not a per-tenant password, for any tenant with an
 `account` field)."""
 import uuid
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional
 
 import fastapi
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -51,6 +51,7 @@ class AccountListEntry(BaseModel):
 class CreateAccountIn(BaseModel):
     username: str = Field(min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$")
     admin_password: Optional[str] = None
+    google: Literal["key", "signin"] = "key"  # how its profiles reach Google Sheets, chosen once here
 
 
 class RenameAccountIn(BaseModel):
@@ -84,6 +85,7 @@ class AccountOut(BaseModel):
     username: str
     has_password: bool
     tenants: list[TenantOut]
+    google: str = "key"  # "key" or "signin" (registry.add_account)
     tab_token: Optional[str] = None  # this computer: the tab keeps its own login (one_login.with_tab_account)
 
 
@@ -95,7 +97,8 @@ def _account_out(username: str) -> AccountOut:
                   color_slot=u.get("color_slot"))
         for u in registry.tenants_for_account(username)
     ]
-    return AccountOut(username=username, has_password=bool(account and account.get("password_hash")), tenants=tenants)
+    return AccountOut(username=username, has_password=bool(account and account.get("password_hash")), tenants=tenants,
+                      google=registry.google_way(username))
 
 
 @router.get("", response_model=list[AccountListEntry])
@@ -123,7 +126,11 @@ def create_account(payload: CreateAccountIn):
         raise HTTPException(
             409, f"Account {payload.username!r} already exists (possibly in the trash - restore or permanently delete it first)",
         )
-    registry.add_account(payload.username)
+    if payload.google == "signin":
+        from app.security import google_signin
+        if google_signin.read_client() is None:
+            raise HTTPException(409, "Upload the Google sign-in client first (Admin > Google sign-in).")
+    registry.add_account(payload.username, google=payload.google)
     return AccountListEntry(username=payload.username)
 
 

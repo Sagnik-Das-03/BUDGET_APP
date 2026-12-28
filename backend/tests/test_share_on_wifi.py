@@ -71,8 +71,9 @@ class Device:
         if self.cookies:
             headers.append((b"cookie", "; ".join(f"{k}={v}" for k, v in self.cookies.items()).encode()))
         raw = json.dumps(body).encode() if body is not None else b""
+        path, _, query = path.partition("?")
         scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": method, "scheme": "http",
-                 "path": path, "raw_path": path.encode(), "query_string": b"", "root_path": "",
+                 "path": path, "raw_path": path.encode(), "query_string": query.encode(), "root_path": "",
                  "client": (self.address, 5000), "server": ("x", 8000), "headers": headers}
 
         received = []
