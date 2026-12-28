@@ -1,0 +1,249 @@
+"""On a real phone over USB: what the simulated phone (tests/android_host.py)
+and an emulator can't show. Run with scripts/phone_test.py, or:
+
+    TEST_PHONE_MODEL=<model> python -m pytest tests/test_real_phone.py -n0
+
+Skipped unless TEST_PHONE_MODEL is set; then a phone of exactly that model
+(its `ro.product.model`) has to be connected, or the tests fail. The phone's
+app is only read from, except two things put back as they were: the test
+build's lock-skip file and the "Share on Wi-Fi" switch. Never a real account:
+the phone's own pages are only opened, never logged in to.
+
+Checks the phone's own Python (pydantic 1 on Android: a list field written for
+pydantic 2 stopped its server in v1.54-v1.66, which no test here saw), its
+read-only guard, Wi-Fi sharing from another device, and the lock."""
+import os
+import re
+import subprocess
+import time
+import urllib.error
+import urllib.request
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import pytest
+
+MODEL = os.environ.get("TEST_PHONE_MODEL", "")
+PACKAGE = "com.sd.budgetdashboard"
+PHONE_PORT, FORWARD = 8000, 8412
+SKIP_LOCK = "files/test_skip_lock"
+
+pytestmark = [
+    pytest.mark.skipif(not MODEL, reason="no TEST_PHONE_MODEL: a real phone isn't asked for"),
+    pytest.mark.skipif(bool(os.environ.get("PYTEST_XDIST_WORKER")), reason="one phone: run with -n0 (scripts/phone_test.py)"),
+]
+
+
+def _adb_path() -> str:
+    sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or str(Path.home() / "AppData/Local/Android/Sdk")
+    found = Path(sdk) / "platform-tools" / ("adb.exe" if os.name == "nt" else "adb")
+    return str(found) if found.exists() else "adb"
+
+
+class Phone:
+    def __init__(self, serial: str):
+        self.serial = serial
+
+    def adb(self, *args: str, check: bool = True, timeout: int = 60) -> str:
+        done = subprocess.run([_adb_path(), "-s", self.serial, *args], capture_output=True, text=True, timeout=timeout)
+        if check and done.returncode:
+            raise AssertionError(f"adb {' '.join(args)}: {done.stderr.strip() or done.stdout.strip()}")
+        return done.stdout
+
+    def shell(self, command: str, check: bool = True) -> str:
+        return self.adb("shell", command, check=check)
+
+    def run_as(self, command: str) -> subprocess.CompletedProcess:
+        """In the app's own folder: works only on a test build."""
+        return subprocess.run([_adb_path(), "-s", self.serial, "shell", f"run-as {PACKAGE} {command}"],
+                              capture_output=True, text=True, timeout=30)
+
+    @property
+    def debuggable(self) -> bool:
+        done = self.run_as("true")
+        return done.returncode == 0 and "not debuggable" not in done.stdout + done.stderr
+
+    def open_app(self) -> None:
+        self.shell("input keyevent KEYCODE_WAKEUP")
+        self.shell(f"monkey -p {PACKAGE} -c android.intent.category.LAUNCHER 1")
+
+    def locked(self) -> bool:
+        """The phone's own lock screen: no app can show over it."""
+        window = self.shell("dumpsys window")
+        return "mDreamingLockscreen=true" in window or "isKeyguardShowing=true" in window or \
+            "mShowingLockscreen=true" in window
+
+    def focus(self) -> str:
+        return next((line for line in self.shell("dumpsys window").splitlines() if "mCurrentFocus" in line), "")
+
+    def get(self, path: str, host: str = "127.0.0.1", port: int = FORWARD, timeout: int = 5):
+        with urllib.request.urlopen(f"http://{host}:{port}{path}", timeout=timeout) as answer:
+            return answer.status, answer.read().decode("utf-8", "replace")
+
+    def post(self, path: str) -> tuple[int, str]:
+        request = urllib.request.Request(f"http://127.0.0.1:{FORWARD}{path}", data=b"{}", method="POST",
+                                         headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(request, timeout=10) as answer:
+                return answer.status, answer.read().decode()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode()
+
+    def wait_for_server(self, seconds: int = 120) -> None:
+        end = time.time() + seconds
+        while time.time() < end:
+            try:
+                if self.get("/health")[0] == 200:
+                    return
+            except OSError:
+                pass
+            time.sleep(2)
+        raise AssertionError(f"The phone's server didn't answer within {seconds} s")
+
+    def screen(self) -> ET.Element:
+        self.shell("uiautomator dump /sdcard/budget-ui.xml")
+        return ET.fromstring(self.shell("cat /sdcard/budget-ui.xml"))
+
+    def wifi_address(self) -> str:
+        found = re.search(r"inet (\d+\.\d+\.\d+\.\d+)", self.shell("ip -f inet addr show wlan0", check=False))
+        return found.group(1) if found else ""
+
+
+def _center(node: ET.Element) -> tuple[int, int]:
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds", "")))
+    return (x1 + x2) // 2, (y1 + y2) // 2
+
+
+def share_switch(phone: Phone) -> ET.Element:
+    """The checkable control on the same row as "Share on Wi-Fi"."""
+    root = phone.screen()
+    label = next((n for n in root.iter("node") if n.get("text") == "Share on Wi-Fi"), None)
+    assert label is not None, "No 'Share on Wi-Fi' on the phone's screen"
+    row = _center(label)[1]
+    switches = [n for n in root.iter("node") if n.get("checkable") == "true"]
+    assert switches, "No switch on the phone's screen"
+    return min(switches, key=lambda n: abs(_center(n)[1] - row))
+
+
+def tap_text(phone: Phone, text: str) -> bool:
+    node = next((n for n in phone.screen().iter("node") if n.get("text") == text), None)
+    if node is None:
+        return False
+    phone.shell("input tap {} {}".format(*_center(node)))
+    return True
+
+
+_setup_failed: list[str] = []  # a module fixture that fails is tried again for every test: once is enough
+
+
+@pytest.fixture(scope="module")
+def phone():
+    if _setup_failed:
+        pytest.fail(_setup_failed[0])
+    try:
+        yield from _phone()
+    except pytest.fail.Exception as e:
+        _setup_failed.append(str(e))
+        raise
+
+
+def _phone():
+    lines = subprocess.run([_adb_path(), "devices"], capture_output=True, text=True).stdout.splitlines()[1:]
+    serials = [line.split()[0] for line in lines if line.strip().endswith("device")]
+    for serial in serials:
+        found = Phone(serial)
+        if found.shell("getprop ro.product.model").strip() == MODEL:
+            break
+    else:
+        pytest.fail(f"No phone {MODEL!r} connected and allowed for USB debugging (adb devices: {serials or 'none'})")
+    assert PACKAGE in found.shell("pm list packages"), "The Budget Tracker app isn't installed (scripts/phone_test.py --install)"
+    found.adb("forward", f"tcp:{FORWARD}", f"tcp:{PHONE_PORT}")
+    had_skip = found.debuggable and found.run_as(f"ls {SKIP_LOCK}").stdout.strip() == SKIP_LOCK
+    if found.debuggable:
+        found.run_as(f"touch {SKIP_LOCK}")
+    found.shell("logcat -c")
+    found.open_app()
+    time.sleep(3)
+    if found.locked():
+        pytest.fail("Unlock the phone (its own lock screen is showing) and run again.")
+    if "BiometricDialog" in found.focus():
+        pytest.fail("The app's fingerprint lock is up: unlock it on the phone, or use a test build "
+                    "(scripts/phone_test.py --build --install), which skips it.")
+    if tap_text(found, "Start server"):  # stopped, e.g. by installing a new build
+        time.sleep(2)
+    try:
+        found.wait_for_server()
+    except AssertionError as e:
+        pytest.fail(f"{e}. On the phone: {found.focus().strip()}")
+    yield found
+    if found.debuggable and not had_skip:
+        found.run_as(f"rm -f {SKIP_LOCK}")
+    found.adb("forward", "--remove", f"tcp:{FORWARD}", check=False)
+
+
+def test_the_server_starts_on_the_phone(phone):
+    status, body = phone.get("/health")
+    assert status == 200 and '"ok"' in body
+
+
+def test_its_python_raised_nothing_while_starting(phone):
+    log = phone.adb("logcat", "-d", "-s", "python.stderr:W", "ServerService:E")
+    assert "PyException" not in log and "Traceback" not in log, log[-3000:]
+
+
+def test_its_pages_open(phone):
+    status, body = phone.get("/")
+    assert status == 200 and "<html" in body.lower()
+
+
+def test_it_refuses_every_change(phone):
+    # Not logged in (the suite never logs in to an account): "Log in first" (401)
+    # or the read-only guard in app/main.py (403). Never anything that goes through.
+    for path in ("/api/transactions", "/api/categories", "/api/users", "/api/sync/now"):
+        status, body = phone.post(path)
+        assert status in (401, 403), (path, status, body)
+
+
+def test_the_lock_is_skipped_only_on_a_test_build(phone):
+    if phone.debuggable:
+        phone.open_app()
+        time.sleep(3)
+        assert "BiometricDialog" not in phone.focus() and PACKAGE in phone.focus(), phone.focus()
+    else:  # a released app: the file can't even be written, so the lock stays
+        done = phone.run_as(f"touch {SKIP_LOCK}")
+        assert done.returncode != 0 or "not debuggable" in done.stdout + done.stderr
+
+
+def test_another_device_reaches_it_only_while_shared_on_wifi(phone):
+    """From this computer over the Wi-Fi, not USB: the phone's address, with
+    Share on Wi-Fi on and then off. The switch is put back as it was."""
+    if not phone.debuggable:
+        pytest.skip("needs a test build: the lock would cover the switch")
+    address = phone.wifi_address()
+    if not address:
+        pytest.skip("the phone isn't on a Wi-Fi")
+    phone.wait_for_server()
+    phone.open_app()
+    time.sleep(2)
+    was_on = share_switch(phone).get("checked") == "true"
+
+    def set_shared(on: bool) -> None:
+        switch = share_switch(phone)
+        if (switch.get("checked") == "true") != on:
+            phone.shell("input tap {} {}".format(*_center(switch)))
+            time.sleep(4)  # the server starts again on the other address
+        phone.wait_for_server()
+
+    def reachable() -> bool:
+        try:
+            return phone.get("/health", host=address, port=PHONE_PORT, timeout=4)[0] == 200
+        except OSError:
+            return False
+
+    try:
+        set_shared(True)
+        assert reachable(), f"Shared, but this computer can't reach {address}:{PHONE_PORT} over the Wi-Fi"
+        set_shared(False)
+        assert not reachable(), "Not shared, yet reachable over the Wi-Fi"
+    finally:
+        set_shared(was_on)
