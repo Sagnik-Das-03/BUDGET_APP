@@ -312,3 +312,21 @@ A release build never reads that file, and `run-as` only works on a test
 build, so this can't turn the lock off on a phone with a released app.
 `backend/tests/test_phone_lock_guard.py` fails if the file is ever read
 without the test-build check.
+
+### The real-phone tests
+
+What the simulated phone and an emulator can't show, on the phone plugged in:
+
+```
+py scripts/phone_test.py                    the phone plugged in
+py scripts/phone_test.py --build --install  a test build of this checkout first
+py scripts/phone_test.py --model <model>    one of several plugged in (or TEST_PHONE_MODEL)
+```
+
+It checks that the phone's server starts and its own Python raises nothing
+(the phone runs pydantic 1: a list field written for pydantic 2 stopped it
+from v1.54 to v1.66), that its pages open, that it refuses every change, that
+the lock is skipped only on a test build, and that another device reaches it
+over the Wi-Fi only while *Share on Wi-Fi* is on. It never logs in to an
+account; the lock-skip file and the switch are put back as they were. Unlock
+the phone first. A plain `pytest` run skips these tests.
