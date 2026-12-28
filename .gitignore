@@ -14,6 +14,8 @@ credentials.json
 *.pem
 *.key
 service-account*.json
+# Passwords for the dev copy (docker-compose.dev.yml) and any other local settings.
+.env
 
 # Claude Code plan files, if ever copied into the repo by accident
 .claude/

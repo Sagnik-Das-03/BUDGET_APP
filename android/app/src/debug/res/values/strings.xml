@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A test build is its own app (com.sd.budgetdashboard.test, build.gradle.kts):
+     named apart from the signed one it sits next to. -->
+<resources>
+    <string name="app_name">Budget Tracker (test)</string>
+</resources>
