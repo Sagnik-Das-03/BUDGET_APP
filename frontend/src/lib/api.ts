@@ -348,7 +348,7 @@ export const api = {
   // includeDeleted is for Admin's trash view - a soft-deleted account is
   // otherwise invisible everywhere (login, the switcher, this listing).
   listLoginAccounts: (includeDeleted?: boolean) =>
-    request<{ username: string; deleted_at: string | null }[]>(`/api/account${includeDeleted ? '?include_deleted=true' : ''}`),
+    request<{ username: string; deleted_at: string | null; google?: 'key' | 'signin'; phone_key?: boolean }[]>(`/api/account${includeDeleted ? '?include_deleted=true' : ''}`),
   createAccount: (username: string, adminPassword?: string, google: 'key' | 'signin' = 'key') =>
     request<{ username: string }>('/api/account', {
       method: 'POST', body: JSON.stringify({ username, admin_password: adminPassword || null, google }),

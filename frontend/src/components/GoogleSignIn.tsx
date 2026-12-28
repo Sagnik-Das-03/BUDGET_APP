@@ -139,6 +139,14 @@ export function WayTag({ way }: { way: 'key' | 'signin' }) {
     : <Badge variant="outline" className="h-5 border-sky-600/40 px-1.5 text-[11px] font-medium text-sky-700 dark:text-sky-400">Easier to use</Badge>;
 }
 
+/** Admin > Accounts: which way an account reaches Google Sheets. */
+export function WayBadge({ way }: { way: 'key' | 'signin' | undefined }) {
+  if (!way) return null;
+  return way === 'signin'
+    ? <Badge variant="outline" className="h-4 px-1.5 text-[10px] font-normal text-sky-700 dark:text-sky-400">Google sign-in</Badge>
+    : <Badge variant="outline" className="h-4 px-1.5 text-[10px] font-normal text-emerald-700 dark:text-emerald-400">Service account</Badge>;
+}
+
 /** Admin > Create a new account: what each way to reach Google Sheets is good for. */
 export function GoogleWaysInfo() {
   return (
