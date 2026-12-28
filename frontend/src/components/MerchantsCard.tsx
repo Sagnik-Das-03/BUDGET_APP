@@ -45,7 +45,7 @@ export function MerchantsCard({ range, dateBounds, revealed }: { range: string; 
             <thead className="text-xs text-muted-foreground">
               <tr className="border-b">
                 <th className="py-2 text-left font-normal">Merchant</th>
-                <th className="hidden w-1/4 py-2 font-normal sm:table-cell" aria-label="Bar" />
+                <th className="hidden w-1/4 py-2 font-normal sm:table-cell"><span className="sr-only">Share of spending</span></th>
                 <th className="py-2 text-right font-normal">Visits</th>
                 <th className="hidden py-2 text-right font-normal sm:table-cell">Average</th>
                 <th className="py-2 text-right font-normal">Spent</th>

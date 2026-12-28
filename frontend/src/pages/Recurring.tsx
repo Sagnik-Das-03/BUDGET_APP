@@ -21,9 +21,9 @@ const shortDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateStrin
 
 function Status({ p, paid }: { p: RecurringPayment; paid: string }) {
   const { text, tone, Icon } = {
-    paid: { text: `${paid} ${shortDate(p.last_date)}`, tone: 'text-emerald-600 dark:text-emerald-400', Icon: CheckCircle2 },
+    paid: { text: `${paid} ${shortDate(p.last_date)}`, tone: 'text-emerald-700 dark:text-emerald-400', Icon: CheckCircle2 },
     due: { text: `Expected around the ${ordinal(p.day)}`, tone: 'text-muted-foreground', Icon: Clock },
-    missing: { text: `Not seen this month, last ${shortDate(p.last_date)}`, tone: 'text-amber-600 dark:text-amber-400', Icon: TriangleAlert },
+    missing: { text: `Not seen this month, last ${shortDate(p.last_date)}`, tone: 'text-amber-700 dark:text-amber-400', Icon: TriangleAlert },
   }[p.status];
   return <span className={cn('inline-flex items-center gap-1.5', tone)}><Icon className="size-3.5 shrink-0" /> {text}</span>;
 }
@@ -33,7 +33,7 @@ function PriceChange({ p }: { p: RecurringPayment }) {
   const Icon = up ? TrendingUp : TrendingDown;
   const good = up === (p.kind !== 'bill');
   return (
-    <div className={cn('inline-flex items-center gap-1 text-xs', good ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive')}>
+    <div className={cn('inline-flex items-center gap-1 text-xs', good ? 'text-emerald-700 dark:text-emerald-400' : 'text-destructive')}>
       <Icon className="size-3" /> was {fmtMoneyExact(p.was)}
     </div>
   );
@@ -41,10 +41,10 @@ function PriceChange({ p }: { p: RecurringPayment }) {
 
 function OccasionalStatus({ o }: { o: OccasionalPayment }) {
   const { text, tone, Icon } = {
-    paid: { text: `Paid ${shortDate(o.last_date)}`, tone: 'text-emerald-600 dark:text-emerald-400', Icon: CheckCircle2 },
+    paid: { text: `Paid ${shortDate(o.last_date)}`, tone: 'text-emerald-700 dark:text-emerald-400', Icon: CheckCircle2 },
     upcoming: { text: `Next around ${shortDate(o.next_date)}`, tone: 'text-muted-foreground', Icon: Clock },
     due: { text: `Due around ${shortDate(o.next_date)}`, tone: 'text-foreground', Icon: Clock },
-    missing: { text: `Expected ${shortDate(o.next_date)}, not seen yet`, tone: 'text-amber-600 dark:text-amber-400', Icon: TriangleAlert },
+    missing: { text: `Expected ${shortDate(o.next_date)}, not seen yet`, tone: 'text-amber-700 dark:text-amber-400', Icon: TriangleAlert },
   }[o.status];
   return <span className={cn('inline-flex items-center gap-1.5', tone)}><Icon className="size-3.5 shrink-0" /> {text}</span>;
 }

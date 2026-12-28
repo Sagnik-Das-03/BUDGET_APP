@@ -30,3 +30,5 @@ __pycache__/
 
 # scripts/build_site.py
 site-out/
+# scripts/build_site.py records the demo's answers beside site-out/
+/demo-api.json

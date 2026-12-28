@@ -71,7 +71,7 @@ function Steps({ state }: { state: TrainingState }) {
               </span>
             )}
             <div className="flex items-center gap-2 text-sm font-semibold">
-              {done ? <Check className="size-4 text-emerald-600" /> : <Icon className={cn('size-4', now && 'animate-pulse text-primary')} />} {name}
+              {done ? <Check className="size-4 text-emerald-700" /> : <Icon className={cn('size-4', now && 'animate-pulse text-primary')} />} {name}
             </div>
             <p className="mt-1 text-xs text-muted-foreground">{what}</p>
             {through && (now || done || !state.running) && <p className="mt-1.5 text-xs font-medium tabular-nums">{through[key]}</p>}
@@ -90,7 +90,7 @@ function Log({ lines }: { lines: NonNullable<TrainingState['log']> }) {
         {[...lines].reverse().map((l) => (
           <li key={`${l.at}${l.text}`} className="flex gap-2">
             <span className="shrink-0 tabular-nums text-muted-foreground">{new Date(l.at * 1000).toLocaleTimeString()}</span>
-            {l.good === null ? <ChevronRight className="mt-px size-3.5 shrink-0 text-muted-foreground" /> : l.good ? <Check className="mt-px size-3.5 shrink-0 text-emerald-600" /> : <HelpCircle className="mt-px size-3.5 shrink-0 text-amber-600" />}
+            {l.good === null ? <ChevronRight className="mt-px size-3.5 shrink-0 text-muted-foreground" /> : l.good ? <Check className="mt-px size-3.5 shrink-0 text-emerald-700" /> : <HelpCircle className="mt-px size-3.5 shrink-0 text-amber-700" />}
             <span>{l.text}</span>
           </li>
         ))}

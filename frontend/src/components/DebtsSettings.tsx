@@ -84,7 +84,7 @@ export function DebtsSettings() {
               <TableHead className="text-right">The lender says</TableHead>
               <TableHead>On</TableHead>
               <TableHead>Paid by</TableHead>
-              <TableHead className="pr-6"></TableHead>
+              <TableHead className="pr-6"><span className="sr-only">Actions</span></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

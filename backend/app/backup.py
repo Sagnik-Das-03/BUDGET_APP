@@ -198,6 +198,16 @@ def _locked_copy(target: Path, public: str) -> None:
         folder, zipped = Path(tmp) / "backup", Path(tmp) / "backup.zip"
         folder.mkdir()
         _copy_all(folder)
+        # The key that opens the Google keys and phone links, in plain: on
+        # Windows the data folder only has it wrapped for this computer
+        # (app/security/credentials_crypto.py), so a new one could never open
+        # them. Only here, inside the lock; an unlocked backup never has it.
+        from app.security import credentials_crypto
+        key = credentials_crypto.plain_key()
+        if key:
+            plain = folder / paths.CREDENTIALS_KEY.relative_to(paths.DATA)
+            plain.parent.mkdir(parents=True, exist_ok=True)
+            plain.write_bytes(key)
         with zipfile.ZipFile(zipped, "w", zipfile.ZIP_DEFLATED) as z:
             for f in sorted(folder.rglob("*")):
                 if f.is_file():
@@ -466,3 +476,6 @@ if __name__ == "__main__":
         print(e)
         sys.exit(1)
     print(f"Restored {args[1]}. What was there before is in {aside}")
+    from app.security import credentials_crypto
+    if credentials_crypto.plain_key() is None and credentials_crypto._locked_files():
+        print(credentials_crypto.NOT_HERE)
