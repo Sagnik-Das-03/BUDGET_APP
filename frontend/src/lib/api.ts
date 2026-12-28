@@ -7,7 +7,7 @@ import type {
   Debt,
   Account, AccountInfo, PageVisit, Timings, BalanceRecorded, BalancesView, AccountViewData, AppUser, AskResponse, Budget, BudgetAlert, BudgetVsActual, Category, CategoryDrilldownNode,
   BudgetSuggestion, CategoryGroup, Feature, Forecast, KpiDefinition, SpendingDays, KpiFormat, KpiPreview, KpiValue, Merchant, RecurringList, KpiVariable,
-  CloseResult, CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow, CurrencySetting,
+  CloseResult, WifiSharing, CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow, CurrencySetting,
   AiModels, EssentialSplit, FrequentEntry, Highlights, ImportCommitResult, ImportDraft, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
   MonthlyBreakdownRow, NearbyPhone, PhoneInbox, PhoneQueue, ProfileSync, QuickAddResult, TrashedProfile, RecurringIncomeSuggestion, SavedView, SavingsGoalProgress, SavingsStreak,
   RulesTaken, SearchParseResult, SplitPart, SpendConcentration, SpendingPattern, SyncConfig, SyncLogEntry, SyncStatus, Totals, Training, Transaction,
@@ -545,6 +545,9 @@ export const api = {
   clearAccountCredentials: (role: 'writer' | 'reader') =>
     request<{ client_email: null; profiles: string[] }>(`/api/sync/account_credentials/${role}`, { method: 'DELETE' }),
   syncNow: () => request<{ queued?: boolean }>('/api/sync/now', { method: 'POST' }),
+  wifiSharing: () => request<WifiSharing>('/api/wifi_sharing'),
+  setWifiSharing: (on: boolean) => request<WifiSharing>('/api/wifi_sharing', { method: 'PUT', body: JSON.stringify({ on }) }),
+  restartApp: () => request<{ restarting: boolean }>('/api/wifi_sharing/restart', { method: 'POST' }),
   /** Answers once every profile's changes went out (or didn't): closing is false when one failed, unless force. */
   syncAndClose: (force = false) =>
     request<CloseResult>('/api/sync/close', { method: 'POST', body: JSON.stringify({ force }) }),
