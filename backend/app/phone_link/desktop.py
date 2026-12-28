@@ -525,6 +525,31 @@ def _collect(answer: dict, told: Optional[dict] = None, phone: str = "") -> int:
     return added
 
 
+def collect_rows(rows: list[dict], source: str) -> int:
+    """Entries from the phone inbox Sheet (app/phone_link/inbox_sheet.py): they wait here like the others."""
+    return _collect({"items": rows}, phone=source)
+
+
+def owner_account(item: dict) -> Optional[str]:
+    """Whose profile an entry is for, by this computer's own list."""
+    owner = _owner({"spreadsheet_id": str(item.get("spreadsheet_id") or ""), "profile": str(item.get("profile"))})
+    return owner.get("account") if owner else None
+
+
+def forget(ids: set[str]) -> None:
+    """Answered and the answer is in the inbox Sheet: done here, like once the
+    phone was told over the Wi-Fi."""
+    if ids:
+        _collect({}, told=dict.fromkeys(ids))
+
+
+def answers_for(ids: set[str]) -> dict[str, str]:
+    """The answer given here to each of these entries, once there is one."""
+    with _inbox_lock:
+        items = _inbox_file.read()["items"]
+        return {i: items[i]["state"] for i in ids if i in items and items[i]["state"] in ("added", "declined")}
+
+
 def import_file(data: bytes) -> dict:
     """A queue the phone sent as a file. Its entries wait here like those that
     came over the Wi-Fi."""

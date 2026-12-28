@@ -1,5 +1,6 @@
 import type {
   GoogleSignIn,
+  InboxSheet,
   YearlyFunds,
   SignedInDevice,
   BackupStatus,
@@ -353,6 +354,12 @@ export const api = {
     request<{ username: string }>('/api/account', {
       method: 'POST', body: JSON.stringify({ username, admin_password: adminPassword || null, google }),
     }),
+  // ---------- the phone inbox Sheet (app/phone_link/inbox_sheet.py) ----------
+  inboxSheet: () => request<InboxSheet>('/api/phone_inbox/sheet'),
+  setInboxSheet: (link = '') => request<InboxSheet>('/api/phone_inbox/sheet', { method: 'POST', body: JSON.stringify({ link }) }),
+  removeInboxSheet: () => request<InboxSheet>('/api/phone_inbox/sheet', { method: 'DELETE' }),
+  setInboxAuto: (on: boolean) => request<InboxSheet>('/api/phone_inbox/sheet/auto', { method: 'POST', body: JSON.stringify({ on }) }),
+  checkInboxSheet: () => request<InboxSheet & { new: number; added: number }>('/api/phone_inbox/sheet/check', { method: 'POST' }),
   // ---------- Google sign-in (app/api/google_signin.py) ----------
   googleClient: () => request<{ configured: boolean; client: string | null }>('/api/google/client'),
   setGoogleClient: (text: string) => request<{ configured: boolean; client: string | null }>(

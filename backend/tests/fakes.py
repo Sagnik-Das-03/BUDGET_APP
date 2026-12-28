@@ -34,6 +34,12 @@ class FakeGoogleSheetsService:
     def share_with(self, spreadsheet_id: str, email: str, role: str = "writer") -> None:
         self.shares.append((spreadsheet_id, email, role))
 
+    def find_spreadsheets(self, title: str) -> list[str]:
+        return [sid for sid, name in self.spreadsheets.items() if name == title]
+
+    def rename_spreadsheet(self, spreadsheet_id: str, title: str) -> None:
+        self.spreadsheets[spreadsheet_id] = title
+
     def get_sheets(self, spreadsheet_id: str):
         return [FakeSheetInfo(title=t, sheet_id=i) for t, i in self.sheets.items()]
 

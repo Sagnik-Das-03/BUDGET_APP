@@ -5,7 +5,8 @@ from fastapi import APIRouter, Body, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from app.api.account_view import logged_in_account
-from app.phone_link import desktop, wire
+from app.phone_link import desktop, inbox_sheet, wire
+from app.security import one_login
 from app.phone_link.wire import Refused
 
 router = APIRouter(prefix="/api/phone_inbox", tags=["phone inbox"])
@@ -23,6 +24,14 @@ class Decision(BaseModel):
 
 class DecisionsIn(BaseModel):
     decisions: list[Decision]
+
+
+class InboxSheetIn(BaseModel):
+    link: str = Field(default="", max_length=300)
+
+
+class AutoIn(BaseModel):
+    on: bool
 
 
 # Which linked phone (its link id, from `phones`); none: the first one.
@@ -146,3 +155,53 @@ def unlink(phone: Optional[str] = PhoneId, account: str = Depends(logged_in_acco
     until it's unlinked in its own app."""
     told = desktop.unlink(account, phone)
     return {**_view(account), "phone_told": told}
+
+
+# ---------- the phone inbox Sheet (app/phone_link/inbox_sheet.py) ----------
+
+def _here() -> None:
+    if one_login.other_device():
+        raise HTTPException(403, "The phone inbox Sheet is set up on the computer itself.")
+
+
+@router.get("/sheet")
+def inbox_sheet_status(account: str = Depends(logged_in_account)):
+    return inbox_sheet.settings_for(account)
+
+
+@router.post("/sheet")
+def inbox_sheet_set(payload: InboxSheetIn, account: str = Depends(logged_in_account)):
+    """Sign in with Google: makes it. A service account key: the link of the one made by hand."""
+    _here()
+    try:
+        if payload.link.strip():
+            inbox_sheet.link_sheet(account, payload.link)
+        else:
+            inbox_sheet.make_sheet(account)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    return inbox_sheet.settings_for(account)
+
+
+@router.delete("/sheet")
+def inbox_sheet_remove(account: str = Depends(logged_in_account)):
+    """Stops reading it; the Sheet itself stays in Google Drive."""
+    _here()
+    inbox_sheet.unlink(account)
+    return inbox_sheet.settings_for(account)
+
+
+@router.post("/sheet/auto")
+def inbox_sheet_auto(payload: AutoIn, account: str = Depends(logged_in_account)):
+    _here()
+    return inbox_sheet.set_auto(account, payload.on)
+
+
+@router.post("/sheet/check")
+def inbox_sheet_check(account: str = Depends(logged_in_account)):
+    """Reads it now instead of within the minute."""
+    try:
+        result = inbox_sheet.poll(account)
+    except Exception:
+        raise HTTPException(502, "Couldn't read the inbox Sheet. Check the connection and that it's still shared.") from None
+    return {**result, **inbox_sheet.settings_for(account), "inbox": _view(account)}
