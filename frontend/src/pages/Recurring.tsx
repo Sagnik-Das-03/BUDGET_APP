@@ -5,6 +5,7 @@ import { fmtMoney, fmtMoneyExact } from '../lib/format';
 import type { OccasionalPayment, RecurringPayment } from '../lib/types';
 import { useCapabilities } from '../lib/useCapabilities';
 import { useAddExpected } from '../lib/useAddExpected';
+import { YearlyFunds } from '@/components/YearlyFunds';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
@@ -50,7 +51,7 @@ function OccasionalStatus({ o }: { o: OccasionalPayment }) {
 
 /** What repeats every month, or every three or twelve, found from the transactions (dashboard/recurring.py). */
 export function Recurring() {
-  const { readOnly } = useCapabilities();
+  const { readOnly, has } = useCapabilities();
   const queryClient = useQueryClient();
   const list = useQuery({ queryKey: ['recurring'], queryFn: api.recurring });
   const ignore = useMutation({
@@ -167,6 +168,7 @@ export function Recurring() {
               </ul>
             </Card>
           )}
+          {has('yearly') && <YearlyFunds readOnly={readOnly} />}
         </div>
       )}
     </div>

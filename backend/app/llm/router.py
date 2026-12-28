@@ -7,7 +7,7 @@ from typing import Any, Optional
 from app.core import timings
 from app.core.config import settings
 from app.llm import models_store
-from app.llm.config import EAGER_TASKS, RECOMMENDED, model_path
+from app.llm.config import EAGER_TASKS, TASKS, model_path
 
 logger = logging.getLogger("budget_tracker.llm")
 
@@ -46,7 +46,7 @@ class LLMRouter:
     @property
     def available(self) -> bool:
         """Any AI feature is on."""
-        return any(self.ready(task) for task in RECOMMENDED)
+        return any(self.ready(task) for task in TASKS)
 
     def reason(self, task: Optional[str] = None) -> Optional[str]:
         if litert_lm is None:

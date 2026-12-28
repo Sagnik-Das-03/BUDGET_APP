@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from app.core.pydantic_compat import model_to_dict
+from app.core.pydantic_compat import list_field, model_to_dict
 from app.core.db import get_session
 from app.core.descriptions import short as short_description
 from app.imports import drafts, memory
@@ -303,7 +303,7 @@ class DraftRowChange(BaseModel):
 
 class DraftChange(BaseModel):
     account: Optional[str] = Field(default=None, max_length=120)
-    rows: list[DraftRowChange] = Field(default_factory=list, max_length=5000)
+    rows: list[DraftRowChange] = list_field(default_factory=list, max_len=5000)
 
 
 @router.patch("/draft")
@@ -334,8 +334,8 @@ class DraftAdd(BaseModel):
 
 
 class DraftCommit(BaseModel):
-    add: list[DraftAdd] = Field(default_factory=list, max_length=5000)
-    drop: list[str] = Field(default_factory=list, max_length=5000)
+    add: list[DraftAdd] = list_field(default_factory=list, max_len=5000)
+    drop: list[str] = list_field(default_factory=list, max_len=5000)
 
 
 @router.post("/draft/commit", response_model=ImportCommitOut)
