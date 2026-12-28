@@ -48,6 +48,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / "backend"
 REAL_HOME = BACKEND  # where the app you use keeps data/ and .env
+# The installed app's own (scripts/copy_data_out.py puts the data there): never used either.
+INSTALLED_HOME = Path(os.environ["LOCALAPPDATA"]) / "BudgetTracker" if os.environ.get("LOCALAPPDATA") else None
 REAL_PORT = 8000
 PORT = 8765
 ACCOUNT = "demo"
@@ -236,8 +238,9 @@ def comment(changed: list[str], new: list[str], same: list[str], before_ok: bool
 def check_home(home: Path) -> None:
     home = home.resolve()
     temp = Path(tempfile.gettempdir()).resolve()
-    if home == REAL_HOME.resolve() or REAL_HOME.resolve() in home.parents or home in REAL_HOME.resolve().parents:
-        raise Refused(f"{home} is the real app's folder.")
+    for real in (REAL_HOME, INSTALLED_HOME):
+        if real and (home == real.resolve() or real.resolve() in home.parents or home in real.resolve().parents):
+            raise Refused(f"{home} is the real app's folder.")
     if temp not in home.parents:
         raise Refused(f"{home} isn't inside the temp folder {temp}.")
     if home.exists() and any(home.iterdir()):
