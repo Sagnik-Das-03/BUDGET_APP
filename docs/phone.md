@@ -289,3 +289,26 @@ branch inside the application code itself:
   itself (unless *Share on Wi-Fi* is off). A biometric (or device PIN/pattern) lock guards the app itself on
   launch/resume; the LAN address card has a Copy button for pasting into
   another device's browser.
+
+## Testing on a phone over USB
+
+A test build (`gradlew assembleDebug`) is its own app,
+`com.sd.budgetdashboard.test`, shown as **Budget Tracker (test)** with a
+TEST band on its icon (Android 8 and later). It
+installs next to the signed app, never over it, and has its own data, so
+testing never touches the app you use. Google sign-in doesn't work in it
+(Google only knows the signed app's name); a test that needs it uses the
+signed app.
+
+A test build can skip the app's fingerprint lock, so a test can tap through
+the app with `adb`:
+
+```
+adb shell run-as com.sd.budgetdashboard.test touch files/test_skip_lock   # lock off
+adb shell run-as com.sd.budgetdashboard.test rm files/test_skip_lock      # lock on again
+```
+
+A release build never reads that file, and `run-as` only works on a test
+build, so this can't turn the lock off on a phone with a released app.
+`backend/tests/test_phone_lock_guard.py` fails if the file is ever read
+without the test-build check.
