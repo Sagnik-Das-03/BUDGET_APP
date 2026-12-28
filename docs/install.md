@@ -38,12 +38,12 @@ The app opens in your browser. Next time, open **Budget Tracker** from the Start
   and its data in the folder above, after asking. A backup on another drive and
   your Google Sheets are not touched. Updating never removes anything.
 - **The local AI** (Ask, Quick add, AI categories) needs its models, which are
-  too big for the setup file. Log in as admin, and on the Admin page under
-  **AI models** download them (0.4 to 2.3 GB each, from Hugging Face), or
-  upload a copy you already have, such as one from a copy of the app run from
-  the code (`backend\models`). Then, on the same card, choose which model each
-  feature uses (each shows the recommended one). A feature with no model
-  chosen stays off, greyed out with a note.
+  too big for the setup file, and the app comes with none. Log in as admin,
+  and on the Admin page under **AI models** add any LiteRT-LM model (a
+  `.litertlm` file): upload one you have, or paste its Hugging Face download
+  link. Each is named after its file, with its SHA-256 shown so you can check
+  it. Then, on the same card, choose which model each feature uses. A feature
+  with no model chosen stays off, greyed out with a note.
 
 ## If it doesn't start
 

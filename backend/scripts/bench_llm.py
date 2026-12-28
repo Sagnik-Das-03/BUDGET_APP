@@ -1,8 +1,8 @@
-"""Ranks the local LLM models configured in app/llm/config.py against a
+"""Ranks the local LLM models added on the Admin page (the .litertlm files in
+the models folder, app/llm/models_store.py) against a
 small hand-labeled test set, per task - every AI task the app has (see TASKS
 below: categorize, autocomplete, quick_add, query_parse,
-summarize) - so swapping which model handles a task (see MODEL_FILES/
-RECOMMENDED) can be backed by a real accuracy/latency comparison instead of a
+summarize) - so swapping which model handles a task can be backed by a real accuracy/latency comparison instead of a
 handful of manual spot-checks.
 
 Not part of the pytest suite: it needs the real multi-gigabyte .litertlm
@@ -14,7 +14,7 @@ Usage (from budget_tracker/backend, with .venv active):
     cd budget_tracker/backend
     .venv/Scripts/activate
     python -m scripts.bench_llm
-    python -m scripts.bench_llm --models qwen3_0_6b,smol_lm2
+    python -m scripts.bench_llm --models <key>,<key>   (keys: the models folder's subfolders)
     python -m scripts.bench_llm --tasks categorize,query_parse
     python -m scripts.bench_llm --backend gpu
 """
@@ -28,7 +28,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.core.config import settings  # noqa: E402
 from app.llm import models_store  # noqa: E402
-from app.llm.config import MODEL_DISPLAY_NAMES, MODEL_FILES  # noqa: E402
 from app.llm.router import litert_lm, llm_router  # noqa: E402
 
 # Which model each task uses in this run, not the Admin page's choices.
@@ -435,7 +434,7 @@ def _print_ranking(title: str, results: list[dict]) -> None:
     print(header)
     print("-" * len(header))
     for i, r in enumerate(ranked, 1):
-        name = MODEL_DISPLAY_NAMES.get(r["model"], r["model"])
+        name = models_store.display_name(r["model"])
         score = f"{r['correct']}/{r['total']} ({r['accuracy'] * 100:.0f}%)"
         print(
             f"{i:<3}{name:<18}{r['backend']:<9}{score:<16}{r['errors']:<8}{r['avg_latency']:.2f}s".ljust(69)
@@ -474,7 +473,7 @@ def _normalize_args(argv: list[str]) -> list[str]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--models", help="Comma-separated model keys to test (default: all in MODEL_FILES)")
+    parser.add_argument("--models", help="Comma-separated model keys to test (default: every model added)")
     parser.add_argument("--tasks", help="Comma-separated tasks to run: categorize,autocomplete (default: both)")
     parser.add_argument(
         "--backend", choices=["cpu", "gpu"],
@@ -484,11 +483,12 @@ def main() -> None:
     )
     args = parser.parse_args(_normalize_args(sys.argv[1:]))
 
-    model_keys = args.models.split(",") if args.models else list(MODEL_FILES)
+    added = models_store.added_keys()
+    model_keys = args.models.split(",") if args.models else added
     task_names = args.tasks.split(",") if args.tasks else list(TASKS)
     for key in model_keys:
-        if key not in MODEL_FILES:
-            parser.error(f"Unknown model {key!r} - choices are {list(MODEL_FILES)}")
+        if key not in added:
+            parser.error(f"No model {key!r} here - added: {added}")
     for name in task_names:
         if name not in TASKS:
             parser.error(f"Unknown task {name!r} - choices are {list(TASKS)}")
@@ -503,7 +503,7 @@ def main() -> None:
     print(f"Benchmarking {model_keys} on {task_names} (backend={settings.llm_backend})...")
     results: dict[str, list[dict]] = {name: [] for name in task_names}
     for model_key in model_keys:
-        print(f"\n--- {MODEL_DISPLAY_NAMES.get(model_key, model_key)} ---")
+        print(f"\n--- {models_store.display_name(model_key)} ---")
         for task_name in task_names:
             print(f"  {task_name}...", end=" ", flush=True)
             r = TASKS[task_name](model_key)

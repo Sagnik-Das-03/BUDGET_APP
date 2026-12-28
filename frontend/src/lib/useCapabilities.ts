@@ -10,7 +10,7 @@ import type { Feature } from './types';
 /** Shown where an AI feature would be while no model is set for it. */
 export const AI_OFF_NOTE = 'This needs an AI model: log in as admin, add one on the Admin page and choose it for this feature.';
 
-/** The AI's tasks (backend/app/llm/config.py, RECOMMENDED): each feature needs its task's model.
+/** The AI's tasks (backend/app/llm/config.py, TASKS): each feature needs its task's model.
  *  query_parse: Ask, AI search, Quick add, AI training. summarize: AI Explain. */
 export type AiTask = 'autocomplete' | 'categorize' | 'query_parse' | 'summarize';
 
