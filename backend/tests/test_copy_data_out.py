@@ -93,3 +93,32 @@ def test_it_refuses_another_data_folder(monkeypatch):
     monkeypatch.setenv("BUDGET_TRACKER_HOME", "somewhere")
     with pytest.raises(cdo.Refused, match="BUDGET_TRACKER_HOME"):
         cdo.main([])
+
+
+def test_install_reruns_itself_with_the_code_folders_python(monkeypatch, tmp_path):
+    # v1.68: started with `py`, the install step had no pydantic.
+    monkeypatch.delenv("BUDGET_TRACKER_HOME", raising=False)
+    monkeypatch.setattr(cdo, "in_venv", lambda: False)
+    real_rerun = cdo.rerun_in_venv
+    ran = []
+    monkeypatch.setattr(cdo, "rerun_in_venv", lambda argv: ran.append(argv) or 0)
+    monkeypatch.setattr(cdo, "copy_out", lambda *a: pytest.fail("copied before switching Python"))
+    assert cdo.main(["--install"]) == 0 and ran == [["--install"]]
+    with pytest.raises(cdo.Refused, match="No "):
+        real_rerun([], python=tmp_path / "missing" / "python.exe")
+
+
+def test_install_again_after_a_copy_does_not_copy_twice(monkeypatch, tmp_path):
+    monkeypatch.delenv("BUDGET_TRACKER_HOME", raising=False)
+    monkeypatch.setattr(cdo, "in_venv", lambda: True)
+    monkeypatch.setattr(cdo, "running", lambda: [])
+    home = tmp_path / "BudgetTracker"
+    (home / "data").mkdir(parents=True)
+    monkeypatch.setattr(cdo, "target_home", lambda: home)
+    monkeypatch.setattr(cdo, "copy_out", lambda *a: pytest.fail("copied over existing data"))
+    installed = []
+    monkeypatch.setattr(cdo, "install", lambda: installed.append(True))
+    assert cdo.main(["--install"]) == 0 and installed == [True]
+    monkeypatch.setattr(cdo, "copy_out", lambda *a: (_ for _ in ()).throw(cdo.Refused("already holds files")))
+    with pytest.raises(cdo.Refused):  # without --install it still refuses
+        cdo.main([])

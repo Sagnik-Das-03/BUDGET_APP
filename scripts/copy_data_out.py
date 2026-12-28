@@ -27,6 +27,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BACKEND = ROOT / "backend"
+VENV_PYTHON = BACKEND / ".venv" / "Scripts" / "python.exe"  # --install needs the app's own packages
 PORTS = (8000, 8100)  # a copy run from the code, the installed one
 OFF_IN_ENV = ("APP_PORT", "APP_HOST")
 CACHE_MARKS = (".xnnpack_cache", "_mldrift_", ".part", ".tmp")
@@ -150,24 +151,42 @@ def install() -> None:
     path = updater.download(release)
     print("Installing (a small progress window), then opening it...")
     if updater.run_setup(path):  # /REOPEN: it starts the app once installed
-        raise Refused("The setup didn't finish. Your copied data is in place; run it again with --install.")
+        raise Refused("The setup didn't finish. Your copied data is in place: run it again with --install (it isn't copied twice).")
     print("Installed and starting: http://127.0.0.1:8100 (Start menu: Budget Tracker).")
+
+
+def in_venv(python: Path = VENV_PYTHON) -> bool:
+    return python.exists() and Path(sys.executable).resolve() == python.resolve()
+
+
+def rerun_in_venv(argv: list[str], python: Path = VENV_PYTHON) -> int:
+    """Started with another Python (py, python): runs again with the code
+    folder's own, which has the packages the install step needs."""
+    import subprocess
+    if not python.exists():
+        raise Refused(f"No {python}: set the code folder up first (README), or run it with that Python.")
+    return subprocess.run([str(python), str(Path(__file__).resolve()), *argv]).returncode
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--install", action="store_true", help="then install the app from the newest GitHub release")
     args = parser.parse_args(argv)
+    if args.install and not in_venv():
+        return rerun_in_venv(list(sys.argv[1:] if argv is None else argv))
     if os.environ.get("BUDGET_TRACKER_HOME"):
         raise Refused("BUDGET_TRACKER_HOME is set: this copies the code folder's own data only. Unset it first.")
     if ports := running():
         raise Refused(f"Close the app first (it answers on port {', '.join(map(str, ports))}).")
     home = target_home()
-    done = copy_out(BACKEND, home)
-    print(f"Copied to {home}:")
-    for name, count in done.items():
-        print(f"  {name}: {count} file(s), each checked")
-    print(f"Nothing in {BACKEND} was changed.")
+    if args.install and home.exists() and any(home.iterdir()):
+        print(f"{home} already holds data (copied before, or the installed app's own): not copied again.")
+    else:
+        done = copy_out(BACKEND, home)
+        print(f"Copied to {home}:")
+        for name, count in done.items():
+            print(f"  {name}: {count} file(s), each checked")
+        print(f"Nothing in {BACKEND} was changed.")
     if args.install:
         install()
     return 0
