@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { QrCode, Search, Smartphone } from 'lucide-react';
 import { api } from '../lib/api';
+import { CodeField } from '@/components/TwoStep';
+import { codeNeeded } from '@/lib/twoStep';
 import type { LinkedPhone, NearbyPhone, PhoneInbox } from '../lib/types';
 import { useConfirmDialog } from '../lib/useConfirmDialog';
 import { PhoneRadar } from './PhoneRadar';
@@ -197,10 +199,17 @@ function LinkPhone({ data, another }: { data: PhoneInbox; another: boolean }) {
     setLooking(false);
   }
 
+  // Two-step login on: linking asks for a code first (a linked phone sees every profile).
+  const [codeFor, setCodeFor] = useState<string | null>(null);
+  const [linkCode, setLinkCode] = useState('');
   const start = useMutation({
     mutationFn: api.phoneLinkStart,
-    onSuccess: (d) => queryClient.setQueryData(['phoneInbox'], d),
-    onError: (e: Error) => { setMessage(e.message); setPhones([]); },
+    onSuccess: (d) => { setCodeFor(null); setLinkCode(''); queryClient.setQueryData(['phoneInbox'], d); },
+    onError: (e: Error, sent) => {
+      if (codeNeeded(e)) { setCodeFor(sent.address); setMessage(''); return; }
+      setMessage(e.message);
+      if (!sent.code) setPhones([]);
+    },
   });
 
   return (
@@ -226,7 +235,7 @@ function LinkPhone({ data, another }: { data: PhoneInbox; another: boolean }) {
           <div className="flex flex-wrap gap-3">
             {phones.map((p) => (
               <button
-                key={p.address} type="button" disabled={start.isPending} onClick={() => start.mutate(p.address)}
+                key={p.address} type="button" disabled={start.isPending} onClick={() => start.mutate({ address: p.address })}
                 className="flex w-36 flex-col items-center gap-2 rounded-lg border p-4 text-center transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
                 <span className="flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground"><Smartphone className="size-6" /></span>
@@ -234,6 +243,13 @@ function LinkPhone({ data, another }: { data: PhoneInbox; another: boolean }) {
                 <span className="text-xs text-muted-foreground">{p.address}</span>
               </button>
             ))}
+          </div>
+        )}
+        {codeFor && (
+          <div className="flex flex-wrap items-end gap-2">
+            <CodeField id="link-two-step-code" value={linkCode} onChange={setLinkCode}
+              onEnter={() => start.mutate({ address: codeFor, code: linkCode })} />
+            <Button disabled={!linkCode.trim() || start.isPending} onClick={() => start.mutate({ address: codeFor, code: linkCode })}>Link</Button>
           </div>
         )}
         {message && <p className="text-sm text-destructive">{message}</p>}
@@ -258,16 +274,20 @@ function QrLink({ onEnd }: { onEnd: (message: string) => void }) {
   const [shown, setShown] = useState<{ code: string; svg: string; until: number } | null>(null);
   const [left, setLeft] = useState(0);
   const [error, setError] = useState('');
+  const [needCode, setNeedCode] = useState(false); // two-step login on
+  const [twoStepCode, setTwoStepCode] = useState('');
 
   async function show() {
     setError('');
     try {
-      const made = await api.phoneLinkQr();
+      const made = await api.phoneLinkQr(needCode ? twoStepCode : undefined);
+      setNeedCode(false);
       const QR = await import('qrcode');
       const svg = await QR.toString(made.text, { type: 'svg', margin: 2, errorCorrectionLevel: 'M' });
       setShown({ code: made.code, svg, until: Date.now() + made.seconds * 1000 });
     } catch (e) {
-      setError((e as Error).message);
+      if (codeNeeded(e)) setNeedCode(true);
+      else setError((e as Error).message);
     }
   }
   useEffect(() => { show(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -302,8 +322,16 @@ function QrLink({ onEnd }: { onEnd: (message: string) => void }) {
         <div className="mx-auto flex size-60 items-center justify-center rounded-lg bg-white p-2">
           {shown && !expired
             ? <div className="size-full [&>svg]:size-full" role="img" aria-label="QR code to link the phone" dangerouslySetInnerHTML={{ __html: shown.svg }} />
-            : <span className="text-center text-sm text-neutral-600">{expired ? 'This code has expired.' : 'Making a code…'}</span>}
+            : <span className="text-center text-sm text-neutral-600">
+              {expired ? 'This code has expired.' : needCode ? 'Your two-step code first.' : 'Making a code…'}
+            </span>}
         </div>
+        {needCode && (
+          <div className="flex items-end gap-2">
+            <CodeField id="qr-two-step-code" value={twoStepCode} onChange={setTwoStepCode} onEnter={show} />
+            <Button disabled={!twoStepCode.trim()} onClick={show}>Show</Button>
+          </div>
+        )}
         {shown && !expired && (
           <>
             <div className="text-center font-mono text-3xl font-semibold tracking-widest">{shown.code.slice(0, 3)} {shown.code.slice(3)}</div>

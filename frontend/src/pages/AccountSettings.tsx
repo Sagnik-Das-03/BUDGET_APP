@@ -8,6 +8,7 @@ import { useIsDark } from '@/lib/useIsDark';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { TwoStepCard } from '@/components/TwoStep';
 import { Label } from '@/components/ui/label';
 import { KeyRow } from '@/components/KeyRow';
 import { ProfilesHealth } from '@/components/ProfilesHealth';
@@ -99,6 +100,7 @@ export function AccountSettings() {
           {setPassword.isError && <span className="text-sm text-destructive">{(setPassword.error as Error).message}</span>}
         </CardContent>
       </Card>
+      {account && <TwoStepCard who={{ account }} hasPassword={!!accountMe.data?.has_password} />}
 
       {has('devices') && <SignedInDevices />}
 

@@ -12,6 +12,7 @@ import { useCapabilities } from '../lib/useCapabilities';
 import { useConfirmDialog } from '../lib/useConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { TwoStepCard } from '@/components/TwoStep';
 import { Label } from '@/components/ui/label';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -463,8 +464,8 @@ export function Admin() {
       {tab === 'backups' && <BackupCard />}
       {tab === 'ai' && <AiModelsCard />}
       {tab === 'speed' && <SpeedCard />}
-      {tab === 'security' && <div className="max-w-md">
-          <Card className="p-4">
+      {tab === 'security' && <div className="max-w-2xl space-y-4">
+          <Card className="max-w-md p-4">
             <h2 className="mb-1 text-sm font-semibold">Admin password</h2>
             <p className="mb-3 text-xs text-muted-foreground">
               {admin?.has_password
@@ -498,6 +499,7 @@ export function Admin() {
               {changeAdminPw.isError && <p className="text-xs text-destructive">{(changeAdminPw.error as Error).message}</p>}
             </div>
           </Card>
+          <TwoStepCard who="admin" hasPassword={!!admin?.has_password} />
       </div>}
         </div>
       </div>

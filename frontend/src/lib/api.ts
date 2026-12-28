@@ -71,6 +71,12 @@ export interface DateBounds {
   date_to?: string;
 }
 
+/** An account by name, or admin. */
+export type TwoStepWho = { account: string } | 'admin';
+export interface TwoStepStatus { on: boolean; recovery_left: number }
+const twoStepPath = (who: TwoStepWho) =>
+  who === 'admin' ? '/api/two_step/admin' : `/api/two_step/account/${encodeURIComponent(who.account)}`;
+
 export const api = {
   // ---------- dashboard ----------
   // A caller passing dateBounds also passes range: 'custom' to activate them -
@@ -301,9 +307,9 @@ export const api = {
   // ---------- users ----------
   listUsers: () => request<AppUser[]>('/api/users'),
   getUserStats: () => request<UserStats>('/api/users/stats'),
-  activateUser: async (username: string, password?: string) => {
+  activateUser: async (username: string, password?: string, code?: string) => {
     const user = await request<AppUser>(`/api/users/${encodeURIComponent(username)}/activate`, {
-      method: 'POST', body: JSON.stringify({ password: password || null }),
+      method: 'POST', body: JSON.stringify({ password: password || null, code: code || '' }),
     });
     if (user.tab_token) setTabToken(user.tab_token); // this tab stays here, whatever others open
     return user;
@@ -323,8 +329,10 @@ export const api = {
   // switching into any of them needs this login instead of that tenant's own
   // password. Session lives in an httpOnly cookie the browser sends automatically;
   // on this computer each tab also keeps its own (lib/tabProfile.ts).
-  accountLogin: async (username: string, password: string) => {
-    const account = await request<AccountInfo>('/api/account/login', { method: 'POST', body: JSON.stringify({ username, password }) });
+  accountLogin: async (username: string, password: string, code?: string) => {
+    const account = await request<AccountInfo>('/api/account/login', {
+      method: 'POST', body: JSON.stringify({ username, password, code: code || '' }),
+    });
     setTabAccount(account.tab_token); // this tab stays in it, whatever others log into
     return account;
   },
@@ -335,6 +343,24 @@ export const api = {
     return out;
   },
   accountMe: () => request<AccountInfo>('/api/account/me'),
+
+  // ---------- two-step login (backend app/api/two_step.py) ----------
+  twoStepStatus: (who: TwoStepWho) => request<TwoStepStatus>(twoStepPath(who)),
+  twoStepStart: (who: TwoStepWho, password: string) =>
+    request<{ secret: string; uri: string }>(`${twoStepPath(who)}/start`, { method: 'POST', body: JSON.stringify({ password }) }),
+  twoStepConfirm: (who: TwoStepWho, code: string) =>
+    request<TwoStepStatus & { recovery_codes: string[] }>(`${twoStepPath(who)}/confirm`, { method: 'POST', body: JSON.stringify({ code }) }),
+  twoStepOff: (who: TwoStepWho, password: string, code: string) =>
+    request<TwoStepStatus>(`${twoStepPath(who)}/off`, { method: 'POST', body: JSON.stringify({ password, code }) }),
+  twoStepRecovery: (who: TwoStepWho, password: string, code: string) =>
+    request<TwoStepStatus & { recovery_codes: string[] }>(`${twoStepPath(who)}/recovery`, {
+      method: 'POST', body: JSON.stringify({ password, code }),
+    }),
+  /** Forgot the password: this computer only. */
+  twoStepReset: (who: TwoStepWho, code: string, newPassword: string) =>
+    request<{ updated: boolean }>(`${twoStepPath(who)}/reset`, {
+      method: 'POST', body: JSON.stringify({ code, new_password: newPassword }),
+    }),
   signedInDevices: () => request<SignedInDevice[]>('/api/devices'),
   signOutDevice: (id: string) => request<{ signed_out: number }>(`/api/devices/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   signOutOtherDevices: () => request<{ signed_out: number }>('/api/devices/sign_out_others', { method: 'POST' }),
@@ -516,7 +542,7 @@ export const api = {
   syncStatus: () => request<SyncStatus>('/api/sync/status'),
   syncConfig: () => request<SyncConfig>('/api/sync/config'),
   /** What this server offers; open before anyone has logged in. */
-  capabilities: () => request<Pick<SyncConfig, 'read_only' | 'features'> & { can_close?: boolean; installed?: boolean; demo_edit?: Feature[] }>('/api/capabilities'),
+  capabilities: () => request<Pick<SyncConfig, 'read_only' | 'features'> & { can_close?: boolean; here?: boolean; installed?: boolean; demo_edit?: Feature[] }>('/api/capabilities'),
   /** Only the installed Windows app answers with a version. */
   updateStatus: () => request<UpdateStatus>('/api/update'),
   checkForUpdate: () => request<UpdateStatus>('/api/update/check', { method: 'POST' }),
@@ -600,12 +626,14 @@ export const api = {
       '/api/phone_inbox/decide', { method: 'POST', body: JSON.stringify({ decisions }) }),
   phoneLook: (address: string) =>
     request<NearbyPhone[]>('/api/phone_inbox/link/look', { method: 'POST', body: JSON.stringify({ address }) }),
-  phoneLinkStart: (address: string) =>
-    request<PhoneInbox>('/api/phone_inbox/link/start', { method: 'POST', body: JSON.stringify({ address }) }),
+  phoneLinkStart: ({ address, code }: { address: string; code?: string }) =>
+    request<PhoneInbox>('/api/phone_inbox/link/start', { method: 'POST', body: JSON.stringify({ address, code: code || '' }) }),
   phoneLinkConfirm: () => request<PhoneInbox>('/api/phone_inbox/link/confirm', { method: 'POST' }),
   phoneLinkCancel: () => request<PhoneInbox>('/api/phone_inbox/link/cancel', { method: 'POST' }),
   /** A code for the phone to scan: `text` goes in the QR code, `code` is the number the phone will show. */
-  phoneLinkQr: () => request<{ text: string; code: string; seconds: number }>('/api/phone_inbox/link/qr', { method: 'POST' }),
+  phoneLinkQr: (twoStepCode?: string) => request<{ text: string; code: string; seconds: number }>('/api/phone_inbox/link/qr', {
+    method: 'POST', body: JSON.stringify({ code: twoStepCode || '' }),
+  }),
   phoneLinkQrConfirm: (code: string) =>
     request<PhoneInbox>('/api/phone_inbox/link/qr/confirm', { method: 'POST', body: JSON.stringify({ code }) }),
   phoneUnlink: (phone: string) => request<PhoneInbox>('/api/phone_inbox/unlink', { method: 'POST', body: JSON.stringify({ phone }) }),

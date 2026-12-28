@@ -6,7 +6,8 @@ from pydantic import BaseModel, Field
 
 from app.api.account_view import logged_in_account
 from app.phone_link import desktop, inbox_sheet, wire
-from app.security import one_login
+from app.security import one_login, two_step
+from app.api.two_step import require_code
 from app.phone_link.wire import Refused
 
 router = APIRouter(prefix="/api/phone_inbox", tags=["phone inbox"])
@@ -14,6 +15,11 @@ router = APIRouter(prefix="/api/phone_inbox", tags=["phone inbox"])
 
 class AddressIn(BaseModel):
     address: str = Field(default="", max_length=15)
+    code: str = Field(default="", max_length=32)  # two-step login, when the account has it on
+
+
+class TwoStepIn(BaseModel):
+    code: str = Field(default="", max_length=32)
 
 
 class Decision(BaseModel):
@@ -102,6 +108,7 @@ def look(payload: AddressIn, account: str = Depends(logged_in_account)):
 
 @router.post("/link/start")
 def link_start(payload: AddressIn, account: str = Depends(logged_in_account)):
+    require_code(two_step.account(account), payload.code)  # a phone gets to see every profile
     _try(desktop.start_linking, payload.address, account)
     return _view(account)
 
@@ -114,8 +121,9 @@ def link_confirm(account: str = Depends(logged_in_account)):
 
 
 @router.post("/link/qr")
-def link_qr(account: str = Depends(logged_in_account)):
+def link_qr(payload: TwoStepIn = TwoStepIn(), account: str = Depends(logged_in_account)):
     """`text` goes in the QR code; `code` is the number the phone will show."""
+    require_code(two_step.account(account), payload.code)
     return _try(desktop.start_qr, account)
 
 
