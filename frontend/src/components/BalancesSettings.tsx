@@ -59,7 +59,7 @@ export function BalancesSettings() {
               <TableHead className="text-right">Now</TableHead>
               <TableHead className="text-right">The bank says</TableHead>
               <TableHead>On</TableHead>
-              <TableHead className="pr-6"></TableHead>
+              <TableHead className="pr-6"><span className="sr-only">Actions</span></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

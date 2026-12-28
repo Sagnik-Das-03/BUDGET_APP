@@ -63,7 +63,7 @@ function Figure({ label, now, before, share = false, upIsBad = false }: {
       <div className="text-xs">
         {same ? <span className="text-muted-foreground">No change</span> : (
           <>
-            <span className={cn('font-medium', diff > 0 !== upIsBad ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive')}>
+            <span className={cn('font-medium', diff > 0 !== upIsBad ? 'text-emerald-700 dark:text-emerald-400' : 'text-destructive')}>
               {share ? `${diff > 0 ? 'up' : 'down'} ${points} points` : fmtMoneySigned(diff)}
             </span>{' '}
             <span className="text-muted-foreground">from {share ? fmtPct(before) : fmtMoney(before)}</span>
@@ -204,7 +204,7 @@ function Difference({ now, before }: { now: Span; before: Span }) {
                 <span className="col-start-2 row-start-2 text-xs text-muted-foreground tabular-nums md:col-start-auto md:row-start-auto md:text-right md:text-sm">
                   {fmtMoney(r.before)} → {fmtMoney(r.now)}
                 </span>
-                <span className={cn('text-right font-medium tabular-nums', Math.abs(r.by) < 0.5 ? 'text-muted-foreground' : r.by > 0 ? 'text-destructive' : 'text-emerald-600 dark:text-emerald-400')}>
+                <span className={cn('text-right font-medium tabular-nums', Math.abs(r.by) < 0.5 ? 'text-muted-foreground' : r.by > 0 ? 'text-destructive' : 'text-emerald-700 dark:text-emerald-400')}>
                   {Math.abs(r.by) < 0.5 ? 'Same' : fmtMoneySigned(r.by)}
                 </span>
               </button>

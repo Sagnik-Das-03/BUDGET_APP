@@ -95,7 +95,7 @@ export function AiModelsCard() {
               <li key={m.key} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-3 text-sm">
                 <div className="min-w-0 flex-1 basis-60">
                   <div className="flex items-center gap-1.5 font-medium">
-                    {m.here && <CheckCircle2 className="size-3.5 text-emerald-600 dark:text-emerald-400" aria-label="Installed" />}
+                    {m.here && <CheckCircle2 className="size-3.5 text-emerald-700 dark:text-emerald-400" aria-label="Installed" />}
                     {m.name} {m.size > 0 && <span className="font-normal text-muted-foreground">{gb(m.size)}</span>}
                   </div>
                   {m.here && (
@@ -129,7 +129,7 @@ export function AiModelsCard() {
         )}
 
         <div>
-          <h3 className="text-sm font-semibold">Which model does what</h3>
+          <h2 className="text-sm font-semibold">Which model does what</h2>
           <p className="mb-2 text-xs text-muted-foreground">
             {here.length === 0 ? 'Add a model above, then choose it here.' : 'Only the models added above are listed. A feature with no model stays off.'}
           </p>

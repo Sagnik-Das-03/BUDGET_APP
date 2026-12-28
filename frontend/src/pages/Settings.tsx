@@ -398,7 +398,7 @@ export function Settings() {
               <TableRow>
                 <TableHead className="pl-6">Category</TableHead>
                 {suggestedFor.size > 0 && <TableHead className="text-right">From your history</TableHead>}
-                <TableHead className="text-right">Monthly Goal</TableHead><TableHead className="pr-6"></TableHead>
+                <TableHead className="text-right">Monthly Goal</TableHead><TableHead className="pr-6"><span className="sr-only">Actions</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -476,7 +476,7 @@ export function Settings() {
                 {!c.is_income && !c.is_transfer && (
                   <button
                     type="button" data-state-label
-                    className={c.is_essential ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'}
+                    className={c.is_essential ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground'}
                     title="Click to toggle essential / discretionary"
                     onClick={() => setCategoryEssential.mutate({ id: c.id, isEssential: !c.is_essential })}
                   >
