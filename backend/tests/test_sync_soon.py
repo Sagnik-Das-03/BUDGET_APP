@@ -72,7 +72,7 @@ def test_only_changes_that_reach_the_sheet_count():
 def test_sync_now_while_another_sync_runs_is_queued_not_dropped(configured):
     assert scheduler._sync_lock.acquire(blocking=False)
     try:
-        assert scheduler.run_once() == {"queued": True}
+        assert scheduler.run_once(asked=True) == {"queued": True}  # Sync now
         assert scheduler._open_profile_waiting.is_set()  # the running one makes way, then this one runs
     finally:
         scheduler._sync_lock.release()
@@ -93,25 +93,28 @@ def test_closing_sends_the_open_profile_then_every_other_with_changes(monkeypatc
     order = []
     monkeypatch.setattr(scheduler, "run_once", lambda wait=0: order.append(("open", wait, scheduler._closing.is_set())) or {})
     monkeypatch.setattr(scheduler, "sync_profile", lambda name: order.append(name) or ("" if name == "B" else None))
-    monkeypatch.setattr(profile_sync, "with_changes_waiting", lambda: ["A", "B"])
+    monkeypatch.setattr(profile_sync, "with_a_sheet", lambda: ["A", "B"])
+    monkeypatch.setattr(profile_sync, "_conflicts", lambda name: 2 if name == "B" else 0)
     monkeypatch.setattr(profile_sync, "_set_due", lambda *a: None)
     monkeypatch.setattr(scheduler, "get_status", lambda: {"state": "idle"})
     monkeypatch.setattr(profile_sync.registry, "stored_active", lambda: "Open")
     done = profile_sync.sync_before_closing(wait=7)
     assert order == [("open", 7, True), "A", "B"]
     assert done["others"] == {"A": "sent", "B": "sent"}
-    assert done["profiles"] == [{"name": "Open", "error": ""}, {"name": "A", "error": ""}, {"name": "B", "error": ""}]
+    assert done["profiles"] == [{"name": "Open", "error": "", "conflicts": 0}, {"name": "A", "error": "", "conflicts": 0},
+                               {"name": "B", "error": "", "conflicts": 2}]  # kept for the Conflicts page
 
 
 def test_closing_says_which_profile_failed_and_leaves_out_one_without_a_sheet(monkeypatch, configured):
     monkeypatch.setattr(scheduler, "run_once", lambda wait=0: {"error": "no Sheet"})
     monkeypatch.setattr(scheduler, "get_status", lambda: {"state": "not_configured"})
     monkeypatch.setattr(scheduler, "sync_profile", lambda name: "Google said no")
-    monkeypatch.setattr(profile_sync, "with_changes_waiting", lambda: ["A"])
+    monkeypatch.setattr(profile_sync, "with_a_sheet", lambda: ["A"])
+    monkeypatch.setattr(profile_sync, "_conflicts", lambda name: 0)
     due = []
     monkeypatch.setattr(profile_sync, "_set_due", lambda name, d: due.append((name, d)))
     done = profile_sync.sync_before_closing()
-    assert done["profiles"] == [{"name": "A", "error": "Google said no"}]
+    assert done["profiles"] == [{"name": "A", "error": "Google said no", "conflicts": 0}]
     assert due == [("A", True)]  # tried again later
 
 
@@ -152,3 +155,43 @@ def test_sync_and_close_stays_open_when_a_profile_failed_until_told_to_close_any
     main.on_shutdown()
     assert len(sent_again) == 2
     scheduler.not_closing()
+
+
+def test_the_routine_round_with_nothing_to_send_never_interrupts_another_profile(monkeypatch, configured):
+    """A big Sheet's report tabs in another profile started over at every
+    45-second round and never finished: it showed "queued" for good."""
+    monkeypatch.setattr(scheduler, "_open_profile_waiting", scheduler.threading.Event())
+    monkeypatch.setattr(scheduler, "_asked", scheduler.threading.Event())
+    monkeypatch.setattr(scheduler, "sheet_owner", lambda *a: None)
+    monkeypatch.setattr(scheduler, "_has_changes_to_send", lambda: False)
+    assert scheduler._sync_lock.acquire(blocking=False)  # another profile's sync is running
+    try:
+        assert scheduler.run_once() == {"queued": True}
+        assert not scheduler._open_profile_waiting.is_set()  # it goes on
+        monkeypatch.setattr(scheduler, "_has_changes_to_send", lambda: True)
+        scheduler.run_once()
+        assert scheduler._open_profile_waiting.is_set()  # a change here: it makes way
+        scheduler._open_profile_waiting.clear()
+        monkeypatch.setattr(scheduler, "_has_changes_to_send", lambda: False)
+        scheduler.run_once(asked=True)  # Sync now
+        assert scheduler._open_profile_waiting.is_set()
+        scheduler._open_profile_waiting.clear()
+        scheduler.run_soon()  # Sync all, or a change just made
+        scheduler.run_once()
+        assert scheduler._open_profile_waiting.is_set()
+    finally:
+        scheduler._sync_lock.release()
+
+
+def test_a_profile_with_only_report_tabs_left_says_so_instead_of_queued(monkeypatch):
+    monkeypatch.setattr(profile_sync, "_file", profile_sync.JsonFile(profile_sync.paths.STATE / "x.json", {"due": []}))
+    states = {}
+    monkeypatch.setattr(profile_sync, "_state", states)
+    monkeypatch.setattr(profile_sync, "_set_due", lambda *a: None)
+    monkeypatch.setattr(profile_sync, "_wanted", type("E", (), {"clear": lambda s: None, "wait": lambda s, t: None})())
+    reads = iter([{"due": ["A"]}, {"due": []}])
+    monkeypatch.setattr(profile_sync._file, "read", lambda: next(reads))
+    monkeypatch.setattr(scheduler, "is_off", lambda name=None: False)
+    monkeypatch.setattr(scheduler, "sync_profile", lambda name: "")  # made way, report tabs left
+    profile_sync._work()
+    assert states["A"]["state"] == "reports_left" and states["A"]["synced_at"]

@@ -17,6 +17,7 @@ from app.repositories.app_settings import (
 )
 from app.repositories.categories import CategoryRepository
 from app.repositories.accounts import AccountRepository
+from app.repositories.transactions import TransactionRepository
 from app.sheets.adapter import GoogleSheetsService, limit_wait_seconds
 from app.sync import periods as periods_mod
 from app.sync.engine import REPORTS_PAUSED, STEPS, compact_and_sort, run_sync_cycle
@@ -58,6 +59,11 @@ _open_profile_waiting = threading.Event()
 # The app is closing: every sync sends its transactions and leaves the report
 # tabs for the next start.
 _closing = threading.Event()
+# Someone asked for the open profile's sync (Sync now, a change just made,
+# Sync all): it may interrupt another profile's report tabs. Its routine
+# round with nothing to send never does, or a big Sheet's report tabs in
+# another profile would start over every interval and never finish.
+_asked = threading.Event()
 _NEVER_SYNCED = {
     "state": "not_configured",  # not_configured | idle | syncing | error | rate_limited
     "started_at": None,             # of the cycle running now, or the last one
@@ -225,7 +231,15 @@ def set_off(off: bool) -> None:
         run_soon()
 
 
-def run_once(wait: float = 0) -> dict:
+def _has_changes_to_send() -> bool:
+    try:
+        with session_scope() as session:
+            return TransactionRepository(session).count_waiting()[0] > 0
+    except Exception:
+        return True  # can't tell: as before
+
+
+def run_once(wait: float = 0, asked: bool = False) -> dict:
     """Runs a single sync cycle synchronously and returns its summary. Safe to call
     from the scheduler, the CLI, or the 'Sync Now' API endpoint - only one runs at a
     time (guarded by _sync_lock) so concurrent triggers can't race each other.
@@ -242,11 +256,15 @@ def run_once(wait: float = 0) -> dict:
         _set_status(state="not_configured")
         return {"error": f"Not synced: this Sheet belongs to the profile {owner}. Set this profile's own Sheet in Settings."}
 
-    _open_profile_waiting.set()  # another profile's sync makes way
+    urgent = bool(wait) or asked or _asked.is_set() or _has_changes_to_send()
+    if urgent:
+        _open_profile_waiting.set()  # another profile's sync makes way
     got = _sync_lock.acquire(timeout=wait) if wait else _sync_lock.acquire(blocking=False)
     if not got:
-        return {"queued": True}  # runs as soon as the sync now running is done
+        # Urgent: runs as soon as the sync now running is done. Else at the next round.
+        return {"queued": True}
     _open_profile_waiting.clear()
+    _asked.clear()
     generation = _generation
     paused = False
     try:
@@ -307,6 +325,7 @@ def sync_after_change() -> None:
         return
     job = _scheduler.get_job("sync_cycle")
     soon = datetime.now(timezone.utc) + timedelta(seconds=CHANGE_DELAY_SECONDS)
+    _asked.set()
     if job is not None and (job.next_run_time is None or job.next_run_time > soon):
         _scheduler.modify_job("sync_cycle", next_run_time=soon)
 
@@ -320,6 +339,7 @@ def run_soon() -> None:
         return
     if not _sync_lock.locked():
         _set_status(state="syncing", started_at=_now(), last_error=None, steps=[])
+    _asked.set()
     _scheduler.modify_job("sync_cycle", next_run_time=datetime.now(timezone.utc))
 
 

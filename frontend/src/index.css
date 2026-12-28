@@ -118,6 +118,28 @@
   to { transform: translateX(100%); }
 }
 
+/* Closing (components/ClosingScreen.tsx): the logo breathes with rings going
+   out while it works, a check pops on when it's done. The same as the page
+   shown while the app starts (backend/app/core/launcher.py). Still for
+   anyone who asked for less motion. */
+@keyframes bt-rise { from { opacity: 0; transform: translateY(14px) scale(.98); } }
+@keyframes bt-breathe { 50% { transform: scale(1.06); } }
+@keyframes bt-ring { 0% { opacity: .55; transform: scale(1); } 100% { opacity: 0; transform: scale(1.7); } }
+@keyframes bt-pop { from { transform: scale(0); } to { transform: scale(1); } }
+@keyframes bt-shimmer { from { transform: translateX(-110%); } to { transform: translateX(260%); } }
+@keyframes bt-in { from { opacity: 0; transform: translateY(4px); } }
+.bt-rise { animation: bt-rise .6s cubic-bezier(.2,.8,.2,1) both; }
+.bt-breathe { animation: bt-breathe 2.4s ease-in-out infinite; }
+.bt-ring { animation: bt-ring 2.4s ease-out infinite; }
+.bt-ring-late { animation-delay: 1.2s; }
+.bt-pop { animation: bt-pop .45s cubic-bezier(.3,1.6,.5,1) both; }
+.bt-shimmer { animation: bt-shimmer 1.3s ease-in-out infinite; }
+.bt-in { animation: bt-in .35s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .bt-rise, .bt-breathe, .bt-ring, .bt-pop, .bt-shimmer, .bt-in { animation: none; }
+  .bt-ring { opacity: 0; }
+}
+
 /* The open profile's colour (--profile, Settings > My profiles) washed into
    the sidebar, its switcher card and the switcher's rows. Mixed with
    transparency over the theme's own surfaces, so text contrast is unchanged. */
