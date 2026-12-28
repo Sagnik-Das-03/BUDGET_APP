@@ -141,6 +141,9 @@ From `budget_tracker`, with `backend\.venv` still active (ruff and Playwright ar
 |---|---|
 | `ruff check backend/app backend/tests backend/scripts scripts installer` | Lint: real mistakes only (`ruff.toml`). |
 | `cd frontend && npx tsc -b && npx oxlint && npx vitest run` | Frontend types, lint and tests. |
+| `python scripts/build_site.py site-out` | The website (landing page, demo, code explorer) into `site-out`, as GitHub Pages publishes it. |
+| `python scripts/record_video.py site-out` | The landing page's tour video (`demo.webm`), recorded from the demo in `site-out`. |
+| `python scripts/check_site.py site-out` | Checks the built website in a browser: the demo's pages, adding, editing, deleting and the video. |
 | `py scripts/docker_dev.py up` (`check`, `logs`, `down`, `reset`) | A development copy in one Docker container that picks up saved files: demo account, made-up data, its own data inside Docker. `up` prints the address; the demo and admin passwords are in `.env` (which git ignores), never printed. |
 | `python scripts/screenshots.py <folder> [page ...]` | Screenshots from a throwaway copy with made-up data. `--compare master` takes before and after pictures, as a pull request's check does. |
 | `py -3.13 -I scripts/check_secrets.py master HEAD` | Fails if the change adds a key, a private file or private data. |
