@@ -41,6 +41,9 @@ class MainActivity : FragmentActivity() {
 
         /** Longer than a scan takes: away this long, it asks again anyway. */
         private const val SCAN_GRACE_MS = 60_000L
+
+        /** In the app's files folder, on a test build: no lock (testSkipsLock). */
+        private const val TEST_SKIP_LOCK = "test_skip_lock"
     }
 
     // When the scanner skipped the lock (onPause): 0 when it didn't.
@@ -147,7 +150,18 @@ class MainActivity : FragmentActivity() {
         super.onDestroy()
     }
 
+    /** Test builds only, for automated testing over USB:
+     *  `adb shell run-as com.sd.budgetdashboard touch files/test_skip_lock`
+     *  turns the lock off, `... rm files/test_skip_lock` back on. A release
+     *  build never reads the file, and run-as only works on a test build. */
+    private fun testSkipsLock() = BuildConfig.DEBUG && java.io.File(filesDir, TEST_SKIP_LOCK).exists()
+
     private fun authenticate() {
+        if (testSkipsLock()) {
+            Log.w("MainActivity", "Test build: lock skipped ($TEST_SKIP_LOCK)")
+            unlocked = true
+            return
+        }
         val allowed = BIOMETRIC_WEAK or DEVICE_CREDENTIAL
         if (BiometricManager.from(this).canAuthenticate(allowed) != BiometricManager.BIOMETRIC_SUCCESS) {
             // No fingerprint/face enrolled and no screen lock set up at all -

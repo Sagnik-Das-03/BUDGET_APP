@@ -87,17 +87,34 @@ def build_tools() -> Path:
     return versions[-1]
 
 
+def signed_app_id() -> str:
+    """The signed app's package name (android/app/build.gradle.kts); a test
+    build adds .test to it and is never released."""
+    gradle = (ROOT / "android" / "app" / "build.gradle.kts").read_text(encoding="utf-8")
+    return re.search(r'applicationId = "([^"]+)"', gradle)[1]
+
+
+def apk_problems(signer: str, badging: str, tag: str) -> list[str]:
+    """What apksigner and aapt say about the APK, against what a release must be."""
+    found = []
+    if cert_of(signer) != CERT_SHA256:
+        found.append("The app isn't signed with the app's key: phones would refuse the update.")
+    package = re.search(r"package: name='([^']*)'", badging)
+    if not package or package[1] != signed_app_id():
+        found.append(f"The app is {package[1] if package else 'unknown'}, not {signed_app_id()}: a test build is never released.")
+    if "application-debuggable" in badging:
+        found.append("The app is a test (debuggable) build: it is never released.")
+    if version_name_of(badging) != tag.removeprefix("v"):
+        found.append(f"The app shows version {version_name_of(badging)}, not {tag.removeprefix('v')}.")
+    return found
+
+
 def check_apk(apk: Path, tag: str) -> list[str]:
     tools = build_tools()
     signer = subprocess.run([str(tools / "apksigner.bat"), "verify", "--print-certs", str(apk)],
                             capture_output=True, text=True)
     badging = subprocess.run([str(tools / "aapt.exe"), "dump", "badging", str(apk)], capture_output=True, text=True)
-    found = []
-    if cert_of(signer.stdout) != CERT_SHA256:
-        found.append("The app isn't signed with the app's key: phones would refuse the update.")
-    if version_name_of(badging.stdout) != tag.removeprefix("v"):
-        found.append(f"The app shows version {version_name_of(badging.stdout)}, not {tag.removeprefix('v')}.")
-    return found
+    return apk_problems(signer.stdout, badging.stdout, tag)
 
 
 def dirty() -> bool:

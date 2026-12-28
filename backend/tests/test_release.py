@@ -42,6 +42,17 @@ def test_reads_the_signature_and_version():
     assert release.version_name_of("") is None
 
 
+def test_a_test_build_is_never_released():
+    signer = f"Signer #1 certificate SHA-256 digest: {release.CERT_SHA256}\n"
+    signed = f"package: name='{release.signed_app_id()}' versionCode='545' versionName='1.68'"
+    assert release.apk_problems(signer, signed, "v1.68") == []
+    test_app = f"package: name='{release.signed_app_id()}.test' versionCode='545' versionName='1.68'"
+    assert any("test build" in p for p in release.apk_problems(signer, test_app, "v1.68"))
+    debuggable = signed + "\napplication-debuggable"
+    assert any("debuggable" in p for p in release.apk_problems(signer, debuggable, "v1.68"))
+    assert release.APK.parent.name == "release"  # only the release build's output is ever published
+
+
 def test_gradle_is_called_by_its_whole_path():
     # By its bare name, Windows didn't find it when v1.64 was released.
     assert release.GRADLEW.is_absolute() and release.GRADLEW.is_file()
