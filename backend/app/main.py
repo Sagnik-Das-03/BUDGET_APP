@@ -20,7 +20,7 @@ from app.security import one_login
 from app.security.request_origin import CheckOrigin
 from app.security.auth import is_admin_profile_active, require_admin_profile, require_auth
 from app.core import shutdown, timings, updater
-from app.core.config import HOME_ID, settings
+from app.core.config import HOME_ID, INSTALLED, settings
 from app.core import db
 from app.core.features import DEMO_EDIT, FEATURES, app_routes, check_routes, disabled_feature_for
 from app.core.db import init_db, session_scope
@@ -149,6 +149,8 @@ def capabilities(request: Request):
     here = one_login.trusted(request.client.host if request.client else None)
     out = {"read_only": settings.read_only_mode, "features": FEATURES,
            "can_close": not settings.read_only_mode and here and shutdown.available()}
+    if here:  # how to start it again, after "Sync and close"; nothing for another device
+        out["installed"] = INSTALLED
     if settings.features_platform == "demo":  # what the website's demo can change (frontend/src/demo/install.ts)
         out["demo_edit"] = DEMO_EDIT
     return out
@@ -231,7 +233,8 @@ def on_startup() -> None:
 @app.on_event("shutdown")
 def on_shutdown() -> None:
     if not settings.read_only_mode:
-        profile_sync.sync_before_closing()  # every profile's unsent changes, report tabs at the next start
+        if not shutdown.already_sent():  # "Sync and close" sent them just before
+            profile_sync.sync_before_closing()  # every profile's unsent changes, report tabs at the next start
         scheduler.stop()
         backup.stop()
         inbox_sheet.stop()

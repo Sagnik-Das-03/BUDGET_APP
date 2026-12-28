@@ -95,9 +95,24 @@ def test_closing_sends_the_open_profile_then_every_other_with_changes(monkeypatc
     monkeypatch.setattr(scheduler, "sync_profile", lambda name: order.append(name) or ("" if name == "B" else None))
     monkeypatch.setattr(profile_sync, "with_changes_waiting", lambda: ["A", "B"])
     monkeypatch.setattr(profile_sync, "_set_due", lambda *a: None)
+    monkeypatch.setattr(scheduler, "get_status", lambda: {"state": "idle"})
+    monkeypatch.setattr(profile_sync.registry, "stored_active", lambda: "Open")
     done = profile_sync.sync_before_closing(wait=7)
     assert order == [("open", 7, True), "A", "B"]
     assert done["others"] == {"A": "sent", "B": "sent"}
+    assert done["profiles"] == [{"name": "Open", "error": ""}, {"name": "A", "error": ""}, {"name": "B", "error": ""}]
+
+
+def test_closing_says_which_profile_failed_and_leaves_out_one_without_a_sheet(monkeypatch, configured):
+    monkeypatch.setattr(scheduler, "run_once", lambda wait=0: {"error": "no Sheet"})
+    monkeypatch.setattr(scheduler, "get_status", lambda: {"state": "not_configured"})
+    monkeypatch.setattr(scheduler, "sync_profile", lambda name: "Google said no")
+    monkeypatch.setattr(profile_sync, "with_changes_waiting", lambda: ["A"])
+    due = []
+    monkeypatch.setattr(profile_sync, "_set_due", lambda name, d: due.append((name, d)))
+    done = profile_sync.sync_before_closing()
+    assert done["profiles"] == [{"name": "A", "error": "Google said no"}]
+    assert due == [("A", True)]  # tried again later
 
 
 def test_sync_and_close_only_on_this_computer_and_only_when_it_can_stop(shared, monkeypatch):
@@ -106,9 +121,34 @@ def test_sync_and_close_only_on_this_computer_and_only_when_it_can_stop(shared, 
     assert Device(HERE).call("POST", "/api/sync/close")[0] == 409
     assert Device(HERE).call("GET", "/api/capabilities")[1]["can_close"] is False
     monkeypatch.setattr(shutdown, "_stop", lambda: stopped.append(True))
-    monkeypatch.setattr(shutdown, "stop_soon", lambda delay=0.5: shutdown._stop())
+    monkeypatch.setattr(shutdown, "stop_soon", lambda delay=0.5, sent=False: shutdown._stop())
     phone = Device(PHONE)
     assert phone.login("Ravi", "ravi-pw") == 200
     assert phone.call("POST", "/api/sync/close")[0] == 403 and not stopped
     assert Device(HERE).call("GET", "/api/capabilities")[1]["can_close"] is True
-    assert Device(HERE).call("POST", "/api/sync/close") == (200, {"closing": True}) and stopped == [True]
+    monkeypatch.setattr(profile_sync, "sync_before_closing", lambda: {"profiles": []})
+    assert Device(HERE).call("POST", "/api/sync/close") == (200, {"closing": True, "profiles": []}) and stopped == [True]
+
+
+def test_sync_and_close_stays_open_when_a_profile_failed_until_told_to_close_anyway(shared, monkeypatch):
+    import threading
+    from app import main
+    stopped, sent_again = [], []
+    monkeypatch.setattr(shutdown, "_stop", lambda: stopped.append(True))
+    monkeypatch.setattr(shutdown, "_sent", threading.Event())
+    monkeypatch.setattr(shutdown, "stop_soon", lambda delay=0.5, sent=False: (sent and shutdown._sent.set(), shutdown._stop()))
+    failed = [{"name": "A", "error": "Google said no"}, {"name": "B", "error": ""}]
+    monkeypatch.setattr(profile_sync, "sync_before_closing", lambda: (scheduler.closing(), sent_again.append(1))[0] or {"profiles": failed})
+    monkeypatch.setattr(profile_sync, "sync_soon", lambda names=(): None)
+    here = Device(HERE)
+    assert here.call("POST", "/api/sync/close") == (200, {"closing": False, "profiles": failed})
+    assert not stopped and not scheduler._closing.is_set()  # still open, syncing as before
+    assert here.call("POST", "/api/sync/close", {"force": True}) == (200, {"closing": True, "profiles": failed})
+    assert stopped == [True] and shutdown.already_sent()
+    # The shutdown doesn't send everything a second time.
+    monkeypatch.setattr(main.scheduler, "stop", lambda: None)
+    monkeypatch.setattr(main.backup, "stop", lambda: None)
+    monkeypatch.setattr(main.llm_router, "shutdown", lambda: None)
+    main.on_shutdown()
+    assert len(sent_again) == 2
+    scheduler.not_closing()

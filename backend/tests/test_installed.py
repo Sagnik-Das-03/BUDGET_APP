@@ -148,10 +148,11 @@ def test_closing_waits_for_a_slow_app_and_for_its_process_to_end(tmp_path, monke
     class Answer:
         def close(self):
             threading.Timer(1, app.terminate).start()  # it needs a moment after saying yes
-    monkeypatch.setattr(launcher.urllib.request, "urlopen", lambda request, timeout: asked.append(request.full_url) or Answer())
+    monkeypatch.setattr(launcher.urllib.request, "urlopen", lambda request, timeout: asked.append(request) or Answer())
     try:
         assert launcher.stop() == 0
-        assert asked and asked[0].endswith("/api/sync/close") and app.poll() is not None
+        assert asked and asked[0].full_url.endswith("/api/sync/close") and app.poll() is not None
+        assert asked[0].data == b'{"force": true}'  # closes even if a Sheet said no
     finally:
         app.kill()
 

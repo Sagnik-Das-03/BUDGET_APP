@@ -38,7 +38,10 @@ all: make a backup first.
 ## Good to know
 
 - **Closing the browser doesn't stop it.** It keeps running quietly. To stop it,
-  use **Sync and close** in the app.
+  use **Sync and close** on the Account page. It sends every profile's changes to
+  its Sheet first and shows how each one went; when the page says **Budget Tracker
+  is closed**, it has stopped. If a Sheet didn't take the changes, you choose:
+  keep it open to try again, or close anyway (they go the next time it starts).
 - **Your data** is in `%LOCALAPPDATA%\BudgetTracker` on your computer. Nobody else
   can see it, and nobody can get it back for you: copy that folder now and then, or
   set a backup drive on the admin page.

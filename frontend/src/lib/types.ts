@@ -1011,6 +1011,12 @@ export interface TransferFlow {
   months: Record<string, number>;
 }
 
+/** "Sync and close" (backend/app/api/sync.py): each profile tried, and its error, or "" when sent. */
+export interface CloseResult {
+  closing: boolean;
+  profiles: { name: string; error: string }[];
+}
+
 export interface ProfileSync {
   name: string;
   state: 'not_configured' | 'off' | 'idle' | 'queued' | 'syncing' | 'error';

@@ -152,7 +152,11 @@ def stop() -> int:
     else:
         keeper.note("asked to close")
         try:
-            urllib.request.urlopen(urllib.request.Request(f"{URL}/api/sync/close", method="POST"), timeout=30).close()
+            # force: an update or removal closes it even if a Sheet didn't take the changes;
+            # they stay waiting for the next start. It answers once they're sent.
+            close = urllib.request.Request(f"{URL}/api/sync/close", data=b'{"force": true}', method="POST",
+                                           headers={"Content-Type": "application/json"})
+            urllib.request.urlopen(close, timeout=CLOSE_WITHIN).close()
         except OSError as e:
             keeper.note(f"it didn't take the request to close: {e}")
             if not pid:

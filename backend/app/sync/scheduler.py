@@ -641,6 +641,11 @@ def closing() -> None:
     _closing.set()
 
 
+def not_closing() -> None:
+    """The app stays open after all: syncs go on as before."""
+    _closing.clear()
+
+
 def stop() -> None:
     global _scheduler
     if _scheduler is not None:
