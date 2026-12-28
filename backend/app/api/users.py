@@ -2,6 +2,8 @@ from typing import Optional
 
 from fastapi import APIRouter, Body, Cookie, HTTPException, Request, Response
 from pydantic import BaseModel, Field
+
+from app.core.pydantic_compat import list_field
 from sqlalchemy import func, select
 
 from app.security import one_login
@@ -49,7 +51,7 @@ class RenameUserIn(BaseModel):
 
 
 class SetTagsIn(BaseModel):
-    tags: list[str] = Field(default_factory=list, max_length=20)
+    tags: list[str] = list_field(default_factory=list, max_len=20)
 
 
 class UserStatOut(BaseModel):
