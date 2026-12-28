@@ -78,6 +78,7 @@ def test_linking_a_sheet_checks_both_keys_can_write(inbox, monkeypatch):
     assert inbox_sheet.sheet_id("Ravi") is None
     with pytest.raises(ValueError, match="isn't a Google Sheets link"):
         inbox_sheet.link_sheet("Ravi", "https://example.com")
+    assert inbox_sheet._id_in(f"  {SHEET}\n") == SHEET  # the bare id, pasted with spaces
 
     monkeypatch.setattr(inbox["reader"], "update_rows", inbox["writer"].update_rows)
     inbox_sheet.link_sheet("Ravi", f"https://docs.google.com/spreadsheets/d/{SHEET}/edit")

@@ -88,7 +88,8 @@ def _client(account: str, role: str):
 
 
 def _id_in(text: str) -> str:
-    found = re.search(r"/d/([A-Za-z0-9_-]{20,})", text) or re.fullmatch(r"\s*([A-Za-z0-9_-]{20,})\s*", text)
+    text = text.strip()
+    found = re.search(r"/d/([A-Za-z0-9_-]{20,})", text) or re.fullmatch(r"([A-Za-z0-9_-]{20,})", text)
     if not found:
         raise ValueError("That isn't a Google Sheets link.")
     return found.group(1)
