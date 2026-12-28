@@ -18,7 +18,7 @@ export function Pagination({ total, page, pageSize, onPage, onPageSize }: {
           Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} of {total}
         </span>
         <Select value={String(pageSize)} onValueChange={(v) => onPageSize(Number(v))}>
-          <SelectTrigger size="sm" className="w-[110px]"><SelectValue /></SelectTrigger>
+          <SelectTrigger size="sm" className="w-[110px]" aria-label="Rows per page"><SelectValue /></SelectTrigger>
           <SelectContent>
             {PAGE_SIZE_OPTIONS.map((n) => <SelectItem key={n} value={String(n)}>{n} / page</SelectItem>)}
           </SelectContent>

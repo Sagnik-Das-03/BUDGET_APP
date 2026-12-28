@@ -63,7 +63,7 @@ export function TransactionRow({
         <>
           <TableCell className="hidden md:table-cell"><Badge variant={SYNC_VARIANT[t.sync_status] ?? 'secondary'}>{t.sync_status}</Badge></TableCell>
           <TableCell className="whitespace-nowrap">
-            <Button variant="outline" size="sm" disabled={locked} onClick={onEdit}>
+            <Button variant="outline" size="sm" disabled={locked} onClick={onEdit} aria-label={`Edit ${t.description}`}>
               <Pencil className="size-4" />
             </Button>
             {isPart ? (
