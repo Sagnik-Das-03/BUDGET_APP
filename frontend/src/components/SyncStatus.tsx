@@ -37,8 +37,8 @@ function stepDetail(step: SyncStep): string {
 
 const TONE = {
   muted: 'text-muted-foreground',
-  good: 'text-emerald-600 dark:text-emerald-400',
-  wait: 'text-amber-600 dark:text-amber-400',
+  good: 'text-emerald-700 dark:text-emerald-400',
+  wait: 'text-amber-700 dark:text-amber-400',
   bad: 'text-destructive',
 };
 

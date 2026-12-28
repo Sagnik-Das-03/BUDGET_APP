@@ -14,11 +14,11 @@ import { Card } from '@/components/ui/card';
 const SHOWN = 4;
 const LOOK = {
   over: { Icon: OctagonAlert, cls: 'text-destructive' },
-  soon: { Icon: TriangleAlert, cls: 'text-amber-600 dark:text-amber-400' },
-  unpaid: { Icon: CircleHelp, cls: 'text-amber-600 dark:text-amber-400' },
+  soon: { Icon: TriangleAlert, cls: 'text-amber-700 dark:text-amber-400' },
+  unpaid: { Icon: CircleHelp, cls: 'text-amber-700 dark:text-amber-400' },
   met: { Icon: CircleCheck, cls: 'text-emerald-700 dark:text-emerald-400' },
   transfer: { Icon: ArrowLeftRight, cls: 'text-muted-foreground' },
-  unusual: { Icon: TrendingUp, cls: 'text-amber-600 dark:text-amber-400' },
+  unusual: { Icon: TrendingUp, cls: 'text-amber-700 dark:text-amber-400' },
 };
 
 /** A row links somewhere, or (a transfer suggestion) asks yes or no. An unusual

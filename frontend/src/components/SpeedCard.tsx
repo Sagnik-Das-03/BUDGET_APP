@@ -15,8 +15,9 @@ function Section({ title, what, rows }: { title: string; what: string; rows: Tim
   const shown = all ? rows : rows.slice(0, SHOWN);
   return (
     <div>
-      <h3 className="mb-1 text-sm font-semibold">{title}</h3>
-      <div className="overflow-x-auto">
+      <h2 className="mb-1 text-sm font-semibold">{title}</h2>
+      {/* Reached with Tab, so a keyboard can scroll it sideways on a phone. */}
+      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={title}>
         <table className="w-full text-sm">
           <thead className="text-left text-xs text-muted-foreground">
             <tr>

@@ -495,7 +495,7 @@ export function Transactions() {
                   onClick={() => { setPage(1); setAmountSortDir(amountSortDir === 'desc' ? 'asc' : 'desc'); }}
                 />
               </TableHead>
-              {!readOnly && <><TableHead className="hidden md:table-cell">Sync</TableHead><TableHead></TableHead></>}
+              {!readOnly && <><TableHead className="hidden md:table-cell">Sync</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></>}
             </TableRow>
           </TableHeader>
           <TableBody>

@@ -12,6 +12,12 @@ permissions:
   contents: write  # the screenshots branch only; master needs a pull request (ruleset)
   pull-requests: write
 
+
+# A newer push to the same pull request stops the run still going for the older one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   screenshots:
     # Dependabot's runs and forks get a read-only token: no comment possible.
@@ -94,3 +100,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+      # Every page checked for accessibility problems (axe-core): light, dark and
+      # a phone's width. Last, so the pictures above are posted even if it fails.
+      - if: steps.page.outputs.changed == 'true'
+        run: |
+          for mode in "" --dark --phone; do
+            backend/.venv/bin/python scripts/screenshots.py "$RUNNER_TEMP/a11y" --a11y $mode
+          done

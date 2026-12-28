@@ -3,7 +3,8 @@ throwaway copy with made-up data, never from the app you use.
 
     python scripts/screenshots.py <out folder> [page ...]
     python scripts/screenshots.py <out folder> --compare <git ref>
-    add --phone for a phone's width (390 px), --dark for dark mode
+    add --phone for a phone's width (390 px), --dark for dark mode,
+    --a11y to also check each page for accessibility problems (axe-core)
 
 Needs Playwright (backend/requirements-dev.txt) and Chrome. Pages: dashboard,
 transactions, recurring, import, settings, account, training and admin (all of
@@ -48,6 +49,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / "backend"
 REAL_HOME = BACKEND  # where the app you use keeps data/ and .env
+# The installed app's own (scripts/copy_data_out.py puts the data there): never used either.
+INSTALLED_HOME = Path(os.environ["LOCALAPPDATA"]) / "BudgetTracker" if os.environ.get("LOCALAPPDATA") else None
 REAL_PORT = 8000
 PORT = 8765
 ACCOUNT = "demo"
@@ -236,8 +239,9 @@ def comment(changed: list[str], new: list[str], same: list[str], before_ok: bool
 def check_home(home: Path) -> None:
     home = home.resolve()
     temp = Path(tempfile.gettempdir()).resolve()
-    if home == REAL_HOME.resolve() or REAL_HOME.resolve() in home.parents or home in REAL_HOME.resolve().parents:
-        raise Refused(f"{home} is the real app's folder.")
+    for real in (REAL_HOME, INSTALLED_HOME):
+        if real and (home == real.resolve() or real.resolve() in home.parents or home in real.resolve().parents):
+            raise Refused(f"{home} is the real app's folder.")
     if temp not in home.parents:
         raise Refused(f"{home} isn't inside the temp folder {temp}.")
     if home.exists() and any(home.iterdir()):
@@ -356,10 +360,19 @@ def throwaway(server_python: Path, app: Path = ROOT, platform: str | None = None
         shutil.rmtree(home, ignore_errors=True)
 
 
+def accessibility(page) -> list[str]:
+    """What axe-core (frontend's dev packages) finds wrong in the page as shown."""
+    page.add_script_tag(path=str(ROOT / "frontend" / "node_modules" / "axe-core" / "axe.min.js"))
+    found = page.evaluate("axe.run(document, {resultTypes: ['violations']}).then(r => r.violations)")
+    return [f"[{v['impact']}] {v['id']}: {v['help']} - {', '.join(str(n['target'][0]) for n in v['nodes'][:3])}"
+            for v in found]
+
+
 def run(out: Path, pages: list[str], server_python: Path, app: Path = ROOT, label: str | None = None,
-        phone: bool = False, dark: bool = False) -> list[Path]:
+        phone: bool = False, dark: bool = False, problems: list[str] | None = None) -> list[Path]:
     """Pictures of `pages` from the app in `app` (this checkout, or the one
-    --compare builds); `label` replaces the version label so both match."""
+    --compare builds); `label` replaces the version label so both match.
+    With `problems`, each page's accessibility problems are added to it."""
     from playwright.sync_api import sync_playwright  # only needed here
 
     saved = []
@@ -368,7 +381,8 @@ def run(out: Path, pages: list[str], server_python: Path, app: Path = ROOT, labe
         with sync_playwright() as p:
             browser = p.chromium.launch(channel="chrome", headless=True)
             context = browser.new_context(viewport=PHONE if phone else DESKTOP, device_scale_factor=1,
-                                          color_scheme="dark" if dark else "light", is_mobile=phone, has_touch=phone)
+                                          color_scheme="dark" if dark else "light", is_mobile=phone, has_touch=phone,
+                                          bypass_csp=problems is not None)  # to add axe-core to the page
             page = context.new_page()
             # Errors in the page (a script or style the browser refused, say) are printed.
             page.on("console", lambda m: m.type == "error" and print(f"page error: {m.text}", file=sys.stderr))
@@ -400,6 +414,8 @@ def run(out: Path, pages: list[str], server_python: Path, app: Path = ROOT, labe
                 if phone:
                     for wide in page.evaluate(WIDER_THAN_THE_SCREEN):
                         print(f"{name}: wider than a phone: {wide}", file=sys.stderr)
+                if problems is not None:
+                    problems += [f"{name}: {p}" for p in accessibility(page)]
                 path = out / f"{name}.png"
                 page.screenshot(path=str(path), full_page=name in FULL_PAGE)
                 saved.append(path)
@@ -465,19 +481,23 @@ def main() -> int:
             print(f"Refused: {e}")
             return 1
         return 0
-    flags = {"--phone", "--dark"}
+    flags = {"--phone", "--dark", "--a11y"}
     pages = [a for a in sys.argv[2:] if a not in flags] or list(PAGES)
     unknown = [p for p in pages if p not in PAGES]
     if unknown:
         print(f"Unknown page(s): {', '.join(unknown)}. Known: {', '.join(PAGES)}")
         return 2
+    problems = [] if "--a11y" in sys.argv else None
     try:
-        for path in run(Path(sys.argv[1]), pages, venv, phone="--phone" in sys.argv, dark="--dark" in sys.argv):
+        for path in run(Path(sys.argv[1]), pages, venv, phone="--phone" in sys.argv, dark="--dark" in sys.argv,
+                        problems=problems):
             print(path)
     except Refused as e:
         print(f"Refused: {e}")
         return 1
-    return 0
+    for problem in problems or []:
+        print(problem)
+    return 1 if problems else 0
 
 
 if __name__ == "__main__":

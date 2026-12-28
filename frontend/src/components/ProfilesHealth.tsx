@@ -18,8 +18,8 @@ import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 
-const GOOD = 'text-emerald-600 dark:text-emerald-400';
-const WAIT = 'text-amber-600 dark:text-amber-400';
+const GOOD = 'text-emerald-700 dark:text-emerald-400';
+const WAIT = 'text-amber-700 dark:text-amber-400';
 type Cell = { text: string; tone: string; fix?: { label: string; to: string; open: string } };
 
 /** Sheet: linked, or what's missing. A fix opens the tab that sets it. */
@@ -124,12 +124,12 @@ export function ProfilesHealth({ account, tenants, colorOf, tagsOf, phone, keyEm
         <Button size="sm" onClick={() => setAdding(true)}><Plus className="size-4" />Add a profile</Button>
       </CardHeader>
       <CardContent className="flex flex-col gap-2">
-        <div className="overflow-x-auto">
+        <div className="relative min-w-0 overflow-x-auto" tabIndex={0} role="region" aria-label="Profiles">
           <table className="w-full min-w-[760px] border-separate border-spacing-y-1.5 text-sm">
             <thead>
               <tr className="text-left text-[11px] text-muted-foreground">
                 <th className="px-3 font-normal">Profile</th><th className="font-normal">Sheet</th><th className="font-normal">Sync</th>
-                <th className="font-normal">Keys</th><th className="font-normal">Phone</th><th />
+                <th className="font-normal">Keys</th><th className="font-normal">Phone</th><th><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>

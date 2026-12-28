@@ -40,8 +40,8 @@ export function BackupCard() {
         {s.folder ? (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {s.last_at && !s.last_error
-              ? <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
-              : <TriangleAlert className="size-4 text-amber-600 dark:text-amber-400" />}
+              ? <CheckCircle2 className="size-4 text-emerald-700 dark:text-emerald-400" />
+              : <TriangleAlert className="size-4 text-amber-700 dark:text-amber-400" />}
             <span>To <span className="font-mono">{s.folder}</span></span>
             <span className="text-muted-foreground">
               {s.last_at ? `Last backup ${fmtWhen(s.last_at)}` : 'No backup yet'}
@@ -81,7 +81,7 @@ export function BackupCard() {
               {s.log.map((e) => (
                 <li key={e.at + e.result} className="flex gap-2">
                   <span className="shrink-0 tabular-nums text-muted-foreground">{fmtWhen(e.at)}</span>
-                  <span className={e.result === 'ok' ? 'text-emerald-600 dark:text-emerald-400' : e.result === 'skipped' ? 'text-amber-600 dark:text-amber-400' : 'text-destructive'}>
+                  <span className={e.result === 'ok' ? 'text-emerald-700 dark:text-emerald-400' : e.result === 'skipped' ? 'text-amber-700 dark:text-amber-400' : 'text-destructive'}>
                     {e.result === 'ok' ? 'Done' : e.result === 'skipped' ? 'Skipped' : 'Failed'}
                   </span>
                   <span className="break-all">{e.message}</span>
@@ -109,7 +109,7 @@ export function BackupNudge() {
     : '';
   if (!text) return null;
   return (
-    <Link to="/admin" className="flex items-center gap-1.5 text-xs font-medium text-amber-600 hover:underline dark:text-amber-400">
+    <Link to="/admin" className="flex items-center gap-1.5 text-xs font-medium text-amber-700 hover:underline dark:text-amber-400">
       <HardDrive className="size-3.5" /> {text}
     </Link>
   );

@@ -118,7 +118,7 @@ def registry_graph():
         "active": active,
         "other_devices": one_login.applies(),  # they log in with their account (app/security/one_login.py)
         "secrets": {
-            "credentials_key": paths.CREDENTIALS_KEY.exists(),
+            "credentials_key": paths.CREDENTIALS_KEY.exists() or paths.CREDENTIALS_KEY.with_name(paths.CREDENTIALS_KEY.name + ".dpapi").exists(),
             "account_session_secret": paths.SESSION_SECRET.exists(),
         },
         "default_sync_interval": settings.sync_interval_seconds,

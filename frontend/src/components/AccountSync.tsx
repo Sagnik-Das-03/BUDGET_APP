@@ -10,8 +10,8 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 
-const GOOD = 'text-emerald-600 dark:text-emerald-400';
-const WAIT = 'text-amber-600 dark:text-amber-400';
+const GOOD = 'text-emerald-700 dark:text-emerald-400';
+const WAIT = 'text-amber-700 dark:text-amber-400';
 
 export function describe(p: ProfileSync): { text: string; tone: string; Icon: typeof Clock; spin?: boolean } {
   const changes = `${p.waiting} change${p.waiting === 1 ? '' : 's'} to send`;
@@ -68,7 +68,7 @@ export function AccountSync() {
   return (
     <Card className="gap-0 py-0">
       <div className="flex flex-wrap items-center gap-3 px-6 py-4">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-56">
           <div className="text-sm font-semibold">Google Sheets sync</div>
           <p className="text-xs text-muted-foreground">The open profile syncs by itself. This does them all, one after another.</p>
         </div>
