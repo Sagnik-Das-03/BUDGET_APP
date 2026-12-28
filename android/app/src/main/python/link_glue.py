@@ -5,7 +5,7 @@ from app.phone_link import host, wire
 
 def install() -> None:
     from com.chaquo.python import Python
-    from com.sd.budgetdashboard import KeyVault, LinkCrypto
+    from com.sd.budgetdashboard import GoogleAuth, KeyVault, LinkCrypto
     from android.os import Build
 
     context = Python.getPlatform().getApplication()
@@ -27,6 +27,7 @@ def install() -> None:
 
     import viewers
     viewers._save_readers = lambda text: KeyVault.save(context, KeyVault.READERS, text)
+    viewers._google_token = lambda: _text(GoogleAuth.token(context))
     wire.use_crypto(Crypto)
     host.setup(Store, lambda: f"{Build.MODEL}", readers=viewers.Readers)
 

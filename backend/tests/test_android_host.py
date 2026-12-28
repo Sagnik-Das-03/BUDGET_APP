@@ -380,3 +380,46 @@ def test_rebuild_and_stop(tmp_path):
 def test_the_list_from_the_link_to_registry(tmp_path):
     subprocess.run([sys.executable, "-c", _LINK_LIST_CHECK.format(root=ROOT.as_posix(), home=tmp_path.as_posix())],
                    check=True, capture_output=True, text=True)
+
+
+_PHONE_SIGNIN_CHECK = """
+import json, os, sys
+sys.path[:0] = [r"{root}/backend", r"{root}/android/app/src/main/python"]
+os.environ.update(BUDGET_TRACKER_HOME=r"{home}", READ_ONLY_MODE="true")
+sys.dont_write_bytecode = True
+import viewers
+from app.sheets import adapter
+from tests.android_host import FakeSheets, readers, tabs
+def status(): return json.loads(viewers.status_json())
+
+fake, built = FakeSheets(tabs()), []
+def service(key_text): built.append(json.loads(key_text)); return fake
+viewers.GoogleSheetsService = service
+# Ravi signs in with Google on the desktop: no reader key came for it, and the
+# desktop said whose sign-in made its Sheet.
+sent = readers("Asha-HDFC", "Asha-SBI")
+next(p for p in sent["registry"]["profiles"] if p["username"] == "Ravi")["google"] = "ravi@example.invalid"
+viewers.Readers.take(sent)
+
+# Not signed in on the phone: Ravi isn't read, and the phone says how to fix it.
+viewers._google_token = lambda: None
+viewers.refresh_all()
+assert [p["transactions"] for p in status()["profiles"]] == [59, 59, 0]
+assert "sign in with Google here" in status()["error"] and "ravi@example.invalid" in status()["error"]
+
+# Signed in: read with a fresh token, the reader keys still used for the others.
+viewers._google_token = lambda: "token-1"
+built.clear()
+viewers.refresh_all()
+assert [p["transactions"] for p in status()["profiles"]] == [59, 59, 59] and not status()["error"]
+assert [b["type"] for b in built] == ["service_account", "service_account", "access_token"]
+assert built[-1]["token"] == "token-1"
+creds = adapter.credentials_from(built[-1])
+assert creds.token == "token-1" and not creds.refresh_token  # nothing to keep: a new token each refresh
+"""
+
+
+def test_the_phone_reads_with_its_own_google_sign_in(tmp_path):
+    done = subprocess.run([sys.executable, "-c", _PHONE_SIGNIN_CHECK.format(root=ROOT.as_posix(), home=tmp_path.as_posix())],
+                          capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stderr

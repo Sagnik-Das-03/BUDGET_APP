@@ -174,13 +174,15 @@ def for_phone(accounts: list[str]) -> dict:
                 settings = AppSettingRepository(session)
                 sheet = settings.get(SPREADSHEET_ID_KEY) or user.get("spreadsheet_id")
                 path = settings.get(READER_PATH_KEY)
+                made_by = settings.get("spreadsheet_made_by")  # app/sync/new_sheets.py: a phone signs in as it
             if path and Path(path).exists():
                 readers[name] = read_service_account_text(path)
         except Exception:
             continue  # one unreadable profile doesn't keep the others from the phone
         if sheet:
             entries.append({"username": name, "spreadsheet_id": sheet, "account": account,
-                            "color": user.get("color", ""), "tags": user.get("tags", [])})
+                            "color": user.get("color", ""), "tags": user.get("tags", []),
+                            **({"google": made_by} if made_by else {})})
     out = {"profiles": {n: k for n, k in readers.items() if any(e["username"] == n for e in entries)},
            "registry": {"accounts": [{"username": a, "password_hash": registry.get_account(a).get("password_hash", "")}
                                      for a in owned],
