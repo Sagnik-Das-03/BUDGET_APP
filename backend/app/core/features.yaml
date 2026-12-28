@@ -28,6 +28,7 @@ phone_inbox: { desktop: true, android: false, demo: false, routes: [/api/phone_i
 phone_queue: { desktop: false, android: true, demo: false, routes: [/api/phone_queue, /api/link] }          # Queue page: add on the phone, send to the desktop
 transfers:  { desktop: true, android: false, demo: false, routes: [/api/transfers], needs_writing: true }  # Mark money moved between your profiles as a transfer
 recurring:  { desktop: true, android: true, demo: true,  routes: [/api/recurring] }                         # Recurring page (bills, set-aside money and income found by themselves)
+yearly:     { desktop: true, android: true, demo: true,  routes: [/api/yearly] }                            # Yearly costs on the Recurring page: how much a month to put aside
 calendar:   { desktop: true, android: true, demo: true,  routes: [/api/transactions/days] }               # Spending by day, green to red, on the Dashboard
 compare:    { desktop: true, android: true, demo: true }                                                # Compare page
 trash:      { desktop: true, android: true, demo: edit,  routes: [/api/transactions/trash] }              # Trash page
