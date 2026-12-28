@@ -1014,12 +1014,14 @@ export interface TransferFlow {
 /** "Sync and close" (backend/app/api/sync.py): each profile tried, and its error, or "" when sent. */
 export interface CloseResult {
   closing: boolean;
-  profiles: { name: string; error: string }[];
+  /** conflicts: rows changed both here and in the Sheet, kept for the Conflicts page. */
+  profiles: { name: string; error: string; conflicts: number }[];
 }
 
 export interface ProfileSync {
   name: string;
-  state: 'not_configured' | 'off' | 'idle' | 'queued' | 'syncing' | 'error';
+  /** reports_left: its transactions went both ways; its report tabs come at its next turn. */
+  state: 'not_configured' | 'off' | 'idle' | 'queued' | 'syncing' | 'error' | 'reports_left';
   /** Changes not in the Sheet yet. */
   waiting: number;
   /** Null when it isn't configured. */
