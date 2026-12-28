@@ -141,6 +141,7 @@ From `budget_tracker`, with `backend\.venv` still active (ruff and Playwright ar
 |---|---|
 | `ruff check backend/app backend/tests backend/scripts scripts installer` | Lint: real mistakes only (`ruff.toml`). |
 | `cd frontend && npx tsc -b && npx oxlint && npx vitest run` | Frontend types, lint and tests. |
+| `py scripts/docker_dev.py up` (`check`, `logs`, `down`, `reset`) | A development copy in one Docker container that picks up saved files: demo account, made-up data, its own data inside Docker. `up` prints the address and the demo and admin passwords (kept in `.env`, which git ignores). |
 | `python scripts/screenshots.py <folder> [page ...]` | Screenshots from a throwaway copy with made-up data. `--compare master` takes before and after pictures, as a pull request's check does. |
 | `py -3.13 -I scripts/check_secrets.py master HEAD` | Fails if the change adds a key, a private file or private data. |
 

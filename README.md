@@ -145,11 +145,25 @@ For changing the app, or for the local AI. It needs Python 3.13 and Node.js.
 ```
 docker compose up --build
 ```
-It needs `backend/.env` (copy `backend/.env.example`) and your service account
-key at `../credentials.json`; change that path under `volumes:` in
-`docker-compose.yml` if yours is elsewhere. Your data stays in `backend/data/`
-when the container is removed. The image has not been built and tried yet, only
-its configuration.
+`backend/.env` is optional (copy `backend/.env.example` to change settings).
+Google keys are set in the app and kept, encrypted, with your data in
+`backend/data/`, which stays when the container is removed. It answers on this
+computer only; see the comment in `docker-compose.yml` to open it to your
+Wi-Fi. The image builds and starts (checked 2026-12-28).
+
+**For development**, one container that picks up what you save, with its own
+data inside Docker (the `demo` account and made-up data, no Google settings;
+never `backend/data/`):
+
+```
+py scripts/docker_dev.py up       build, start, print the address and passwords
+py scripts/docker_dev.py check    prove a saved file reaches the container
+py scripts/docker_dev.py logs     follow what it prints
+py scripts/docker_dev.py down     stop it (its data stays)
+py scripts/docker_dev.py reset    stop it and throw its data away
+```
+Python changes restart the backend, page changes show in the browser at once.
+`up` removes older images of the copy, so one stays.
 
 ## Everyday use
 
