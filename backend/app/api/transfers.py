@@ -3,6 +3,8 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+
+from app.core.pydantic_compat import list_field
 from sqlalchemy.orm import Session
 
 from app.core.db import get_session
@@ -45,7 +47,7 @@ def suggestions(session: Session = Depends(get_session)):
 
 
 class AmongIn(BaseModel):
-    transaction_ids: list[str] = Field(max_length=transfers.MAX_IMPORTED)
+    transaction_ids: list[str] = list_field(max_len=transfers.MAX_IMPORTED)
 
 
 @router.post("/suggestions")
