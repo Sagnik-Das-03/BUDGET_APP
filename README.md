@@ -156,7 +156,7 @@ data inside Docker (the `demo` account and made-up data, no Google settings;
 never `backend/data/`):
 
 ```
-py scripts/docker_dev.py up       build, start, print the address and passwords
+py scripts/docker_dev.py up       build, start, print the address (passwords: in .env)
 py scripts/docker_dev.py check    prove a saved file reaches the container
 py scripts/docker_dev.py logs     follow what it prints
 py scripts/docker_dev.py down     stop it (its data stays)

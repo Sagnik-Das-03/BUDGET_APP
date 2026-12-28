@@ -77,16 +77,15 @@ def _remove_old_images() -> None:
 def up() -> None:
     if _answers(API + "/health") and not _answers(WEB):
         sys.exit("Something else answers on port 8200: not this copy, so not started.")
-    passwords = _passwords()
+    _passwords()  # made once, kept in .env (git ignores it); never printed
     _compose("up", "--build", "-d", "--remove-orphans")  # orphans: containers of an older layout of this copy
     _remove_old_images()
     print("Waiting for the backend and the pages (the first build takes a few minutes)...")
     _wait(API + "/health")
     _wait(WEB)
     print(f"\nReady: {WEB.replace('127.0.0.1', 'localhost')}")
-    print(f"  demo account password:  {passwords['DEV_DEMO_PASSWORD']}")
-    print(f"  admin password:         {passwords['DEV_ADMIN_PASSWORD']}")
-    print("  (in .env; `reset` then `up` makes the copy again with them)")
+    print(f"  demo and admin passwords: DEV_DEMO_PASSWORD and DEV_ADMIN_PASSWORD in {ROOT / '.env'}")
+    print("  (`reset` then `up` makes the copy again with them)")
 
 
 def check() -> None:
