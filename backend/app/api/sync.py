@@ -1,4 +1,5 @@
 from datetime import timezone
+from typing import Optional
 
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -223,16 +224,27 @@ def set_interval(payload: IntervalIn):
     return {"sync_interval_seconds": effective}
 
 
+class CloseIn(BaseModel):
+    force: bool = False  # close even if a profile's changes didn't go out
+
+
 @router.post("/close")
-def sync_and_close(request: Request):
-    """Sends every profile's unsent changes to its Sheet, then stops the app.
-    Only from this computer: another device mustn't switch it off."""
+def sync_and_close(request: Request, payload: Optional[CloseIn] = None):
+    """Sends every profile's unsent changes to its Sheet, answers how each
+    went, then stops the app. If one failed it stays open, unless `force`:
+    the person chooses. Only from this computer: another device mustn't
+    switch it off."""
     if settings.read_only_mode or not one_login.trusted(request.client.host if request.client else None):
         raise HTTPException(403, "The app can only be closed on the computer it runs on.")
     if not shutdown.available():
         raise HTTPException(409, "This copy of the app wasn't started with run.bat or python -m app, so it can't close itself.")
-    shutdown.stop_soon()
-    return {"closing": True}
+    profiles = profile_sync.sync_before_closing()["profiles"]
+    if any(p["error"] for p in profiles) and not (payload and payload.force):
+        scheduler.not_closing()
+        profile_sync.sync_soon()  # what failed is tried again as usual
+        return {"closing": False, "profiles": profiles}
+    shutdown.stop_soon(sent=True)
+    return {"closing": True, "profiles": profiles}
 
 
 @router.post("/now")

@@ -6,7 +6,7 @@ import type {
   Debt,
   Account, AccountInfo, PageVisit, Timings, BalanceRecorded, BalancesView, AccountViewData, AppUser, AskResponse, Budget, BudgetAlert, BudgetVsActual, Category, CategoryDrilldownNode,
   BudgetSuggestion, CategoryGroup, Feature, Forecast, KpiDefinition, SpendingDays, KpiFormat, KpiPreview, KpiValue, Merchant, RecurringList, KpiVariable,
-  CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow, CurrencySetting,
+  CloseResult, CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow, CurrencySetting,
   AiModels, EssentialSplit, FrequentEntry, Highlights, ImportCommitResult, ImportDraft, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
   MonthlyBreakdownRow, NearbyPhone, PhoneInbox, PhoneQueue, ProfileSync, QuickAddResult, TrashedProfile, RecurringIncomeSuggestion, SavedView, SavingsGoalProgress, SavingsStreak,
   RulesTaken, SearchParseResult, SplitPart, SpendConcentration, SpendingPattern, SyncConfig, SyncLogEntry, SyncStatus, Totals, Training, Transaction,
@@ -509,7 +509,7 @@ export const api = {
   syncStatus: () => request<SyncStatus>('/api/sync/status'),
   syncConfig: () => request<SyncConfig>('/api/sync/config'),
   /** What this server offers; open before anyone has logged in. */
-  capabilities: () => request<Pick<SyncConfig, 'read_only' | 'features'> & { can_close?: boolean; demo_edit?: Feature[] }>('/api/capabilities'),
+  capabilities: () => request<Pick<SyncConfig, 'read_only' | 'features'> & { can_close?: boolean; installed?: boolean; demo_edit?: Feature[] }>('/api/capabilities'),
   /** Only the installed Windows app answers with a version. */
   updateStatus: () => request<UpdateStatus>('/api/update'),
   checkForUpdate: () => request<UpdateStatus>('/api/update/check', { method: 'POST' }),
@@ -538,7 +538,9 @@ export const api = {
   clearAccountCredentials: (role: 'writer' | 'reader') =>
     request<{ client_email: null; profiles: string[] }>(`/api/sync/account_credentials/${role}`, { method: 'DELETE' }),
   syncNow: () => request<{ queued?: boolean }>('/api/sync/now', { method: 'POST' }),
-  syncAndClose: () => request<{ closing: boolean }>('/api/sync/close', { method: 'POST' }),
+  /** Answers once every profile's changes went out (or didn't): closing is false when one failed, unless force. */
+  syncAndClose: (force = false) =>
+    request<CloseResult>('/api/sync/close', { method: 'POST', body: JSON.stringify({ force }) }),
   backupStatus: () => request<BackupStatus>('/api/backup'),
   debts: () => request<Debt[]>('/api/debts'),
   saveDebt: (debt: { name: string; date: string; owed: number; category: string | null }) =>

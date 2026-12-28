@@ -17,8 +17,20 @@ def available() -> bool:
     return _stop is not None
 
 
-def stop_soon(delay: float = 0.5) -> None:
-    """After `delay`, so the answer to the request that asked still gets out."""
+_sent = threading.Event()
+
+
+def already_sent() -> bool:
+    """Stopping after "Sync and close" sent every profile's changes: the
+    shutdown needn't send them again."""
+    return _sent.is_set()
+
+
+def stop_soon(delay: float = 0.5, sent: bool = False) -> None:
+    """After `delay`, so the answer to the request that asked still gets out.
+    `sent`: every profile's changes went out just now."""
+    if sent:
+        _sent.set()
     if _stop is not None:
         timer = threading.Timer(delay, _stop)
         timer.daemon = True

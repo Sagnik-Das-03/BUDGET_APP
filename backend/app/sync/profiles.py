@@ -199,13 +199,21 @@ def sync_before_closing(wait: float = 120) -> dict:
     not sent yet. Transactions only: the report tabs are made at the next
     start. Waits up to `wait` seconds for a sync already running."""
     scheduler.closing()
-    done = {"open": scheduler.run_once(wait=wait), "others": {}}
+    summary = scheduler.run_once(wait=wait)
+    done = {"open": summary, "others": {}, "profiles": []}  # profiles: each one tried, and its error or ""
+    if not summary.get("off") and scheduler.get_status()["state"] != "not_configured":
+        error = summary.get("error") or "; ".join(summary.get("errors") or []) \
+            or ("The sync already running didn't finish in time." if summary.get("queued") else "")
+        done["profiles"].append({"name": registry.stored_active(), "error": error})
     for name in with_changes_waiting():
+        _note(name, "syncing")
         try:
             error = scheduler.sync_profile(name)
         except Exception as e:
             logger.exception("Couldn't sync %s before closing", name)
             error = str(e)
         done["others"][name] = "sent" if not error else error  # "" = sent, report tabs left for later
+        done["profiles"].append({"name": name, "error": error or ""})
+        _note(name, "error" if error else "idle", error or "", synced=not error)
         _set_due(name, bool(error))
     return done

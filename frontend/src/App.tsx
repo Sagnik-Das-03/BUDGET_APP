@@ -2,6 +2,8 @@ import { lazy, Suspense, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Navigate, Route, BrowserRouter, Routes, useLocation } from 'react-router-dom';
 import { NavBar } from './components/NavBar';
+import { ClosingScreen } from './components/ClosingScreen';
+import { useClosing } from './lib/closing';
 import { TopRightDrawers } from './components/TopRightDrawers';
 import { Login } from './pages/Login';
 import { UndoProvider } from './lib/undo';
@@ -163,6 +165,8 @@ function AppShell() {
 }
 
 export function App() {
+  // "Sync and close": nothing of the app stays, so nothing asks the stopping server.
+  if (useClosing()) return <ClosingScreen />;
   return (
     <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>
       <UndoProvider>
