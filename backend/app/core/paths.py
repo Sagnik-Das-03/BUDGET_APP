@@ -45,12 +45,32 @@ def _moves(data: Path) -> list[tuple[Path, Path]]:
     return out
 
 
-def tidy(data: Path = DATA) -> bool:
+def _app_answers() -> bool:
+    """A copy of the app already runs on this data folder's port."""
+    import urllib.request
+    from app.core.config import settings
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{settings.app_port}/health", timeout=0.5):
+            return True
+    except OSError:
+        return False
+
+
+def tidy(data: Path = DATA, app_answers=None) -> bool:
     """Moves an old, loose data folder into its folders. True when the folder is
-    in the new layout afterwards (or there was nothing to move)."""
+    in the new layout afterwards (or there was nothing to move).
+
+    Never while the app runs: every process that imports this tidies (the
+    launcher, the keeper, the server), and a server that started on the old
+    places keeps using them. Moving the files under it left it with no
+    account list (v1.68's first start after copy_data_out.py). Then this run
+    keeps the old places too, and the next start of the app moves them."""
     moves = _moves(data) if data.is_dir() else []
     if not moves:
         return True
+    if (app_answers or (_app_answers if data == DATA else (lambda: False)))():
+        logger.info("Data folder: the app is running on the old layout; it's tidied when it starts next")
+        return False
     clash = [new for _, new in moves if new.exists()]
     if clash:
         # Both an old and a new copy: neither is overwritten, and someone should look.

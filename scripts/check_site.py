@@ -6,6 +6,9 @@
 
 Checks the landing page, the demo's pages, what can be changed in the demo
 (add, edit, delete, undo, the Trash, search) and that the rest says it's a demo.
+Each page is also checked for accessibility problems (axe-core, from the
+frontend's dev packages), in light and dark mode, and the keyboard's way past
+the menu.
 """
 import functools
 import http.server
@@ -14,6 +17,9 @@ import threading
 from pathlib import Path
 
 BASE_PATH = "/budget-tracker"
+AXE = Path(__file__).resolve().parents[1] / "frontend" / "node_modules" / "axe-core" / "axe.min.js"
+# Every page the demo has, checked for accessibility problems.
+A11Y_PAGES = ["", "transactions", "recurring", "compare", "account", "trash", "settings", "settings?tab=budgets"]
 
 
 class PagesLike(http.server.SimpleHTTPRequestHandler):
@@ -59,6 +65,12 @@ class Checks:
             self.failed.append(what)
 
 
+def accessibility(page) -> list[str]:
+    page.add_script_tag(path=str(AXE))
+    found = page.evaluate("axe.run(document, {resultTypes: ['violations']}).then(r => r.violations)")
+    return [f"{v['id']} ({v['impact']}): {', '.join(str(n['target'][0]) for n in v['nodes'][:3])}" for v in found]
+
+
 def run(folder: Path) -> list[str]:
     from playwright.sync_api import sync_playwright  # only needed here
 
@@ -89,6 +101,8 @@ def run(folder: Path) -> list[str]:
                 .then(r => r.ok && (r.headers.get('content-type') || '').startsWith('image/') ? null : i.src)))
                 .then(all => all.filter(Boolean))""")
             check.that(not broken, f"landing page pictures load {broken or ''}")
+            video = page.evaluate("fetch(document.querySelector('#tour video').src).then(r => [r.status, r.headers.get('content-type')])")
+            check.that(video == [200, "video/webm"], f"the tour video is there (scripts/record_video.py) {video}")
             apk = page.locator("#apk").get_attribute("href") or ""
             check.that(apk.endswith(".apk"), f"the Android button downloads the APK itself ({apk})")
             page.get_by_role("link", name="Try the demo").click()
@@ -160,6 +174,23 @@ def run(folder: Path) -> list[str]:
             page.goto(demo + "transactions")
             settle()
             check.that(rows.filter(has_text="Tea stall near office").count() == 0, "a reload forgets the changes")
+
+            # Accessibility: each page, light and dark, and the keyboard's first Tab.
+            for scheme in ("light", "dark"):
+                page.emulate_media(color_scheme=scheme)
+                for address in [site] + [demo + a for a in A11Y_PAGES]:
+                    page.goto(address)
+                    settle(800)
+                    problems = accessibility(page)
+                    check.that(not problems, f"no accessibility problems on /{address[len(site):]} ({scheme}) {problems[:3] or ''}")
+            page.emulate_media(color_scheme="light")
+            page.goto(demo + "transactions")
+            settle(800)
+            page.keyboard.press("Tab")
+            first = page.evaluate("document.activeElement.textContent.trim()")
+            page.keyboard.press("Enter")
+            check.that(first == "Skip to content" and page.evaluate("document.activeElement.id") == "main",
+                       f"the first Tab offers Skip to content, which moves to the page ({first!r})")
 
             # The code explorer.
             page.goto(site + "code/")

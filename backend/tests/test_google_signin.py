@@ -254,6 +254,14 @@ def test_a_phone_key_set_later_is_shared_the_sheets(google):
     assert api.share_now("Ravi") == ["Ravi"] and sheets.shares[-1][1] == "other@example.invalid"
 
 
+def test_the_phone_is_told_whose_sign_in_made_each_sheet(google):
+    google_signin.save_client(CLIENT)
+    _sign_in(_signed_in_device())
+    sent = keys.for_phone(["Ravi"])
+    assert [(p["username"], p.get("google")) for p in sent["registry"]["profiles"]] == [("Ravi", "ravi@example.com")]
+    assert "google" not in json.dumps(keys.for_phone(["Asha"])["registry"]["profiles"])
+
+
 def test_the_profiles_table_says_the_account_signs_in_with_google(google):
     google_signin.save_client(CLIENT)
     here = _signed_in_device()

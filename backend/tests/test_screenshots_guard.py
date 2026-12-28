@@ -19,6 +19,13 @@ def test_the_real_data_folder_is_refused():
             shots.check_home(home)
 
 
+def test_the_installed_apps_data_folder_is_refused(monkeypatch, tmp_path):
+    monkeypatch.setattr(shots, "INSTALLED_HOME", tmp_path / "BudgetTracker")
+    for home in (tmp_path / "BudgetTracker", tmp_path / "BudgetTracker" / "data"):
+        with pytest.raises(shots.Refused, match="real app"):
+            shots.check_home(home)
+
+
 def test_a_folder_outside_temp_is_refused(tmp_path):
     with pytest.raises(shots.Refused):
         shots.check_home(Path.home() / "budget-screenshots-test")

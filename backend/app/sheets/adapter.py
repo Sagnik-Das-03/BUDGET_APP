@@ -130,7 +130,11 @@ def with_retry(fn: Callable[[], T], *, retries: int = 4, base_delay: float = 1.5
 
 def credentials_from(info: dict):
     """A service account key, or a Google sign-in (app/security/google_signin.py
-    keeps it in the same encrypted place, as an "authorized_user" file)."""
+    keeps it in the same encrypted place, as an "authorized_user" file), or
+    the phone's: a short-lived access token from Android's own sign-in
+    (android/.../GoogleAuth.kt), fetched again for every refresh."""
+    if info.get("type") == "access_token":
+        return user_credentials.Credentials(token=info["token"])
     if info.get("type") == "authorized_user":
         return user_credentials.Credentials.from_authorized_user_info(info, scopes=info.get("scopes") or SIGNIN_SCOPES)
     return service_account.Credentials.from_service_account_info(info, scopes=SCOPES)

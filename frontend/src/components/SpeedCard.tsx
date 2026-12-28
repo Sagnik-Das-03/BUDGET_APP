@@ -52,14 +52,15 @@ function Section({ title, what, rows }: { title: string; what: string; rows: Tim
   return (
     <div>
       <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">{title}</h3>
+        <h2 className="text-sm font-semibold">{title}</h2>
         <div className="relative">
           <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search"
             aria-label={`Search ${title}`} className="h-8 w-48 pl-7 text-sm" />
         </div>
       </div>
-      <div className="overflow-x-auto">
+      {/* Reached with Tab, so a keyboard can scroll it sideways on a phone. */}
+      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={title}>
         <table className="w-full text-sm">
           <thead className="text-left text-xs text-muted-foreground">
             <tr>

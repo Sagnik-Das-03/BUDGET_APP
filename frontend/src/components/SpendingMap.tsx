@@ -100,6 +100,10 @@ export function SpendingMap({ revealed, onDay, title, focus }: {
   const known = (d: string) => d >= first && d <= today;
   const fill = (d: string) => ({ background: colour(amount(byDay.get(d)), usual) });
   const label = (d: string) => `${write(d, { weekday: 'long', day: 'numeric', month: 'long' })}, ${money(amount(byDay.get(d)))}`;
+  // A screen reader hears the whole name; what's shown is a shorter form of it.
+  const named = (name: string, shown: ReactNode) => (
+    <><span className="sr-only">{name}</span><span aria-hidden className="contents">{shown}</span></>
+  );
 
   // Of the days so far, with everything spent on them: rent day is the highest
   // day, whatever the colours leave out. Most months have a day without
@@ -158,11 +162,12 @@ export function SpendingMap({ revealed, onDay, title, focus }: {
           const day = from < days[0] ? days[0] : from;
           return (
             <button
-              key={from} type="button" disabled={day > today} aria-label={`Week of ${write(from, { day: 'numeric', month: 'long' })}`}
+              key={from} type="button" disabled={day > today}
               onClick={() => enter(WEEK, day)} style={{ gridColumnStart: 8, gridRowStart: i + 2 }}
               className="hidden rounded-md text-right text-sm text-muted-foreground tabular-nums enabled:hover:text-foreground enabled:hover:underline @2xl:block"
             >
-              {total ? money(total) : day <= today ? '–' : ''}
+              {named(`Week of ${write(from, { day: 'numeric', month: 'long' })}, ${money(total)}`,
+                total ? money(total) : day <= today ? '–' : '')}
             </button>
           );
         })}
@@ -180,7 +185,7 @@ export function SpendingMap({ revealed, onDay, title, focus }: {
       <>
         <span className="flex min-w-0 max-w-full items-center gap-1.5 text-xs">
           <span className={cn(d === today && 'font-bold underline underline-offset-2')}>{number(d)}</span>
-          {bill && <span className="hidden truncate opacity-75 @2xl:inline">{bill}</span>}
+          {bill && <span className="hidden truncate opacity-90 @2xl:inline">{bill}</span>}
           {bill && <span className="size-1.5 shrink-0 rounded-full bg-current opacity-70 @2xl:hidden" />}
         </span>
         {(known(d) || it) && (
@@ -202,11 +207,11 @@ export function SpendingMap({ revealed, onDay, title, focus }: {
     }
     return (
       <button
-        key={d} type="button" aria-label={label(d)} onClick={() => onDay(d)}
+        key={d} type="button" onClick={() => onDay(d)}
         className={cn(shape, 'hover:brightness-95', !known(d) && 'border border-dashed')}
         style={{ ...place, ...(known(d) && fill(d)) }}
       >
-        {inside}
+        {named(bill ? `${label(d)}, ${bill}` : label(d), inside)}
       </button>
     );
   }
@@ -217,7 +222,7 @@ export function SpendingMap({ revealed, onDay, title, focus }: {
     const more = (it?.items.length ?? 0) - ITEMS;
     return (
       <button
-        key={d} type="button" disabled={!there} aria-label={label(d)} onClick={() => onDay(d)}
+        key={d} type="button" disabled={!there} onClick={() => onDay(d)}
         style={known(d) ? fill(d) : undefined}
         className={cn(
           'flex min-w-0 items-center gap-2.5 overflow-hidden rounded-lg px-2.5 text-left text-xs enabled:hover:brightness-95',
@@ -225,6 +230,8 @@ export function SpendingMap({ revealed, onDay, title, focus }: {
           !known(d) && 'border border-dashed text-muted-foreground',
         )}
       >
+        <span className="sr-only">{[label(d), ...(it?.items.map((i) => i.name) ?? [])].join(', ')}</span>
+        <span aria-hidden className="contents">
         <span className="shrink-0">{WEEKDAYS[weekday(d)]} {number(d)}</span>
         <span className="order-last ml-auto text-sm font-semibold tabular-nums @2xl:order-none @2xl:ml-0 @2xl:text-base">
           {there && (amount(it) ? money(amount(it)) : '–')}
@@ -237,6 +244,7 @@ export function SpendingMap({ revealed, onDay, title, focus }: {
           </span>
         ))}
         {more > 0 && <span className="hidden @2xl:block">and {more} more</span>}
+        </span>
       </button>
     );
   });

@@ -36,7 +36,10 @@ function SortableTile({
   revealed: boolean;
   onHide: (id: string) => void;
 }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: tile.id });
+  // It holds its own info button, so it can't be a button itself: a group,
+  // still reached and moved with the keyboard.
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable(
+    { id: tile.id, attributes: { role: 'group', roleDescription: 'tile you can move' } });
   const navigate = useNavigate();
   const style = {
     transform: CSS.Transform.toString(transform),

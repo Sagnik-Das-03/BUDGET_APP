@@ -30,6 +30,15 @@ which can only view it. The one thing you can add there is its queue.
    no separate one for the Wi-Fi. Onboarded profiles show up automatically
    within a minute.
 
+**An account that signs in with Google** on the desktop needs no reader
+service account: the desktop shares its Sheets with the account's view-only
+key if one is set, and otherwise the phone signs in itself. On the phone,
+Settings > Google > **Sign in with Google**, with the Google account that
+signed in on the desktop. It reads only, and only the Sheets the app made.
+This needs an **Android** client in the same Google Cloud project as the
+desktop's sign-in client (package `com.sd.budgetdashboard` and the signing
+key's SHA-1); without it the phone says so.
+
 To try the phone's version without a phone (made-up data, no Google account):
 `python tests/android_host.py 8123 <an empty folder>` from `backend`, then open
 `http://127.0.0.1:8123` (account `Asha` / `asha-pw`,
@@ -289,3 +298,44 @@ branch inside the application code itself:
   itself (unless *Share on Wi-Fi* is off). A biometric (or device PIN/pattern) lock guards the app itself on
   launch/resume; the LAN address card has a Copy button for pasting into
   another device's browser.
+
+## Testing on a phone over USB
+
+A test build (`gradlew assembleDebug`) is its own app,
+`com.sd.budgetdashboard.test`, shown as **Budget Tracker (test)** with a
+TEST band on its icon (Android 8 and later). It
+installs next to the signed app, never over it, and has its own data, so
+testing never touches the app you use. Google sign-in doesn't work in it
+(Google only knows the signed app's name); a test that needs it uses the
+signed app.
+
+A test build can skip the app's fingerprint lock, so a test can tap through
+the app with `adb`:
+
+```
+adb shell run-as com.sd.budgetdashboard.test touch files/test_skip_lock   # lock off
+adb shell run-as com.sd.budgetdashboard.test rm files/test_skip_lock      # lock on again
+```
+
+A release build never reads that file, and `run-as` only works on a test
+build, so this can't turn the lock off on a phone with a released app.
+`backend/tests/test_phone_lock_guard.py` fails if the file is ever read
+without the test-build check.
+
+### The real-phone tests
+
+What the simulated phone and an emulator can't show, on the phone plugged in:
+
+```
+py scripts/phone_test.py                    the phone plugged in
+py scripts/phone_test.py --build --install  a test build of this checkout first
+py scripts/phone_test.py --model <model>    one of several plugged in (or TEST_PHONE_MODEL)
+```
+
+It checks that the phone's server starts and its own Python raises nothing
+(the phone runs pydantic 1: a list field written for pydantic 2 stopped it
+from v1.54 to v1.66), that its pages open, that it refuses every change, that
+the lock is skipped only on a test build, and that another device reaches it
+over the Wi-Fi only while *Share on Wi-Fi* is on. It never logs in to an
+account; the lock-skip file and the switch are put back as they were. Unlock
+the phone first. A plain `pytest` run skips these tests.

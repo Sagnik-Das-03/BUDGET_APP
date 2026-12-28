@@ -15,7 +15,7 @@ from app.llm import ask as asking
 from app.llm import quick_add as quick_add_rules
 from app.llm import models_store, search
 from app.llm.common import RANGE_LABELS, active_username, resolve_named_range
-from app.llm.config import MODEL_DISPLAY_NAMES, RECOMMENDED
+from app.llm.config import TASKS
 from app.llm.router import llm_router
 from app.llm.rules import Rules
 from app.repositories.accounts import AccountRepository
@@ -52,7 +52,7 @@ def llm_status():
         "available": llm_router.available,
         "reason": llm_router.reason(),
         # Only the tasks with a model set: a feature whose task is missing here is off.
-        "models": {task: MODEL_DISPLAY_NAMES.get(key, key) for task in RECOMMENDED if (key := llm_router.model_for(task))},
+        "models": {task: models_store.display_name(key) for task in TASKS if (key := llm_router.model_for(task))},
     }
 
 
@@ -79,22 +79,28 @@ def list_models():
     return _models_out()
 
 
-@router.post("/models/{key}/download")
-def download_model(key: str):
+class DownloadIn(BaseModel):
+    url: str  # a Hugging Face download link to a .litertlm file
+
+
+@router.post("/models/download")
+def download_model(payload: DownloadIn):
     _admin_here()
     try:
-        models_store.download(key)
+        models_store.download(payload.url)
     except models_store.ModelError as e:
         raise HTTPException(409, str(e)) from None
     return _models_out()
 
 
-@router.post("/models/{key}/upload")
-async def upload_model(key: str, request: Request):
-    """The file itself is the body (no form), sent from the browser as it is read."""
+@router.post("/models/upload")
+async def upload_model(name: str, request: Request):
+    """The file itself is the body (no form), sent from the browser as it is
+    read; `name` is its file name, which names the model."""
     _admin_here()
+    size = int(request.headers.get("content-length") or 0)
     try:
-        writer = await run_in_threadpool(models_store.begin_upload, key)
+        writer = await run_in_threadpool(models_store.begin_upload, name, size)
     except models_store.ModelError as e:
         raise HTTPException(409, str(e)) from None
     whole = False
@@ -383,14 +389,14 @@ def insight(range: str = "this_month", date_from: Optional[date_type] = None, da
 
 @router.get("/model_status/{task}")
 def model_status(task: str):
-    if task not in RECOMMENDED:
+    if task not in TASKS:
         raise HTTPException(404, f"Unknown task: {task}")
     return {"task": task, "available": llm_router.ready(task), "loaded": llm_router.is_loaded(task)}
 
 
 @router.post("/warmup/{task}")
 def warmup(task: str):
-    if task not in RECOMMENDED:
+    if task not in TASKS:
         raise HTTPException(404, f"Unknown task: {task}")
     if not llm_router.ready(task):
         raise HTTPException(503, llm_router.reason(task))

@@ -154,6 +154,7 @@ export function Import() {
           <input
             ref={fileInputRef}
             type="file"
+            aria-label="Statement file"
             accept=".csv,text/csv,.pdf,application/pdf,.txt,text/plain"
             onChange={onFileChange}
             disabled={reading}
@@ -178,7 +179,7 @@ export function Import() {
           )}
           {problem && <span className="text-sm text-destructive">{problem}</span>}
           {result && (
-            <Badge variant="outline" className="text-emerald-600 dark:text-emerald-400">
+            <Badge variant="outline" className="text-emerald-700 dark:text-emerald-400">
               Added {result.created_count} transaction{result.created_count === 1 ? '' : 's'}
             </Badge>
           )}
@@ -244,7 +245,7 @@ export function Import() {
                   <TableHead className="text-right">Amount</TableHead>
                   <TableHead>Type</TableHead>
                   <TableHead>Category</TableHead>
-                  <TableHead className="pr-6"></TableHead>
+                  <TableHead className="pr-6"><span className="sr-only">Actions</span></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

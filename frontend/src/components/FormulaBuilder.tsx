@@ -185,7 +185,7 @@ export function FormulaBuilder({ tokens, onChange, variables }: {
         </div>
       </div>
 
-      <p className={cn('text-sm', state.complete && !current ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground')}>
+      <p className={cn('text-sm', state.complete && !current ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground')}>
         {current ? `Pick another ${current.t === 'op' ? 'operator' : 'value'} to put here.`
           : state.complete ? 'Formula complete. Click any part to change it.' : state.problem}
       </p>
