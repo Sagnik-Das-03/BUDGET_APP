@@ -179,8 +179,10 @@ def _phone():
                     "Stop its server in that app, then run again: this suite never touches it.")
     found.adb("forward", f"tcp:{FORWARD}", f"tcp:{PHONE_PORT}")
     had_skip = found.debuggable and found.run_as(f"ls {SKIP_LOCK}").stdout.strip() == SKIP_LOCK
-    if found.debuggable:
+    if found.debuggable:  # a new install has no files folder until it first runs
+        found.run_as("mkdir -p files")
         found.run_as(f"touch {SKIP_LOCK}")
+        assert found.run_as(f"ls {SKIP_LOCK}").stdout.strip() == SKIP_LOCK, "couldn't turn the test app's lock off"
     found.shell("logcat -c")
     found.open_app()
     time.sleep(3)
