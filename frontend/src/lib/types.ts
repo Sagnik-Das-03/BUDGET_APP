@@ -1,9 +1,10 @@
 /** The local AI's models (Admin page, backend/app/llm/models_store.py). */
 export interface AiModel {
   key: string;
+  /** Taken from its file name. */
   name: string;
-  /** What it is recommended for: a hint only. */
-  for: string;
+  /** Null while it is still being worked out (a file put in the folder by hand). */
+  sha256: string | null;
   /** The tasks it is set for on the Admin page. */
   tasks: string[];
   size: number;
@@ -19,7 +20,7 @@ export interface AiModels {
   runtime: boolean;
   models: AiModel[];
   /** chosen null: no model set, so the task's features are off. */
-  tasks: { task: string; name: string; recommended: string; chosen: string | null }[];
+  tasks: { task: string; name: string; chosen: string | null }[];
 }
 
 export interface UpdateStatus {
