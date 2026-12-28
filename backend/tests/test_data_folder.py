@@ -140,3 +140,17 @@ def test_a_backup_of_the_new_layout_copies_databases_safely_and_comes_back(tmp_p
 def test_every_file_is_in_one_of_the_folders(module, name):
     place = getattr(__import__(module, fromlist=[name]), name)
     assert place.parent.parent == paths.DATA and place.parent.name in ("state", "keys")
+
+
+def test_never_tidied_under_a_running_app(tmp_path):
+    """v1.68: the launcher tidied while the server it had started used the old
+    places, and the server showed no accounts. Now a running app is left alone."""
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "users_registry.yaml").write_text("users: {}\n")
+    (data / "abc.db").write_bytes(b"db")
+    assert not paths.tidy(data, app_answers=lambda: True)
+    assert (data / "users_registry.yaml").exists() and (data / "abc.db").exists()  # nothing moved
+    assert not (data / "state").exists() and not (data / "profiles").exists()
+    assert paths.tidy(data, app_answers=lambda: False)  # the next start, with the app closed
+    assert (data / "state" / "users_registry.yaml").exists() and (data / "profiles" / "abc.db").exists()
