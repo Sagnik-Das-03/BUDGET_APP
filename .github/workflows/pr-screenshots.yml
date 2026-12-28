@@ -12,6 +12,12 @@ permissions:
   contents: write  # the screenshots branch only; master needs a pull request (ruleset)
   pull-requests: write
 
+
+# A newer push to the same pull request stops the run still going for the older one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   screenshots:
     # Dependabot's runs and forks get a read-only token: no comment possible.
