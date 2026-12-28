@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 function Change({ up, good, by }: { up: boolean; good: boolean; by: string }) {
   const Icon = up ? TrendingUp : TrendingDown;
   return (
-    <span className={cn('inline-flex items-center gap-1 text-xs font-medium whitespace-nowrap', good ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive')}>
+    <span className={cn('inline-flex items-center gap-1 text-xs font-medium whitespace-nowrap', good ? 'text-emerald-700 dark:text-emerald-400' : 'text-destructive')}>
       <Icon className="size-3" aria-hidden /><span className="sr-only">{up ? 'up' : 'down'}</span>{by}
     </span>
   );
@@ -87,14 +87,13 @@ export function ProfileCard({ p, color, best, groups, moves }: {
           </div>
         )}
         {p.net_worth && (
-          <div className="flex flex-col gap-0.5">
-            <div className="flex justify-between" title="What the bank accounts hold, plus what was put into investments, less what is owed">
-              <dt className="text-muted-foreground">Net worth</dt><dd className="font-semibold tabular-nums">{fmtMoney(p.net_worth.total, p.currency)}</dd>
-            </div>
-            <p className="text-right text-xs text-muted-foreground tabular-nums">
+          <div className="grid grid-cols-[1fr_auto] gap-y-0.5"
+            title="What the bank accounts hold, plus what was put into investments, less what is owed">
+            <dt className="text-muted-foreground">Net worth</dt><dd className="font-semibold tabular-nums">{fmtMoney(p.net_worth.total, p.currency)}</dd>
+            <dd className="col-span-2 text-right text-xs text-muted-foreground tabular-nums">
               {fmtMoney(p.net_worth.bank, p.currency)} in the bank + {fmtMoney(p.net_worth.invested, p.currency)} put in
               {p.net_worth.owed > 0 && <> − {fmtMoney(p.net_worth.owed, p.currency)} owed</>}
-            </p>
+            </dd>
           </div>
         )}
       </dl>

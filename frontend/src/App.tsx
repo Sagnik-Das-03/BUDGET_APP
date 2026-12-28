@@ -113,6 +113,10 @@ function AppShell() {
 
   return (
     <div className="min-h-screen bg-background md:flex">
+      {/* For the keyboard: the first Tab offers to jump past the menu. */}
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:text-sm focus:shadow-md focus:ring-2 focus:ring-ring">
+        Skip to content
+      </a>
       <NavBar />
       {/* Rendered once, outside <Routes> - Ask's in-flight question and chat
           state must survive navigating between the left-nav tabs below, not
@@ -133,7 +137,7 @@ function AppShell() {
       {/* Keyed, because charts and other memoised parts would keep the old
           symbol, or an amount after the eye hid it. Waits for the first answer,
           so no amount shows the wrong symbol. */}
-      <main key={`${currency.data?.code}:${numbersShown}`} className="min-w-0 flex-1 px-4 pb-8 pt-20 md:px-6 md:pt-16">
+      <main id="main" tabIndex={-1} key={`${currency.data?.code}:${numbersShown}`} className="min-w-0 outline-none flex-1 px-4 pb-8 pt-20 md:px-6 md:pt-16">
         <div className="mx-auto max-w-6xl">
           {!currency.isPending && <Suspense fallback={<p className="p-6 text-sm text-muted-foreground">Loading…</p>}><Routes>
             <Route path="/" element={<RequireLoginGate><RequireNonAdmin><Dashboard /></RequireNonAdmin></RequireLoginGate>} />

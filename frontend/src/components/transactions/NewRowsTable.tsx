@@ -28,7 +28,7 @@ export function NewRowsTable({ rows, categories, defaultAccountName, onChange, o
             <TableHead>Type</TableHead>
             <TableHead>Category</TableHead>
             <TableHead>Bank account</TableHead>
-            <TableHead className="pr-6"></TableHead>
+            <TableHead className="pr-6"><span className="sr-only">Actions</span></TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -66,7 +66,7 @@ export function NewRowsTable({ rows, categories, defaultAccountName, onChange, o
               </TableCell>
               <TableCell>
                 <Select value={row.transaction_type} onValueChange={(v) => onChange(row.id, { transaction_type: v })}>
-                  <SelectTrigger size="sm" className="w-[110px]"><SelectValue /></SelectTrigger>
+                  <SelectTrigger size="sm" className="w-[110px]" aria-label="Type"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="Expense">Expense</SelectItem>
                     <SelectItem value="Income">Income</SelectItem>

@@ -98,7 +98,7 @@ export function ProfileTrendChart({ trend, profiles }: { trend: ProfileTrends; p
         <CardTitle className="text-sm font-semibold">Month by month</CardTitle>
         <div className="flex flex-wrap items-center gap-3">
           {sameCurrency && (
-            <ToggleGroup type="single" variant="outline" size="sm" aria-label="Figure in the chart" value={metric} onValueChange={(v) => v && setChosen(v as TrendMetric)}>
+            <ToggleGroup type="single" variant="outline" size="sm" className="h-auto flex-wrap" aria-label="Figure in the chart" value={metric} onValueChange={(v) => v && setChosen(v as TrendMetric)}>
               {METRICS.map((m) => <ToggleGroupItem key={m.key} value={m.key} className="px-2.5 text-xs">{m.label}</ToggleGroupItem>)}
             </ToggleGroup>
           )}
