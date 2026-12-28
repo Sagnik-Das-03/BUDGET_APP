@@ -4,8 +4,11 @@ and an emulator can't show. Run with scripts/phone_test.py, or:
     TEST_PHONE_MODEL=<model> python -m pytest tests/test_real_phone.py -n0
 
 Skipped unless TEST_PHONE_MODEL is set; then a phone of exactly that model
-(its `ro.product.model`) has to be connected, or the tests fail. The phone's
-app is only read from, except two things put back as they were: the test
+(its `ro.product.model`) has to be connected, or the tests fail. Only the
+test app (com.sd.budgetdashboard.test, its own app next to the signed one:
+android/app/build.gradle.kts) is used; the signed app is never opened,
+stopped or read, and if its server holds the port the run stops and says so.
+The test app is only read from, except two things put back as they were: the test
 build's lock-skip file and the "Share on Wi-Fi" switch. Never a real account:
 the phone's own pages are only opened, never logged in to.
 
@@ -24,7 +27,7 @@ from pathlib import Path
 import pytest
 
 MODEL = os.environ.get("TEST_PHONE_MODEL", "")
-PACKAGE = "com.sd.budgetdashboard"
+PACKAGE = "com.sd.budgetdashboard.test"  # the test build only, never the signed app
 PHONE_PORT, FORWARD = 8000, 8412
 SKIP_LOCK = "files/test_skip_lock"
 
@@ -72,6 +75,19 @@ class Phone:
         window = self.shell("dumpsys window")
         return "mDreamingLockscreen=true" in window or "isKeyguardShowing=true" in window or \
             "mShowingLockscreen=true" in window
+
+    def uid(self) -> str:
+        found = re.search(r"uid:(\d+)", self.shell(f"pm list packages -U {PACKAGE}"))
+        return found.group(1) if found else ""
+
+    def port_owner(self) -> str:
+        """The uid of the app listening on the phone's server port ("" if none)."""
+        port = f"{PHONE_PORT:04X}"
+        for line in self.shell("cat /proc/net/tcp6 /proc/net/tcp").splitlines():
+            parts = line.split()
+            if len(parts) > 7 and parts[1].endswith(f":{port}") and parts[3] == "0A":  # 0A: listening
+                return parts[7]
+        return ""
 
     def focus(self) -> str:
         return next((line for line in self.shell("dumpsys window").splitlines() if "mCurrentFocus" in line), "")
@@ -156,7 +172,11 @@ def _phone():
             break
     else:
         pytest.fail(f"No phone {MODEL!r} connected and allowed for USB debugging (adb devices: {serials or 'none'})")
-    assert PACKAGE in found.shell("pm list packages"), "The Budget Tracker app isn't installed (scripts/phone_test.py --install)"
+    if not found.uid():
+        pytest.fail("The test app (Budget Tracker (test)) isn't installed: scripts/phone_test.py --build --install")
+    if found.port_owner() not in ("", found.uid()):
+        pytest.fail(f"Another app's server holds port {PHONE_PORT} (the signed Budget Tracker?). "
+                    "Stop its server in that app, then run again: this suite never touches it.")
     found.adb("forward", f"tcp:{FORWARD}", f"tcp:{PHONE_PORT}")
     had_skip = found.debuggable and found.run_as(f"ls {SKIP_LOCK}").stdout.strip() == SKIP_LOCK
     if found.debuggable:
@@ -175,6 +195,8 @@ def _phone():
         found.wait_for_server()
     except AssertionError as e:
         pytest.fail(f"{e}. On the phone: {found.focus().strip()}")
+    if found.port_owner() != found.uid():
+        pytest.fail(f"The server on port {PHONE_PORT} isn't the test app's")
     yield found
     if found.debuggable and not had_skip:
         found.run_as(f"rm -f {SKIP_LOCK}")
@@ -184,6 +206,10 @@ def _phone():
 def test_the_server_starts_on_the_phone(phone):
     status, body = phone.get("/health")
     assert status == 200 and '"ok"' in body
+
+
+def test_the_server_answering_is_the_test_apps(phone):
+    assert phone.port_owner() == phone.uid()
 
 
 def test_its_python_raised_nothing_while_starting(phone):

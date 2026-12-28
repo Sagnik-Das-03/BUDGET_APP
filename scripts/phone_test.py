@@ -4,10 +4,11 @@
     py scripts/phone_test.py --model <model>    one of several plugged in (or TEST_PHONE_MODEL)
     py scripts/phone_test.py --build --install  a test build of this checkout first
 
-The phone has to be connected over USB with USB debugging allowed. --install
-puts a test build over the app already there, keeping its data (both builds
-are signed with the same key); Android refuses one with a lower build number,
-and then this stops instead of removing the app."""
+The phone has to be connected over USB with USB debugging allowed. A test
+build is its own app, "Budget Tracker (test)" (com.sd.budgetdashboard.test),
+installed next to the signed app, never over it. --install updates the test
+app only, keeping its data; Android refuses one with a lower build number,
+and then this stops instead of removing it."""
 import argparse
 import os
 import subprocess
