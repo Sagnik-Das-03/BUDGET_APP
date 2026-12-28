@@ -27,7 +27,12 @@ class PlainStore:
     the key in its keystore (android/.../server.py)."""
 
     load = staticmethod(lambda: _PLAIN.read_text("utf-8") if _PLAIN.exists() else None)
-    save = staticmethod(lambda text: _PLAIN.write_text(text, "utf-8"))
+
+    @staticmethod
+    def save(text: str) -> None:
+        _PLAIN.parent.mkdir(parents=True, exist_ok=True)  # a new home has no keys folder yet
+        _PLAIN.write_text(text, "utf-8")
+
     clear = staticmethod(lambda: _PLAIN.unlink(missing_ok=True))
 
 
