@@ -23,7 +23,10 @@ export interface SortableGridItem {
 function SortableTile({
   id, handle, className, style, children,
 }: { id: string; handle: boolean; className?: string; style?: CSSProperties; children: ReactNode }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
+  // A whole tile that drags holds its own buttons (an info tip), so it can't
+  // be a button itself: a group, still reached and moved with the keyboard.
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable(
+    { id, attributes: handle ? undefined : { role: 'group', roleDescription: 'tile you can move' } });
   const mergedStyle = { ...style, transform: CSS.Transform.toString(transform), transition };
 
   // Whole-tile dragging suits inert content (a KPI-style tile with just

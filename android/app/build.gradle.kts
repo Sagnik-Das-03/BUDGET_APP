@@ -104,9 +104,11 @@ android {
     }
 
     buildTypes {
-        // Both with the same key, so a USB install and an update from GitHub can
-        // replace each other without losing the app's data.
+        // A test build is its own app, com.sd.budgetdashboard.test, named
+        // "Budget Tracker (test)" (src/debug/res): it installs next to the
+        // signed app, never over it, and keeps its own data.
         debug {
+            applicationIdSuffix = ".test"
             signingConfigs.findByName("app")?.let { signingConfig = it }
         }
         release {

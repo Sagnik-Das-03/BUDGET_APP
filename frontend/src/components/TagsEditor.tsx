@@ -43,7 +43,7 @@ export function TagsEditor({ profile, tags }: { profile: string; tags: string[] 
       onClick={() => { setValue(tags.join(', ')); setEditing(true); save.reset(); }}>
       {tags.length > 0
         ? tags.map((t) => <Badge key={t} variant="outline" className="text-[10px] font-normal text-muted-foreground">{t}</Badge>)
-        : <span className="inline-flex items-center gap-1 text-xs text-muted-foreground/60 hover:text-muted-foreground"><Tag className="size-3" /> Add tags</span>}
+        : <span className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"><Tag className="size-3" /> Add tags</span>}
     </button>
   );
 }

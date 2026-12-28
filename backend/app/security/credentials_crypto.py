@@ -4,18 +4,27 @@ are long-lived credentials capable of reading/writing whichever spreadsheet
 they're scoped to, so leaving them as plain JSON means anyone who can read
 this machine's filesystem (a backup, a synced folder, another app, a stolen
 drive) can read them directly, the same risk class as a stored password.
-Keyed by a secret generated once and kept server-side (data/.credentials_key,
-same lazy-generate-and-persist pattern as app/security/account_session.py's own
-secret) - this defends against someone reading the file off disk, not
-against someone with access to this running process (which could just as
-easily read the decrypted key back out through this app's own API), which
-is the honest limit of what's possible without a separate secrets store on
-a single-user local app.
+Keyed by a secret generated once (keys/.credentials_key). On Windows it is
+kept wrapped by Windows' own protected store instead (keys/.credentials_key.dpapi,
+app/security/dpapi.py), so a copy of the data folder can't open the Google
+keys anywhere but on this computer for this Windows user. A plain key found
+there (an older version, or a restored locked backup) is wrapped on first
+use and, in an installed copy, the plain file removed. Elsewhere (Docker, Linux) it stays a plain
+file, and a copy run from the code wraps it but keeps the plain file (it
+never deletes anything in its own folder). Locked backups carry the plain key inside their encryption
+(app/backup.py), so a new computer can open them; unlocked backups never do.
+
+A key is never made again while something it locked is still there: a new
+one would leave those files unreadable for good. Then KeyUnavailable says
+what to do instead. This defends against someone reading the files off disk,
+not against someone with access to this running process.
 """
+import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
 from app.core import paths
+from app.core.config import INSTALLED
 
 if TYPE_CHECKING:
     from cryptography.fernet import Fernet
@@ -32,19 +41,84 @@ _KEY_PATH = paths.CREDENTIALS_KEY
 _fernet: Optional["Fernet"] = None
 
 
+class KeyUnavailable(RuntimeError):
+    """The key that locked the Google keys and phone links can't be opened here."""
+
+
+NOT_HERE = ("This computer can't open the saved Google keys and phone links (they were locked on another "
+            "computer or Windows user). Upload each profile's Google keys again and link the phone again, "
+            "or restore a locked backup, which carries the key.")
+
+
+def _locked_files() -> list[Path]:
+    """What the key has locked, if anything is left."""
+    found = sorted(CREDENTIALS_DIR.glob("*.enc")) if CREDENTIALS_DIR.is_dir() else []
+    return found + [p for p in (paths.PHONE_LINK,) if p.exists()]
+
+
+def _wrapped_path() -> Path:
+    """Beside the plain key's place, wherever that is."""
+    return _KEY_PATH.with_name(_KEY_PATH.name + ".dpapi")
+
+
+def _wrap(key: bytes) -> None:
+    """On Windows: the key wrapped by its protected store and checked. The
+    plain file goes only in an installed copy's own data folder: a copy run
+    from the code never deletes anything in its folder."""
+    from app.security import dpapi
+    wrapped = dpapi.protect(key)
+    if dpapi.unprotect(wrapped) != key:
+        raise KeyUnavailable("Windows' protected store gave back another key.")
+    tmp = _wrapped_path().with_suffix(".tmp")
+    tmp.write_bytes(wrapped)
+    tmp.replace(_wrapped_path())
+    if INSTALLED:
+        _KEY_PATH.unlink(missing_ok=True)
+
+
+def load_key() -> bytes:
+    from cryptography.fernet import Fernet
+    from app.security import dpapi
+
+    _KEY_PATH.parent.mkdir(parents=True, exist_ok=True)
+    if dpapi.available and _wrapped_path().exists():
+        try:
+            key = dpapi.unprotect(_wrapped_path().read_bytes())
+            if INSTALLED:
+                _KEY_PATH.unlink(missing_ok=True)  # a plain copy beside it (a restored locked backup) isn't needed
+            return key
+        except dpapi.DpapiError:
+            if not _KEY_PATH.exists():  # from another computer, and no plain key came with it
+                raise KeyUnavailable(NOT_HERE) from None
+    if _KEY_PATH.exists():
+        key = _KEY_PATH.read_bytes().strip()
+    elif _locked_files():
+        raise KeyUnavailable(NOT_HERE)
+    else:
+        key = Fernet.generate_key()
+        _KEY_PATH.write_bytes(key)
+    if dpapi.available:  # none yet, or one from another computer: wrapped for this one now
+        _wrap(key)
+    return key
+
+
+def plain_key() -> Optional[bytes]:
+    """For a locked backup only (app/backup.py): None if there's no key yet,
+    or it can't be opened here."""
+    if not (_KEY_PATH.exists() or _wrapped_path().exists()):
+        return None
+    try:
+        return load_key()
+    except KeyUnavailable:
+        return None
+
+
 def _get_fernet() -> "Fernet":
     from cryptography.fernet import Fernet
 
     global _fernet
-    if _fernet is not None:
-        return _fernet
-    _KEY_PATH.parent.mkdir(parents=True, exist_ok=True)
-    if _KEY_PATH.exists():
-        key = _KEY_PATH.read_bytes()
-    else:
-        key = Fernet.generate_key()
-        _KEY_PATH.write_bytes(key)
-    _fernet = Fernet(key)
+    if _fernet is None:
+        _fernet = Fernet(load_key())
     return _fernet
 
 
@@ -84,6 +158,12 @@ def read_service_account_text(path: str) -> str:
     try:
         return _get_fernet().decrypt(raw).decode("utf-8")
     except InvalidToken:
-        text = raw.decode("utf-8")
+        # Only a real plain key file is upgraded. Anything else is a file
+        # locked with another key: never written over (it would be lost).
+        text = raw.decode("utf-8", errors="replace")
+        try:
+            json.loads(text)
+        except ValueError:
+            raise KeyUnavailable(NOT_HERE) from None
         p.write_bytes(encrypt_text(text))
         return text

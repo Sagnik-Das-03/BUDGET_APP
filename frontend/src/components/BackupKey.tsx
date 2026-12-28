@@ -132,7 +132,7 @@ export function BackupKey({ s, onStatus }: { s: BackupStatus; onStatus: (data: u
       ) : (
         <>
           <p className="flex flex-wrap items-center gap-1.5">
-            <Lock className="size-4 text-emerald-600 dark:text-emerald-400" />
+            <Lock className="size-4 text-emerald-700 dark:text-emerald-400" />
             Locked with your key <span className="font-mono text-xs text-muted-foreground">{short(s.public_key)}</span>
           </p>
           <div className="flex flex-wrap gap-2">

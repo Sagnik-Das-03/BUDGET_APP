@@ -7,12 +7,18 @@ on:
   push:
     branches: [master]
   pull_request:
+    paths-ignore: ["**/*.md", "docs/**", "LICENSE"]  # words only: nothing to scan
   schedule:
     - cron: "30 3 * * 4"  # Thursday 09:00 in India: new checks reach old code too
   workflow_dispatch:
 
 permissions:
   contents: read
+
+# A newer push to the same pull request stops the run still going for the older one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   analyze:

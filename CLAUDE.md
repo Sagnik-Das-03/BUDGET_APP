@@ -2,12 +2,19 @@
 
 ## Testing
 
+- Try changes in the running app in the Docker dev container:
+  `py scripts/docker_dev.py up` (then `check`, `logs`, `down`; `reset` starts
+  it over). It has the `demo` account and made-up data in its own volume, no
+  Google settings, and picks up saved files. Never test in the installed app
+  (`%LOCALAPPDATA%\BudgetTracker`, port 8100): it holds the real data.
 - Test with the `demo` account only, on the desktop and on the phone. Never add,
   edit, approve, delete or sync anything in another account: those hold real
   money data and real Google Sheets.
-- If `demo` can't cover something, use a throwaway copy with its own
-  `BUDGET_TRACKER_HOME` and no Google settings, or the simulated phone
-  (`backend/tests/android_host.py`), not a real account.
+- If the container can't cover something (Windows only, like DPAPI or the
+  installer; the phone), use a throwaway copy with its own
+  `BUDGET_TRACKER_HOME` and no Google settings, the simulated phone
+  (`backend/tests/android_host.py`), or the test phone app
+  (`scripts/phone_test.py`), not a real account.
 - Automated tests run on temporary databases and fake Sheets.
 
 ## Branches
