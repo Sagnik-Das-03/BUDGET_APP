@@ -159,6 +159,13 @@ def rename_account_keys(old: str, new: str) -> None:
     apply_account_keys(new)
 
 
+def _inbox(account: str) -> dict:
+    """The account's phone inbox Sheet, for the phone to add to (app/phone_link/inbox_sheet.py)."""
+    from app.phone_link import inbox_sheet
+    sheet = inbox_sheet.sheet_id(account)
+    return {"inbox": sheet} if sheet else {}
+
+
 def for_phone(accounts: list[str]) -> dict:
     """What a linked phone gets, for ITS accounts only: each account's name
     and password hash, each of their profiles (name, Sheet, colour, tags) and
@@ -184,7 +191,7 @@ def for_phone(accounts: list[str]) -> dict:
                             "color": user.get("color", ""), "tags": user.get("tags", []),
                             **({"google": made_by} if made_by else {})})
     out = {"profiles": {n: k for n, k in readers.items() if any(e["username"] == n for e in entries)},
-           "registry": {"accounts": [{"username": a, "password_hash": registry.get_account(a).get("password_hash", "")}
-                                     for a in owned],
+           "registry": {"accounts": [{"username": a, "password_hash": registry.get_account(a).get("password_hash", ""),
+                                      **_inbox(a)} for a in owned],
                         "profiles": entries}}
     return out

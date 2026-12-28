@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app import backup
+from app.phone_link import inbox_sheet
 from app.api import backup as backup_api
 from app.api import (
     account_login, account_view, accounts, appearance, usage, budgets, categories, category_groups, conflicts, dashboard, data_export, devices, docs_live,
@@ -224,6 +225,7 @@ def on_startup() -> None:
         profile_sync.sync_waiting_at_start()  # other profiles' unsent changes, after the open one
         updater.tidy()
         backup.start()  # today's copy on the backup drive, if it isn't there yet
+        inbox_sheet.start()  # the phone's entries over the internet (app/phone_link/inbox_sheet.py)
     if FEATURES["ai"]:
         llm_router.warm_up()
 
@@ -235,6 +237,7 @@ def on_shutdown() -> None:
             profile_sync.sync_before_closing()  # every profile's unsent changes, report tabs at the next start
         scheduler.stop()
         backup.stop()
+        inbox_sheet.stop()
         timings.flush()
     llm_router.shutdown()
 

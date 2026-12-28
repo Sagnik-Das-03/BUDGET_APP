@@ -41,6 +41,8 @@ def _view(account: str) -> dict:
     link = host.status()
     return {
         "link": {"desktop": link["desktop"], "nearby": link["nearby"], "seconds_left": link["seconds_left"]},
+        # The desktop set up an inbox Sheet: Send goes over the internet, no Wi-Fi needed.
+        "inbox": queue.has_inbox(account),
         "profiles": entry.profiles(account),
         "due": entry.due(account),
         "items": [{"id": i["id"], "profile": i["profile"], "state": i["state"], "created_at": i["created_at"],

@@ -28,6 +28,10 @@ def install() -> None:
     import viewers
     viewers._save_readers = lambda text: KeyVault.save(context, KeyVault.READERS, text)
     viewers._google_token = lambda: _text(GoogleAuth.token(context))
+    import threading
+    from app.phone_link import queue
+    queue.has_inbox = viewers.has_inbox
+    queue.on_sent = lambda: threading.Thread(target=viewers.post_inbox, name="post-inbox", daemon=True).start()
     wire.use_crypto(Crypto)
     host.setup(Store, lambda: f"{Build.MODEL}", readers=viewers.Readers)
 

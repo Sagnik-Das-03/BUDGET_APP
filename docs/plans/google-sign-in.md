@@ -13,10 +13,11 @@ account in a throwaway copy: sign-in, a new Sheet, and the first sync all
 worked. Step 3 is built too: the phone can sign in with Google itself and
 reads with it any profile the desktop sent no view-only key for (Settings >
 Google; it finds its Sheets in the list the desktop link sends, not through a
-Drive folder). The phone part isn't tried on a real phone yet: open question 4
-below is still to confirm. Not built yet: step 2, step 4 (the queue sheet;
-phones still add through the desktop link), and "Use my own Google client" per
-person (admin's client is the one used).
+Drive folder). Tried on a real phone in a throwaway copy with a test Google
+account: the signed-in phone read the desktop's Sheet (open question 4: yes).
+Step 4 is built as the *phone inbox Sheet*, for service account keys too (see
+below), and worked on that phone over mobile data. Not built yet: step 2, and "Use my own
+Google client" per person (admin's client is the one used).
 
 ## Why
 
@@ -52,9 +53,9 @@ working, which is why it waits until it is needed.
   - **Sign in with Google**: easy, for family. Google has no "view these
     sheets only" permission, so this one could technically edit the app's
     sheets; the phone's code never does.
-- **Signed-in phones add through a queue spreadsheet**, never into the real
-  sheets. Phones with the view-only key keep the desktop link, QR and queue
-  file, as now.
+- **Phones add through an inbox spreadsheet**, never into the real sheets,
+  with either way: one per account. The desktop link, QR and queue file stay,
+  for accounts without one.
 - **Two ways to run it, both supported:**
   - *As it comes* (most people): the installer and releases carry the owner's
     sign-in client, so nobody else touches Google Cloud. Their data still
@@ -99,14 +100,25 @@ working, which is why it waits until it is needed.
   of the app is signed with that key, so the same client works for everyone.
 - The phone finds its sheets through the account's `Budget Tracker` folder.
 
-### 4. The queue spreadsheet (about 1 day)
+### 4. The phone inbox Sheet (built, for both ways)
 
-- One `Queue` sheet per app account. A signed-in phone appends a row per item,
-  with the profile it is for and an id.
-- The desktop reads it on every sync and shows the items in Needs attention.
-  Accepting writes the transaction into the real sheet and marks the row done;
-  skipping marks it skipped. The phone clears its own list from those marks.
-- Works over any network, with no desktop link.
+- One Sheet per app account, tab `Inbox`. The phone appends a row per entry
+  (id, account, profile, its Sheet, the transaction) when it sends, and on
+  every refresh. Account settings > Phone > *Phone inbox Sheet*.
+- Sign in with Google: *Make the inbox Sheet* makes it in that Drive and
+  shares it as Editor with the phone's view-only key, if one is set.
+- Service account key: Google gives service accounts no Drive space, so the
+  person makes an empty Sheet, shares it as Editor with both keys and pastes
+  its link; the app checks both can write. The reader key can then write to
+  this Sheet only, still view-only everywhere else.
+- The desktop reads it every minute: new rows join the Phone queue with the
+  usual checks, only for that account's own profiles (others are declined).
+  The answer goes back on the row, and the phone closes its entry from it.
+  *Accept automatically* adds them without asking, except likely duplicates.
+- Works over any network, with no desktop link. The phone learns the Sheet's
+  id over the desktop link; a signed-in phone also finds it by its name
+  (exactly one match with the inbox tab, or none), so it needs no Wi-Fi
+  contact at all. *Stop using it* renames the old Sheet.
 
 ## Setting it up in Google Cloud (owner, once, about 15 minutes, free)
 
@@ -137,18 +149,18 @@ These could change the plan:
    `127.0.0.1` on the PC, so it fails when the desktop app is open in a
    phone's browser over Wi-Fi. Allow sign-in only on the PC, or use Google's
    "enter a code on another device" sign-in, which allows `drive.file`.
-4. **Can the Android client read the desktop client's files?** Both are in the
-   same Cloud project, which Google's documentation suggests is enough. Check
-   before building step 3; if not, the desktop also shares each sheet with the
-   person's own Google account.
+4. ~~Can the Android client read the desktop client's files?~~ - yes, tried
+   on a real phone: `drive.file` access is shared by the clients of one Cloud
+   project, so the signed-in phone reads the Sheets the desktop made.
 
 To settle while building:
 
 5. Renamed profile: rename its sheet. Deleted profile: keep the sheet, stop
    syncing it.
-6. Queue sheet: ids make accepting twice harmless; two phones adding at once
-   must both land; done rows are cleaned up after a while; an offline phone
-   keeps items and uploads them later.
+6. ~~Queue sheet~~ - built: ids make accepting twice harmless; two phones
+   append, so both land; an offline phone keeps entries and posts them on its
+   next refresh. Answered rows stay in the Sheet (a history the person can
+   clear by hand).
 7. When a sign-in stops working (access removed, or about 6 months unused),
    sync pauses with a clear "Sign in again", rather than failing quietly.
 8. Google's request limits are per project, shared by everyone using the

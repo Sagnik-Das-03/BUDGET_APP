@@ -1090,8 +1090,20 @@ export interface NearbyPhone { address: string; name: string }
 export type QueueState = 'waiting' | 'sent' | 'delivered' | 'filed' | 'added' | 'declined';
 
 /** The phone's side (backend/app/phone_link/queue.py). */
+/** Account settings > Phone: the inbox Sheet the phone adds to (app/phone_link/inbox_sheet.py). */
+export interface InboxSheet {
+  google: 'key' | 'signin';
+  sheet: string | null;
+  url: string | null;
+  auto: boolean;
+  checked_at: number | null;
+  error: string;
+}
+
 export interface PhoneQueue {
   link: { desktop: string; nearby: boolean; seconds_left: number };
+  /** The desktop set up an inbox Sheet: Send goes over the internet. */
+  inbox?: boolean;
   profiles: { name: string; currency: Currency; categories: { name: string; is_income: boolean }[]; accounts: string[] }[];
   items: (QueuedTransaction & { state: QueueState; created_at: number })[];
   /** Repeating payments due by today and not paid yet (backend/app/phone_link/entry.py). */

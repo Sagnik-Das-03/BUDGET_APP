@@ -65,6 +65,9 @@ class FakeSheets:
     def get_rows(self, spreadsheet_id: str, tab: str) -> list[list[str]]:
         return [list(r) for r in self.data.get((spreadsheet_id, tab), [])]
 
+    def find_spreadsheets(self, title: str) -> list[str]:
+        return []  # no phone inbox Sheet made
+
 
 def _phone_screen() -> None:
     """Stands in for the phone app's Desktop card, typed instead of tapped:

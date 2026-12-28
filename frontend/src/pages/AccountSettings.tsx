@@ -13,6 +13,7 @@ import { KeyRow } from '@/components/KeyRow';
 import { ProfilesHealth } from '@/components/ProfilesHealth';
 import { ScopeNote } from '@/components/ScopeNote';
 import { PhoneLinkCard } from '@/components/PhoneLink';
+import { InboxSheetCard } from '@/components/InboxSheetCard';
 import { GoogleSignInCard } from '@/components/GoogleSignIn';
 import { SignedInDevices } from '@/components/SignedInDevices';
 import { usePhoneInbox } from '../lib/usePhoneInbox';
@@ -160,6 +161,7 @@ export function AccountSettings() {
             the <Link className="underline" to="/phone">Phone queue</Link>.
           </p>
           <PhoneLinkCard data={phone.data} />
+          <InboxSheetCard account={account} />
         </section>
       )}
     </div>

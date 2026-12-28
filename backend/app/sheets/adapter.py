@@ -181,6 +181,17 @@ class GoogleSheetsService:
             fileId=spreadsheet_id, body=body, sendNotificationEmail=False,
         ).execute())
 
+    def find_spreadsheets(self, title: str) -> list[str]:
+        """Spreadsheets with exactly this name that these credentials can see
+        (signed in: only the ones this app's Cloud project made or opened)."""
+        name = title.replace("\\", "\\\\").replace("'", "\\'")
+        query = f"name = '{name}' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false"
+        found = with_retry(lambda: self._drive.files().list(q=query, fields="files(id)", pageSize=10).execute())
+        return [f["id"] for f in found.get("files", [])]
+
+    def rename_spreadsheet(self, spreadsheet_id: str, title: str) -> None:
+        with_retry(lambda: self._drive.files().update(fileId=spreadsheet_id, body={"name": title}).execute())
+
     def get_sheets(self, spreadsheet_id: str) -> list[SheetInfo]:
         meta = with_retry(lambda: self._sheets.spreadsheets().get(spreadsheetId=spreadsheet_id).execute())
         out = []

@@ -80,7 +80,9 @@ export function Queue() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Queue</h1>
         <p className="text-sm text-muted-foreground">
-          Note it down here, send it to your desktop when both are on the same Wi-Fi. It counts once you accept it there.
+          {data?.inbox
+            ? 'Note it down here and send it: it goes to your desktop over the internet. It counts once the desktop adds it.'
+            : 'Note it down here, send it to your desktop when both are on the same Wi-Fi. It counts once you accept it there.'}
         </p>
       </div>
       {queue.isError && <Card><CardContent className="text-sm text-destructive">{(queue.error as Error).message}</CardContent></Card>}
@@ -95,12 +97,13 @@ export function Queue() {
                 <div className="truncate font-semibold">{data.link.desktop || 'No desktop linked'}</div>
                 <p className="text-sm text-muted-foreground">
                   {!data.link.desktop ? 'In the Budget Tracker app on this phone, open Devices and tap "Scan QR code". You only do this once.'
+                    : data.inbox && !connected ? 'Sends over the internet, through your inbox Sheet'
                     : connected ? 'Connected'
                     : looking ? 'Looking. Press "Look for phone" on the desktop too (Account settings or Phone queue).'
                     : 'Not looking'}
                 </p>
               </div>
-              {connected ? (
+              {connected || data.inbox ? (
                 <Button disabled={!waiting || send.isPending} onClick={() => send.mutate()}>
                   <Send className="size-4" /> {waiting ? `Send ${waiting}` : 'Nothing to send'}
                 </Button>
@@ -110,6 +113,13 @@ export function Queue() {
                 <Button variant="outline" disabled={search.isPending} onClick={() => search.mutate(true)}><Search className="size-4" /> Look for desktop</Button>
               ) : null}
               {error && <p className="w-full text-sm text-destructive">{(error as Error).message}</p>}
+              {data.link.desktop && !data.inbox && (
+                <p className="w-full text-xs text-muted-foreground">
+                  No inbox Sheet yet. To send from anywhere, without the Wi-Fi, set one up on the computer
+                  (Account settings, Phone). Signed in with Google here, the phone finds it by itself on its next
+                  refresh; otherwise connect to the computer once on the Wi-Fi.
+                </p>
+              )}
             </CardContent>
             {data.link.desktop && (
               <CardContent className="flex flex-wrap items-center gap-3 border-t pt-4">
