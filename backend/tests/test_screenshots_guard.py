@@ -112,6 +112,7 @@ def draw():
     try:
         shots._page().close()
     except Exception as e:  # no Chrome on this computer
+        shots.close_browser()
         pytest.skip(f"no browser for pictures: {e}")
 
     def make(path, width, height, fills=()):
@@ -125,7 +126,8 @@ def draw():
         finally:
             page.close()
         path.write_bytes(__import__("base64").b64decode(data))
-    return make
+    yield make
+    shots.close_browser()  # its event loop would stop the next test in this process from running its own
 
 
 BLUE = "rgb(40,90,200)"
@@ -184,3 +186,11 @@ def test_each_picture_says_which_branch_it_is_from(tmp_path, monkeypatch, draw):
     monkeypatch.setenv("PR_HEAD_SHA", "abc1234def")
     assert shots.where() == "feature/x (abc1234)"
     assert shots.where("HEAD").startswith("master (")
+
+
+def test_after_the_pictures_another_event_loop_can_run(tmp_path, draw):
+    draw(tmp_path / "a.png", 10, 10)
+    shots.size(tmp_path / "a.png")
+    shots.close_browser()
+    import asyncio
+    assert asyncio.run(asyncio.sleep(0, "free")) == "free"

@@ -151,8 +151,19 @@ def _page():
         from playwright.sync_api import sync_playwright
         p = sync_playwright().start()
         _browser = (p, p.chromium.launch(channel="chrome", headless=True))
-        atexit.register(lambda: (_browser[1].close(), _browser[0].stop()))
+        atexit.register(close_browser)
     return _browser[1].new_page()
+
+
+def close_browser() -> None:
+    """Once done with pictures: until then its event loop holds this thread,
+    and nothing else here could run one."""
+    global _browser
+    if _browser is not None:
+        p, browser = _browser
+        _browser = None
+        browser.close()
+        p.stop()
 
 
 def _in_browser(script: str, *pictures: Path, args=None):
@@ -526,6 +537,7 @@ def compare_with(ref: str, out: Path, server_python: Path) -> None:
             after.unlink()
     for name in changed + new:
         title(out / f"{name}.png", f"After: {where()}")
+    close_browser()
     (out / "comment.md").write_text(comment(changed, new, same, before_ok), encoding="utf-8")
     print(f"Different: {changed + new or 'none'}; the same: {same or 'none'}")
 
