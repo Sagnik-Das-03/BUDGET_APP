@@ -139,10 +139,19 @@ def download(release: Release) -> Path:
     return path
 
 
+def setup_command(path: Path) -> list[str]:
+    """The setup's own log goes with the app's logs (logs/setup-<day>.log), so
+    an update that went wrong can be looked into."""
+    from app.core import keeper
+    log = keeper.log_file("setup")
+    log.parent.mkdir(parents=True, exist_ok=True)
+    return [str(path), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/REOPEN", f"/LOG={log}"]
+
+
 def run_setup(path: Path) -> int:
     """Shows its own small progress window. It closes this app on the way, so
     this only comes back if it gave up before that."""
-    return subprocess.Popen([str(path), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/REOPEN"], cwd=path.parent).wait()
+    return subprocess.Popen(setup_command(path), cwd=path.parent).wait()
 
 
 def _work(release: Release) -> None:
