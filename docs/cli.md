@@ -5,7 +5,7 @@ app's own window is not needed, and most of it works while the app runs.
 
 ## The tools menu
 
-Double-click `tools.bat` in the `budget_tracker` folder. Each choice runs one
+Double-click `tools.bat` in the `budget-tracker` folder. Each choice runs one
 script from `scripts\`, which can also be run on its own.
 
 | Choice | Script | What it does |
@@ -24,7 +24,7 @@ The commands need `backend/.venv`, which `run.bat` creates the first time.
 Open a terminal (a second one, if the app runs in the first):
 
 ```
-cd budget_tracker\backend
+cd budget-tracker\backend
 .venv\Scripts\activate
 python -m app.cli --help
 ```
@@ -124,7 +124,7 @@ Without the key nothing opens it: keep the key somewhere other than the backup d
 
 ## For developers
 
-From `budget_tracker\backend`, with `.venv` active, after
+From `budget-tracker\backend`, with `.venv` active, after
 `pip install -r requirements-dev.txt` once:
 
 | Command | What it does |
@@ -133,9 +133,9 @@ From `budget_tracker\backend`, with `.venv` active, after
 | `python scripts/formulas_doc.py` | Writes `docs/formulas.md` again from the code. The tests do it too, and fail when it changed. |
 | `python -m scripts.load_demo` | Fills the demo profiles (as tools.bat 3). `--dry-run` only shows what it would add. |
 | `python -m scripts.grade_search` | Grades *Ask AI* on made-up transactions. `fresh` runs only the set not used for tuning. Needs an AI model. |
-| `python -m scripts.bench_llm` | Compares the AI models on a labelled test set. `--models qwen3_0_6b,smol_lm2`, `--tasks categorize`. Stop the app first. |
+| `python -m scripts.bench_llm` | Compares the AI models on a labelled test set. `--models <key>,<key>` (the models folder's subfolders), `--tasks categorize`. Stop the app first. |
 
-From `budget_tracker`, with `backend\.venv` still active (ruff and Playwright are in it):
+From `budget-tracker`, with `backend\.venv` still active (ruff and Playwright are in it):
 
 | Command | What it does |
 |---|---|
@@ -153,7 +153,7 @@ GitHub runs the same checks on every pull request.
 
 ## Releasing a version
 
-From `budget_tracker`, on `master`, with the notes in a file:
+From `budget-tracker`, on `master`, with the notes in a file:
 
 | Command | What it does |
 |---|---|
