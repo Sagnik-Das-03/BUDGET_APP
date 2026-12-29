@@ -129,3 +129,11 @@ def test_a_pdf_is_tried_against_each_bank_in_turn(monkeypatch):
     assert read_statement("b.pdf", POST_TEXT.encode()).kind == "pdf:india-post"
     with pytest.raises(StatementError, match="Indian Bank or India Post"):
         read_statement("c.pdf", b"a menu, not a statement")
+
+
+def test_an_unreadable_pdf_says_so_without_the_library_text():
+    import pytest
+    from app.imports.statements.common import StatementError, pdf_text
+    with pytest.raises(StatementError) as caught:
+        pdf_text(b"%PDF-1.4 not really a pdf")
+    assert str(caught.value).startswith("Could not read this PDF.") and "Error" not in str(caught.value)

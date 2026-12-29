@@ -35,9 +35,11 @@ class PagesLike(http.server.SimpleHTTPRequestHandler):
             self.send_error(404)
             return None
         root = Path(os.path.abspath(self.directory))
-        # Only files under the site folder (normpath + startswith: CodeQL's check).
-        name = os.path.normpath(os.path.join(root, path[len(BASE_PATH):].lstrip("/")))
-        if name != str(root) and not name.startswith(str(root) + os.sep):
+        # Only files under the site folder: normpath, then startswith on its
+        # own, the check CodeQL recognises. "" (the site's own address) is its
+        # index page.
+        name = os.path.normpath(os.path.join(root, path[len(BASE_PATH):].lstrip("/") or "index.html"))
+        if not name.startswith(str(root) + os.sep):
             self.send_error(404)
             return None
         file = Path(name)
