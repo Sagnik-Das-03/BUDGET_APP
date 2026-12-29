@@ -35,6 +35,16 @@ def sheets():
 
 
 @pytest.fixture(autouse=True)
+def _nothing_kept_between_tests():
+    """What All profiles keeps per profile file (app/core/profile_cache.py)
+    starts empty in every test, and is emptied after it."""
+    from app.core import profile_cache
+    profile_cache.forget()
+    yield
+    profile_cache.forget()
+
+
+@pytest.fixture(autouse=True)
 def _timings_apart(tmp_path, monkeypatch):
     """Speed and errors (app/core/timings.py) go to a file of each test's own,
     never next to the real profiles: syncs and AI answers in tests are timed too."""
