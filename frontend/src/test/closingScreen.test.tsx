@@ -34,19 +34,20 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Sync and close', () => {
   it('says it closed, once the app stops answering, and how to open it again', async () => {
-    server.answers = [{ closing: true, profiles: [{ name: 'Home', error: '' }] }];
+    server.answers = [{ closing: true, profiles: [{ name: 'Home', error: '', conflicts: 0 }, { name: 'Trip', error: '', conflicts: 2 }] }];
     show();
     await screen.findByText('Waiting for the app to stop.');
     server.up = false;
     expect(await screen.findByText('Budget Tracker is closed', {}, { timeout: 3000 })).toBeTruthy();
-    expect(screen.getByText(/All changes were sent/)).toBeTruthy();
+    expect(screen.getByText(/Every profile is in step with its Sheet/)).toBeTruthy();
+    expect(screen.getByText(/2 conflicts kept/)).toBeTruthy();  // closed anyway, kept for later
     expect(screen.getByText(/Start menu or the desktop shortcut/)).toBeTruthy();
     expect(server.asked).toEqual([false]);
   });
 
   it('stops for a profile that failed: keep it open, or close anyway', async () => {
     server.answers = [
-      { closing: false, profiles: [{ name: 'Home', error: 'Google said no' }, { name: 'Trip', error: '' }] },
+      { closing: false, profiles: [{ name: 'Home', error: 'Google said no', conflicts: 0 }, { name: 'Trip', error: '', conflicts: 0 }] },
       { closing: true, profiles: [] },
     ];
     show();
@@ -58,7 +59,7 @@ describe('Sync and close', () => {
   });
 
   it('keeping it open brings the app back', async () => {
-    server.answers = [{ closing: false, profiles: [{ name: 'Home', error: 'Google said no' }] }];
+    server.answers = [{ closing: false, profiles: [{ name: 'Home', error: 'Google said no', conflicts: 0 }] }];
     closing.startClosing();
     function Probe() { return <p>{closing.useClosing() ? 'closing' : 'open'}</p>; }
     show();

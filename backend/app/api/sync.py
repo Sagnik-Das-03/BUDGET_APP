@@ -261,7 +261,7 @@ def sync_now():
     if not scheduler.open_here():
         profile_sync.sync_soon([registry.get_active()])
         return {"queued": True}
-    return scheduler.run_once()
+    return scheduler.run_once(asked=True)
 
 
 @router.post("/sort_direction")
