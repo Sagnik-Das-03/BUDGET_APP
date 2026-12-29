@@ -1,0 +1,7 @@
+# Installed with --no-deps, after requirements.txt: pip install --no-deps -r requirements-nodeps.txt
+# pdfplumber's text reading (app/imports/statements/common.py) uses only
+# pdfminer.six (in requirements.txt). Its other two, Pillow and pypdfium2, are
+# for drawing pages as pictures, which this app never does, so they stay out,
+# and so do their security holes. backend/tests/test_requirements.py checks
+# every place that installs the app installs this too.
+pdfplumber==0.11.11

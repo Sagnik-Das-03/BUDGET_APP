@@ -125,7 +125,8 @@ Without the key nothing opens it: keep the key somewhere other than the backup d
 ## For developers
 
 From `budget-tracker\backend`, with `.venv` active, after
-`pip install -r requirements-dev.txt` once:
+`pip install -r requirements-dev.txt` and
+`pip install --no-deps -r requirements-nodeps.txt` once:
 
 | Command | What it does |
 |---|---|

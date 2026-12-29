@@ -81,7 +81,7 @@ def _phone_screen() -> None:
             import quick_add
             form = json.loads(line[6:])
             try:
-                quick_add.add(form["account"], form["profile"], json.dumps(form["transaction"]))
+                quick_add.add(form["account"], form["profile"], json.dumps(form["transaction"]), form.get("to", ""))
                 error = ""
             except Exception as e:
                 error = str(e)
