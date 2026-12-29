@@ -14,6 +14,7 @@ site_guides = importlib.util.module_from_spec(spec)
 sys.modules["site_guides"] = site_guides
 spec.loader.exec_module(site_guides)
 REPO = site_guides.REPO
+ADDED = {"favicon.svg": ROOT / "frontend" / "public" / "favicon.svg"}  # put in the site by build_site.py
 
 
 @pytest.fixture(scope="module")
@@ -44,10 +45,19 @@ def test_every_link_lands_somewhere(built):
                 path = urlparse(href).path.split("/master/", 1)[1]
                 if not (ROOT / path).exists():
                     broken.append(f"{page.name}: {href}")
-            elif not re.match(r"^[a-z]+:", href) and target.endswith(".html") and "/" not in target:
-                if not (built / target).exists():
+            elif target and not re.match(r"^[a-z]+:", href):
+                # Resolved from the page's own folder, as a browser does: a
+                # guide is in guides/, the rest of the site (site/) one up.
+                where = (built / target).resolve()
+                if where == built.resolve() or where.is_relative_to(built.resolve()):
+                    where = where / "index.html" if where == built.resolve() else where
+                else:
+                    rel = where.relative_to(built.parent.resolve()).as_posix()
+                    where = ADDED.get(rel, ROOT / "site" / rel)
+                    where = where / "index.html" if where.is_dir() else where
+                if not where.is_file():
                     broken.append(f"{page.name}: {href}")
-                elif anchor and anchor not in _ids(built / target):
+                elif anchor and anchor not in _ids(where):
                     broken.append(f"{page.name}: {href} (no such heading)")
             elif href.startswith("#") and anchor not in _ids(page):
                 broken.append(f"{page.name}: {href} (no such heading)")

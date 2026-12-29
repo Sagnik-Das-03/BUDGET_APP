@@ -58,11 +58,12 @@ def body(source: str) -> str:
 
 
 def _page(template: str, title: str, main: str) -> str:
-    page = re.sub(r"<title>[^<]*</title>", f"<title>{html.escape(title)} · Budget Tracker</title>", template)
-    page = re.sub(r'<main class="doc">[\s\S]*?</main>', lambda _: f'<main class="doc">\n{main}\n  </main>', page)
-    # One folder down from the landing page.
-    page = re.sub(r'(href|src)="(?![a-z]+:|#|\.\./)([^"]*)"', r'\1="../\2"', page)
+    # The template's own links, one folder down from the landing page; the
+    # guide's links are already right from guides/, so it goes in after.
+    page = re.sub(r'(href|src)="(?![a-z]+:|#|\.\./)([^"]*)"', r'\1="../\2"', template)
     page = page.replace('href=".././"', 'href="../"')
+    page = re.sub(r"<title>[^<]*</title>", f"<title>{html.escape(title)} · Budget Tracker</title>", page)
+    page = re.sub(r'<main class="doc">[\s\S]*?</main>', lambda _: f'<main class="doc">\n{main}\n  </main>', page)
     return page.replace('<nav aria-label="Site"><a href="../">Home</a>',
                         '<nav aria-label="Site"><a href="../">Home</a><a href="./">Guides</a>')
 
