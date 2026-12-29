@@ -93,6 +93,17 @@ def test_no_balance_column_goes_by_the_column_each_amount_is_in():
     assert [(a, t) for _, _, a, t in read([page])] == [(250.0, "Expense"), (25.0, "Income")]
 
 
+def test_a_dated_row_it_cant_read_is_counted_as_skipped_not_dropped():
+    # The last row, past every balance check: a whole-number amount it doesn't take for money.
+    headings = [(40, "Date"), (100, "Details"), (330, "Debit"), (420, "Credit")]
+    page = table(headings, [
+        [(0, "01-12-2026"), (1, "CAB RIDE"), (2, "250.00")],
+        [(0, "02-12-2026"), (1, "SHOP"), (2, "900")],
+    ])
+    result = read_statement("statement.pdf", make_pdf([page]))
+    assert [r.description for r in result.rows] == ["CAB RIDE"] and result.skipped_rows == 1
+
+
 def test_a_second_page_with_the_headings_again():
     first = table(TWO_COLUMNS, [[(0, "01/12/26"), (1, "TEA"), (2, "50.00"), (4, "950.00")]],
                   above=["Opening Balance  1,000.00"])

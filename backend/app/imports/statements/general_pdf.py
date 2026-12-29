@@ -97,8 +97,11 @@ def _column(start: int, end: int, columns: dict[str, tuple[int, int]]) -> str:
     return min(money, key=lambda k: abs((money[k][0] + money[k][1]) / 2 - middle))
 
 
-def _rows(lines: list[str], top: int, columns: dict[str, tuple[int, int]], formats: list[str]) -> tuple[list[_Row], Optional[float]]:
+def _rows(lines: list[str], top: int, columns: dict[str, tuple[int, int]], formats: list[str]) -> tuple[list[_Row], Optional[float], int]:
+    """The dated rows, the opening balance, and how many dated lines had no
+    amount it could read (shown as skipped, never dropped without a word)."""
     rows: list[_Row] = []
+    unread = 0
     opening = _opening(lines[:top])  # often above the table; or as its first line, below
     first_money = min(v[0] for k, v in columns.items() if k in ("debit", "credit", "amount", "balance"))
     for n, line in enumerate(lines[top + 1:], top + 1):
@@ -118,10 +121,12 @@ def _rows(lines: list[str], top: int, columns: dict[str, tuple[int, int]], forma
         if day and money:
             text = line[row.start(3):money[0][0]]
             rows.append(_Row(day, [text], [(_number(v), (s or "").lower() or None, _column(a, b, columns)) for a, b, v, s in money], n))
+        elif day:
+            unread += 1  # a date but no amount like 1,234.00 under the money columns
         elif rows and not money and not row and n - rows[-1].line <= 3:
             rows[-1].parts.append(line.strip())  # the rest of a wrapped description
             rows[-1].line = n
-    return rows, opening
+    return rows, opening, unread
 
 
 def _date_formats(lines: list[str]) -> list[str]:
@@ -185,12 +190,12 @@ def read(text: str) -> ParseResult:
     lines = text.split("\n")
     top, columns = _header(lines)
     has_balance = "balance" in columns
-    rows, opening = _rows(lines, top, columns, _date_formats(lines[top + 1:]))
+    rows, opening, unread = _rows(lines, top, columns, _date_formats(lines[top + 1:]))
     if not rows:
         raise FoundButWrong("Found the table's headings but no dated rows under them.")
     sides = _sides(rows, has_balance, opening)
     parsed: list[ParsedRow] = []
-    skipped = 0
+    skipped = unread
     for n, (r, (amount, kind, _)) in enumerate(zip(rows, sides)):
         description = clean_description(" ".join(p.strip() for p in r.parts))
         if not description or amount <= 0:
