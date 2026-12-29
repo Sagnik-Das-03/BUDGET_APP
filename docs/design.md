@@ -362,6 +362,26 @@ is kept in the profile's own database, on the desktop only.
 | `backend/app/api/transactions.py` | `POST /api/transactions/{id}/split` and `/unsplit` |
 | `frontend/src/components/transactions/SplitDialog.tsx` | the Split dialog |
 
+### All profiles: needs attention
+
+The top of *All profiles* is the whole account at once:
+
+- **The whole account** (`AccountTotals.tsx`): income, spent, kept and share
+  kept, every profile added up in the page from the cards' own figures. Money
+  moved between the account's profiles cancels out, so kept is income minus
+  spent. Net worth is the sum of the profiles that track a bank balance, and
+  says how many do. Profiles in different currencies aren't added up (nothing
+  converts; see `docs/plans/mixed-currency.md`).
+- **Needs attention** (`GET /api/account_view/attention`,
+  `app/dashboard/account_check.py`), for each profile: repeating payments due
+  in the next 7 days or late (paid last month, not yet this one, past their
+  day), spending budgets of this month at 90% or more, a failed sync, and
+  "nothing new since ..." when the last transaction is more than 10 days old.
+  Phone entries waiting for an answer are counted once for the account. A
+  line under it gives each profile's last transaction date.
+
+It opens every profile's file in turn, like the cards above it.
+
 ### Unusual spending
 
 *Needs attention* on the Dashboard lists up to 5 of this month's expenses that

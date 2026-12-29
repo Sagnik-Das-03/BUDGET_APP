@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.money import balances, currency, networth, transfers
 from app.security.account_session import verify_token
-from app.dashboard import calculations as calc
+from app.dashboard import account_check, calculations as calc
 from app.core.db import session_for
 from app.models import Category
 from app.sync import profiles
@@ -161,6 +161,24 @@ def set_color(payload: ColorIn, account: str = fastapi.Depends(logged_in_account
 @router.get("/sync")
 def sync_status(account: str = fastapi.Depends(logged_in_account)):
     return profiles.status(_own(account))
+
+
+@router.get("/attention")
+def attention(account: str = fastapi.Depends(logged_in_account)):
+    """What needs a look, profile by profile (dashboard/account_check.py), with
+    each one's sync and the phone entries waiting for the whole account."""
+    from app.phone_link import desktop
+    today = date_type.today()
+    synced = {s["name"]: s for s in profiles.status(_own(account))}
+    rows = []
+    for user in _own(account):
+        with session_for(user["db_file"]) as session:
+            found = account_check.for_profile(session, today)
+        sync = synced.get(user["username"], {})
+        rows.append({"name": user["username"], **found, "waiting": sync.get("waiting", 0), "sync_state": sync.get("state"),
+                     "sync_error": sync.get("error") or "", "synced_at": sync.get("synced_at")})
+    return {"profiles": rows, "phone_waiting": desktop.waiting_count(account),
+            "soon_days": account_check.SOON_DAYS, "stale_days": account_check.STALE_DAYS}
 
 
 class ProfileIn(BaseModel):

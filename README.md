@@ -58,6 +58,10 @@ Made-up data from the demo account (taken with `scripts/screenshots.py`).
 - Income and savings rate by month, zooming out to three years or all of them.
 - Account balances, once you type in what the bank shows: now, at each month's
   end, and per profile on *All profiles* ([balances](docs/design.md#account-balances)).
+- *All profiles* adds the profiles up (income, spent, kept, net worth) and lists
+  what needs a look in any of them: payments due in a week or late, budgets
+  used up, a failed sync, phone entries waiting, a profile with nothing new
+  for 10 days ([how](docs/design.md#all-profiles-needs-attention)).
 - Merchants: where the money goes, by money or by visits, with the average and
   share. "UPI/4471/ZOMATO LTD" and "UPI/9921/ZOMATO LTD" count as one merchant.
 - Your own figures as formulas, such as `income - savings - investment`

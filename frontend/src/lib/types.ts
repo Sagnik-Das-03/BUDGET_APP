@@ -1013,6 +1013,29 @@ export interface ProfileOverview extends ProfileFigures {
   net_worth?: NetWorth | null;
 }
 
+/** What needs a look in each of an account's profiles (GET /api/account_view/attention). */
+export interface AccountAttention {
+  profiles: {
+    name: string;
+    /** Repeating payments due within soon_days, or late; soonest first. */
+    repeating: { name: string; amount: number; due: string; late: boolean }[];
+    /** Spending budgets of this month at 90% or more; `over`: used up. */
+    budgets: { category: string; goal: number; actual: number; over: boolean }[];
+    last_transaction: string | null;
+    /** No transaction for longer than stale_days. */
+    stale: boolean;
+    /** Changes not sent to its Sheet yet. */
+    waiting: number;
+    sync_state: string | null;
+    sync_error: string;
+    synced_at: string | null;
+  }[];
+  /** Entries from the phone waiting for an answer, for the whole account. */
+  phone_waiting: number;
+  soon_days: number;
+  stale_days: number;
+}
+
 export interface NetWorth {
   total: number;
   bank: number;
