@@ -152,3 +152,11 @@ def test_check_for_updates_only_on_this_computer_and_only_when_installed_and_on(
     assert update_api.check_now(Asking("127.0.0.1"))["can_check"] is True
     monkeypatch.setattr(updater.settings, "check_for_updates", False)
     assert update_api.check_now(Asking("127.0.0.1"))["can_check"] is False
+
+
+def test_the_setup_writes_its_log_with_the_apps_logs(tmp_path, monkeypatch):
+    from app.core import keeper
+    monkeypatch.setattr(keeper, "LOGS", tmp_path / "logs")
+    command = updater.setup_command(tmp_path / "BudgetTracker-Setup.exe")
+    assert command[1:5] == ["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/REOPEN"]
+    assert command[5].startswith(f"/LOG={tmp_path / 'logs' / 'setup-'}") and (tmp_path / "logs").is_dir()

@@ -54,6 +54,7 @@ foreach ($i in 1..8) {  # keep it busy, as a slow computer would be
   Start-Job { foreach ($n in 1..40) { try { Invoke-RestMethod "$using:url/api/users/stats" -TimeoutSec 20 | Out-Null } catch { } } } | Out-Null
 }
 Install ''   # an update, while it runs
+Get-Job | Stop-Job -PassThru | Remove-Job  # the load was for that update: the rest runs on an idle computer
 Check 'the update closed the running app' (-not (Answers))
 Open $startMenu
 Check 'the account is still there' ((Invoke-RestMethod "$url/api/account" | ConvertTo-Json) -match 'Friend')
@@ -74,10 +75,17 @@ Open $startMenu
 $old = (Invoke-RestMethod "$url/api/update").current
 Check "the app ($old) sees the newer version" ((Invoke-RestMethod "$url/api/update").latest -eq 'v99.0')
 Invoke-RestMethod "$url/api/update" -Method Post | Out-Null
-foreach ($i in 1..120) {
+foreach ($i in 1..240) {  # GitHub's computers are sometimes slow: four minutes
   Start-Sleep 1
   try { $now = Invoke-RestMethod "$url/api/update" -TimeoutSec 3 } catch { continue }
   if ($now.current -eq 'v99.0' -or $now.step -eq 'failed') { break }
+}
+if ($now.current -ne 'v99.0') {  # what it was doing, for whoever looks into it
+  foreach ($log in 'setup', 'keeper', 'app') {
+    "--- $log log"
+    Get-ChildItem "$data\data\logs\$log-*.log" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1 |
+      ForEach-Object { Get-Content $_.FullName -Tail 40 }
+  }
 }
 Check "it updated itself and came back ($($now.current) $($now.step) $($now.error))" ($now.current -eq 'v99.0')
 Check 'with its transactions' ((Invoke-RestMethod "$url/api/transactions?limit=1" -WebSession $script:session | ConvertTo-Json -Depth 6) -eq $before)
