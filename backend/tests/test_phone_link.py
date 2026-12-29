@@ -19,8 +19,9 @@ from app.core import db
 from app.money import currency
 from app.security import credentials_crypto, keys
 from app.api import account_view
-from app.models import SyncStatus, Transaction, TransactionType
-from app.phone_link import desktop, entry, host, queue, wire
+from app.llm.rules import key as rule_key
+from app.models import AiRule, SyncStatus, Transaction, TransactionType
+from app.phone_link import desktop, entry, host, queue, wire, words
 from app.phone_link.store import JsonFile
 from app.phone_link.wire import Refused
 from app.repositories.accounts import AccountRepository
@@ -107,8 +108,9 @@ def desk(tmp_path, monkeypatch):
     for module in (desktop, scheduler, account_view, profiles, keys):
         monkeypatch.setattr(module, "registry", reg)
     monkeypatch.setattr(credentials_crypto, "CREDENTIALS_DIR", tmp_path / "credentials")
-    for name in ("_phone_readers", "_phone_has"):
+    for name in ("_phone_readers", "_phone_has", "_phone_words"):
         monkeypatch.setattr(desktop, name, {})
+    monkeypatch.setattr(words, "_file", JsonFile(tmp_path / "phone_words.json", {"profiles": {}}))
     monkeypatch.setattr(credentials_crypto, "_KEY_PATH", tmp_path / "key")
     monkeypatch.setattr(credentials_crypto, "_fernet", None)
     monkeypatch.setattr(desktop, "_LINK_PATH", tmp_path / "link")
@@ -710,6 +712,68 @@ def test_an_accepted_transfer_makes_both_sides(desk, monkeypatch):
         link = s.scalar(select(TransferLink))
         assert (link.other_profile, link.other_transaction_id) == ("Asha-SBI-new", side.transaction_id)
         assert s.get(Transaction, out.id).category.is_transfer
+def _learned(profile: str, text: str, category: str, right: int = 5, wrong: int = 0) -> None:
+    with db.session_for(f"{profile}.db") as s:
+        s.add(AiRule(phrase=rule_key(text), text=text, category_id=CategoryRepository(s).get_by_name(category).id,
+                     model_right=right, model_wrong=wrong, data_right=0, data_wrong=0, uses=0))
+        s.commit()
+
+
+def test_learned_words_reach_the_phone_for_quick_add(pair, monkeypatch):
+    """What Asha's profiles learned goes to the phone once, inside the link,
+    and quick add uses it where no past transaction says; nothing of Ravi's,
+    no rule too weak to use, and unlinking drops them."""
+    _learned("Asha-HDFC", "petrol pump", "Transport")
+    _learned("Asha-HDFC", "pump", "Utilities")
+    _learned("Asha-HDFC", "salary credit", "Income")
+    _learned("Asha-HDFC", "maybe", "Gift", right=0, wrong=5)
+    _learned("Ravi", "petrol pump", "Gift")
+    takes = []
+    monkeypatch.setattr(words, "take", lambda sent, take=words.take: (takes.append(sent), take(sent)))
+
+    linked(pair)
+    exchange()
+    assert words.held() == {"Asha-HDFC": [["salary credit", "Income"], ["petrol pump", "Transport"], ["pump", "Utilities"]],
+                            "Asha-SBI-new": []}
+    assert "petrol" not in json.dumps(pair)  # sealed on the way
+    exchange()
+    assert len(takes) == 1  # the phone holds them already
+
+    monkeypatch.setattr(entry, "registry", desktop.registry)
+    usual = lambda text, kind="Expense": entry.usual_category("Asha", "Asha-HDFC", text, kind)  # noqa: E731
+    assert usual("HP Petrol Pump 12/03") == "Transport"  # the longest phrase wins
+    assert usual("Water pump") == "Utilities"
+    assert usual("Salary credit") == ""  # an income category, not for an expense
+    assert usual("Salary credit", "Income") == "Income"
+    assert usual("maybe later") == entry.usual_category("Asha", "Asha-SBI-new", "petrol pump", "Expense") == ""
+
+    host.unlink()
+    assert words.held() == {}
+
+
+def test_a_phone_app_without_learned_words_isnt_sent_them_again(pair, monkeypatch):
+    _learned("Asha-HDFC", "petrol pump", "Transport")
+    sent = []
+    exchange_before = host._exchange
+
+    def old_app(request):
+        sent.append("words" in request)
+        answer = exchange_before({k: v for k, v in request.items() if k != "words"})
+        answer.pop("words")
+        return answer
+
+    monkeypatch.setattr(host, "_exchange", old_app)
+    linked(pair)
+    exchange()
+    exchange()
+    assert sent.count(True) == 1 and words.held() == {}  # the first call, from linking, has no accounts yet
+
+
+def test_what_the_phone_takes_is_checked(pair):
+    words.take({"A": [["tea", "Food"], ["x" * 99, "Food"], [1, "Food"], ["a", "b", "c"]], 5: [], "B": "no"})
+    assert words.held() == {"A": [["tea", "Food"], ["x" * 80, "Food"]]}
+    words.take("nonsense")
+    assert words.held() == {}
 
 
 def test_the_latest_choice_is_remembered_and_a_mixed_one_is_not_guessed(desk):

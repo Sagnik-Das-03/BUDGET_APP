@@ -10,7 +10,7 @@ import time
 from typing import Callable, Optional
 
 from app.core import paths
-from app.phone_link import noise, queue, wire
+from app.phone_link import noise, queue, wire, words
 from app.phone_link.wire import Keys, Refused
 
 logger = logging.getLogger("budget_tracker.phone_link")
@@ -164,6 +164,7 @@ def unlink() -> None:
         _handshakes.clear()
         if _readers:
             _readers.take(NO_READERS)  # they came from that desktop
+        words.forget()
         switch_off()
 
 
@@ -346,7 +347,10 @@ def _exchange(request: dict) -> dict:
     answers = request.get("answers")
     if _readers and isinstance(request.get("readers"), dict):
         _readers.take(request["readers"])
-    answer = {"name": wire.clean_name(_name()), "items": queue.exchange(answers if isinstance(answers, dict) else {})}
+    if "words" in request:
+        words.take(request["words"])
+    answer = {"name": wire.clean_name(_name()), "items": queue.exchange(answers if isinstance(answers, dict) else {}),
+              "words": words.held_hash()}
     if _readers:
         answer["readers"] = _readers.hash()
     return answer
