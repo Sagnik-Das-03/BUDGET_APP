@@ -62,7 +62,7 @@ export function BillsCalendar({ monthly, occasional }: { monthly: RecurringPayme
         </div>
       </div>
       <div className="hidden grid-cols-7 gap-px overflow-hidden rounded-md border bg-border sm:grid" aria-hidden>
-        {weekdays.map((w) => <div key={w} className="bg-muted/50 px-2 py-1 text-xs font-medium text-muted-foreground">{w}</div>)}
+        {weekdays.map((w) => <div key={w} className="bg-card px-2 py-1 text-xs font-medium text-muted-foreground">{w}</div>)}
         {Array.from({ length: lead }, (_, i) => <div key={`lead${i}`} className="bg-card" />)}
         {Array.from({ length: last }, (_, i) => i + 1).map((d) => (
           <div key={d} className={cn('min-h-20 bg-card p-1.5', isToday(d) && 'ring-2 ring-primary ring-inset')}>
