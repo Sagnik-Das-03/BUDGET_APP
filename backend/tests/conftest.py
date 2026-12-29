@@ -35,6 +35,15 @@ def sheets():
 
 
 @pytest.fixture(autouse=True)
+def _profile_engines_apart(monkeypatch):
+    """A request's profile is opened by its file name (app/core/db.py
+    _other_engines): one test's file, still on disk, must never answer for
+    the same name in the next test's folder."""
+    from app.core import db
+    monkeypatch.setattr(db, "_other_engines", {})
+
+
+@pytest.fixture(autouse=True)
 def _timings_apart(tmp_path, monkeypatch):
     """Speed and errors (app/core/timings.py) go to a file of each test's own,
     never next to the real profiles: syncs and AI answers in tests are timed too."""
