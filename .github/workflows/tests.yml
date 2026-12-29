@@ -54,11 +54,19 @@ jobs:
       - run: grep -v '^litert-lm-api' backend/requirements.txt > /tmp/requirements.txt && pip install -r /tmp/requirements.txt -r backend/requirements-dev.txt && pip install --no-deps -r backend/requirements-nodeps.txt
       # What counts as a mistake: ruff.toml.
       - run: ruff check backend/app backend/tests backend/e2e backend/scripts scripts installer
-      # In parallel (backend/pytest.ini).
-      - run: python -m pytest -q -W ignore -p no:cacheprovider
+      # In parallel (backend/pytest.ini), measuring how much of the app they run
+      # (backend/.coveragerc): it fails if that drops below its floor, and the
+      # files with the most untested lines are listed on the run's summary page.
+      - run: python -m pytest -q -W ignore -p no:cacheprovider --cov --cov-report=
         working-directory: backend
         env:
           PYTHONUTF8: "1"
+      - if: always()
+        run: |
+          python -m coverage report --sort=-miss > /tmp/coverage.txt || true  # below the floor: still listed
+          { echo '### How much of the app the tests run'; echo '```'; head -25 /tmp/coverage.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          python -m coverage report --format=total
+        working-directory: backend
 
   frontend:
     runs-on: ubuntu-latest

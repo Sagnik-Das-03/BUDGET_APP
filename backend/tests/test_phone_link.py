@@ -34,7 +34,8 @@ from tests.android_host import ROOT
 from tests.fakes import FakeGoogleSheetsService
 from tests.test_android_host import Browser
 
-pytestmark = pytest.mark.skipif(not (ROOT / "android").is_dir(), reason="no Android project in this checkout")
+pytestmark = [pytest.mark.skipif(not (ROOT / "android").is_dir(), reason="no Android project in this checkout"),
+              pytest.mark.xdist_group("phone")]  # one worker, one at a time: see pytest.ini
 
 LOCAL = "127.0.0.1"
 

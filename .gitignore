@@ -32,3 +32,7 @@ __pycache__/
 site-out/
 # scripts/build_site.py records the demo's answers beside site-out/
 /demo-api.json
+# Coverage measurements (backend/.coveragerc)
+.coverage
+.coverage.*
+htmlcov/
