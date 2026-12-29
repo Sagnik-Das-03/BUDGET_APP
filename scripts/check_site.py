@@ -12,6 +12,7 @@ the menu.
 """
 import functools
 import http.server
+import os
 import sys
 import threading
 from pathlib import Path
@@ -33,8 +34,13 @@ class PagesLike(http.server.SimpleHTTPRequestHandler):
         if not path.startswith(BASE_PATH):
             self.send_error(404)
             return None
-        root = Path(self.directory)
-        file = root / path[len(BASE_PATH):].lstrip("/")
+        root = Path(os.path.abspath(self.directory))
+        # Only files under the site folder (normpath + startswith: CodeQL's check).
+        name = os.path.normpath(os.path.join(root, path[len(BASE_PATH):].lstrip("/")))
+        if name != str(root) and not name.startswith(str(root) + os.sep):
+            self.send_error(404)
+            return None
+        file = Path(name)
         if file.is_dir():
             file = file / "index.html"
         if not file.is_file():

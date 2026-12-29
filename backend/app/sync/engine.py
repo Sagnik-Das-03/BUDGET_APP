@@ -8,6 +8,7 @@ from typing import Callable, Optional
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.errors import describe
 from app.money import currency
 from app.models import LogLevel, SavedView, SyncStatus
 from app.repositories.accounts import AccountRepository
@@ -314,9 +315,9 @@ class _Cycle:
             self.session.rollback()  # nothing half-read is kept: the log below is saved on its own
         self.sync_repo.log(f"{log}: {e}", LogLevel.error)
         self.session.commit()
-        self.summary["errors"].append(f"{key}: {e}")
+        self.summary["errors"].append(f"{key}: {describe(e)}")
         if step:
-            self.progress(step, "failed", {"error": str(e)})
+            self.progress(step, "failed", {"error": describe(e)})
 
 
 def _pull(c: _Cycle) -> Optional[dict]:

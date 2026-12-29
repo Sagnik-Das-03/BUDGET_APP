@@ -346,4 +346,4 @@ gives (income, expenses, net, and each group by its key), like
 None) or (None, reason), such as dividing by zero this period - never
 raises, so one broken KPI can't take down the rest of the dashboard.
 
-<sub>backend/app/dashboard/kpi_formula.py, `evaluate` · code 26da4cbb03</sub>
+<sub>backend/app/dashboard/kpi_formula.py, `evaluate` · code 8379892b10</sub>

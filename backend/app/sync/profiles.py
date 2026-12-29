@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable, Optional
 
+from app.core.errors import describe
 from app.core import paths
 from app.core.db import session_for
 from app.phone_link.store import JsonFile
@@ -78,7 +79,7 @@ def _work() -> None:
                 error = scheduler.sync_profile(name)
             except Exception as e:
                 logger.exception("Couldn't sync %s", name)
-                error = str(e)
+                error = describe(e)
             if error is None:
                 _note(name, "idle", synced=True)
             else:
@@ -244,7 +245,7 @@ def sync_before_closing(wait: float = 120) -> dict:
             error = scheduler.sync_profile(name)
         except Exception as e:
             logger.exception("Couldn't sync %s before closing", name)
-            error = str(e)
+            error = describe(e)
         done["others"][name] = "sent" if not error else error  # "" = sent, report tabs left for later
         done["profiles"].append({"name": name, "error": error or "", "conflicts": _conflicts(name)})
         _note(name, "error" if error else "idle", error or "", synced=not error)

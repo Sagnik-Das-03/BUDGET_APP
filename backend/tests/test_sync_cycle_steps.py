@@ -2,6 +2,7 @@
 noted and shown as failed while the steps after it still run."""
 from sqlalchemy import select
 
+from app.core import errors
 from app.models import SyncLog
 from app.sync import engine
 
@@ -14,7 +15,7 @@ def test_a_failed_step_is_logged_and_the_rest_still_run(session, sheets, monkeyp
     steps = []
     summary = engine.run_sync_cycle(session, sheets, "s", progress=lambda *step: steps.append(step[:2]))
 
-    assert summary["errors"] == ["compact: Sheets said no"]
+    assert summary["errors"] == [f"compact: {errors.SOMETHING}"]  # the details go to the log
     assert ("tidy", "failed") in steps
     order = [s for s, state in steps if state in ("done", "failed", "skipped")]
     assert order == ["pull", "push", "tidy", "months", "reports", "tab_order"]
@@ -30,5 +31,5 @@ def test_a_failed_pull_sends_nothing(session, sheets, monkeypatch):
     monkeypatch.setattr(engine, "pull", broken)
     steps = []
     summary = engine.run_sync_cycle(session, sheets, "s", progress=lambda *step: steps.append(step[:2]))
-    assert summary["errors"][0] == "pull: timed out" and summary["push"] is None
+    assert summary["errors"][0] == f"pull: {errors.SOMETHING}" and summary["push"] is None
     assert ("push", "skipped") in steps

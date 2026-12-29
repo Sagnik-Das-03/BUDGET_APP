@@ -154,7 +154,7 @@ def rename_account_keys(old: str, new: str) -> None:
     for role in ROLES:
         path = account_key(old, role)
         if path:
-            target = credentials_crypto.CREDENTIALS_DIR / f"{_account_key_name(new, role)}.enc"
+            target = _path(_account_key_name(new, role))
             Path(path).replace(target)
     apply_account_keys(new)
 
