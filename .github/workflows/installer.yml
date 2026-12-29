@@ -8,6 +8,7 @@ on:
       - installer/**
       - .github/workflows/installer.yml
       - backend/requirements.txt
+      - backend/requirements-nodeps.txt
       - backend/app/__main__.py
       - backend/app/main.py
       - backend/app/core/**

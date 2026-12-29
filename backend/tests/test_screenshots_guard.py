@@ -105,18 +105,40 @@ def test_shared_code_and_the_script_itself_show_on_every_page():
         assert shots.pages_for([path]) == list(shots.PAGES), path
 
 
-def test_pictures_count_as_different_only_past_a_few_stray_pixels(tmp_path):
-    Image = pytest.importorskip("PIL.Image")
-    base = Image.new("RGB", (200, 100), "white")
-    base.save(tmp_path / "before.png")
-    base.save(tmp_path / "same.png")
-    stray = base.copy()
-    stray.paste((0, 0, 0), (0, 0, 5, 5))  # 25 pixels: noise
-    stray.save(tmp_path / "stray.png")
-    button = base.copy()
-    button.paste((40, 90, 200), (10, 10, 60, 30))  # 1,000 pixels: a real change
-    button.save(tmp_path / "button.png")
-    Image.new("RGB", (200, 120), "white").save(tmp_path / "taller.png")
+@pytest.fixture()
+def draw():
+    """Makes a picture in the browser the script works on pictures with:
+    white, with these (left, top, right, bottom) boxes filled in."""
+    try:
+        shots._page().close()
+    except Exception as e:  # no Chrome on this computer
+        shots.close_browser()
+        pytest.skip(f"no browser for pictures: {e}")
+
+    def make(path, width, height, fills=()):
+        page = shots._page()
+        try:
+            data = page.evaluate("""([w, h, fills]) => {
+                const c = document.createElement('canvas'); c.width = w; c.height = h;
+                const x = c.getContext('2d'); x.fillStyle = 'white'; x.fillRect(0, 0, w, h);
+                for (const [l, t, r, b, colour] of fills) { x.fillStyle = colour; x.fillRect(l, t, r - l, b - t); }
+                return c.toDataURL('image/png').split(',')[1]; }""", [width, height, [list(f) for f in fills]])
+        finally:
+            page.close()
+        path.write_bytes(__import__("base64").b64decode(data))
+    yield make
+    shots.close_browser()  # its event loop would stop the next test in this process from running its own
+
+
+BLUE = "rgb(40,90,200)"
+
+
+def test_pictures_count_as_different_only_past_a_few_stray_pixels(tmp_path, draw):
+    draw(tmp_path / "before.png", 200, 100)
+    draw(tmp_path / "same.png", 200, 100)
+    draw(tmp_path / "stray.png", 200, 100, [(0, 0, 5, 5, "black")])  # 25 pixels: noise
+    draw(tmp_path / "button.png", 200, 100, [(10, 10, 60, 30, BLUE)])  # 1,000 pixels: a real change
+    draw(tmp_path / "taller.png", 200, 120)
     assert not shots.compare(tmp_path / "before.png", tmp_path / "same.png")
     assert not shots.compare(tmp_path / "before.png", tmp_path / "stray.png")
     assert shots.compare(tmp_path / "before.png", tmp_path / "button.png")
@@ -136,40 +158,41 @@ def test_the_comment_shows_before_and_after_only_for_what_changed():
     assert "couldn't be shown" in shots.comment([], ["admin"], [], before_ok=False)
 
 
-def test_each_changed_area_gets_its_own_box(tmp_path):
-    Image = pytest.importorskip("PIL.Image")
-    base = Image.new("RGB", (400, 300), "white")
-    base.save(tmp_path / "before.png")
-    after = base.copy()
-    after.paste((40, 90, 200), (10, 10, 60, 30))     # a button, top left
-    after.paste((40, 90, 200), (300, 250, 380, 290))  # and one far away
-    after.save(tmp_path / "after.png")
+def test_each_changed_area_gets_its_own_box(tmp_path, draw):
+    draw(tmp_path / "before.png", 400, 300)
+    # A button top left, and one far away.
+    draw(tmp_path / "after.png", 400, 300, [(10, 10, 60, 30, BLUE), (300, 250, 380, 290, BLUE)])
     boxes = shots.changed_boxes(tmp_path / "before.png", tmp_path / "after.png")
     assert boxes == [(10, 10, 60, 30), (300, 250, 380, 290)]
     shots.mark(tmp_path / "after.png", boxes)
-    with Image.open(tmp_path / "after.png") as marked:
-        assert marked.getpixel((4, 4)) == shots.MARK  # the box sits just outside the change
-        assert marked.getpixel((200, 150)) == (255, 255, 255)  # nothing drawn elsewhere
+    assert shots.pixel(tmp_path / "after.png", 4, 4) == shots.MARK  # the box sits just outside the change
+    assert shots.pixel(tmp_path / "after.png", 6, 6) == shots.MARK  # 3 pixels wide
+    assert shots.pixel(tmp_path / "after.png", 7, 7) == (255, 255, 255)
+    assert shots.pixel(tmp_path / "after.png", 200, 150) == (255, 255, 255)  # nothing drawn elsewhere
 
 
-def test_a_page_that_grew_is_boxed_from_where_it_changed(tmp_path):
-    Image = pytest.importorskip("PIL.Image")
-    Image.new("RGB", (300, 200), "white").save(tmp_path / "before.png")
-    taller = Image.new("RGB", (300, 260), "white")
-    taller.paste((40, 90, 200), (20, 210, 280, 250))  # a new card at the bottom
-    taller.save(tmp_path / "after.png")
+def test_a_page_that_grew_is_boxed_from_where_it_changed(tmp_path, draw):
+    draw(tmp_path / "before.png", 300, 200)
+    draw(tmp_path / "after.png", 300, 260, [(20, 210, 280, 250, BLUE)])  # a new card at the bottom
     assert shots.changed_boxes(tmp_path / "before.png", tmp_path / "after.png") == [(20, 210, 280, 250)]
 
 
-def test_each_picture_says_which_branch_it_is_from(tmp_path, monkeypatch):
-    Image = pytest.importorskip("PIL.Image")
-    Image.new("RGB", (300, 200), "white").save(tmp_path / "after.png")
+def test_each_picture_says_which_branch_it_is_from(tmp_path, monkeypatch, draw):
+    draw(tmp_path / "after.png", 300, 200)
     shots.title(tmp_path / "after.png", "After: feature/x (abc1234)")
-    with Image.open(tmp_path / "after.png") as im:
-        assert im.size == (300, 240)  # a strip above: the page itself untouched
-        assert im.getpixel((299, 239)) == (255, 255, 255)
+    assert shots.size(tmp_path / "after.png") == (300, 240)  # a strip above: the page itself untouched
+    assert shots.pixel(tmp_path / "after.png", 299, 239) == (255, 255, 255)
+    assert shots.pixel(tmp_path / "after.png", 299, 0) == (32, 33, 36)
     monkeypatch.setenv("GITHUB_HEAD_REF", "feature/x")
     monkeypatch.setenv("GITHUB_BASE_REF", "master")
     monkeypatch.setenv("PR_HEAD_SHA", "abc1234def")
     assert shots.where() == "feature/x (abc1234)"
     assert shots.where("HEAD").startswith("master (")
+
+
+def test_after_the_pictures_another_event_loop_can_run(tmp_path, draw):
+    draw(tmp_path / "a.png", 10, 10)
+    shots.size(tmp_path / "a.png")
+    shots.close_browser()
+    import asyncio
+    assert asyncio.run(asyncio.sleep(0, "free")) == "free"

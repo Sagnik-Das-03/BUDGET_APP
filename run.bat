@@ -119,7 +119,7 @@ if errorlevel 1 (
 )
 
 echo Installing backend dependencies (fast no-op if already up to date)...
-python -m pip install -r requirements.txt
+python -m pip install -r requirements.txt && python -m pip install --no-deps -r requirements-nodeps.txt
 if errorlevel 1 (
     echo.
     echo ERROR: Failed to install backend dependencies. See output above.

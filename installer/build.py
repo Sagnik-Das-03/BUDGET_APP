@@ -40,8 +40,8 @@ def python_zip() -> Path:
     return path
 
 
-def requirements() -> list[str]:
-    lines = [line.split("#")[0].strip() for line in (ROOT / "backend" / "requirements.txt").read_text(encoding="utf-8").splitlines()]
+def requirements(name: str = "requirements.txt") -> list[str]:
+    lines = [line.split("#")[0].strip() for line in (ROOT / "backend" / name).read_text(encoding="utf-8").splitlines()]
     return [line for line in lines if line]
 
 
@@ -72,6 +72,9 @@ def main() -> None:
     (python / "python313._pth").write_text("python313.zip\n.\nLib\\site-packages\n..\\backend\n", encoding="ascii")
     subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--only-binary=:all:",
                     "--target", str(python / "Lib" / "site-packages"), *requirements()], check=True)
+    # Without what they ask for: see requirements-nodeps.txt.
+    subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--only-binary=:all:",
+                    "--no-deps", "--target", str(python / "Lib" / "site-packages"), *requirements("requirements-nodeps.txt")], check=True)
     shutil.rmtree(python / "Lib" / "site-packages" / "bin", ignore_errors=True)  # commands with this computer's paths
 
     # Google's descriptions of all its services, 100 MB: the app uses these two (app/sheets/adapter.py).

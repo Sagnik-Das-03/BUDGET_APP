@@ -103,6 +103,12 @@ def start() -> str:
     return f"Budget Tracker didn't start. What went wrong is at the end of\n{keeper.log_file('app')}"
 
 
+def same_file(a: str, b: str) -> bool:
+    """Windows names a process by its real path, with links (a junction to a
+    shared .venv, say) already followed: so are both here."""
+    return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
+
+
 def _process(pid: int, end: bool = False) -> bool:
     """Is this process still our app (and not another one that got its number
     later)? `end` ends it."""
@@ -117,7 +123,7 @@ def _process(pid: int, end: bool = False) -> bool:
     try:
         name, size = ctypes.create_unicode_buffer(1024), ctypes.c_ulong(1024)
         if not kernel.QueryFullProcessImageNameW(handle, 0, name, ctypes.byref(size)) \
-                or os.path.normcase(name.value) != os.path.normcase(keeper.console_python()):
+                or not same_file(name.value, keeper.console_python()):
             return False
         if end:
             kernel.TerminateProcess(handle, 1)
