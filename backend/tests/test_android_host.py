@@ -15,7 +15,8 @@ import pytest
 from app import main
 from tests.android_host import ROOT
 
-pytestmark = pytest.mark.skipif(not (ROOT / "android").is_dir(), reason="no Android project in this checkout")
+pytestmark = [pytest.mark.skipif(not (ROOT / "android").is_dir(), reason="no Android project in this checkout"),
+              pytest.mark.xdist_group("phone")]  # one worker, one at a time: see pytest.ini
 
 
 class Browser:
