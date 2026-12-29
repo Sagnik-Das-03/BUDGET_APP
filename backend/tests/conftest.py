@@ -41,3 +41,6 @@ def _timings_apart(tmp_path, monkeypatch):
     from app.core import timings
     monkeypatch.setattr(timings, "PATH", tmp_path / "timings.json")
     monkeypatch.setattr(timings, "_days", None)
+    from app.phone_link import errors
+    from app.phone_link.store import JsonFile
+    monkeypatch.setattr(errors, "_file", JsonFile(tmp_path / "phone_errors.json", {"phones": {}}))

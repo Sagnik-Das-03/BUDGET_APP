@@ -114,6 +114,7 @@ PHONE_INBOX = STATE / "phone_inbox.json"
 PHONE_QUEUE = STATE / "phone_queue.json"
 PHONE_QUEUE_SKIPPED = STATE / "phone_queue_skipped.json"
 PHONE_WORDS = STATE / "phone_words.json"
+PHONE_ERRORS = STATE / "phone_errors.json"  # what failed on each linked phone (app/phone_link/errors.py)
 QUEUE_FILES = STATE / "queue_files"
 
 CREDENTIALS_KEY = KEYS / ".credentials_key"

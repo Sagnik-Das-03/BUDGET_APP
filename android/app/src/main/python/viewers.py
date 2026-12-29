@@ -38,7 +38,7 @@ from datetime import date as date_type
 from sqlalchemy import delete, func, select
 
 from app.money import currency
-from app.core import paths
+from app.core import paths, timings
 from app.money.currency import parse_amount
 from app.dashboard import recurring
 from app.core.db import create_empty_db, db_file_size, delete_db_file, session_for
@@ -602,7 +602,8 @@ def _pull_everyone() -> None:
     failed, no_key, found = [], [], []
     for name in list_viewers():
         try:
-            profile = refresh_viewer_data(name)
+            with timings.timed("sync", name):  # for Speed and errors on the desktop (app/phone_link/errors.py)
+                profile = refresh_viewer_data(name)
             if profile:
                 found.append(profile)
         except NoReaderKey:
