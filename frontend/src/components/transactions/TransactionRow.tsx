@@ -132,11 +132,11 @@ export function EditTransactionRow({ t, draft, onChange, categories, valid, savi
     <TableRow data-state="selected">
       <TableCell className="pl-6" />
       <TableCell>
-        <Input type="date" value={draft.date}
+        <Input type="date" aria-label="Date" value={draft.date}
           onChange={(e) => onChange({ ...draft, date: e.target.value })} className="w-40" />
       </TableCell>
       <TableCell>
-        <Input type="text" value={draft.description}
+        <Input type="text" aria-label="Description" value={draft.description}
           onChange={(e) => onChange({ ...draft, description: e.target.value })}
           className="min-w-[160px]" />
         {/* A phone has no Category, Bank account and Type columns: the same fields here. */}
@@ -146,7 +146,7 @@ export function EditTransactionRow({ t, draft, onChange, categories, valid, savi
       <TableCell className="hidden md:table-cell">{account}</TableCell>
       <TableCell className="hidden md:table-cell">{type}</TableCell>
       <TableCell>
-        <Input type="number" step="0.01" value={draft.amount}
+        <Input type="number" aria-label="Amount" step="0.01" value={draft.amount}
           onChange={(e) => onChange({ ...draft, amount: e.target.value })} className="w-28 text-right" />
       </TableCell>
       <TableCell className="hidden md:table-cell"><Badge variant={SYNC_VARIANT[t.sync_status] ?? 'secondary'}>{t.sync_status}</Badge></TableCell>

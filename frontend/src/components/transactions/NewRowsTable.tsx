@@ -35,7 +35,7 @@ export function NewRowsTable({ rows, categories, defaultAccountName, onChange, o
           {rows.map((row) => (
             <TableRow key={row.id}>
               <TableCell className="pl-6">
-                <Input type="date" value={row.date} onChange={(e) => onChange(row.id, { date: e.target.value })} className="w-40" />
+                <Input type="date" aria-label="Date" value={row.date} onChange={(e) => onChange(row.id, { date: e.target.value })} className="w-40" />
               </TableCell>
               <TableCell>
                 <Input type="text" placeholder="Description" value={row.description}
@@ -75,7 +75,7 @@ export function NewRowsTable({ rows, categories, defaultAccountName, onChange, o
               </TableCell>
               <TableCell>
                 <Select value={row.category || ANY} onValueChange={(v) => onChange(row.id, { category: v === ANY ? '' : v, categoryTouched: true })}>
-                  <SelectTrigger size="sm" className="w-[150px]"><SelectValue placeholder="Category…" /></SelectTrigger>
+                  <SelectTrigger size="sm" className="w-[150px]" aria-label="Category"><SelectValue placeholder="Category…" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value={ANY}>{row.categoryThinking ? 'AI is choosing…' : 'Category…'}</SelectItem>
                     {categories.filter((c) => !c.is_transfer).map((c) => <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>)}
@@ -83,11 +83,11 @@ export function NewRowsTable({ rows, categories, defaultAccountName, onChange, o
                 </Select>
               </TableCell>
               <TableCell>
-                <Input type="text" placeholder={defaultAccountName ?? 'Bank account'} value={row.account}
+                <Input type="text" aria-label="Bank account" placeholder={defaultAccountName ?? 'Bank account'} value={row.account}
                   onChange={(e) => onChange(row.id, { account: e.target.value })} className="w-28" />
               </TableCell>
               <TableCell className="pr-6">
-                <Button variant="ghost" size="sm" disabled={rows.length === 1} onClick={() => onRemove(row.id)}>
+                <Button variant="ghost" size="sm" disabled={rows.length === 1} onClick={() => onRemove(row.id)} aria-label="Remove this row">
                   <X className="size-4" />
                 </Button>
               </TableCell>
