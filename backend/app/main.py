@@ -14,7 +14,7 @@ from app.api import (
     account_login, account_view, accounts, appearance, usage, budgets, categories, category_groups, conflicts, dashboard, data_export, devices, docs_live,
     google_signin as google_signin_api, two_step as two_step_api,
     imports, kpis, llm, phone_inbox, phone_queue, recurring, saved_views, savings_goal, schema, sync, training, transactions, transfers, balances, debts,
-    timings as timings_api, update, users, yearly,
+    timings as timings_api, update, users, wifi_sharing as wifi_sharing_api, yearly,
 )
 from app.security import one_login
 from app.security.request_origin import CheckOrigin
@@ -160,6 +160,7 @@ def capabilities(request: Request):
 _auth = [Depends(require_auth)]
 app.include_router(transactions.router, dependencies=_auth)
 app.include_router(backup_api.router, dependencies=_auth)
+app.include_router(wifi_sharing_api.router, dependencies=_auth)
 app.include_router(categories.router, dependencies=_auth)
 app.include_router(category_groups.router, dependencies=_auth)
 app.include_router(kpis.router, dependencies=_auth)

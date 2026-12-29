@@ -26,6 +26,7 @@ _lock = threading.RLock()
 _wanted = threading.Event()
 _worker: Optional[threading.Thread] = None
 _state: dict[str, dict] = {}  # profile -> {"state", "error", "synced_at"}, since the app started
+# state: queued | syncing | idle | error | off | reports_left (transactions synced, report tabs to come)
 
 
 def _set_due(name: str, due: bool) -> None:
@@ -82,7 +83,8 @@ def _work() -> None:
                 _note(name, "idle", synced=True)
             else:
                 _set_due(name, True)
-                _note(name, "error" if error else "queued", error)
+                # "": its transactions went both ways; only the report tabs are left.
+                _note(name, "error" if error else "reports_left", error, synced=not error)
                 failed = True
         if failed:
             _wanted.wait(RETRY_SECONDS)
@@ -178,6 +180,21 @@ def with_changes_waiting() -> list[str]:
     return names
 
 
+def with_a_sheet() -> list[str]:
+    """The profiles other than the open one that sync with a Sheet: closing
+    pulls and sends each of them."""
+    open_profile, names = registry.stored_active(), []
+    for user in registry.list_users():
+        if user["username"] == open_profile or scheduler.is_off(user["username"]):
+            continue
+        try:
+            if _sheet(user):
+                names.append(user["username"])
+        except Exception:
+            logger.exception("Couldn't read %s's Sheet setting", user["username"])
+    return names
+
+
 STARTUP_DELAY_SECONDS = 20  # the open profile's first sync goes first
 
 
@@ -194,18 +211,34 @@ def sync_waiting_at_start() -> None:
     timer.start()
 
 
+def _conflicts(name: Optional[str]) -> int:
+    """Rows changed both here and in the Sheet, kept for the Conflicts page."""
+    user = registry.get_user(name) if name else None
+    if not user:
+        return 0
+    try:
+        with session_for(user["db_file"]) as session:
+            return TransactionRepository(session).count_waiting()[1]
+    except Exception:
+        logger.exception("Couldn't count %s's conflicts", name)
+        return 0
+
+
 def sync_before_closing(wait: float = 120) -> dict:
     """Closing the app: the open profile, then every other one with changes
-    not sent yet. Transactions only: the report tabs are made at the next
-    start. Waits up to `wait` seconds for a sync already running."""
+    not sent yet, each pulled and sent as in any sync. A row changed both here
+    and in the Sheet is kept as a conflict for the Conflicts page, and closing
+    goes on. The report tabs are made at the next start. Waits up to `wait`
+    seconds for a sync already running."""
     scheduler.closing()
     summary = scheduler.run_once(wait=wait)
     done = {"open": summary, "others": {}, "profiles": []}  # profiles: each one tried, and its error or ""
     if not summary.get("off") and scheduler.get_status()["state"] != "not_configured":
         error = summary.get("error") or "; ".join(summary.get("errors") or []) \
             or ("The sync already running didn't finish in time." if summary.get("queued") else "")
-        done["profiles"].append({"name": registry.stored_active(), "error": error})
-    for name in with_changes_waiting():
+        open_profile = registry.stored_active()
+        done["profiles"].append({"name": open_profile, "error": error, "conflicts": _conflicts(open_profile)})
+    for name in with_a_sheet():
         _note(name, "syncing")
         try:
             error = scheduler.sync_profile(name)
@@ -213,7 +246,7 @@ def sync_before_closing(wait: float = 120) -> dict:
             logger.exception("Couldn't sync %s before closing", name)
             error = str(e)
         done["others"][name] = "sent" if not error else error  # "" = sent, report tabs left for later
-        done["profiles"].append({"name": name, "error": error or ""})
+        done["profiles"].append({"name": name, "error": error or "", "conflicts": _conflicts(name)})
         _note(name, "error" if error else "idle", error or "", synced=not error)
         _set_due(name, bool(error))
     return done

@@ -1,30 +1,20 @@
 """Starts the desktop app: python -m app"""
 import logging
-import socket
 import sys
-from typing import Optional
 
 import uvicorn
 
-from app.core.config import BASE_DIR, settings
+from app.core.config import settings
+from app.core.wifi_sharing import wifi_address
 
 logger = logging.getLogger("budget_tracker.start")
 
 
 def host() -> str:
-    """Every address if SHARE_ON_WIFI is on, else only this computer. Other
-    devices log in with their account (app/security/one_login.py)."""
+    """Every address if Wi-Fi sharing is on (Admin page, or SHARE_ON_WIFI until
+    it was switched there), else only this computer. Other devices log in with
+    their account (app/security/one_login.py)."""
     return "0.0.0.0" if settings.share_on_wifi else "127.0.0.1"
-
-
-def wifi_address() -> Optional[str]:
-    """This computer's address on the network, or None without one."""
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        try:
-            s.connect(("192.0.2.1", 9))  # sends nothing: only picks the network
-            return s.getsockname()[0]
-        except OSError:
-            return None
 
 
 def addresses(chosen: str) -> str:
@@ -35,7 +25,7 @@ def addresses(chosen: str) -> str:
         lines.append(f"Other devices:  http://{address}:{settings.app_port}  (same Wi-Fi, log in with your account)" if address
                      else "Other devices:  not now, this computer isn't on a network")
     else:
-        lines.append(f"Other devices:  no, Wi-Fi sharing is off (SHARE_ON_WIFI in {BASE_DIR / '.env'})")
+        lines.append("Other devices:  no, Wi-Fi sharing is off (Admin page > Wi-Fi sharing)")
     bar = "=" * 60
     return "\n".join(["", bar, " Budget Tracker is ready", *(f"   {line}" for line in lines), bar, ""])
 
@@ -51,6 +41,8 @@ class Server(uvicorn.Server):
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    from app.core import wifi_sharing
+    wifi_sharing.apply()  # before host(): what the Admin page chose
     server = Server(uvicorn.Config("app.main:app", host=host(), port=settings.app_port))
     from app.core import shutdown
     shutdown.set_stopper(lambda: setattr(server, "should_exit", True))  # "Sync and close"

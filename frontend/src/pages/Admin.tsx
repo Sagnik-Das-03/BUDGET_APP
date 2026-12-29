@@ -1,10 +1,11 @@
 import { AiModelsCard } from '../components/AiModelsCard';
 import { BackupCard } from '../components/BackupCard';
 import { SpeedCard } from '../components/SpeedCard';
+import { WifiSharingCard } from '../components/WifiSharingCard';
 import { GoogleClientCard, GoogleWaysInfo, WayBadge, WayTag } from '../components/GoogleSignIn';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Check, Folder, FolderTree, Gauge, HardDrive, KeyRound, List, Loader2, Lock, Pencil, Sparkles, Trash2, User, Users, X, type LucideIcon } from 'lucide-react';
+import { Check, Folder, FolderTree, Gauge, HardDrive, KeyRound, List, Loader2, Lock, Pencil, Sparkles, Trash2, User, Users, Wifi, X, type LucideIcon } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import { api } from '../lib/api';
@@ -30,7 +31,7 @@ function fmtBytes(n: number): string {
 // visit, rather than re-prompting per action. admin has no Settings link of
 // its own (it's not a financial profile), so its own password control lives
 // here instead.
-type AdminTab = 'accounts' | 'google' | 'backups' | 'ai' | 'speed' | 'security';
+type AdminTab = 'accounts' | 'google' | 'backups' | 'wifi' | 'ai' | 'speed' | 'security';
 
 export function Admin() {
   const { readOnly, has } = useCapabilities();
@@ -39,6 +40,7 @@ export function Admin() {
     { id: 'accounts', label: 'Accounts', icon: Users },
     ...(has('google_signin') ? [{ id: 'google' as const, label: 'Google sign-in', icon: KeyRound }] : []),
     { id: 'backups', label: 'Backups', icon: HardDrive },
+    { id: 'wifi', label: 'Wi-Fi sharing', icon: Wifi },
     ...(has('ai') ? [{ id: 'ai' as const, label: 'AI models', icon: Sparkles }] : []),
     { id: 'speed', label: 'Speed and errors', icon: Gauge },
     { id: 'security', label: 'Admin password', icon: Lock },
@@ -462,6 +464,7 @@ export function Admin() {
       </>}
       {tab === 'google' && <GoogleClientCard />}
       {tab === 'backups' && <BackupCard />}
+      {tab === 'wifi' && <WifiSharingCard />}
       {tab === 'ai' && <AiModelsCard />}
       {tab === 'speed' && <SpeedCard />}
       {tab === 'security' && <div className="max-w-2xl space-y-4">

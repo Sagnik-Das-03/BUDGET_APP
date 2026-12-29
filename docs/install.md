@@ -37,11 +37,18 @@ all: make a backup first.
 
 ## Good to know
 
+- **Starting it** from the Start menu opens a **Starting Budget Tracker** page at
+  once; the app opens there by itself when it's ready. If it's already running,
+  the app opens straight away.
 - **Closing the browser doesn't stop it.** It keeps running quietly. To stop it,
-  use **Sync and close** on the Account page. It sends every profile's changes to
-  its Sheet first and shows how each one went; when the page says **Budget Tracker
-  is closed**, it has stopped. If a Sheet didn't take the changes, you choose:
-  keep it open to try again, or close anyway (they go the next time it starts).
+  use **Sync and close** on the Account page. Each profile is synced with its
+  Sheet first (new rows come in, your changes go out) and the page shows how each
+  one went; rows changed both in the app and in the Sheet are kept for the
+  Conflicts page. When the page says **Budget Tracker is closed**, it has stopped.
+  If a Sheet couldn't be reached, you choose: keep it open to try again, or close
+  anyway (the changes go the next time it starts).
+- **A new profile with a Sheet that already has rows** takes them in at its first
+  sync. Google's empty "Sheet1" tab is removed once the app's own tabs are there.
 - **Your data** is in `%LOCALAPPDATA%\BudgetTracker` on your computer. Nobody else
   can see it, and nobody can get it back for you: copy that folder now and then, or
   set a backup drive on the admin page.

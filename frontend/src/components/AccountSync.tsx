@@ -20,6 +20,7 @@ export function describe(p: ProfileSync): { text: string; tone: string; Icon: ty
   if (p.state === 'syncing') return { text: 'Syncing…', tone: 'text-muted-foreground', Icon: Loader2, spin: true };
   if (p.state === 'off') return { text: 'Sync off', tone: 'text-muted-foreground', Icon: PauseCircle };
   if (p.state === 'queued') return { text: 'Next in line', tone: 'text-muted-foreground', Icon: Clock };
+  if (p.state === 'reports_left') return { text: 'Synced · report tabs next', tone: GOOD, Icon: CheckCircle2 };
   if (p.state === 'error') return { text: `Failed, will retry${p.waiting ? ` · ${changes}` : ''}`, tone: 'text-destructive', Icon: TriangleAlert };
   if (p.waiting) return { text: changes, tone: WAIT, Icon: Clock };
   if (p.synced_at) return { text: `Synced at ${fmtWhen(p.synced_at)}`, tone: GOOD, Icon: CheckCircle2 };

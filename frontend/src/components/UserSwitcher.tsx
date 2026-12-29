@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeftRight, Check, ChevronsUpDown, LogOut, Plus, Search, Settings2, User as UserIcon } from 'lucide-react';
+import { ArrowLeftRight, Check, ChevronsUpDown, LogOut, Plus, Search, Settings2, ShieldCheck } from 'lucide-react';
 import { api } from '../lib/api';
 import { useCapabilities } from '../lib/useCapabilities';
 import { SheetLink } from './SheetLink';
@@ -76,16 +76,17 @@ export function UserSwitcher() {
       <PopoverTrigger asChild>
         <button
           type="button"
-          className={cn('flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left text-xs hover:bg-accent/50',
+          className={cn('group flex w-full items-center gap-2.5 rounded-lg border bg-card/60 px-2 py-2 text-left text-xs shadow-xs transition-all',
+            'hover:-translate-y-px hover:bg-accent/50 hover:shadow-sm data-[state=open]:bg-accent/60',
             activeColor && 'profile-tint-card')}
           style={tint(activeColor)}
         >
-          <UserIcon className="size-3.5 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 flex-1">
-            {activeTenant?.account && (
-              <span className="block truncate text-[10px] text-muted-foreground">{activeTenant.account}</span>
-            )}
-            <span className="block truncate font-medium">{activeTenant?.username ?? 'Select profile'}</span>
+          <Avatar name={activeTenant?.username} color={activeColor} admin={activeTenant?.username === 'admin'} />
+          <span className="min-w-0 flex-1 leading-tight">
+            <span className="block truncate text-sm font-semibold">{activeTenant?.username ?? 'Select profile'}</span>
+            <span className="block truncate text-[11px] text-muted-foreground">
+              {activeTenant?.account ?? (activeTenant?.username === 'admin' ? 'Administrator' : 'No account')}
+            </span>
             {activeTenant && activeTenant.tags.length > 0 && (
               <span className="mt-0.5 flex flex-wrap gap-1">
                 {activeTenant.tags.map((t) => (
@@ -94,7 +95,7 @@ export function UserSwitcher() {
               </span>
             )}
           </span>
-          <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />
+          <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-64 p-2" align="start" side="top">
@@ -160,5 +161,21 @@ export function UserSwitcher() {
         </div>
       </PopoverContent>
     </Popover>
+  );
+}
+
+
+/** The open profile at a glance: its initials in its own colour, or a shield for admin. */
+function Avatar({ name, color, admin }: { name?: string; color?: string; admin: boolean }) {
+  const initials = (name ?? '?').split(/[\s_-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
+  return (
+    <span
+      className={cn('grid size-8 shrink-0 place-items-center rounded-full text-[11px] font-bold text-white ring-2 ring-background',
+        !color && (admin ? 'bg-slate-700 dark:bg-slate-600' : 'bg-emerald-700'))}
+      style={color ? { background: color } : undefined}
+      aria-hidden="true"
+    >
+      {admin ? <ShieldCheck className="size-4" /> : initials}
+    </span>
   );
 }
