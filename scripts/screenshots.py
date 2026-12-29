@@ -297,8 +297,9 @@ def comment(changed: list[str], new: list[str], same: list[str], before_ok: bool
     elif not changed and not new:
         lines += ["No page looks different from master."]
     for name in changed:
-        lines += [f"**{name}**", "", "| Before (master) | After (this pull request) |", "|---|---|",
-                  f"| ![{name} before](RAW/before/{name}.png) | ![{name} after](RAW/{name}.png) |", ""]
+        # One above the other: side by side, each is too narrow to read.
+        lines += [f"**{name}**", "", "Before (master):", "", f"![{name} before](RAW/before/{name}.png)", "",
+                  "After (this pull request):", "", f"![{name} after](RAW/{name}.png)", ""]
     if changed:
         lines += ["Boxes mark what changed.", ""]
     for name in new:

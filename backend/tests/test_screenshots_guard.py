@@ -148,7 +148,9 @@ def test_pictures_count_as_different_only_past_a_few_stray_pixels(tmp_path, draw
 
 def test_the_comment_shows_before_and_after_only_for_what_changed():
     text = shots.comment(["admin"], ["training"], ["dashboard", "settings"], before_ok=True)
-    assert "![admin before](RAW/before/admin.png) | ![admin after](RAW/admin.png)" in text
+    # Before above after, not side by side.
+    assert "Before (master):\n\n![admin before](RAW/before/admin.png)\n\nAfter (this pull request):\n\n![admin after](RAW/admin.png)" in text
+    assert "|" not in text
     assert "**training** (new page)" in text and "RAW/before/training" not in text
     assert "Looks the same as on master: dashboard, settings." in text
     assert "RAW/dashboard" not in text
