@@ -165,6 +165,13 @@ Helpers along the way:
 - **An evening reminder** on the phone, between 8 and 9 pm, if something hasn't been
   sent yet. It works with the server off. To switch it off: Android's settings
   for this app, *Notifications*, *Queue reminder*.
+- **A morning reminder** at about 9 am lists the bills due today or tomorrow, in
+  any of your profiles, and ones whose day has passed without them: "Flat rent,
+  ₹15,000, due today". They come from what repeats (the *Recurring* page): bills
+  only, not savings or income. The phone works them out each time it refreshes,
+  so the reminder needs no connection; one not seen for two days isn't repeated
+  from old data. To turn it off alone: Android's settings for this app,
+  *Notifications*, *Bill reminder*.
 
 How it's kept safe (`backend/app/phone_link/`):
 
