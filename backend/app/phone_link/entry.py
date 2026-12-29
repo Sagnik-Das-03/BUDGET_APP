@@ -100,11 +100,22 @@ def answer_due(account: str, profile: str, key: str, add_it: bool, today: Option
         transaction_type="Income" if found.last.kind == "income" else "Expense"))
 
 
-def add(account: str, profile: str, t: TransactionIn) -> None:
-    """LookupError, ValueError (not valid) or OverflowError (the queue is full)."""
+TRANSFER = "Transfer"  # what a transfer shows on the phone until the desktop makes it one
+
+
+def add(account: str, profile: str, t: TransactionIn, to_profile: Optional[str] = None) -> None:
+    """LookupError, ValueError (not valid) or OverflowError (the queue is full).
+    With `to_profile`, money moved from `profile` to that one: the desktop
+    makes both sides when it is accepted there."""
     user = _profile(account, profile)
-    if not t.category.strip():
+    transaction = {**model_to_dict(t), "date": t.date.isoformat()}
+    if to_profile is not None:
+        _profile(account, to_profile)
+        if to_profile == profile:
+            raise ValueError("Choose another profile to move it to.")
+        transaction.update(category=TRANSFER, transaction_type="Expense", to_profile=to_profile)
+    elif not t.category.strip():
         raise ValueError("Choose a category.")
     if not t.amount < 1e12 or len(t.notes or "") > 1000:
         raise ValueError("That amount or note is too long.")
-    queue.add(account, profile, user.get("spreadsheet_id") or "", {**model_to_dict(t), "date": t.date.isoformat()})
+    queue.add(account, profile, user.get("spreadsheet_id") or "", transaction)

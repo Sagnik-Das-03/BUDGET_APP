@@ -680,6 +680,38 @@ def test_quick_add_lands_in_the_same_queue(phone):
     assert quick(amount=0)["error"] == quick(description="")["error"] == "Enter an amount and a description."
 
 
+def test_quick_add_queues_a_transfer(phone):
+    def quick(to, profile="Asha-SBI", **changes):
+        form = {"account": "Asha", "profile": profile, "to": to, "transaction": coffee(description="To savings", **changes)}
+        return phone.tap("quick " + json.dumps(form))
+
+    assert quick("Asha-HDFC", category="", transaction_type="Income")["error"] == ""
+    first = phone.browser().get("/api/phone_queue")[1]["items"][0]
+    assert (first["description"], first["category"], first["transaction_type"]) == ("To savings", "Transfer", "Expense")
+    assert quick("Asha-SBI")["error"] == "Choose another profile to move it to."
+    assert quick("Ravi")["error"] == "That isn't one of your profiles."
+
+
+def test_an_accepted_transfer_makes_both_sides(desk, monkeypatch):
+    from app.money import transfers
+    from app.models import TransferLink
+    monkeypatch.setattr(transfers, "registry", desk)
+    move = coffee(description="To savings", category="Transfer", to_profile="Asha-SBI-new")
+    for n, (t, profile) in enumerate([(move, "Asha-HDFC"), ({**move, "to_profile": "Ravi"}, "Asha-HDFC"),
+                                      ({**move, "transaction_type": "Income"}, "Asha-HDFC")]):
+        desktop._collect({"items": [{"id": f"{n:032d}", "account": "Asha", "profile": profile, "spreadsheet_id": "s1", "transaction": t}]})
+    items = desktop.waiting_for("Asha")["items"]
+    assert [i["to_profile"] for i in items] == ["Asha-SBI-new", "Ravi"]  # money in can't be a transfer out: refused
+    done = desktop.decide("Asha", [(i["id"], True, "Food") for i in items])
+    assert done["added"] == 1 and done["problems"] == ["To savings: Ravi isn't another profile of your account."]
+    (out,), (side,) = transactions("Asha-HDFC"), transactions("Asha-SBI-new")
+    assert (out.description, out.amount, out.transaction_type.value) == ("To savings", 120.5, "Expense")
+    assert (side.description, side.amount, side.transaction_type.value) == ("Transfer from Asha-HDFC", 120.5, "Income")
+    assert transactions("Ravi") == []
+    with db.session_for("Asha-HDFC.db") as s:
+        link = s.scalar(select(TransferLink))
+        assert (link.other_profile, link.other_transaction_id) == ("Asha-SBI-new", side.transaction_id)
+        assert s.get(Transaction, out.id).category.is_transfer
 def _learned(profile: str, text: str, category: str, right: int = 5, wrong: int = 0) -> None:
     with db.session_for(f"{profile}.db") as s:
         s.add(AiRule(phrase=rule_key(text), text=text, category_id=CategoryRepository(s).get_by_name(category).id,

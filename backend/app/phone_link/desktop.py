@@ -20,7 +20,7 @@ from typing import Optional
 from sqlalchemy import select as sql_select
 
 from app.core import paths
-from app.money import currency
+from app.money import currency, transfers
 from app.core.db import session_for
 from app.models import Transaction, TransactionType
 from app.phone_link import noise, wire, words
@@ -526,9 +526,15 @@ def _checked(transaction) -> Optional[dict]:
         t = TransactionIn(**transaction)
         if not t.category.strip() or len(t.category) > 64 or len(t.account or "") > 64 or not t.amount < 1e12:
             return None
-        return {"date": t.date.isoformat(), "description": t.description, "amount": t.amount,
-                "transaction_type": t.transaction_type, "category": t.category.strip(), "account": t.account,
-                "notes": t.notes}
+        out = {"date": t.date.isoformat(), "description": t.description, "amount": t.amount,
+               "transaction_type": t.transaction_type, "category": t.category.strip(), "account": t.account,
+               "notes": t.notes}
+        to = transaction.get("to_profile")
+        if to is not None:  # money moved to another profile (quick add's Transfer)
+            if not isinstance(to, str) or not 0 < len(to) <= 64 or t.transaction_type != "Expense":
+                return None
+            out["to_profile"] = to
+        return out
     except Exception:
         return None
 
@@ -682,6 +688,7 @@ def decide(account: str, decisions: list[tuple[str, bool, Optional[str]]]) -> di
                 problems.append("One was already answered.")
                 continue
             item, owner = mine.pop(item_id)
+            to = item["transaction"].get("to_profile")
             if not accept:
                 item["state"], declined = "declined", declined + 1
             elif not owner:
@@ -690,12 +697,15 @@ def decide(account: str, decisions: list[tuple[str, bool, Optional[str]]]) -> di
             else:
                 try:
                     _add(item, owner, category)
+                except transfers.TransferError as e:
+                    problems.append(f"{item['transaction']['description']}: {e.message}")
+                    continue
                 except Exception:
                     logger.exception("Couldn't add a queued transaction")
                     problems.append(f"{item['transaction']['description']} couldn't be saved. Try it again.")
                     continue
                 item["state"], added = "added", added + 1
-                touched.add(owner["username"])
+                touched.update([owner["username"], *([to] if to else [])])
             _inbox_file.write(inbox)  # after each, so a crash repeats nothing
     sync_soon(n for n in touched if n != registry.get_active())  # that one syncs by itself
     with _lock:
@@ -706,14 +716,24 @@ def decide(account: str, decisions: list[tuple[str, bool, Optional[str]]]) -> di
 
 
 def _add(item: dict, owner: dict, category: Optional[str]) -> None:
-    t = TransactionIn(**{**item["transaction"], **({"category": category} if category else {})})
+    """A transfer (`to_profile`) becomes both sides at once, and only between
+    two profiles of the same account by this computer's own list: what the
+    phone says about whose they are counts for nothing."""
+    to = item["transaction"].get("to_profile")
+    t = TransactionIn(**{**item["transaction"], **({"category": category} if category and not to else {})})
     with session_for(owner["db_file"]) as session:
         if session.scalar(sql_select(Transaction.id).where(Transaction.phone_queue_id == item["id"])) is not None:
             return  # added just before a crash
+        if to:
+            transfers.check_other(owner["username"], to)
         txn = TransactionRepository(session).create(
             date=t.date, description=t.description, amount=t.amount, transaction_type=TransactionType(t.transaction_type),
-            category=CategoryRepository(session).add(t.category), account=AccountRepository(session).resolve(t.account),
-            notes=t.notes,
+            category=CategoryRepository(session).add("Other" if to else t.category),
+            account=AccountRepository(session).resolve(t.account), notes=t.notes,
         )
         txn.phone_queue_id = item["id"]
-        session.commit()
+        if to:
+            session.flush()
+            transfers.mark(session, owner["username"], txn.transaction_id, to, create=True)  # commits both
+        else:
+            session.commit()

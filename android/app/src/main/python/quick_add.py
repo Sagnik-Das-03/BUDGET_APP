@@ -21,9 +21,13 @@ def usual_category(account: str, profile: str, description: str, transaction_typ
     return entry.usual_category(account, profile, description, transaction_type)
 
 
-def add(account: str, profile: str, transaction_json: str) -> None:
+def add(account: str, profile: str, transaction_json: str, to_profile: str = "") -> None:
+    """`to_profile`: money moved there from `profile` (a transfer)."""
+    sent = json.loads(transaction_json)
+    if to_profile:
+        sent["category"] = entry.TRANSFER
     try:
-        transaction = TransactionIn(**json.loads(transaction_json))
+        transaction = TransactionIn(**sent)
     except ValidationError:
         raise ValueError("Enter an amount and a description.") from None
-    entry.add(account, profile, transaction)
+    entry.add(account, profile, transaction, to_profile or None)
