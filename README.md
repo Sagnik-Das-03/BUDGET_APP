@@ -121,8 +121,9 @@ For changing the app, or for the local AI. It needs Python 3.13 and Node.js.
    your spreadsheet ID from **Settings -> Google Sheets sync**, from inside
    your own profile (not `admin`, which has no Settings page). No restart or
    `.env` edit needed - it's saved straight into that profile.
-4. **To open it on other devices** on your Wi-Fi (off by default): set
-   `SHARE_ON_WIFI=true` in `backend/.env` and restart. They log in with their
+4. **To open it on other devices** on your Wi-Fi (off by default): log in as
+   `admin`, open **Admin -> Wi-Fi sharing**, switch it on and restart (the
+   installed app has a **Restart now** button). They log in with their
    account, each into its own profile; the profile open on this computer stays
    as it is. An account needs a password of its own for this (not the setup
    one), and too many wrong tries make a device wait. The address to open
@@ -321,4 +322,10 @@ installed.
 
 ## Licence
 
-MIT: see [LICENSE](LICENSE). The code only: your data and Google Sheets are never in this repo.
+Copyright (C) 2026 Sagnik Das
+
+GNU General Public License v3.0 or later: see [LICENSE](LICENSE). Anyone may
+use, change and share the code; a copy that is handed out, changed or not,
+comes with its source under the same licence. The code only: your data and
+Google Sheets are never in this repo. Versions up to v1.70 were released
+under MIT and stay so for whoever has them.

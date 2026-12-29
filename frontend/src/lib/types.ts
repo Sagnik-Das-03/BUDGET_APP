@@ -1011,15 +1011,31 @@ export interface TransferFlow {
   months: Record<string, number>;
 }
 
+/** Admin page → Wi-Fi sharing (backend/app/core/wifi_sharing.py). */
+export interface WifiSharing {
+  /** How it runs now. */
+  on: boolean;
+  /** How it will run after the next start. */
+  saved: boolean;
+  /** The address for another device, while it's on and this computer is on a network. */
+  address: string | null;
+  /** The installed app restarts itself; a copy run from the code is restarted by hand. */
+  can_restart: boolean;
+  /** Who can log in from another device: an account or a profile of its own needs a real password. */
+  who: { name: string; kind: 'account' | 'profile'; can: boolean }[];
+}
+
 /** "Sync and close" (backend/app/api/sync.py): each profile tried, and its error, or "" when sent. */
 export interface CloseResult {
   closing: boolean;
-  profiles: { name: string; error: string }[];
+  /** conflicts: rows changed both here and in the Sheet, kept for the Conflicts page. */
+  profiles: { name: string; error: string; conflicts: number }[];
 }
 
 export interface ProfileSync {
   name: string;
-  state: 'not_configured' | 'off' | 'idle' | 'queued' | 'syncing' | 'error';
+  /** reports_left: its transactions went both ways; its report tabs come at its next turn. */
+  state: 'not_configured' | 'off' | 'idle' | 'queued' | 'syncing' | 'error' | 'reports_left';
   /** Changes not in the Sheet yet. */
   waiting: number;
   /** Null when it isn't configured. */

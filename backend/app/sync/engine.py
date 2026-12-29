@@ -35,6 +35,10 @@ STEPS = ("pull", "push", "tidy", "months", "reports", "tab_order")
 # interrupted, failed, or cut off by closing the app are finished next time,
 # even if nothing else changes. Kept in the profile's database for that reason.
 REPORTS_WRITTEN_KEY = "reports_written"
+# The Sheet whose empty first tab ("Sheet1", Google's own) was looked at: once
+# the app's tabs are there it's only clutter, so it goes, once per Sheet.
+DEFAULT_TAB_CHECKED_KEY = "default_tab_checked"
+DEFAULT_TAB_NAMES = ("Sheet1", "Sheet 1")
 
 
 # (step, state, details) with state: running | done | skipped | failed
@@ -448,6 +452,29 @@ def _tab_order(c: _Cycle, tab_sort_descending: bool) -> None:
         c.failed(e, log="Period tab reorder failed", key="tab_order", step="tab_order")
 
 
+def _remove_empty_default_tab(c: _Cycle) -> None:
+    """Google's "Sheet1", left empty, once the app's own tabs are there. Only
+    if it holds nothing at all and isn't the only tab; looked at once per
+    Sheet, so the regular round costs no extra call."""
+    app_settings = AppSettingRepository(c.session)
+    if app_settings.get(DEFAULT_TAB_CHECKED_KEY) == c.spreadsheet_id:
+        return
+    try:
+        tabs = c.sheets.get_sheets(c.spreadsheet_id)
+        names = {t.title for t in tabs}
+        if TRANSACTIONS_SHEET not in names:
+            return  # not made yet: look again next time
+        empty = [t for t in tabs if t.title in DEFAULT_TAB_NAMES and not any(
+            any(str(cell).strip() for cell in row) for row in c.sheets.get_rows(c.spreadsheet_id, t.title))]
+        if empty and len(tabs) > len(empty):
+            c.sheets.delete_sheets(c.spreadsheet_id, [t.sheet_id for t in empty])
+            c.summary["removed_tabs"] = [t.title for t in empty]
+        app_settings.set(DEFAULT_TAB_CHECKED_KEY, c.spreadsheet_id)
+        c.session.commit()
+    except Exception:
+        logger.exception("Couldn't look at the empty default tab")  # harmless: tried again next time
+
+
 def _log_cycle(c: _Cycle, data_changed: bool) -> None:
     # pull() still has to run every cycle regardless (it's the only way to notice
     # something added outside the app - the mobile quick-add form, a manual sheet
@@ -488,5 +515,6 @@ def run_sync_cycle(session: Session, sheets: GoogleSheetsService, spreadsheet_id
     _months(c)
     data_changed = _reports(c, give_way)
     _tab_order(c, tab_sort_descending)
+    _remove_empty_default_tab(c)
     _log_cycle(c, data_changed)
     return c.summary

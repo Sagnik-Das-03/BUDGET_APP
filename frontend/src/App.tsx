@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Navigate, Route, BrowserRouter, Routes, useLocation } from 'react-router-dom';
 import { NavBar } from './components/NavBar';
 import { ClosingScreen } from './components/ClosingScreen';
+import { RestartScreen } from './components/RestartScreen';
 import { useClosing } from './lib/closing';
 import { TopRightDrawers } from './components/TopRightDrawers';
 import { Login } from './pages/Login';
@@ -165,8 +166,10 @@ function AppShell() {
 }
 
 export function App() {
-  // "Sync and close": nothing of the app stays, so nothing asks the stopping server.
-  if (useClosing()) return <ClosingScreen />;
+  // "Sync and close" or a restart: nothing of the app stays, so nothing asks the stopping server.
+  const leaving = useClosing();
+  if (leaving === 'close') return <ClosingScreen />;
+  if (leaving === 'restart') return <RestartScreen />;
   return (
     <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>
       <UndoProvider>
