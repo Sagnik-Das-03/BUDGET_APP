@@ -53,7 +53,7 @@ jobs:
       # requirements-dev.txt: the same test and lint tools, at the same versions, as on the laptop.
       - run: grep -v '^litert-lm-api' backend/requirements.txt > /tmp/requirements.txt && pip install -r /tmp/requirements.txt -r backend/requirements-dev.txt && pip install --no-deps -r backend/requirements-nodeps.txt
       # What counts as a mistake: ruff.toml.
-      - run: ruff check backend/app backend/tests backend/scripts scripts installer
+      - run: ruff check backend/app backend/tests backend/e2e backend/scripts scripts installer
       # In parallel (backend/pytest.ini), measuring how much of the app they run
       # (backend/.coveragerc): it fails if that drops below its floor, and the
       # files with the most untested lines are listed on the run's summary page.
@@ -84,6 +84,36 @@ jobs:
       # oxlint fails on errors; its warnings are shown but don't block.
       - run: npx tsc -b && npx oxlint && npm test && npx vite build
         working-directory: frontend
+
+  # The app as a person uses it, clicked through in Chrome (backend/e2e): a
+  # throwaway copy with made-up data in the demo account only.
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
+            backend/requirements-nodeps.txt
+      - run: npm ci && npx vite build
+        working-directory: frontend
+      - run: grep -v '^litert-lm-api' backend/requirements.txt > /tmp/requirements.txt && pip install -r /tmp/requirements.txt -r backend/requirements-dev.txt && pip install --no-deps -r backend/requirements-nodeps.txt
+      # One after another (-n0): they share one copy of the app on one port.
+      - run: python -m pytest e2e -n0 -q -p no:cacheprovider
+        working-directory: backend
+        env:
+          PYTHONUTF8: "1"
 
   secrets:
     runs-on: ubuntu-latest
