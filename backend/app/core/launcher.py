@@ -3,6 +3,7 @@
     pythonw -m app.core.launcher          start it if needed, open the browser
     pythonw -m app.core.launcher start    start it without the browser (with Windows)
     pythonw -m app.core.launcher stop     sync and close (before an update or removal)
+    pythonw -m app.core.launcher restart  sync and close, then start it again (Admin > Wi-Fi sharing)
 
 Not the keeper (keeper.py): that one starts the app again whenever it stops, so
 "Sync and close" would only restart it. No console here, so messages are boxes."""
@@ -175,6 +176,19 @@ def stop() -> int:
     return 0 if _wait(lambda: not running(), 10) else 1
 
 
+def restart() -> int:
+    """For a setting read only at the start: what the app asks for itself
+    (app/core/wifi_sharing.py), so it runs apart from it."""
+    if stop():
+        tell("Budget Tracker didn't close, so it wasn't restarted.")
+        return 1
+    problem = start()
+    if problem:
+        tell(problem)
+        return 1
+    return 0
+
+
 # The app's logo (frontend/public/favicon.svg, kept the same by a test): the
 # page shows before the app answers, so nothing can be fetched from it.
 LOGO = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><clipPath id="k"><path d="M-60,-60h220v220h-220zM58.5,53a16.5,16.5 0,0 0,-16.5 16.5v7.0a16.5,16.5 0,0 0,16.5 16.5h21.0a16.5,16.5 0,0 0,16.5 -16.5v-7.0a16.5,16.5 0,0 0,-16.5 -16.5z"/></clipPath><rect width="100" height="100" rx="25" fill="#064E3B"/><g clip-path="url(#k)"><g transform="translate(9 7) scale(2.9)" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19,7V4a1,1 0,0 0,-1 -1H5a2,2 0,0 0,0 4h15a1,1 0,0 1,1 1v4h-3a2,2 0,0 0,0 4h3a1,1 0,0 0,1 -1v-2a1,1 0,0 0,-1 -1"/><path d="M3,5v14a2,2 0,0 0,2 2h15a1,1 0,0 0,1 -1v-4"/></g></g><path d="M58.5,58h21.0a11.5,11.5 0,0 1,11.5 11.5v7.0a11.5,11.5 0,0 1,-11.5 11.5h-21.0a11.5,11.5 0,0 1,-11.5 -11.5v-7.0a11.5,11.5 0,0 1,11.5 -11.5z" fill="#6EE7B7"/><g transform="translate(54.5 64.5) scale(1.25)" fill="none" stroke="#064E3B" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M9,3.2C8.3,1.7 6.9,1 5.1,1C2.8,1 1.2,2.2 1.2,4C1.2,8 9.2,6 9.2,10C9.2,11.9 7.4,13 5.1,13C3,13 1.5,12.2 1,10.6"/><path d="M14,1h2.6a6,6 0,0 1,0 12H14z"/></g></svg>"""
@@ -263,6 +277,8 @@ def starting_page() -> Path:
 def main(command: str = "open") -> int:
     if command == "stop":
         return stop()
+    if command == "restart":
+        return restart()
     if command == "open" and not keeper.answering(settings.app_port):
         # Nothing on the port: it will start. The page at once; it opens the app when that answers.
         webbrowser.open(starting_page().as_uri())

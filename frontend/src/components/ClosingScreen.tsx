@@ -167,7 +167,7 @@ export function ClosingScreen() {
 /** The app's logo: breathing with rings going out while it works, then a
  *  check (closed) or a warning. Always the same element, so the picture,
  *  loaded while the app still answered, stays once it has stopped. */
-function Logo({ working, mark }: { working: boolean; mark: 'done' | 'warn' | null }) {
+export function Logo({ working, mark }: { working: boolean; mark: 'done' | 'warn' | null }) {
   return (
     <div className="relative mx-auto size-[76px]" aria-hidden="true">
       {working && <>
@@ -188,7 +188,7 @@ function Logo({ working, mark }: { working: boolean; mark: 'done' | 'warn' | nul
   );
 }
 
-function Heading({ text, children }: { text: string; children: React.ReactNode }) {
+export function Heading({ text, children }: { text: string; children: React.ReactNode }) {
   return (
     <div>
       <h1 className="text-lg font-semibold tracking-tight">{children}</h1>
@@ -198,7 +198,7 @@ function Heading({ text, children }: { text: string; children: React.ReactNode }
 }
 
 /** Something is going on, with no fake percentage. */
-function Bar() {
+export function Bar() {
   return (
     <div className="mx-auto h-1 w-3/4 overflow-hidden rounded-full bg-emerald-500/15" aria-hidden="true">
       <i className="bt-shimmer block h-full w-2/5 rounded-full bg-gradient-to-r from-transparent via-emerald-500 to-transparent" />
