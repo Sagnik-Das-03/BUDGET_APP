@@ -321,4 +321,10 @@ installed.
 
 ## Licence
 
-MIT: see [LICENSE](LICENSE). The code only: your data and Google Sheets are never in this repo.
+Copyright (C) 2026 Sagnik Das
+
+GNU General Public License v3.0 or later: see [LICENSE](LICENSE). Anyone may
+use, change and share the code; a copy that is handed out, changed or not,
+comes with its source under the same licence. The code only: your data and
+Google Sheets are never in this repo. Versions up to v1.70 were released
+under MIT and stay so for whoever has them.
