@@ -8,7 +8,7 @@ from app.money import currency
 from app.core.pydantic_compat import model_to_dict
 from app.core.db import session_for
 from app.dashboard import recurring
-from app.phone_link import queue
+from app.phone_link import queue, words
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
 from app.repositories.transactions import TransactionRepository
@@ -37,8 +37,14 @@ def _profile(account: str, name: str) -> dict:
 
 
 def usual_category(account: str, profile: str, description: str, transaction_type: str) -> str:
+    """What it was filed under before here, or else what the desktop learned
+    its words mean (words.py)."""
     with session_for(_profile(account, profile)["db_file"]) as session:
-        return TransactionRepository(session).remembered_category(description, transaction_type) or ""
+        found = TransactionRepository(session).remembered_category(description, transaction_type)
+        if found:
+            return found
+        categories = {c.name: c.is_income for c in CategoryRepository(session).choosable()}
+    return words.guess(profile, description, categories, transaction_type == "Income") or ""
 
 
 def already_there(item: dict) -> int:

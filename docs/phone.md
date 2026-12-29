@@ -136,7 +136,10 @@ Helpers along the way:
   category; *✕* hides it until next month. Anything marked "doesn't repeat" on
   the desktop stays out.
 - **The category fills itself in** from what that profile filed the same
-  description under before. Choosing one yourself always wins.
+  description under before. Failing that, from the words the desktop's AI
+  learned for that profile ("petrol" is Transport): a linked desktop sends
+  them to the phone, only for the accounts on the phone, and only the words
+  and category names. Unlinking removes them. Choosing one yourself always wins.
 - **Quick add** skips the dashboard: an *Add expense* tile in the phone's quick
   settings opens a small form over whatever you're doing, with the server off
   too. Switch on the accounts it may add to in the app's *Quick add* card
