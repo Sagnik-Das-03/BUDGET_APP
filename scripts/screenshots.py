@@ -31,6 +31,7 @@ The guards are code, not good intentions (tests/test_screenshots_guard.py):
 - a fresh browser with no cookies or sign-ins of yours.
 """
 from contextlib import contextmanager
+import base64
 import json
 import os
 import re
@@ -134,58 +135,113 @@ CELL = 32  # changed pixels this close together share one box
 MARK = (230, 0, 126)  # the boxes' colour: no part of the app uses it
 
 
+# The pictures are compared and drawn on in a browser page (Chrome, as the
+# pictures themselves are taken): no picture library needed.
+_LOAD = """const load = async (data) => { const i = new Image(); i.src = 'data:image/png;base64,' + data; await i.decode(); return i; };
+const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
+const png = (c) => c.toDataURL('image/png').split(',')[1];"""
+_browser = None
+
+
+def _page():
+    """An empty page of a browser kept for this run's pictures."""
+    global _browser
+    if _browser is None:
+        import atexit
+        from playwright.sync_api import sync_playwright
+        p = sync_playwright().start()
+        _browser = (p, p.chromium.launch(channel="chrome", headless=True))
+        atexit.register(lambda: (_browser[1].close(), _browser[0].stop()))
+    return _browser[1].new_page()
+
+
+def _in_browser(script: str, *pictures: Path, args=None):
+    """Runs `script` (the body of an async function of `pictures`, as Image
+    objects, and `args`). If it returns {"png": ...}, that is saved over the
+    first picture."""
+    page = _page()
+    try:
+        data = [base64.b64encode(p.read_bytes()).decode() for p in pictures]
+        out = page.evaluate(f"async ([data, args]) => {{ {_LOAD}\n const pics = await Promise.all(data.map(load));\n {script} }}",
+                            [data, args])
+    finally:
+        page.close()
+    if isinstance(out, dict) and "png" in out:
+        pictures[0].write_bytes(base64.b64decode(out["png"]))
+    return out
+
+
 def changed_boxes(before: Path, after: Path) -> list[tuple[int, int, int, int]] | None:
     """Where the two pictures differ, as boxes; [] when they look the same,
     None when one is missing. A full-page picture that grew or shrank is
     padded with its own background first: what moved down counts as changed."""
-    from PIL import Image, ImageChops  # only needed here
     if not before.exists() or not after.exists():
         return None
-    with Image.open(before) as b, Image.open(after) as a:
-        size = (max(b.width, a.width), max(b.height, a.height))
-        b, a = (_padded(im.convert("RGB"), size) for im in (b, a))
-    mask = ImageChops.difference(b, a).convert("L").point(lambda v: 255 if v > 24 else 0)
-    if mask.histogram()[255] < SAME_BELOW:
+    found = _in_browser("""
+        const [cell, limit] = args, w = Math.max(...pics.map(p => p.width)), h = Math.max(...pics.map(p => p.height));
+        const [a, b] = pics.map(p => {
+            const [c, x] = canvas(w, h);
+            x.drawImage(p, 0, 0);
+            const [r, g, bl] = x.getImageData(p.width - 1, p.height - 1, 1, 1).data;
+            x.fillStyle = `rgb(${r},${g},${bl})`;
+            x.fillRect(p.width, 0, w - p.width, h);
+            x.fillRect(0, p.height, p.width, h - p.height);
+            return x.getImageData(0, 0, w, h).data;
+        });
+        let count = 0; const cells = new Map();
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+            const i = (y * w + x) * 4;
+            // As grey, the way the eye weighs the three colours.
+            const grey = (Math.abs(a[i] - b[i]) * 299 + Math.abs(a[i + 1] - b[i + 1]) * 587 + Math.abs(a[i + 2] - b[i + 2]) * 114) / 1000;
+            if (grey <= limit) continue;
+            count++;
+            const key = Math.floor(x / cell) + ',' + Math.floor(y / cell), box = cells.get(key);
+            if (!box) cells.set(key, [x, y, x + 1, y + 1]);
+            else { box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x + 1); box[3] = Math.max(box[3], y + 1); }
+        }
+        return {count, cells: [...cells].map(([k, box]) => [...k.split(',').map(Number), ...box])};
+    """, before, after, args=[CELL, 24])
+    if found["count"] < SAME_BELOW:
         return []
-    cols, rows = -(-mask.width // CELL), -(-mask.height // CELL)
-    hot = {(x, y) for y in range(rows) for x in range(cols)
-           if mask.crop((x * CELL, y * CELL, (x + 1) * CELL, (y + 1) * CELL)).getbbox()}
+    hot = {(c[0], c[1]): tuple(c[2:]) for c in found["cells"]}
     boxes = []
     while hot:  # cells touching (or one cell apart) make one area
-        todo, area = [hot.pop()], []
+        first = next(iter(hot))
+        todo, area = [first], [hot.pop(first)]
         while todo:
             x, y = todo.pop()
-            area.append((x, y))
             for near in [(x + dx, y + dy) for dx in range(-2, 3) for dy in range(-2, 3)]:
                 if near in hot:
-                    hot.remove(near)
+                    area.append(hot.pop(near))
                     todo.append(near)
-        xs, ys = [c[0] for c in area], [c[1] for c in area]
-        outer = (min(xs) * CELL, min(ys) * CELL, (max(xs) + 1) * CELL, (max(ys) + 1) * CELL)
-        l, t, r, bt = mask.crop(outer).getbbox()
-        boxes.append((outer[0] + l, outer[1] + t, outer[0] + r, outer[1] + bt))
+        boxes.append((min(b[0] for b in area), min(b[1] for b in area), max(b[2] for b in area), max(b[3] for b in area)))
     return sorted(boxes, key=lambda b: (b[1], b[0]))
-
-
-def _padded(im, size):
-    from PIL import Image
-    if im.size == size:
-        return im
-    out = Image.new("RGB", size, im.getpixel((im.width - 1, im.height - 1)))
-    out.paste(im, (0, 0))
-    return out
 
 
 def title(picture: Path, text: str) -> None:
     """A strip above the picture saying where it is from: added after the
     comparison, and above the page, so it covers nothing."""
-    from PIL import Image, ImageDraw, ImageFont
-    with Image.open(picture) as im:
-        im = im.convert("RGB")
-    out = Image.new("RGB", (im.width, im.height + 40), (32, 33, 36))
-    out.paste(im, (0, 40))
-    ImageDraw.Draw(out).text((16, 9), text, fill="white", font=ImageFont.load_default(size=20))
-    out.save(picture)
+    _in_browser("""
+        const [p] = pics, [c, x] = canvas(p.width, p.height + 40);
+        x.fillStyle = 'rgb(32,33,36)'; x.fillRect(0, 0, c.width, 40);
+        x.drawImage(p, 0, 40);
+        x.fillStyle = 'white'; x.font = '20px sans-serif'; x.textBaseline = 'top';
+        x.fillText(args, 16, 9);
+        return {png: png(c)};
+    """, picture, args=text)
+
+
+def pixel(picture: Path, x: int, y: int) -> tuple[int, int, int]:
+    """One pixel's colour (for the tests)."""
+    return tuple(_in_browser("""
+        const [p] = pics, [c, ctx] = canvas(p.width, p.height);
+        ctx.drawImage(p, 0, 0);
+        return [...ctx.getImageData(args[0], args[1], 1, 1).data.slice(0, 3)];
+    """, picture, args=[x, y]))
+
+
+def size(picture: Path) -> tuple[int, int]:
+    return tuple(_in_browser("return [pics[0].width, pics[0].height];", picture))
 
 
 def where(ref: str | None = None) -> str:
@@ -208,13 +264,18 @@ def compare(before: Path, after: Path) -> bool:
 
 def mark(picture: Path, boxes: list[tuple[int, int, int, int]]) -> None:
     """Draws a box around each changed area, a little outside it."""
-    from PIL import Image, ImageDraw
-    with Image.open(picture) as im:
-        im = im.convert("RGB")
-    draw = ImageDraw.Draw(im)
-    for l, t, r, b in boxes:
-        draw.rectangle((max(l - 6, 0), max(t - 6, 0), min(r + 6, im.width - 1), min(b + 6, im.height - 1)), outline=MARK, width=3)
-    im.save(picture)
+    _in_browser("""
+        const [p] = pics, [c, x] = canvas(p.width, p.height), [boxes, colour] = args;
+        x.drawImage(p, 0, 0);
+        x.strokeStyle = `rgb(${colour})`; x.lineWidth = 3;
+        for (const [l, t, r, b] of boxes) {
+            // 3 pixels wide, on whole pixels: from just outside the change, in.
+            const left = Math.max(l - 6, 0), top = Math.max(t - 6, 0);
+            const right = Math.min(r + 6, p.width - 1), bottom = Math.min(b + 6, p.height - 1);
+            x.strokeRect(left + 1.5, top + 1.5, right - left - 2, bottom - top - 2);
+        }
+        return {png: png(c)};
+    """, picture, args=[[list(b) for b in boxes], ",".join(map(str, MARK))])
 
 
 def comment(changed: list[str], new: list[str], same: list[str], before_ok: bool) -> str:

@@ -26,4 +26,4 @@ def test_pdfplumber_is_only_in_the_no_deps_file():
     assert names("requirements-nodeps.txt") == {"pdfplumber"}
     assert "pdfminer.six" in names("requirements.txt")
     assert not names("requirements.txt") & {"pdfplumber", "pillow", "pypdfium2"}
-    assert "pillow" in names("requirements-dev.txt")  # the screenshots compare pictures with it
+    assert "pillow" not in names("requirements-dev.txt")  # the screenshots use the browser instead
