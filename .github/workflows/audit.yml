@@ -21,9 +21,9 @@ jobs:
       - run: pip install pip-audit
       # The local AI runtime is optional and not on PyPI for Linux.
       - run: grep -v '^litert-lm-api' backend/requirements.txt > /tmp/requirements.txt
-      # Pillow (through pdfplumber) has a hole with no fixed version yet:
-      # remove this ignore when one comes out.
-      - run: pip-audit -r /tmp/requirements.txt --ignore-vuln CVE-2026-137940
+      - run: pip-audit -r /tmp/requirements.txt
+      # Only pdfplumber itself: it is installed without what it asks for.
+      - run: pip-audit -r backend/requirements-nodeps.txt --no-deps --disable-pip
 
   frontend:
     runs-on: ubuntu-latest

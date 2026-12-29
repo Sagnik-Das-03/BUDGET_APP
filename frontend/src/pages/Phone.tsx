@@ -122,10 +122,12 @@ function Waiting({ data }: { data: PhoneInbox }) {
                     {!i.profile_exists && <div className="text-xs text-destructive">Not here any more</div>}
                   </TableCell>
                   <TableCell>
+                    {i.to_profile ? <span className="text-sm">Moved to <Badge variant="secondary">{i.to_profile}</Badge></span> : (
                     <Select value={categories[i.id] ?? i.category} onValueChange={(v) => setCategories({ ...categories, [i.id]: v })}>
                       <SelectTrigger size="sm" className="w-[150px]" aria-label={`Category of ${i.description}`}><SelectValue /></SelectTrigger>
                       <SelectContent>{options.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
                     </Select>
+                    )}
                   </TableCell>
                   <TableCell className="text-right whitespace-nowrap tabular-nums">
                     {i.transaction_type === 'Income' ? '+' : ''}{fmtMoneyExact(i.amount, i.currency)}

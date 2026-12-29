@@ -323,6 +323,7 @@ to the backend. `run.bat` doesn't use it: that serves the built app.
 ```
 cd backend
 pip install -r requirements-dev.txt
+pip install --no-deps -r requirements-nodeps.txt
 python -m pytest
 ```
 They use temporary databases and a fake Google Sheets: no network, no keys.

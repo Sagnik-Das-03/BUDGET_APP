@@ -132,6 +132,9 @@ private fun Form(accounts: List<String>, onSaved: () -> Unit, startIncome: Boole
     var amount by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
     var income by rememberSaveable { mutableStateOf(startIncome) }
+    // Money moved to another of the account's profiles: the desktop makes both sides.
+    var transfer by rememberSaveable { mutableStateOf(false) }
+    var chosenTo by rememberSaveable { mutableStateOf<String?>(null) }
     // "chai 20 yesterday": fills the fields below, which can still be changed.
     var line by rememberSaveable { mutableStateOf("") }
     var dayFromLine by rememberSaveable { mutableStateOf(false) }
@@ -169,7 +172,10 @@ private fun Form(accounts: List<String>, onSaved: () -> Unit, startIncome: Boole
     val known = profile?.categories.orEmpty()
     val category = chosenCategory?.takeIf { it in known } ?: usual.takeIf { it in known }
         ?: profile?.incomeCategory.takeIf { income }
-    val ready = profile != null && category != null && description.isNotBlank() && (amount.toDoubleOrNull() ?: 0.0) > 0
+    val others = profiles.orEmpty().map { it.name }.filter { it != profile?.name }
+    val toProfile = (chosenTo?.takeIf { it in others } ?: others.firstOrNull()).takeIf { transfer }
+    val ready = profile != null && (if (transfer) toProfile != null else category != null) &&
+        description.isNotBlank() && (amount.toDoubleOrNull() ?: 0.0) > 0
 
     fun save() {
         if (!ready || saving) return
@@ -178,7 +184,10 @@ private fun Form(accounts: List<String>, onSaved: () -> Unit, startIncome: Boole
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    PyHost.quickAdd(account, profile!!.name, formatDay(day, "yyyy-MM-dd"), amount.toDouble(), description.trim(), income, category!!)
+                    PyHost.quickAdd(
+                        account, profile!!.name, formatDay(day, "yyyy-MM-dd"), amount.toDouble(), description.trim(),
+                        income && !transfer, category ?: "", toProfile,
+                    )
                 }
                 QuickAdd.rememberProfile(context, account, profile!!.name)
                 onSaved()
@@ -229,7 +238,7 @@ private fun Form(accounts: List<String>, onSaved: () -> Unit, startIncome: Boole
             val read = readLine(line, today)
             description = read.description
             amount = read.amount ?: ""
-            read.income?.let { income = it }
+            read.income?.let { income = it; if (it) transfer = false }
             if (read.day != null) {
                 day = read.day
                 dayFromLine = true
@@ -245,10 +254,11 @@ private fun Form(accounts: List<String>, onSaved: () -> Unit, startIncome: Boole
         modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "One line" },
     )
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        listOf("Expense", "Income").forEachIndexed { i, label ->
+        listOf("Expense", "Income", "Transfer").forEachIndexed { i, label ->
             SegmentedButton(
-                selected = income == (i == 1), onClick = { income = i == 1 },
-                shape = SegmentedButtonDefaults.itemShape(i, 2), icon = {},
+                selected = if (transfer) i == 2 else income == (i == 1),
+                onClick = { transfer = i == 2; income = i == 1 },
+                shape = SegmentedButtonDefaults.itemShape(i, 3), icon = {},
             ) { Text(label) }
         }
     }
@@ -261,6 +271,7 @@ private fun Form(accounts: List<String>, onSaved: () -> Unit, startIncome: Boole
                         account = option
                         chosenProfile = null
                         chosenCategory = null
+                        chosenTo = null
                         profiles = null
                         QuickAdd.choose(context, option)
                     }
@@ -291,8 +302,12 @@ private fun Form(accounts: List<String>, onSaved: () -> Unit, startIncome: Boole
             color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
         )
         else -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Choice("Profile", profile?.name ?: "Loading…", profiles.orEmpty().map { it.name }, Modifier.weight(1f)) { chosenProfile = it }
-            Choice("Category", category ?: "Choose", known, Modifier.weight(1f)) { chosenCategory = it }
+            Choice(if (transfer) "From" else "Profile", profile?.name ?: "Loading…", profiles.orEmpty().map { it.name }, Modifier.weight(1f)) { chosenProfile = it }
+            if (transfer) {
+                Choice("To", toProfile ?: "No other profile", others, Modifier.weight(1f)) { chosenTo = it }
+            } else {
+                Choice("Category", category ?: "Choose", known, Modifier.weight(1f)) { chosenCategory = it }
+            }
         }
     }
     error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
