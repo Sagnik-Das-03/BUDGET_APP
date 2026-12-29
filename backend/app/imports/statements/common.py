@@ -2,6 +2,7 @@
 the first category guess, and turning a file's bytes into text."""
 
 import io
+import logging
 import re
 from dataclasses import dataclass
 from datetime import date as date_type
@@ -90,4 +91,6 @@ def pdf_text(content: bytes) -> str:
         if "PasswordIncorrect" in repr(exc):
             raise StatementError("This PDF has a password. Open it with the password, print it to a new PDF "
                                  "and import that one.") from exc
-        raise StatementError(f"Could not read this PDF: {exc}") from exc
+        # The library's own words stay in the log: they can carry internals.
+        logging.getLogger("budget_tracker.imports").warning("Could not read a PDF: %r", exc)
+        raise StatementError("Could not read this PDF. If it opens elsewhere, print it to a new PDF and import that one.") from exc
