@@ -12,7 +12,7 @@ from app.phone_link import inbox_sheet
 from app.api import backup as backup_api
 from app.api import (
     account_login, account_view, accounts, appearance, usage, budgets, categories, category_groups, conflicts, dashboard, data_export, devices, docs_live,
-    google_signin as google_signin_api,
+    google_signin as google_signin_api, two_step as two_step_api,
     imports, kpis, llm, phone_inbox, phone_queue, recurring, saved_views, savings_goal, schema, sync, training, transactions, transfers, balances, debts,
     timings as timings_api, update, users, wifi_sharing as wifi_sharing_api, yearly,
 )
@@ -148,7 +148,8 @@ def capabilities(request: Request):
     "Sync and close" works here (this computer, and a server that can stop)."""
     here = one_login.trusted(request.client.host if request.client else None)
     out = {"read_only": settings.read_only_mode, "features": FEATURES,
-           "can_close": not settings.read_only_mode and here and shutdown.available()}
+           "can_close": not settings.read_only_mode and here and shutdown.available(),
+           "here": here}  # this computer: a forgotten password can be reset with a two-step code
     if here:  # how to start it again, after "Sync and close"; nothing for another device
         out["installed"] = INSTALLED
     if settings.features_platform == "demo":  # what the website's demo can change (frontend/src/demo/install.ts)
@@ -186,6 +187,7 @@ app.include_router(llm.router, dependencies=_auth)
 app.include_router(saved_views.router, dependencies=_auth)
 app.include_router(users.router, dependencies=_auth)
 app.include_router(account_login.router, dependencies=_auth)
+app.include_router(two_step_api.router, dependencies=_auth)
 app.include_router(google_signin_api.router, dependencies=_auth)
 app.include_router(devices.router, dependencies=_auth)
 app.include_router(data_export.router, dependencies=_auth)

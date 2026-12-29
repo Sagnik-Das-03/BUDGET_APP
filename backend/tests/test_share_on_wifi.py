@@ -133,7 +133,7 @@ def test_other_devices_see_only_the_login_screen(shared):
     assert stranger.call("POST", "/api/transactions", {})[0] == 401
     assert stranger.call("GET", "/health")[0] == 200
     status, capabilities = stranger.call("GET", "/api/capabilities")
-    assert status == 200 and set(capabilities) == {"read_only", "features", "can_close"}
+    assert status == 200 and set(capabilities) == {"read_only", "features", "can_close", "here"}
     assert capabilities["can_close"] is False  # only this computer may stop the app
     assert {a["username"] for a in stranger.call("GET", "/api/account")[1]} == {"Asha", "Ravi"}
     # This computer is never asked, and works in the profile open here.

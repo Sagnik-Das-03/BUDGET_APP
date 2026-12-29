@@ -38,6 +38,7 @@ class UserOut(BaseModel):
 
 class ActivateIn(BaseModel):
     password: Optional[str] = None
+    code: str = Field(default="", max_length=32)  # admin's two-step login (app/api/two_step.py)
 
 
 class SetPasswordIn(BaseModel):
@@ -200,6 +201,9 @@ def activate_user(
         if not registry.verify_password(username, payload.password or ""):
             one_login.wrong(host, username)
             raise HTTPException(403, "Incorrect password")
+        from app.api.two_step import require_code
+        from app.security import two_step
+        require_code(two_step.ADMIN, payload.code)
         one_login.right(host)
     joins = account_session if owning_account else None  # signing that login out ends this profile's too
     if one_login.other_device():

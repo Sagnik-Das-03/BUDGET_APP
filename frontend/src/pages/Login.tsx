@@ -9,6 +9,8 @@ import { Welcome } from '@/components/Welcome';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { CodeField, ForgotPassword } from '@/components/TwoStep';
+import { codeNeeded } from '@/lib/twoStep';
 
 // A temporary password set in bulk for every account during setup (see
 // backend's one-off CLI use of UserRegistry.set_account_password) - logging
@@ -18,7 +20,7 @@ import { Input } from '@/components/ui/input';
 const DEFAULT_PASSWORD = 'password';
 
 function AccountSection() {
-  const { readOnly } = useCapabilities();
+  const { readOnly, thisComputer } = useCapabilities();
   const loginAccounts = useQuery({ queryKey: ['loginAccounts'], queryFn: () => api.listLoginAccounts() });
 
   const [account, setAccount] = useState<string | null>(null);
@@ -32,10 +34,18 @@ function AccountSection() {
   const [firstProfile, setFirstProfile] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [needCode, setNeedCode] = useState(false); // two-step login: the password was right
+  const [code, setCode] = useState('');
+  const [forgot, setForgot] = useState(false);
+  const [note, setNote] = useState('');
 
   function pickAccount(username: string) {
     setAccount(username);
     setPassword('');
+    setNeedCode(false);
+    setCode('');
+    setForgot(false);
+    setNote('');
     setTenants(null);
     setMustSetPassword(false);
     setNoProfiles(false);
@@ -86,7 +96,7 @@ function AccountSection() {
     setBusy(true);
     setError(null);
     try {
-      const result = await api.accountLogin(account, password);
+      const result = await api.accountLogin(account, password, needCode ? code : undefined);
       if (password === DEFAULT_PASSWORD && !readOnly) {
         setTenants(result.tenants);
         setMustSetPassword(true);
@@ -95,7 +105,8 @@ function AccountSection() {
         await enterAccount(result.tenants);
       }
     } catch (e) {
-      setError((e as Error).message || 'Could not log in');
+      if (codeNeeded(e)) setNeedCode(true);
+      else setError((e as Error).message || 'Could not log in');
       setBusy(false);
     }
   }
@@ -191,49 +202,90 @@ function AccountSection() {
     );
   }
 
+  if (forgot) {
+    return (
+      <ForgotPassword
+        who={{ account }} onBack={() => setForgot(false)}
+        onDone={() => { pickAccount(account); setNote('Password changed. Log in with the new one.'); }}
+      />
+    );
+  }
+
   return (
     <div className="flex flex-col gap-2.5">
       <p className="text-sm">
         Log in to <strong>{account}</strong>
       </p>
+      {note && <p className="text-xs text-emerald-700 dark:text-emerald-400" role="status">{note}</p>}
       <Input
-        type="password" autoFocus placeholder="Password (empty if you never set one)" value={password}
+        type="password" autoFocus={!needCode} placeholder="Password (empty if you never set one)" value={password}
+        aria-label="Password" disabled={needCode}
         onChange={(e) => setPassword(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter') logIn(); }}
       />
-      <Button disabled={busy} onClick={logIn}>Log in</Button>
-      <button type="button" className="text-xs text-muted-foreground underline" onClick={() => setAccount(null)}>Back</button>
+      {needCode && <CodeField id="login-code" value={code} onChange={setCode} onEnter={logIn} />}
+      <Button disabled={busy || (needCode && !code.trim())} onClick={logIn}>Log in</Button>
+      <div className="flex justify-between">
+        <button type="button" className="text-xs text-muted-foreground underline" onClick={() => setAccount(null)}>Back</button>
+        {thisComputer && !readOnly && (
+          <button type="button" className="text-xs text-muted-foreground underline" onClick={() => { setForgot(true); setError(null); }}>
+            Forgot password?
+          </button>
+        )}
+      </div>
       {error && <p className="text-xs text-destructive">{error}</p>}
     </div>
   );
 }
 
 function AdminSection() {
+  const { readOnly, thisComputer } = useCapabilities();
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [needCode, setNeedCode] = useState(false);
+  const [code, setCode] = useState('');
+  const [forgot, setForgot] = useState(false);
+  const [note, setNote] = useState('');
 
   async function logIn() {
     setBusy(true);
     setError(null);
     try {
-      await api.activateUser('admin', password || undefined);
+      await api.activateUser('admin', password || undefined, needCode ? code : undefined);
       markLoginGatePassed();
       window.location.href = '/';
     } catch (e) {
-      setError((e as Error).message || 'Could not log in');
+      if (codeNeeded(e)) setNeedCode(true);
+      else setError((e as Error).message || 'Could not log in');
       setBusy(false);
     }
   }
 
+  if (forgot) {
+    return (
+      <ForgotPassword
+        who="admin" onBack={() => setForgot(false)}
+        onDone={() => { setForgot(false); setPassword(''); setNeedCode(false); setCode(''); setNote('Password changed. Log in with the new one.'); }}
+      />
+    );
+  }
+
   return (
     <div className="flex flex-col gap-2.5">
+      {note && <p className="text-xs text-emerald-700 dark:text-emerald-400" role="status">{note}</p>}
       <Input
-        type="password" placeholder="Admin password (if one is set)" value={password}
+        type="password" placeholder="Admin password (if one is set)" value={password} aria-label="Admin password" disabled={needCode}
         onChange={(e) => setPassword(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter') logIn(); }}
       />
-      <Button disabled={busy} onClick={logIn}>Continue as admin</Button>
+      {needCode && <CodeField id="admin-login-code" value={code} onChange={setCode} onEnter={logIn} />}
+      <Button disabled={busy || (needCode && !code.trim())} onClick={logIn}>Continue as admin</Button>
+      {thisComputer && !readOnly && (
+        <button type="button" className="self-end text-xs text-muted-foreground underline" onClick={() => { setForgot(true); setError(null); }}>
+          Forgot password?
+        </button>
+      )}
       {error && <p className="text-xs text-destructive">{error}</p>}
     </div>
   );

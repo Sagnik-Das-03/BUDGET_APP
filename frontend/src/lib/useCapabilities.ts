@@ -25,6 +25,8 @@ export function useCapabilities() {
     aiFor: (task: AiTask): 'hidden' | 'off' | 'ready' => (!aiOn ? 'hidden' : llm.data?.models[task] ? 'ready' : 'off'),
     readOnly: config.data?.read_only ?? false,
     canClose: config.data?.can_close ?? false,
+    /** The computer the app runs on (not another device on the Wi-Fi, not the phone). */
+    thisComputer: config.data?.here ?? false,
     has: (feature: Feature) => config.data?.features[feature] ?? false,
   };
 }

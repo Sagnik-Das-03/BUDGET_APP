@@ -16,7 +16,8 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from app.money import currency
-from app.security import keys, one_login
+from app.security import keys, one_login, two_step
+from app.api.two_step import require_code
 from app.security.account_session import TOKEN_TTL_SECONDS, create_token, end_token, verify_token
 from app.api.users import _require_admin, typed_password_ok
 from app.api.devices import describe
@@ -36,6 +37,7 @@ ACCOUNT_COOKIE = one_login.ACCOUNT_COOKIE
 class AccountLoginIn(BaseModel):
     username: str
     password: str = ""
+    code: str = Field(default="", max_length=32)  # two-step login (app/api/two_step.py)
 
 
 class AccountSetPasswordIn(BaseModel):
@@ -151,6 +153,7 @@ def rename_account(username: str, payload: RenameAccountIn):
     except ValueError as e:
         raise HTTPException(409, str(e)) from e
     keys.rename_account_keys(username, payload.new_username)
+    two_step.rename(two_step.account(username), two_step.account(payload.new_username))
     return {"renamed": True, "username": payload.new_username}
 
 
@@ -252,6 +255,7 @@ def permanently_delete_account(username: str, admin_password: Optional[str] = fa
         if path:
             Path(path).unlink(missing_ok=True)
     registry.remove_account(username)
+    two_step.turn_off(two_step.account(username))
     return {"deleted": True, "profiles_deleted": len(tenants)}
 
 
@@ -271,6 +275,7 @@ def login(payload: AccountLoginIn, request: Request, response: Response):
     if not registry.verify_account_password(payload.username, payload.password):
         one_login.wrong(host, payload.username)
         raise HTTPException(403, "Incorrect password")
+    require_code(two_step.account(payload.username), payload.code)
     one_login.right(host)
     token = create_token(payload.username, *describe(request))
     # Not Secure=True - this app is served over plain http:// on localhost/

@@ -56,7 +56,7 @@ profile last opened in the app on this computer.
 
 | Command | What it does |
 |---|---|
-| `python -m app.cli reset-password Asha` | Sets a new password for the account `Asha` without the old one. It asks for the new one twice and never shows it. |
+| `python -m app.cli reset-password Asha` | Sets a new password for the account `Asha` without the old one. It asks for the new one twice and never shows it. With two-step login on, *Forgot password?* on the login screen of this computer does the same with a code from the app. |
 | `python -m app.cli reset-password admin` | The same for admin, when the admin password is forgotten. A profile logs in with its account's password, so reset the account instead. |
 
 Being able to run this on the computer is the check: keep the computer locked.

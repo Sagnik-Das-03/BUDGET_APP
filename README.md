@@ -114,7 +114,12 @@ For changing the app, or for the local AI. It needs Python 3.13 and Node.js.
 2. Type your name on the welcome screen. That makes your account and a first
    profile, *Personal*, and opens the Dashboard - no Google account needed yet.
    There is no password until you set one in Account settings, which also lists
-   where you're logged in, so you can sign a browser or device out. More accounts are
+   where you're logged in, so you can sign a browser or device out. There you can
+   also turn on **two-step login**: after the password, a 6-digit code from an
+   authenticator app on your phone (any app that scans TOTP QR codes), also asked
+   before linking a phone. With it on, *Forgot password?* on the login screen of
+   this computer sets a new password with a code; keep the recovery codes it
+   shows for a lost phone. Admin has the same on its *Admin password* tab. More accounts are
    added on the `admin` profile ([why it's apart](docs/design.md#profiles-accounts-and-admin)).
 3. When you're ready to turn on sync, follow [Connecting Google Sheets](backend/docs/service_account_setup.md)
    (about 5 minutes) to get a service account key, then upload it and set
