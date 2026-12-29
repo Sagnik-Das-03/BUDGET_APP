@@ -160,6 +160,7 @@ From `budget-tracker`, on `master`, with the notes in a file:
 | Command | What it does |
 |---|---|
 | `py -3.13 scripts/release.py v1.64 --notes notes.md` | Checks first: on master, nothing uncommitted, the same as GitHub, the next version, notes not empty. Then tags, builds the phone app, checks its signature and version, and publishes it. GitHub then makes the Windows setup file and adds it. |
-| `py -3.13 scripts/release.py v1.64 --notes notes.md --dry-run` | Only the checks. |
+| `py -3.13 scripts/release.py v1.64 --notes notes.md --dry-run` | Everything but publishing: the checks, then the signed phone app built and checked as v1.64 (tagged here only while it builds, then untagged). Nothing is pushed or published. |
+| `… --dry-run --windows` | Also starts the Windows setup file's check on GitHub on master: built, installed, updated and removed on a clean Windows, attached to no release. |
 | `py -3.13 scripts/release.py` | Publishes the phone app again for the tag this commit already has (tools.bat 5). |
 | `py -3.13 installer/build.py` | What the setup file installs, into `installer/out/app` (GitHub does this; for trying it here). |
