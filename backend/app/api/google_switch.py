@@ -56,7 +56,7 @@ def to_signin(payload: ProveIn, request: Request, account: str = Depends(logged_
     try:
         return {"synced": google_switch.start_signin(account)}
     except google_switch.NotReady as e:
-        raise HTTPException(409, str(e)) from None
+        raise HTTPException(409, e.text) from None
 
 
 @router.post("/cancel")
@@ -74,5 +74,5 @@ def to_key(payload: ToKeyIn, request: Request, account: str = Depends(logged_in_
     try:
         moved = google_switch.to_key(account, payload.key, _sheets(read_service_account_text(path)), _sheets)
     except google_switch.NotReady as e:
-        raise HTTPException(409, str(e)) from None
+        raise HTTPException(409, e.text) from None
     return {"moved": moved, "way": registry.google_way(account)}

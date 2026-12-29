@@ -16,6 +16,7 @@ import time
 from typing import Callable, Optional
 
 from app.core.db import session_for
+from app.core.errors import ShownError, describe
 from app.repositories.app_settings import SPREADSHEET_ID_KEY, AppSettingRepository
 from app.repositories.transactions import TransactionRepository
 from app.security import google_signin, keys
@@ -28,7 +29,7 @@ _lock = threading.Lock()
 _to_signin: dict[str, float] = {}  # account -> when its switch to sign-in started
 
 
-class NotReady(ValueError):
+class NotReady(ShownError):
     """The switch can't go ahead; the message says why."""
 
 
@@ -64,7 +65,7 @@ def sync_all(account: str) -> list[dict]:
                 error = scheduler.sync_profile(row["name"]) or ""
         except Exception as e:
             log.exception("Couldn't sync %s before switching", row["name"])
-            error = str(e) or "Couldn't sync."
+            error = describe(e)  # the details are in the log
         user = registry.get_user(row["name"])
         out.append({"name": row["name"], "error": error, "conflicts": _conflicts(user) if user else 0})
     return out
