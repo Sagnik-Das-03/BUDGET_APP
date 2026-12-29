@@ -22,6 +22,8 @@ def install() -> None:
             return pair, bytes(LinkCrypto.publicKey(pair))
 
         shared = staticmethod(lambda pair, peer: bytes(LinkCrypto.shared(pair, peer)))
+        x25519_public = staticmethod(lambda private: bytes(LinkCrypto.x25519Public(private)))
+        x25519 = staticmethod(lambda private, peer: bytes(LinkCrypto.x25519(private, peer)))
         seal = staticmethod(lambda key, nonce, data, context: bytes(LinkCrypto.seal(key, nonce, data, context)))
         open = staticmethod(lambda key, nonce, data, context: bytes(LinkCrypto.open(key, nonce, data, context)))
 

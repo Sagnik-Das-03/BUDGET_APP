@@ -190,6 +190,7 @@ dependencies {
     implementation(libs.androidx.biometric)
     implementation(libs.play.services.code.scanner)
     implementation(libs.play.services.auth)
+    implementation(libs.tink.android)
     // Biometric alone brings a version from before file pickers and permission
     // requests, which crashes on both ("Can only use lower 16 bits for requestCode").
     implementation(libs.androidx.fragment)

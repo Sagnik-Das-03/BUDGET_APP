@@ -10,7 +10,7 @@ import time
 from typing import Callable, Optional
 
 from app.core import paths
-from app.phone_link import queue, wire
+from app.phone_link import noise, queue, wire
 from app.phone_link.wire import Keys, Refused
 
 logger = logging.getLogger("budget_tracker.phone_link")
@@ -39,7 +39,7 @@ class PlainStore:
 _lock = threading.RLock()
 _store = PlainStore
 _name: Callable[[], str] = socket.gethostname
-_link: Optional[dict] = None  # {"keys", "name"}
+_link: Optional[dict] = None  # {"keys", "name", "noise"}
 _loaded = False
 _active_until = 0.0
 _switched_on = threading.Event()
@@ -50,6 +50,10 @@ SAVE_CONTACT_EVERY = 3600
 _on_wifi = True
 _readers = None
 NO_READERS = {"registry": None, "profiles": {}}
+# Noise handshakes waiting for their one message: id -> {"keys", "session", "until"}
+_handshakes: dict[str, dict] = {}
+HANDSHAKE_SECONDS = 15
+MAX_HANDSHAKES = 8
 
 
 def setup(store=None, name: Optional[Callable[[], str]] = None, readers=None) -> None:
@@ -68,11 +72,21 @@ def _current() -> Optional[dict]:
             text = _store.load()
             if text:
                 saved = json.loads(text)
-                _link = {"keys": Keys(bytes.fromhex(saved["root"])), "name": saved["name"]}
+                _link = {"keys": Keys(bytes.fromhex(saved["root"])), "name": saved["name"],
+                         "noise": bool(saved.get("noise"))}
                 _saved_contact = float(saved.get("last_contact") or 0)
         except Exception:
             logger.exception("The stored link can't be read - the desktop has to be linked again")
     return _link
+
+
+def _save_link(link: dict, last_contact: float = 0.0) -> None:
+    """`noise`: the desktop speaks Noise to this link, so nothing else is taken
+    for it from then on."""
+    saved = {"root": link["keys"].root.hex(), "name": link["name"], "noise": bool(link.get("noise"))}
+    if last_contact:
+        saved["last_contact"] = round(last_contact)
+    _store.save(json.dumps(saved))
 
 
 def _open_pairing() -> Optional[dict]:
@@ -129,8 +143,8 @@ def link_from_qr(text: str) -> dict:
         if _current():
             raise ValueError("Unlink the desktop first.")
         keys = wire.qr_keys(secret)
-        _store.save(json.dumps({"root": keys.root.hex(), "name": name}))
-        _link, _saved_contact = {"keys": keys, "name": name}, 0.0
+        _link, _saved_contact = {"keys": keys, "name": name, "noise": False}, 0.0
+        _save_link(_link)
     return {"desktop": name, "code": keys.code}
 
 
@@ -147,6 +161,7 @@ def unlink() -> None:
         _current()
         _store.clear()
         _link, _last_contact, _saved_contact = None, 0.0, 0.0
+        _handshakes.clear()
         if _readers:
             _readers.take(NO_READERS)  # they came from that desktop
         switch_off()
@@ -205,6 +220,10 @@ def handle(message: dict) -> dict:
             return _hello(message)
         if message.get("step") == "reveal":
             return _reveal(message)
+        if message.get("step") == "noise":
+            return _noise_start(message)
+        if message.get("step") == "noise data":
+            return _noise_data(message)
         return _sealed(message)
 
 
@@ -236,34 +255,85 @@ def _reveal(message: dict) -> dict:
     return {"ok": True}
 
 
-def _sealed(message: dict) -> dict:
-    global _link, _pairing
+def _keys_for(link_id) -> Keys:
+    """The linked desktop's keys, or those of the one being linked."""
     link, pairing = _current(), _open_pairing()
-    if link and message.get("id") == link["keys"].id:
-        keys = link["keys"]
-    elif pairing and pairing.get("keys") and message.get("id") == pairing["keys"].id:
-        keys = pairing["keys"]
-    else:
-        raise Refused("not linked")
-    request = keys.open(wire.TO_PHONE, message)
-    op = request.get("op")
+    if link and link_id == link["keys"].id:
+        return link["keys"]
+    if pairing and pairing.get("keys") and link_id == pairing["keys"].id:
+        return pairing["keys"]
+    raise Refused("not linked")
 
-    if op == "unlink":
-        if link and keys is link["keys"]:
+
+def _noise_start(message: dict) -> dict:
+    """-> psk, e from the desktop; <- e, ee back. The session waits a few
+    seconds for the one message it carries."""
+    keys = _keys_for(message.get("id"))
+    _, answer, session = noise.respond(keys.noise_psk, keys.noise_prologue, wire.unb64(message.get("m")))
+    now = time.time()
+    for old in [k for k, h in _handshakes.items() if h["until"] < now]:
+        del _handshakes[old]
+    while len(_handshakes) >= MAX_HANDSHAKES:
+        del _handshakes[next(iter(_handshakes))]  # the oldest
+    handshake = secrets.token_hex(16)
+    _handshakes[handshake] = {"keys": keys, "session": session, "until": now + HANDSHAKE_SECONDS}
+    return {"s": handshake, "m": wire.b64(answer)}
+
+
+def _noise_data(message: dict) -> dict:
+    """The desktop's message in that session, and the answer in it: one each,
+    so neither can be sent again."""
+    waiting = _handshakes.pop(message.get("s"), None) if isinstance(message.get("s"), str) else None
+    if not waiting or waiting["until"] < time.time():
+        raise Refused("no such handshake")
+    keys, session = waiting["keys"], waiting["session"]
+    if _keys_for(keys.id) is not keys:
+        raise Refused("not linked")  # unlinked or linked again meanwhile
+    try:
+        request = json.loads(session.receive(wire.unb64(message.get("c"))))
+    except ValueError:
+        raise Refused("unreadable") from None
+    if not isinstance(request, dict):
+        raise Refused("unreadable")
+    answer = _answer(keys, request, by_noise=True)
+    return {"c": wire.b64(session.send(json.dumps(answer).encode()))}
+
+
+def _sealed(message: dict) -> dict:
+    """The way before Noise, for a desktop that doesn't speak it yet. Once
+    one does, its link takes nothing else: no going back to the old way."""
+    keys = _keys_for(message.get("id"))
+    link = _current()
+    if link and keys is link["keys"] and link.get("noise"):
+        raise Refused("this link uses Noise")
+    request = keys.open(wire.TO_PHONE, message)
+    return keys.seal(wire.TO_DESKTOP, _answer(keys, request), answers=message["n"])
+
+
+def _answer(keys: Keys, request: dict, by_noise: bool = False) -> dict:
+    global _link, _pairing, _saved_contact
+    link, pairing = _current(), _open_pairing()
+    linked = bool(link) and keys is link["keys"]
+    if request.get("op") == "unlink":
+        if linked:
             unlink()
         else:
             _pairing = None
-        answer: dict = {}
-    elif link and keys is link["keys"]:
-        answer = _exchange(request)
-    elif not pairing["confirmed"]:
-        answer = {"wait": True}
-    else:
-        # Saved before it is used: a link that can't be kept isn't one.
-        _store.save(json.dumps({"root": keys.root.hex(), "name": pairing["name"]}))
-        _link, _pairing, _saved_contact = {"keys": keys, "name": pairing["name"]}, None, 0.0
-        answer = _exchange(request)
-    return keys.seal(wire.TO_DESKTOP, answer, answers=message["n"])
+        return {}
+    if linked:
+        if by_noise and not link.get("noise"):
+            link["noise"] = True  # from now on only Noise
+            _save_link(link, _saved_contact)
+        return _exchange(request)
+    if not pairing or pairing.get("keys") is not keys:
+        raise Refused("not linked")
+    if not pairing["confirmed"]:
+        return {"wait": True}
+    # Saved before it is used: a link that can't be kept isn't one.
+    new = {"keys": keys, "name": pairing["name"], "noise": by_noise}
+    _save_link(new)
+    _link, _pairing, _saved_contact = new, None, 0.0
+    return _exchange(request)
 
 
 def _exchange(request: dict) -> dict:
@@ -271,7 +341,7 @@ def _exchange(request: dict) -> dict:
     _last_contact = time.time()
     _active_until = max(_active_until, _last_contact + STAY_SECONDS)
     if _link and _last_contact - _saved_contact > SAVE_CONTACT_EVERY:  # not on every exchange
-        _store.save(json.dumps({"root": _link["keys"].root.hex(), "name": _link["name"], "last_contact": round(_last_contact)}))
+        _save_link(_link, _last_contact)
         _saved_contact = _last_contact
     answers = request.get("answers")
     if _readers and isinstance(request.get("readers"), dict):

@@ -23,7 +23,7 @@ from app.core import paths
 from app.money import currency
 from app.core.db import session_for
 from app.models import Transaction, TransactionType
-from app.phone_link import wire
+from app.phone_link import noise, wire
 from app.phone_link.store import JsonFile
 from app.phone_link.wire import Keys, Refused
 from app.repositories.accounts import AccountRepository
@@ -87,7 +87,7 @@ def _write_links(links: list[dict]) -> None:
     _LINK_PATH.parent.mkdir(parents=True, exist_ok=True)
     _LINK_PATH.write_bytes(encrypt_text(json.dumps({"phones": [
         {"root": l["keys"].root.hex(), "name": l["name"], "host": l["host"], "port": l["port"],
-         "accounts": l.get("accounts", [])} for l in links]})))
+         "accounts": l.get("accounts", []), "noise": bool(l.get("noise"))} for l in links]})))
 
 
 def _write_link(link: dict) -> None:
@@ -95,7 +95,10 @@ def _write_link(link: dict) -> None:
     links = _read_links()
     ids = [l["keys"].id for l in links]
     if link["keys"].id in ids:
-        links[ids.index(link["keys"].id)] = link
+        i = ids.index(link["keys"].id)
+        # Once by Noise, always: a copy read before the phone first answered
+        # by Noise doesn't take that back.
+        links[i] = {**link, "noise": bool(link.get("noise") or links[i].get("noise"))}
     else:
         links.append(link)
     _write_links(links)
@@ -169,14 +172,50 @@ def _post(host: str, port: int, message: dict) -> dict:
     if response.status != 200:
         raise Refused(f"the phone answered {response.status}")
     try:
-        return json.loads(body)
+        answer = json.loads(body)
     except ValueError:
         raise Refused("unreadable") from None
+    if not isinstance(answer, dict):
+        raise Refused("unreadable")
+    return answer
 
 
 def _say(to: dict, message: dict) -> dict:
-    sealed = to["keys"].seal(wire.TO_PHONE, message)
-    return to["keys"].open(wire.TO_DESKTOP, _post(to["host"], to["port"], sealed), answers=sealed["n"])
+    """By Noise (noise.py). A phone that hasn't answered by Noise yet may run
+    an app from before it: that one gets the old way, until it answers by
+    Noise once. From then on its link takes nothing else, so someone on the
+    Wi-Fi can't push it back to the old way."""
+    try:
+        answer = _say_by_noise(to, message)
+    except Refused:
+        if to.get("noise"):
+            raise
+        sealed = to["keys"].seal(wire.TO_PHONE, message)
+        return to["keys"].open(wire.TO_DESKTOP, _post(to["host"], to["port"], sealed), answers=sealed["n"])
+    if not to.get("noise"):
+        to["noise"] = True  # a link being made is kept with it (finish_linking)
+        _keep(to)
+    return answer
+
+
+def _say_by_noise(to: dict, message: dict) -> dict:
+    """Two calls: the handshake (-> psk, e / <- e, ee), then the message and
+    its answer in the session it made."""
+    keys = to["keys"]
+    handshake = noise.Initiator(keys.noise_psk, keys.noise_prologue)
+    reply = _post(to["host"], to["port"], {"step": "noise", "id": keys.id, "m": wire.b64(handshake.first())})
+    _, session = handshake.second(wire.unb64(reply.get("m")))
+    if not isinstance(reply.get("s"), str):
+        raise Refused("unreadable")
+    reply = _post(to["host"], to["port"], {"step": "noise data", "s": reply["s"],
+                                           "c": wire.b64(session.send(json.dumps(message).encode()))})
+    try:
+        answer = json.loads(session.receive(wire.unb64(reply.get("c"))))
+    except ValueError:
+        raise Refused("unreadable") from None
+    if not isinstance(answer, dict):
+        raise Refused("unreadable")
+    return answer
 
 
 # ---------- linking ----------

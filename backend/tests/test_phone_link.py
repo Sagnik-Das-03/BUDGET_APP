@@ -249,7 +249,7 @@ def pair(tmp_path, monkeypatch, desk):
     # All of the phone's state, contact times too: what an earlier test in this
     # process left would change what this one sees (tests share processes).
     for name, value in (("_store", Store), ("_link", None), ("_loaded", False), ("_pairing", None), ("_active_until", 0.0),
-                        ("_last_contact", 0.0), ("_saved_contact", 0.0)):
+                        ("_last_contact", 0.0), ("_saved_contact", 0.0), ("_handshakes", {})):
         monkeypatch.setattr(host, name, value)
     monkeypatch.setattr(queue, "_file", JsonFile(tmp_path / "queue.json", {"items": []}))
     wires: list = []
@@ -284,7 +284,8 @@ def test_nothing_readable_crosses_the_wifi(pair):
     queue.send("Asha")
     desktop._call(to)
     assert desktop.waiting_for("Asha")["items"]
-    assert all(set(m) == {"id", "n", "c"} for m in pair[2:])
+    # Noise from the first message after hello and reveal: a handshake, then one message in it.
+    assert all(set(m) in ({"step", "id", "m"}, {"step", "s", "c"}) for m in pair[2:])
     assert "Secret" not in json.dumps(pair) and to["keys"].root.hex() not in json.dumps(pair)
     assert b"root" not in desktop._LINK_PATH.read_bytes()
 
@@ -486,8 +487,21 @@ def test_someone_in_between_shows_two_different_numbers(pair, monkeypatch):
     assert desktop.status()["linking"]["code"] != host.status()["code"]
 
 
-def test_altered_replayed_or_foreign_messages_are_refused(pair):
-    to = linked(pair)
+def linked_the_old_way(pair, monkeypatch):
+    """A phone app from before Noise: it refuses the handshake."""
+    def old_app(message):
+        raise Refused("unreadable")
+    monkeypatch.setattr(host, "_noise_start", old_app)
+    return linked(pair)
+
+
+REAL_NOISE_START = host._noise_start
+
+
+def test_altered_replayed_or_foreign_messages_are_refused(pair, monkeypatch):
+    """The old way, for a phone app from before Noise."""
+    to = linked_the_old_way(pair, monkeypatch)
+    assert not to.get("noise")
     sealed = to["keys"].seal(wire.TO_PHONE, {"op": "exchange"})
     answer = host.handle(sealed)
     # An answer is only good for its own question, and not as a question.
@@ -500,6 +514,83 @@ def test_altered_replayed_or_foreign_messages_are_refused(pair):
         with pytest.raises(Refused):
             host.handle(broken)
     assert host.status()["desktop"]
+
+
+def test_a_new_link_speaks_noise_on_both_sides(pair):
+    to = linked(pair)
+    assert to["noise"] and host._current()["noise"]
+    assert json.loads(host._store.load())["noise"]
+
+
+def test_noise_messages_altered_replayed_or_foreign_are_refused(pair):
+    keys = linked(pair)["keys"]
+    handshake = desktop.noise.Initiator(keys.noise_psk, keys.noise_prologue)
+    reply = host.handle({"step": "noise", "id": keys.id, "m": wire.b64(handshake.first())})
+    _, session = handshake.second(wire.unb64(reply["m"]))
+    sent = {"step": "noise data", "s": reply["s"], "c": wire.b64(session.send(b'{"op": "exchange"}'))}
+    assert set(json.loads(session.receive(wire.unb64(host.handle(sent)["c"])))) >= {"name", "items"}
+    with pytest.raises(Refused):
+        host.handle(sent)  # the same again: that handshake is used up
+    stranger = desktop.noise.Initiator(wire.Keys(b"0" * 32).noise_psk, keys.noise_prologue)
+    for broken in ({"step": "noise", "id": keys.id, "m": wire.b64(stranger.first())},
+                   {"step": "noise", "id": keys.id, "m": "AAAA"}, {"step": "noise", "id": keys.id},
+                   {"step": "noise", "id": "0" * 16, "m": wire.b64(b"x" * 48)},
+                   {"step": "noise data", "s": "nope", "c": "AAAA"}, {"step": "noise data", "s": 5}):
+        with pytest.raises(Refused):
+            host.handle(broken)
+    handshake = desktop.noise.Initiator(keys.noise_psk, keys.noise_prologue)
+    reply = host.handle({"step": "noise", "id": keys.id, "m": wire.b64(handshake.first())})
+    _, session = handshake.second(wire.unb64(reply["m"]))
+    good = wire.unb64(wire.b64(session.send(b'{"op": "unlink"}')))
+    with pytest.raises(Refused):
+        host.handle({"step": "noise data", "s": reply["s"], "c": wire.b64(good[:-1] + bytes([good[-1] ^ 1]))})
+    # A link that speaks Noise takes nothing the old way, not even an unlink.
+    with pytest.raises(Refused):
+        host.handle(keys.seal(wire.TO_PHONE, {"op": "unlink"}))
+    assert host.status()["desktop"]
+
+
+def test_a_handshake_waits_only_a_few_seconds(pair, monkeypatch):
+    keys = linked(pair)["keys"]
+    handshake = desktop.noise.Initiator(keys.noise_psk, keys.noise_prologue)
+    reply = host.handle({"step": "noise", "id": keys.id, "m": wire.b64(handshake.first())})
+    _, session = handshake.second(wire.unb64(reply["m"]))
+    later = time.time() + host.HANDSHAKE_SECONDS + 1
+    monkeypatch.setattr(host.time, "time", lambda: later)
+    host._active_until = later + 60
+    with pytest.raises(Refused):
+        host.handle({"step": "noise data", "s": reply["s"], "c": wire.b64(session.send(b'{"op": "exchange"}'))})
+    for _ in range(host.MAX_HANDSHAKES + 3):
+        host.handle({"step": "noise", "id": keys.id,
+                     "m": wire.b64(desktop.noise.Initiator(keys.noise_psk, keys.noise_prologue).first())})
+    assert len(host._handshakes) == host.MAX_HANDSHAKES
+
+
+def test_an_old_phone_app_moves_to_noise_by_itself(pair, monkeypatch):
+    """Linked before Noise: the old way until the phone's app speaks Noise,
+    then only Noise, on both sides."""
+    to = linked_the_old_way(pair, monkeypatch)
+    assert not desktop._read_link()["noise"] and not host._current()["noise"]
+    exchange()
+    assert not desktop._read_link()["noise"]
+    monkeypatch.setattr(host, "_noise_start", REAL_NOISE_START)  # the phone's app is updated
+    desktop._call(desktop._read_link())
+    assert desktop._read_link()["noise"] and host._current()["noise"]
+    assert json.loads(host._store.load())["noise"]
+    with pytest.raises(Refused):
+        host.handle(to["keys"].seal(wire.TO_PHONE, {"op": "exchange"}))
+
+
+def test_no_going_back_to_the_old_way(pair, monkeypatch):
+    """Someone on the Wi-Fi blocking the handshake gets no old-way message."""
+    linked(pair)
+    def blocked(message):
+        raise Refused("unreadable")
+    monkeypatch.setattr(host, "_noise_start", blocked)
+    before = len(pair)
+    with pytest.raises(Refused):
+        desktop._say(desktop._read_link(), {"op": "exchange"})
+    assert [m.get("step") for m in pair[before:]] == ["noise"]
 
 
 def test_a_linked_phone_links_nobody_else(pair):
@@ -1147,3 +1238,9 @@ def test_the_link_is_kept_in_a_home_that_has_no_keys_folder_yet(tmp_path, monkey
     monkeypatch.setattr(host, "_PLAIN", tmp_path / "data" / "keys" / ".phone_link_host")
     host.PlainStore.save('{"root": "ab"}')
     assert host.PlainStore.load() == '{"root": "ab"}'
+
+
+def test_an_old_copy_of_the_link_keeps_noise(pair):
+    to = linked(pair)
+    desktop._keep({**to, "noise": False, "name": "Renamed"})
+    assert desktop._read_link()["noise"] and desktop._read_link()["name"] == "Renamed"
