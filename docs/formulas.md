@@ -143,6 +143,48 @@ per day = (likely left + everyday spending expected) / (days left + 1).
 
 <sub>frontend/src/lib/safeToSpend.ts, `safeToSpend` · code f2a17f7385</sub>
 
+## Budget and envelopes
+
+### The monthly budget
+
+The monthly budget for a month: the median income of the BASE_MONTHS
+full months before it, so a bonus or a month without salary doesn't move
+it; the average is given beside it. Only months with anything in them
+count (a month before the profile began isn't a month without income),
+and with fewer than BASE_MIN_MONTHS of them there is no budget yet (None).
+`buckets`: monthly totals already loaded (_period_buckets).
+
+Settings: `BASE_MONTHS` = 6, `BASE_MIN_MONTHS` = 3.
+
+<sub>backend/app/dashboard/calculations.py, `income_base` · code e33f906671</sub>
+
+### What a goal comes to
+
+What a goal comes to: its percent of the month's budget, or the amount
+saved with it while there's no budget (or no percent).
+
+<sub>backend/app/dashboard/calculations.py, `goal_amount` · code 48e5a836a3</sub>
+
+### Envelopes and safe to spend
+
+Each envelope this month: its goal, what went out of it (refunds taken
+off), what's left, and for spending what's left shared over the days left,
+today included. Safe to spend is what the spending envelopes have left
+together; spending in a category without a goal is counted apart. Last
+month's figures and the last 12 months' unspent use each month's own goals
+and budget.
+
+Settings: `HISTORY_MONTHS` = 12.
+
+<sub>backend/app/dashboard/envelopes.py, `view` · code 81004a4a81</sub>
+
+### Unspent each month
+
+What the spending envelopes had left at the end of a month, and how far
+the overspent ones went over.
+
+<sub>backend/app/dashboard/envelopes.py, `_unspent` · code cc0554cd45</sub>
+
 ## Needs attention
 
 ### Unusual spending
@@ -234,7 +276,7 @@ and a one-off doesn't become a budget.
 
 Settings: `months` = 6, `min_months` = 4.
 
-<sub>backend/app/dashboard/calculations.py, `budget_suggestions` · code 47830a7c3e</sub>
+<sub>backend/app/dashboard/calculations.py, `budget_suggestions` · code 916c9c6c51</sub>
 
 ### Needs and wants
 

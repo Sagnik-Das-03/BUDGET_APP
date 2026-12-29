@@ -291,7 +291,7 @@ def monthly_breakdown(session: Session) -> list[dict]:
         net = b["income"] - b["expenses"]
         out.append({
             "period_key": k, "income": round(b["income"], 2), "expenses": round(b["expenses"], 2),
-            "sip": round(b["sip"], 2), "cash_savings": round(b["cash_savings"], 2),
+            "sip": round(b["sip"], 2), "cash_savings": round(b["cash_savings"], 2), "other": round(b["other"], 2),
             "net": round(net, 2), "savings_rate": round(net / b["income"], 4) if b["income"] else 0.0,
         })
     return out
@@ -480,13 +480,61 @@ def _range_previous_month(current_start: date_type) -> tuple[date_type, date_typ
     return period_start(period_key_for(prev_last_day)), prev_last_day
 
 
+BASE_MONTHS = 6  # the monthly budget looks at this many full months before
+BASE_MIN_MONTHS = 3  # with fewer months that have anything in them, there is no budget yet
+_ASK = object()
+
+
+def _median(values: list[float]) -> float:
+    values, mid = sorted(values), len(values) // 2
+    return values[mid] if len(values) % 2 else (values[mid - 1] + values[mid]) / 2
+
+
+def income_base(session: Session, period_key: str, buckets: Optional[dict] = None) -> Optional[dict]:
+    """The monthly budget for a month: the median income of the BASE_MONTHS
+    full months before it, so a bonus or a month without salary doesn't move
+    it; the average is given beside it. Only months with anything in them
+    count (a month before the profile began isn't a month without income),
+    and with fewer than BASE_MIN_MONTHS of them there is no budget yet (None).
+    `buckets`: monthly totals already loaded (_period_buckets)."""
+    start = period_start(period_key)
+    keys = []
+    for _ in range(BASE_MONTHS):
+        start = period_start(period_key_for(start - timedelta(days=1)))
+        keys.append(period_key_for(start))
+    if buckets is None:
+        buckets = _period_buckets(session, period_key_for, start, period_start(period_key) - timedelta(days=1))
+    months = [{"period_key": k, "income": round(buckets[k]["income"], 2)} for k in reversed(keys) if k in buckets]
+    if len(months) < BASE_MIN_MONTHS:
+        return None
+    incomes = [m["income"] for m in months]
+    return {"median": round(_median(incomes), 2), "average": round(sum(incomes) / len(incomes), 2), "months": months}
+
+
+def goal_amount(budget, base: Optional[float]) -> float:
+    """What a goal comes to: its percent of the month's budget, or the amount
+    saved with it while there's no budget (or no percent)."""
+    if budget.goal_percent is not None and base:
+        return round(base * budget.goal_percent / 100, 2)
+    return budget.goal_amount
+
+
+def budget_goals(session: Session, period_key: str, base=_ASK) -> dict[str, float]:
+    """{category: amount} for a month, goals in percent following that month's
+    budget (income_base). `base`: the budget, when the caller has it."""
+    rows = BudgetRepository(session).rows_for_period(period_key)
+    if base is _ASK:
+        found = income_base(session, period_key) if any(b.goal_percent is not None for b in rows.values()) else None
+        base = found["median"] if found else None
+    return {name: goal_amount(b, base) for name, b in rows.items()}
+
+
 def budget_vs_actual(session: Session, period_key: str) -> list[dict]:
     """One row per category with a goal or spending this period. `kind` says
     what the goal means, from the category's group: "cap" for spending
     (going over is bad) or "target" for money set aside - Savings,
     Investments, any non-spending group - where reaching it is good."""
-    budget_repo = BudgetRepository(session)
-    goals = budget_repo.for_period(period_key)
+    goals = budget_goals(session, period_key)
     actuals = {row["category"]: row["total"] for row in by_category(
         session, date_from=period_start(period_key), date_to=period_end(period_key), transaction_type="Expense")}
     spending = {c.name: c.counts_as_expense for c in session.scalars(select(Category))}
@@ -656,7 +704,7 @@ def budget_suggestions(session: Session, months: int = 6, min_months: int = 4,
     for s in _sums(session, start, this_month_start - timedelta(days=1), per=MONTH):
         if s.spending:
             per_cat.setdefault(s.category.name, {})[s.key] = s.total
-    goals = BudgetRepository(session).for_period(period_key_for(this_month_start))
+    goals = budget_goals(session, period_key_for(this_month_start))
     out = []
     for name, by_month in per_cat.items():
         if len([v for v in by_month.values() if v > 0]) < min_months:

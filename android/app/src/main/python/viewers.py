@@ -190,7 +190,8 @@ def _apply_config(session, rows: list[list[str]]) -> None:
             if amount is None:
                 continue
             cat = cat_repo.get_or_create(row[0])
-            budget_repo.set_goal(cat, amount, row[1] or None)
+            percent = parse_amount(row[3]) if len(row) >= 4 and row[3] else None  # older Config tabs have none
+            budget_repo.set_goal(cat, amount, row[1] or None, percent if percent and 0 < percent <= 100 else None)
         elif section == "savings_goal" and len(row) >= 2:
             amount = parse_amount(row[1])
             if amount is not None:

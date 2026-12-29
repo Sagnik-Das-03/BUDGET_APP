@@ -12,6 +12,8 @@ import { KpiRow, type KpiTileData } from '../components/KpiRow';
 import { TrendChart } from '../components/TrendChart';
 import { CategoryTable } from '../components/CategoryTable';
 import { IncomeChart } from '../components/IncomeChart';
+import { IncomeFlowChart } from '../components/IncomeFlowChart';
+import { EnvelopesCard } from '../components/EnvelopesCard';
 import { InsightButton, InsightPanel } from '../components/InsightCard';
 import { SpendingMapCard } from '../components/SpendingMapCard';
 import { periodFollowers } from '../lib/dashboardPeriod';
@@ -43,7 +45,7 @@ const RANGE_LABEL: Record<RangeKey, string> = {
 
 // Cards with a chart that takes a `height`: maximizing clones the element with
 // a much taller one, so that the chart itself fills the screen.
-const CHARTS_WITH_HEIGHT_PROP = new Set(['trend', 'categories', 'income', 'spending-pattern', 'savings-rate-trend']);
+const CHARTS_WITH_HEIGHT_PROP = new Set(['trend', 'categories', 'income', 'spending-pattern', 'savings-rate-trend', 'income-flow', 'envelopes']);
 
 const quarterMonths = (first: string) => [0, 1, 2].map((n) => shiftMonthValue(first, n));
 
@@ -185,6 +187,7 @@ export function Dashboard() {
   // read it in that view, but the "Monthly Savings Rate" trend chart wants
   // this all-time history regardless of whichever range is currently picked.
   const monthlyBreakdown = useQuery({ queryKey: ['monthlyBreakdown'], queryFn: api.monthlyBreakdown });
+  const envelopes = useQuery({ queryKey: ['envelopes'], queryFn: api.envelopes });
   const alerts = useQuery({ queryKey: ['budgetAlerts'], queryFn: api.budgetAlerts });
   const essentialSplit = useQuery({
     queryKey: ['essentialSplit', ...shownKey],
@@ -435,8 +438,10 @@ export function Dashboard() {
               />
             )),
           },
+          ...(envelopes.data?.envelopes.length ? [{ id: 'envelopes', node: resizableChart('envelopes', <EnvelopesCard revealed={revealed} />), style: chartItemStyle('envelopes') }] : []),
           ...(balances.data?.accounts.length ? [{ id: 'balances', node: resizableChart('balances', <BalancesCard revealed={revealed} />), style: chartItemStyle('balances') }] : []),
           { id: 'trend', node: resizableChart('trend', <TrendChart data={trend.data} revealed={revealed} quarters={yearStart && !trendBounds ? { start: yearStart, fy } : undefined} title={trendBounds ? `Week by week, ${categoryLabel}` : undefined} months={monthlyBreakdown.data} />), style: chartItemStyle('trend') },
+          { id: 'income-flow', node: resizableChart('income-flow', <IncomeFlowChart rows={monthlyBreakdown.data} revealed={revealed} />), style: chartItemStyle('income-flow') },
           { id: 'income', node: resizableChart('income', <IncomeChart rows={monthlyBreakdown.data} revealed={revealed} focus={monthsFocus} />), style: chartItemStyle('income') },
           { id: 'savings-rate-trend', node: resizableChart('savings-rate-trend', <SavingsRateTrendChart rows={monthlyBreakdown.data} revealed={revealed} focus={monthsFocus} />), style: chartItemStyle('savings-rate-trend') },
           { id: 'spending-pattern', node: resizableChart('spending-pattern', <SpendingPatternCard range={effectiveRange} dateBounds={effectiveBounds} revealed={revealed} />), style: chartItemStyle('spending-pattern') },

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Trash2, X } from 'lucide-react';
 import { api } from '../lib/api';
-import { fmtMoney, numberStyle, setNumberStyle, sheetUrl, type NumberStyle } from '../lib/format';
+import { fmtMoney, fmtPct, numberStyle, setNumberStyle, sheetUrl, type NumberStyle } from '../lib/format';
 import { useCapabilities } from '../lib/useCapabilities';
 import { useConfirmDialog } from '../lib/useConfirmDialog';
 import type { ChartPalette } from '../lib/types';
@@ -125,13 +125,16 @@ export function Settings() {
   });
 
   const [budgetInputs, setBudgetInputs] = useState<Record<string, string>>({});
+  // The monthly budget: goals are typed as a percent of it once there is one.
+  const budgetBase = budgets.data?.base?.median || null;
   const saveBudget = useMutation({
-    mutationFn: ({ category, amount }: { category: string; amount: number }) => api.setBudget(category, amount),
-    onSuccess: () => invalidate('budgets'),
+    mutationFn: ({ category, value }: { category: string; value: number }) =>
+      api.setBudget(category, budgetBase ? { goal_percent: value } : { goal_amount: value }),
+    onSuccess: () => { invalidate('budgets'); invalidate('envelopes'); },
   });
   const clearBudget = useMutation({
     mutationFn: (category: string) => api.clearBudget(category),
-    onSuccess: () => invalidate('budgets'),
+    onSuccess: () => { invalidate('budgets'); invalidate('envelopes'); },
   });
 
   const [newCatName, setNewCatName] = useState('');
@@ -206,7 +209,20 @@ export function Settings() {
   const importResult = importData.data;
 
   const goalByCategory: Record<string, number> = {};
-  budgets.data?.filter((b) => !b.period_key).forEach((b) => { goalByCategory[b.category] = b.goal_amount; });
+  const percentByCategory: Record<string, number | null> = {};
+  budgets.data?.goals.filter((b) => !b.period_key).forEach((b) => {
+    goalByCategory[b.category] = b.goal_amount;
+    percentByCategory[b.category] = b.goal_percent;
+  });
+  /** What's typed in the goal box: a percent once there's a budget, else an amount. */
+  const goalText = (category: string) => {
+    const percent = percentByCategory[category];
+    if (budgetBase && percent != null) return String(Math.round(percent * 100) / 100);
+    return goalByCategory[category] ? String(goalByCategory[category]) : '';
+  };
+  /** A suggestion (an amount) as it goes in the box: to the nearest half percent once there's a budget. */
+  const suggestionText = (amount: number) => budgetBase ? String(Math.round(amount / budgetBase * 200) / 2) : String(amount);
+  const plannedTotal = Object.values(goalByCategory).reduce((sum, v) => sum + v, 0);
   const suggestedFor = new Map((suggestions.data ?? []).map((s) => [s.category, s] as const));
   // Categories the history has a figure for, with no goal and nothing typed in yet.
   const emptyWithSuggestion = [...suggestedFor.keys()].filter((c) => !goalByCategory[c] && !budgetInputs[c]);
@@ -380,13 +396,29 @@ export function Settings() {
       <Card>
         <CardHeader>
           <CardTitle>Budgets</CardTitle>
-          <CardDescription>Set a recurring monthly goal per category. The Dashboard warns you when a category crosses 90% of its goal for the current month.</CardDescription>
+          <CardDescription>A monthly goal per category: its envelope. The Dashboard shows what's left in each and warns you when a category crosses 90% of its goal.</CardDescription>
+          {budgets.data && (budgetBase ? (
+            <p className="pt-1 text-sm">
+              Monthly budget <span className="font-semibold tabular-nums">{fmtMoney(budgetBase)}</span>
+              <span className="text-muted-foreground">
+                {' '}- the median income of your last {budgets.data.base!.months.length} months
+                (average {fmtMoney(budgets.data.base!.average)}). Goals are a percent of it, so they follow your income.
+                {' '}Planned: <span className="tabular-nums">{fmtPct(plannedTotal / budgetBase)}</span>
+                {' '}({fmtMoney(plannedTotal)}), not planned: <span className="tabular-nums">{fmtMoney(budgetBase - plannedTotal)}</span>.
+              </span>
+            </p>
+          ) : (
+            <p className="pt-1 text-sm text-muted-foreground">
+              There's no monthly budget yet: it needs income in 3 of the last 6 months. Set goals as amounts for now;
+              they become percents of the budget once there is one.
+            </p>
+          ))}
           {suggestedFor.size > 0 && (
             <div className="flex flex-wrap items-center gap-2 pt-1 text-sm text-muted-foreground">
               <span>"From your history" is your typical month of the last {suggestions.data?.[0]?.months ?? 6}, rounded up.</span>
               {emptyWithSuggestion.length > 0 && (
                 <Button size="sm" variant="outline" onClick={() => setBudgetInputs((old) => ({
-                  ...old, ...Object.fromEntries(emptyWithSuggestion.map((c) => [c, String(suggestedFor.get(c)!.suggested)])),
+                  ...old, ...Object.fromEntries(emptyWithSuggestion.map((c) => [c, suggestionText(suggestedFor.get(c)!.suggested)])),
                 }))}>Fill the {emptyWithSuggestion.length} without a goal</Button>
               )}
             </div>
@@ -398,13 +430,14 @@ export function Settings() {
               <TableRow>
                 <TableHead className="pl-6">Category</TableHead>
                 {suggestedFor.size > 0 && <TableHead className="text-right">From your history</TableHead>}
-                <TableHead className="text-right">Monthly Goal</TableHead><TableHead className="pr-6"><span className="sr-only">Actions</span></TableHead>
+                <TableHead className="text-right">{budgetBase ? 'Monthly Goal (% of budget)' : 'Monthly Goal'}</TableHead><TableHead className="pr-6"><span className="sr-only">Actions</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {categories.data?.filter((c) => !c.is_income && !c.is_transfer).map((c) => {
                 const goal = goalByCategory[c.name];
-                const inputValue = budgetInputs[c.name] ?? (goal ? String(goal) : '');
+                const inputValue = budgetInputs[c.name] ?? goalText(c.name);
+                const typed = parseFloat(inputValue);
                 return (
                   <TableRow key={c.id}>
                     <TableCell className="pl-6">
@@ -415,23 +448,32 @@ export function Settings() {
                         {suggestedFor.has(c.name) ? (
                           <button type="button" className="tabular-nums underline decoration-dotted underline-offset-2 hover:text-foreground"
                             title={`Typical month ${fmtMoney(suggestedFor.get(c.name)!.typical)}, with spending in ${suggestedFor.get(c.name)!.months_with_spending} of the last ${suggestedFor.get(c.name)!.months}. Click to use it, then Save.`}
-                            onClick={() => setBudgetInputs({ ...budgetInputs, [c.name]: String(suggestedFor.get(c.name)!.suggested) })}>
+                            onClick={() => setBudgetInputs({ ...budgetInputs, [c.name]: suggestionText(suggestedFor.get(c.name)!.suggested) })}>
                             {fmtMoney(suggestedFor.get(c.name)!.suggested)}
                           </button>
                         ) : '–'}
                       </TableCell>
                     )}
                     <TableCell className="text-right">
-                      <Input type="number" step="0.01" min="0" className="ml-auto w-28 text-right"
-                        placeholder="No goal" value={inputValue}
-                        onChange={(e) => setBudgetInputs({ ...budgetInputs, [c.name]: e.target.value })} />
+                      <div className="flex items-center justify-end gap-2">
+                        {budgetBase && typed > 0 && (
+                          <span className="text-xs text-muted-foreground tabular-nums">{fmtMoney(budgetBase * typed / 100)}</span>
+                        )}
+                        <Input type="number" step={budgetBase ? '0.5' : '0.01'} min="0" max={budgetBase ? '100' : undefined}
+                          className="w-24 text-right" placeholder="No goal" value={inputValue}
+                          aria-label={budgetBase ? `${c.name} goal, percent of the monthly budget` : `${c.name} goal amount`}
+                          onChange={(e) => setBudgetInputs({ ...budgetInputs, [c.name]: e.target.value })} />
+                        {budgetBase && <span className="text-sm text-muted-foreground" aria-hidden="true">%</span>}
+                      </div>
                     </TableCell>
                     <TableCell className="pr-6">
                       <div className="flex justify-end gap-1.5">
                         <Button size="sm" variant="outline" onClick={() => {
-                          const v = parseFloat(inputValue);
-                          if (!v || v <= 0) { alert('Enter a goal amount greater than 0'); return; }
-                          saveBudget.mutate({ category: c.name, amount: v });
+                          if (!typed || typed <= 0 || (budgetBase && typed > 100)) {
+                            alert(budgetBase ? 'Enter a percent above 0 and at most 100' : 'Enter a goal amount greater than 0');
+                            return;
+                          }
+                          saveBudget.mutate({ category: c.name, value: typed });
                         }}>Save</Button>
                         {goal ? <Button size="sm" variant="ghost" onClick={() => clearBudget.mutate(c.name)}>Clear</Button> : null}
                       </div>

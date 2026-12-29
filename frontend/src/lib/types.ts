@@ -593,7 +593,53 @@ export interface BudgetSuggestion {
 export interface Budget {
   category: string;
   period_key: string | null;
+  /** What it comes to this month. */
   goal_amount: number;
+  /** Of the monthly budget; null while there isn't one (an amount goal). */
+  goal_percent: number | null;
+}
+
+/** The monthly budget: the median income of the 6 full months before. */
+export interface IncomeBase {
+  median: number;
+  average: number;
+  months: { period_key: string; income: number }[];
+}
+
+export interface BudgetList {
+  /** Null until 3 of the 6 months have anything in them. */
+  base: IncomeBase | null;
+  goals: Budget[];
+}
+
+export interface Envelope {
+  category: string;
+  color: string | null;
+  /** cap: spending, going over is bad. target: money set aside, reaching it is good. */
+  kind: 'cap' | 'target';
+  percent: number | null;
+  goal: number;
+  spent: number;
+  left: number;
+  /** What's left shared over the days left, today included; caps only. */
+  per_day: number | null;
+  last_month: { goal: number; spent: number; left: number } | null;
+}
+
+export interface Envelopes {
+  period_key: string;
+  base: IncomeBase | null;
+  days_left: number;
+  envelopes: Envelope[];
+  goals_total: number;
+  assigned_percent: number | null;
+  unassigned: number | null;
+  safe_to_spend: number;
+  safe_per_day: number;
+  unplanned_spent: number;
+  /** The last 12 full months: what the spending envelopes had left, and how far the others went over. */
+  unspent: { period_key: string; unspent: number; over: number }[];
+  unspent_total: number;
 }
 
 export interface CategoryTrend {
@@ -906,6 +952,8 @@ export interface MonthlyBreakdownRow {
   expenses: number;
   sip: number;
   cash_savings: number;
+  /** Set aside in a group of your own (Insurance, Gold...). */
+  other: number;
   net: number;
   savings_rate: number;
 }
