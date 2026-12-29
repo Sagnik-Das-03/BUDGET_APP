@@ -3,6 +3,7 @@ settings, API endpoints and functions. Each must still exist, so a change
 that renames or removes one fails here and fixes its docs in the same pull
 request, instead of the docs going stale until someone notices."""
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -21,6 +22,12 @@ CODE_DIRS = ("backend/app", "backend/scripts", "frontend/src", "frontend/vite.co
              "android/app/build.gradle.kts", "scripts", "installer", ".github", ".env.example", "docker-compose.yml",
              "docker-compose.dev.yml", "Dockerfile", "run.bat")
 CODE_SUFFIXES = {".py", ".ts", ".tsx", ".kt", ".kts", ".yml", ".yaml", ".bat", ".ps1", ".iss", ".example", ""}
+
+
+def _ignored(path: str) -> bool:
+    """A path git ignores (backend/.venv, frontend/node_modules, ...): made on
+    each computer, there on this one and not on GitHub's."""
+    return subprocess.run(["git", "check-ignore", "-q", path], cwd=ROOT).returncode == 0
 
 
 def _code() -> str:
@@ -53,9 +60,13 @@ def _prose(doc: Path) -> str:
 
 @pytest.mark.parametrize("doc", DOCS, ids=lambda d: d.relative_to(ROOT).as_posix())
 def test_every_file_named_exists(doc):
-    # docs/cli.md's developer commands are run from backend/.
-    gone = sorted({p for p in PATH.findall(_text(doc))
-                   if not (ROOT / p).exists() and not (ROOT / "backend" / p).exists() and not p.startswith(MADE_LATER)})
+    def there(p: str) -> bool:
+        # A path git ignores counts as made later: on this computer it may be
+        # there when GitHub's has none. docs/cli.md's commands run from backend/.
+        if p.startswith(MADE_LATER) or _ignored(p) or _ignored(f"backend/{p}"):
+            return True
+        return (ROOT / p).exists() or (ROOT / "backend" / p).exists()
+    gone = sorted({p for p in PATH.findall(_text(doc)) if not there(p)})
     assert not gone, f"{doc.name} names files that don't exist: {gone}"
 
 
