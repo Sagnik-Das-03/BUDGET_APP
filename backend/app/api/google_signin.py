@@ -17,7 +17,7 @@ from app.security.account_session import verify_token
 from app.security.auth import is_admin_profile_active
 from app.security.user_registry import registry
 from app.sheets.adapter import GoogleSheetsService
-from app.sync import new_sheets
+from app.sync import google_switch, new_sheets
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/google", tags=["google"])
@@ -36,7 +36,7 @@ def _signin_account(token: Optional[str]) -> str:
     account = verify_token(token)
     if not account or not registry.account_exists(account):
         raise HTTPException(401, "Log in first.")
-    if registry.google_way(account) != "signin":
+    if registry.google_way(account) != "signin" and not google_switch.signin_pending(account):
         raise HTTPException(409, f"{account} uses a service account key, not Google sign-in.")
     return account
 
@@ -152,6 +152,7 @@ def callback(state: str = "", code: str = "", error: str = "",
         account, text = google_signin.finish(state, code)
     except google_signin.SignInError as e:
         return _page("Not signed in", e.message, False)
+    switched = google_switch.finish_signin(account)  # from a key, on Account settings
     try:
         made = new_sheets.give_new_sheets(account, google_signin.signed_in_as(account) or "", _sheets(text))
     except Exception:  # signed in all the same: the Sheets can be made from Account settings
@@ -159,7 +160,8 @@ def callback(state: str = "", code: str = "", error: str = "",
         return _page("Signed in, but the Sheets weren't made",
                      "Google didn't make them. Press Make their Sheets on Account settings to try again.", False)
     return _page("Signed in with Google",
-                 f"{account} syncs with your Google account now. "
+                 f"{account} syncs with your Google account now"
+                 + (" instead of its service account key. " if switched else ". ")
                  + (f"New Sheets made for {', '.join(made)}; they fill in at the next sync. " if made else "")
                  + "Your old Sheets are left as they were.", True)
 
