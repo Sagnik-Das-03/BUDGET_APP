@@ -207,3 +207,15 @@ def test_an_installed_copy_has_its_own_port_written_in_its_settings(tmp_path, mo
     (tmp_path / ".env").write_text("APP_PORT=9000\n", encoding="utf-8")
     launcher.prepare()  # never overwrites a settings file that is there
     assert (tmp_path / ".env").read_text(encoding="utf-8") == "APP_PORT=9000\n"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="junctions are Windows'")
+def test_a_python_reached_through_a_junction_is_still_ours(tmp_path):
+    """A worktree's backend/.venv is often a junction to the shared one: the
+    running app's path (Windows gives the real one) must still match it."""
+    real = tmp_path / "real"
+    (real / "Scripts").mkdir(parents=True)
+    (real / "Scripts" / "python.exe").write_bytes(b"")
+    subprocess.run(["cmd", "/c", "mklink", "/J", str(tmp_path / "link"), str(real)], check=True, capture_output=True)
+    assert launcher.same_file(str(tmp_path / "link" / "Scripts" / "python.exe"), str(real / "Scripts" / "PYTHON.EXE"))
+    assert not launcher.same_file(str(tmp_path / "link" / "Scripts" / "python.exe"), str(real / "python.exe"))
