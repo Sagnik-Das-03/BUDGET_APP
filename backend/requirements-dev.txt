@@ -4,3 +4,6 @@ pytest==9.2.0
 pytest-xdist==3.9.0
 ruff==0.17.8
 playwright==1.66.1
+# The screenshots' before/after comparison and boxes (scripts/screenshots.py).
+# Only here: the app itself doesn't use it (see requirements-nodeps.txt).
+Pillow==13.0.0
