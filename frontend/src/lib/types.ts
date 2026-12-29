@@ -1111,6 +1111,8 @@ interface QueuedTransaction {
   category: string;
   account: string | null;
   notes: string | null;
+  /** Money moved from `profile` to this one: accepting it makes both sides. */
+  to_profile?: string;
 }
 
 /** The desktop's side of the phone queue (backend/app/phone_link/desktop.py). */

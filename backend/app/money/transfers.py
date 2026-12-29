@@ -53,6 +53,11 @@ def other_profiles(profile: str) -> list[dict]:
                   key=lambda u: u["username"].casefold())
 
 
+def check_other(profile: str, other_profile: str) -> None:
+    """TransferError unless both are profiles of the same account."""
+    _other(profile, other_profile)
+
+
 def _other(profile: str, other_profile: str) -> dict:
     for entry in other_profiles(profile):
         if entry["username"] == other_profile:
