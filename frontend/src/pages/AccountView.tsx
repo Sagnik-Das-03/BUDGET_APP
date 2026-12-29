@@ -4,7 +4,9 @@ import { api } from '../lib/api';
 import { colorsFor } from '../lib/profileColors';
 import type { ProfileOverview, RangeKey } from '../lib/types';
 import { useCapabilities } from '../lib/useCapabilities';
+import { AccountAttention } from '../components/AccountAttention';
 import { AccountSync } from '../components/AccountSync';
+import { AccountTotals } from '../components/AccountTotals';
 import { ProfileCard } from '../components/ProfileCard';
 import { ProfileTrendChart } from '../components/ProfileTrendChart';
 import { TransferFlowChart } from '../components/TransferFlowChart';
@@ -46,6 +48,7 @@ export function AccountView() {
   const view = useQuery({
     queryKey: ['accountView', range], queryFn: () => api.accountView(range), retry: false, placeholderData: keepPreviousData,
   });
+  const attention = useQuery({ queryKey: ['accountAttention'], queryFn: api.accountAttention, retry: false });
   const profiles = view.data?.profiles ?? [];
   const colorOf = colorsFor(profiles, isDark);
   const best = savesMost(profiles);
@@ -68,6 +71,10 @@ export function AccountView() {
       {view.data && (
         <div className="flex flex-col gap-4">
           {profiles.length === 0 && <Card><CardContent className="text-sm text-muted-foreground">This account has no profiles yet.</CardContent></Card>}
+          <AccountTotals profiles={profiles} />
+          {attention.data && profiles.length > 0 && (
+            <AccountAttention data={attention.data} currencyOf={(name) => profiles.find((p) => p.name === name)?.currency} />
+          )}
           <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))] gap-4">
             {profiles.map((p) => <ProfileCard key={p.name} p={p} color={colorOf(p.name)} best={p.name === best} groups={groups} moves={moves} />)}
           </div>
