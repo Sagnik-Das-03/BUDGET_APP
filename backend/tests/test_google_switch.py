@@ -185,3 +185,17 @@ def test_switching_needs_this_computer_the_password_and_the_two_step_code(google
     assert status == 401 and body["detail"] == two_step.CODE_NEEDED
     code = two_step.code_at(secret, int(time.time() // 30) + 1)
     assert here.call("POST", "/api/google_switch/to_signin", {"password": "ravi-pw", "code": code})[0] == 200
+
+
+def test_a_failed_sync_shows_our_words_not_the_error(monkeypatch):
+    """The exception's text (paths, library details) stays in the log."""
+    from app.core import errors
+    from app.sync import scheduler
+    monkeypatch.setattr(google_switch, "profiles", lambda account: [{"name": "p1", "sheet": "s"}])
+    monkeypatch.setattr(google_switch.registry, "stored_active", lambda: "other")
+    monkeypatch.setattr(google_switch.registry, "get_user", lambda name: None)
+
+    def broken(name):
+        raise FileNotFoundError(r"C:\Users\someone\data\p1.db")
+    monkeypatch.setattr(scheduler, "sync_profile", broken)
+    assert REAL_SYNC_ALL("acct") == [{"name": "p1", "error": errors.SOMETHING, "conflicts": 0}]
