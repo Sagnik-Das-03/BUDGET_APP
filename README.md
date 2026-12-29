@@ -42,6 +42,11 @@ Made-up data from the demo account (taken with `scripts/screenshots.py`).
 **The Dashboard**
 - What is left this month after savings, where the income went, and what needs
   attention: budgets, bills not paid yet.
+- Envelopes: each category's goal is a percent of your monthly budget (the
+  median income of the last 6 full months), so goals follow your income. Each
+  shows what's left and what's safe to spend a day; what was left unspent is
+  tracked month by month. A chart shows where each month's income went:
+  spending, savings, investments and what was left.
 - A forecast for the end of the month, with how close it usually is.
 - Unusual spending in *Needs attention*: "Blinkit cost ₹2,687 on December 21,
   about 4× its usual ₹678" ([how](docs/design.md#unusual-spending)).
@@ -212,8 +217,9 @@ Python changes restart the backend, page changes show in the browser at once.
   with made-up transactions up to today. It skips days that have some, and never
   touches other accounts.
 - Categories, accounts, budgets and the savings goal are in **Settings**.
-  Budgets can start from your history: your typical month of the last 6 full
-  months for each category, rounded up (the median, a month without any counting
+  Budget goals are typed as a percent of the monthly budget (amounts until
+  there are 3 months of history). They can start from your history: your
+  typical month of the last 6 full months for each category, rounded up (the median, a month without any counting
   as zero, for categories with spending in at least 4 of them).
 
 ## For developers

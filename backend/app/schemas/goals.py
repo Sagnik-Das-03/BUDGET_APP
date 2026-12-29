@@ -8,14 +8,17 @@ from app.schemas.transactions import finite
 
 
 class BudgetIn(BaseModel):
+    """A goal as a percent of the monthly budget, or as an amount (needed
+    while there isn't enough history for a budget). One of the two."""
     category: str
     period_key: Optional[str] = None  # None = recurring monthly default
-    goal_amount: float
+    goal_amount: Optional[float] = None
+    goal_percent: Optional[float] = None
 
-    @field_validator("goal_amount")
+    @field_validator("goal_amount", "goal_percent")
     @classmethod
-    def _a_number(cls, v: float) -> float:
-        return finite(v)
+    def _a_number(cls, v: Optional[float]) -> Optional[float]:
+        return None if v is None else finite(v)
 
 
 class SavingsGoalIn(BaseModel):

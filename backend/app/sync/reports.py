@@ -615,12 +615,17 @@ def _config_grid(session: Session) -> tuple[list[list], list[tuple[int, int]], l
     grid.append([])
 
     grid.append(["Budgets (blank Period = recurring monthly default)"])
-    header_rows0.append((len(grid), 3))
-    grid.append(["Category", "Period", "Goal Amount"])
+    header_rows0.append((len(grid), 4))
+    # Goal Amount is what it comes to this month (a phone app from before
+    # percents reads only that); Goal Percent lets a newer one follow income.
+    grid.append(["Category", "Period", "Goal Amount", "Goal Percent"])
     currency_ranges: list[tuple[int, int, int, int]] = []
     budgets_start0 = len(grid)
+    this = period_key_for(date_type.today())
+    base = calc.income_base(session, this) if any(b.goal_percent is not None for b in budgets) else None
     for b in budgets:
-        grid.append([b.category.name, b.period_key or "", b.goal_amount])
+        amount = calc.goal_amount(b, base["median"] if base and b.period_key in (None, this) else None)
+        grid.append([b.category.name, b.period_key or "", amount, "" if b.goal_percent is None else b.goal_percent])
     currency_ranges.append((budgets_start0, len(grid), 2, 3))
     grid.append([])
 

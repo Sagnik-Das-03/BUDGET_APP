@@ -75,7 +75,8 @@ def export_tenant_data(session: Session, tenant_username: str) -> dict[str, Any]
             for a in accounts
         ],
         "budgets": [
-            {"category": b.category.name, "period_key": b.period_key, "goal_amount": b.goal_amount}
+            {"category": b.category.name, "period_key": b.period_key, "goal_amount": b.goal_amount,
+             "goal_percent": b.goal_percent}
             for b in budget_repo.list()
         ],
         "savings_goals": [
@@ -167,7 +168,9 @@ def import_tenant_data(session: Session, data: dict[str, Any], profile: Optional
 
     for b in data.get("budgets", []):
         cat = cat_repo.get_or_create(b["category"])
-        budget_repo.set_goal(cat, b["goal_amount"], b.get("period_key"))
+        percent = b.get("goal_percent")
+        budget_repo.set_goal(cat, b["goal_amount"], b.get("period_key"),
+                             float(percent) if isinstance(percent, (int, float)) and 0 < percent <= 100 else None)
 
     for g in data.get("savings_goals", []):
         goal_repo.set_goal(g["goal_amount"], g.get("period_key"))

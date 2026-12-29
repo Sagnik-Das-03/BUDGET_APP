@@ -5,7 +5,7 @@ import type {
   SignedInDevice,
   BackupStatus,
   Debt,
-  Account, AccountInfo, PageVisit, Timings, BalanceRecorded, BalancesView, AccountViewData, AppUser, AskResponse, Budget, BudgetAlert, BudgetVsActual, Category, CategoryDrilldownNode,
+  Account, AccountInfo, PageVisit, Timings, BalanceRecorded, BalancesView, AccountViewData, AppUser, AskResponse, Budget, BudgetList, Envelopes, BudgetAlert, BudgetVsActual, Category, CategoryDrilldownNode,
   BudgetSuggestion, CategoryGroup, Feature, Forecast, KpiDefinition, SpendingDays, KpiFormat, KpiPreview, KpiValue, Merchant, RecurringList, KpiVariable,
   CloseResult, WifiSharing, CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow, CurrencySetting,
   AiModels, EssentialSplit, FrequentEntry, Highlights, ImportCommitResult, ImportDraft, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
@@ -133,10 +133,12 @@ export const api = {
   recordBalance: (account: string, date: string, balance: number) =>
     request<BalanceRecorded>('/api/balances', { method: 'POST', body: JSON.stringify({ account, date, balance }) }),
   clearBalance: (account: string) => request<{ removed: number }>(`/api/balances/${encodeURIComponent(account)}`, { method: 'DELETE' }),
-  listBudgets: () => request<Budget[]>('/api/budgets'),
+  listBudgets: () => request<BudgetList>('/api/budgets'),
+  envelopes: () => request<Envelopes>('/api/budgets/envelopes'),
   budgetSuggestions: () => request<BudgetSuggestion[]>('/api/budgets/suggestions'),
-  setBudget: (category: string, goal_amount: number) =>
-    request('/api/budgets', { method: 'POST', body: JSON.stringify({ category, goal_amount }) }),
+  /** A percent of the monthly budget, or an amount while there isn't one. */
+  setBudget: (category: string, goal: { goal_percent: number } | { goal_amount: number }) =>
+    request<Budget>('/api/budgets', { method: 'POST', body: JSON.stringify({ category, ...goal }) }),
   clearBudget: (category: string) => request(`/api/budgets/${encodeURIComponent(category)}`, { method: 'DELETE' }),
 
   // ---------- categories / accounts ----------

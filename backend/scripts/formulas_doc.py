@@ -45,6 +45,12 @@ FORMULAS = [
         ("Budgets heading over", f"{FORECAST}:_budgets"),
         ("Safe to spend today", f"{FRONTEND}:safeToSpend"),
     ]),
+    ("Budget and envelopes", [
+        ("The monthly budget", f"{CALC}:income_base"),
+        ("What a goal comes to", f"{CALC}:goal_amount"),
+        ("Envelopes and safe to spend", "app.dashboard.envelopes:view"),
+        ("Unspent each month", "app.dashboard.envelopes:_unspent"),
+    ]),
     ("Needs attention", [
         ("Unusual spending", "app.dashboard.unusual:unusual"),
         ("Budget alerts", f"{CALC}:budget_alerts"),
