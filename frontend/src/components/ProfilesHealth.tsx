@@ -7,7 +7,7 @@ import { fmtWhen } from '../lib/format';
 import { handOver, openInNewTabUrl } from '../lib/tabProfile';
 import type { AccountTenant, KeyOwner, PhoneInbox, ProfileSync } from '../lib/types';
 import { useConfirmDialog } from '../lib/useConfirmDialog';
-import { describe } from './AccountSync';
+import { describe } from '../lib/accountSync';
 import { AddProfileDialog } from './AddProfileDialog';
 import { ProfileColorPicker } from './ProfileColorPicker';
 import { TagsEditor } from './TagsEditor';

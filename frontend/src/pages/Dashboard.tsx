@@ -148,9 +148,10 @@ export function Dashboard() {
   // to the picked period; the figures that only exist per month (budgets, the
   // savings goal, what needs attention) are left out of a period without today,
   // and the last two show only while this month is what's on screen.
+  const [today] = useState(() => new Date().toLocaleDateString('en-CA'));
   const { past: pastPeriod, monthly, map: mapFocus, months: monthsFocus } = periodFollowers({
     range, drill: drillKind, month: selectedMonth, quarter: selectedQuarter, year: selectedYear,
-    bounds: effectiveBounds, today: new Date().toLocaleDateString('en-CA'),
+    bounds: effectiveBounds, today,
   });
 
   // Every query for the shown period is cached by the dates it covers, so a new kind

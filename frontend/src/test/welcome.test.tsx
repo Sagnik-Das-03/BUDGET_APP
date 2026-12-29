@@ -18,7 +18,7 @@ vi.mock('../lib/api', () => ({
   },
 }));
 const { Login } = await import('../pages/Login');
-const { accountName } = await import('../components/Welcome');
+const { accountName } = await import('../lib/accountName');
 
 function show() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

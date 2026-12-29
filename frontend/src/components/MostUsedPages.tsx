@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RotateCcw } from 'lucide-react';
 import { api } from '@/lib/api';
-import { PAGE_LABELS } from '@/components/NavBar';
+import { PAGE_LABELS } from '@/lib/navLinks';
 import { useConfirmDialog } from '@/lib/useConfirmDialog';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
