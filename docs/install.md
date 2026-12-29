@@ -31,7 +31,9 @@ all: make a backup first.
 - **Import** a bank statement (CSV or PDF), or add a transaction on **Transactions**.
 - The amounts start hidden: **Show numbers**, at the top of the Dashboard, shows them.
 - Set a password in **Account settings** if others use your computer. Until then the
-  password is empty.
+  password is empty. On the same page you can turn on **two-step login**: a code
+  from an authenticator app on your phone after the password. With it on, *Forgot
+  password?* on the login screen sets a new password with a code, on this computer.
 - Google Sheets is optional and takes longer to set up:
   [Connecting Google Sheets](../backend/docs/service_account_setup.md).
 
@@ -41,7 +43,7 @@ all: make a backup first.
   once; the app opens there by itself when it's ready. If it's already running,
   the app opens straight away.
 - **Closing the browser doesn't stop it.** It keeps running quietly. To stop it,
-  use **Sync and close** on the Account page. Each profile is synced with its
+  use **Sync and close** on the *All profiles* page. Each profile is synced with its
   Sheet first (new rows come in, your changes go out) and the page shows how each
   one went; rows changed both in the app and in the Sheet are kept for the
   Conflicts page. When the page says **Budget Tracker is closed**, it has stopped.
@@ -49,6 +51,9 @@ all: make a backup first.
   anyway (the changes go the next time it starts).
 - **A new profile with a Sheet that already has rows** takes them in at its first
   sync. Google's empty "Sheet1" tab is removed once the app's own tabs are there.
+- **Other devices on your Wi-Fi** can open it once admin switches on **Admin >
+  Wi-Fi sharing** and presses **Restart now**; the tab shows the address and a QR
+  code. Each person logs in with their own account and password.
 - **Your data** is in `%LOCALAPPDATA%\BudgetTracker` on your computer. Nobody else
   can see it, and nobody can get it back for you: copy that folder now and then, or
   set a backup drive on the admin page.

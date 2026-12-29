@@ -389,44 +389,35 @@ AI, so it is quick enough for every Dashboard load.
 
 ## Known limits
 
-These describe the desktop app. The phone already tracks the open profile per
-browser (see [the phone app](phone.md)).
-
 Every design choice here was made for what this app actually is - a personal,
 single-machine tool, not a hosted multi-tenant product - and would need
 revisiting if that ever changed.
 
-**Single active user per process, not per session.** Switching users rebinds
-the whole process's database connection (`switch_active_db()`) - there's no
-concept of "this browser tab is one profile, that one another" at the same time.
-Two tabs open as different people fight over the same active profile, and a
-request that lands mid-switch could theoretically read against the wrong
-engine for an instant. Fine for one person on one machine; a real blocker for
-several people using the same running instance concurrently. Fixing this
-properly means per-request/session auth (a token or cookie identifying the
-user on every request) instead of a process-global "active user" flag - a
-significant rework, not a small patch.
+**One open profile on this computer, with each browser and tab keeping its
+own.** The computer has an open profile (`registry.get_active()`), the one the
+scheduler syncs by itself every `SYNC_INTERVAL_SECONDS`. A tab that opened another
+profile keeps working in that one (`one_login.py`, the tab's own token), and
+another device on the Wi-Fi gets a profile of its own per browser, so nobody
+moves anyone else. Other profiles reach their Sheets after a change, on
+**Sync now**, and in **Sync and close**, not on a timer.
 
-**A password gates *switching into* a profile, not standing sessions.**
-Logging in to an Account sets a signed cookie, but that's only checked when
-switching profile - after that, "being" a user is just whichever profile
-the shared process currently has active. Anyone at the machine (or on the
-Wi-Fi, if `SHARE_ON_WIFI` is on and they have its password) sees the open
-profile and can attempt to switch into any other; a password only stops the switch from completing,
-with no rate-limiting or lockout on attempts. A password-less profile is
-wide open by design (see above). This is an acceptable
-tradeoff for a single-machine tool behind your own login, not a real
-authentication system.
+**Logins are signed tokens, and the computer itself is trusted.** Logging in
+gives a signed token per browser (or tab); logging out or a new password ends
+every older one, and Account settings lists them to sign one out. From another
+device, wrong passwords are limited and the setup password never counts. On
+this computer an account without a password is open, and wrong passwords
+aren't limited: whoever sits at it could read the files anyway. Two-step login
+(`app/security/two_step.py`) adds a code from an authenticator app, limited on
+every device. This is right for a tool on your own computer behind your own
+Windows login, not for a server on the internet.
 
 **File-per-user isolation is simple but doesn't scale or share.** Each
 profile is a fully separate SQLite file - strong isolation, trivial backup
 (copy one file), but no queries across profiles (the All profiles page opens
 each file in turn), no shared categories/accounts (every new
 profile starts from the same seeded defaults, independently), and schema
-migrations only apply to whichever file is active at the moment
-(`_add_missing_columns()` in `app/core/db.py` runs at startup against the *active*
-engine only - a profile that hasn't been switched into since a schema change
-picks up the new column the next time it's activated, not immediately). More
+changes are only ever added columns and tables (`_migrate()` in
+`app/core/db.py`, once per file the first time it's opened). More
 profiles also means more files to individually keep an eye on for growth,
 corruption, or backup coverage - there's no single place that covers all of
 them at once. `users_registry.yaml` itself has no locking, but a single
@@ -441,8 +432,8 @@ to resolve (Keep App / Keep Sheets), not auto-merged - correct for a
 personal ledger where a wrong automatic merge is worse than a manual click,
 but real latency and manual effort compared to a proper OT/CRDT sync engine.
 
-**Local LLM features have a real quality ceiling.** Qwen3 0.6B/4B
-(quantized, via LiteRT-LM) is nowhere near a frontier cloud model - the
+**Local LLM features have a real quality ceiling.** The small models the
+admin adds (`.litertlm` files run by LiteRT-LM) are nowhere near a frontier cloud model - the
 extraction step in "Ask your budget" can misparse an oddly-phrased question,
 and there's no way to point it at a larger model without a much beefier
 machine. The tradeoff is deliberate: zero API keys, zero cloud calls, zero
@@ -450,20 +441,14 @@ per-query cost, works fully offline - but a "just ask it anything" complex
 question is a place it will still stumble compared to raising the ceiling
 with a cloud model as an opt-in.
 
-**No automated backups beyond Sheets acting as a secondary mirror.** Losing a
-profile's `.db` file (disk failure, an accidental delete) loses that
-profile's data outright unless a manual copy was made or its own Sheets sync
-was up to date - sync is a mirror, not a guaranteed durable backup.
-
-**Frontend ships as one JS bundle** (~1.8MB, per Vite's own build warning) -
-irrelevant for a local app on localhost, but it means no meaningful
-code-splitting exists yet if this were ever served over a slower connection.
+**Backups are only as good as the drive they go to.** Admin can set a daily
+backup of the whole app to another drive (**Admin > Backups**, `app/backup.py`),
+and each profile's Sheet is a second copy when its sync is up to date. Without
+either, losing a profile's `.db` file (disk failure, an accidental delete) loses
+that profile's data.
 
 ## Ideas
 
-- **Per-session auth** (a real login token/cookie per browser, not a
-  process-global active-user flag) - the prerequisite for genuinely
-  concurrent multi-user access from different devices at once.
 - **Push-based Sheets sync** (Drive API change notifications) instead of
   fixed-interval polling, to cut sync latency without hammering the API on a
   tight interval.
@@ -471,16 +456,10 @@ code-splitting exists yet if this were ever served over a slower connection.
   "ADD COLUMN only" approach outgrows what it can safely express (renames,
   drops, or backfills that need real data transformation, not just a new
   nullable column).
-- **Scheduled local backups** of each profile's `.db` (e.g. a nightly
-  rotating copy into `data/backups/`), independent of whether Sheets sync
-  happens to be configured or healthy for that profile.
 - **An opt-in larger/cloud model for "Ask"** for people willing to trade the
   zero-cost/fully-offline property for materially better question
   understanding on complex asks, while keeping the local model as the
   no-setup default.
-- **Frontend code-splitting** (route-based dynamic `import()`) now that the
-  bundle-size warning exists, mainly relevant if this is ever served to
-  anyone over a real network rather than localhost.
 - **A profile starter-kit/template** (clone another profile's category and
   account setup into a new one) so a new profile doesn't have to rebuild a
   taxonomy from the seeded defaults by hand.
