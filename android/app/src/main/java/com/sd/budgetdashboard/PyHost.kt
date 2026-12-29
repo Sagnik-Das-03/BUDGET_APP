@@ -169,15 +169,18 @@ object PyHost {
     fun usualCategory(account: String, profile: String, description: String, income: Boolean): String =
         module("quick_add").callAttr("usual_category", account, profile, description, if (income) "Income" else "Expense").toString()
 
-    /** [date] as yyyy-MM-dd. */
-    fun quickAdd(account: String, profile: String, date: String, amount: Double, description: String, income: Boolean, category: String) {
+    /** [date] as yyyy-MM-dd. With [toProfile], money moved from [profile] to that one. */
+    fun quickAdd(
+        account: String, profile: String, date: String, amount: Double, description: String, income: Boolean, category: String,
+        toProfile: String? = null,
+    ) {
         val transaction = JSONObject()
             .put("date", date)
             .put("description", description)
             .put("amount", amount)
             .put("transaction_type", if (income) "Income" else "Expense")
             .put("category", category)
-        module("quick_add").callAttr("add", account, profile, transaction.toString())
+        module("quick_add").callAttr("add", account, profile, transaction.toString(), toProfile ?: "")
     }
 
     fun status(): DataStatus {

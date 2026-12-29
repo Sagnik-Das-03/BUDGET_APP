@@ -20,10 +20,10 @@ from typing import Optional
 from sqlalchemy import select as sql_select
 
 from app.core import paths
-from app.money import currency
+from app.money import currency, transfers
 from app.core.db import session_for
 from app.models import Transaction, TransactionType
-from app.phone_link import noise, wire
+from app.phone_link import noise, wire, words
 from app.phone_link.store import JsonFile
 from app.phone_link.wire import Keys, Refused
 from app.repositories.accounts import AccountRepository
@@ -55,6 +55,7 @@ _pairing: Optional[dict] = None
 _nearby: dict[str, dict] = {}    # address -> {"name", "port"}, from the last look
 _phone_readers: dict[str, str] = {}  # link id -> which reader keys that phone said it holds
 _phone_has: dict[str, set] = {}      # link id -> the profiles it holds, once it confirmed them
+_phone_words: dict[str, Optional[str]] = {}  # link id -> which learned words it holds; None: an app without them
 
 
 # ---------- the link ----------
@@ -456,6 +457,11 @@ def _call(link: dict) -> None:
     readers = google_keys.for_phone(accounts) if accounts else None
     if readers is not None and _phone_readers.get(link_id) != wire.readers_hash(readers):
         message["readers"] = readers
+    learned = None
+    if accounts and _phone_words.get(link_id, "") is not None:
+        learned = words.for_phone([u for a in accounts for u in registry.tenants_for_account(a)])
+    if learned is not None and _phone_words.get(link_id) != words.words_hash(learned):
+        message["words"] = learned
     try:
         if not link["host"]:
             raise OSError("not found yet")  # linked by QR code, never seen on the Wi-Fi
@@ -471,6 +477,8 @@ def _call(link: dict) -> None:
         _keep(link)
     _named(link, answer.get("name"))
     _phone_readers[link_id] = answer.get("readers")
+    if learned is not None:
+        _phone_words[link_id] = answer.get("words")  # None from an app before words.py: not sent again
     if readers is not None and answer.get("readers") == wire.readers_hash(readers):
         _phone_has[link_id] = {p["username"] for p in readers["registry"]["profiles"]}
     _collect(answer, sent, link["keys"].id)
@@ -518,9 +526,15 @@ def _checked(transaction) -> Optional[dict]:
         t = TransactionIn(**transaction)
         if not t.category.strip() or len(t.category) > 64 or len(t.account or "") > 64 or not t.amount < 1e12:
             return None
-        return {"date": t.date.isoformat(), "description": t.description, "amount": t.amount,
-                "transaction_type": t.transaction_type, "category": t.category.strip(), "account": t.account,
-                "notes": t.notes}
+        out = {"date": t.date.isoformat(), "description": t.description, "amount": t.amount,
+               "transaction_type": t.transaction_type, "category": t.category.strip(), "account": t.account,
+               "notes": t.notes}
+        to = transaction.get("to_profile")
+        if to is not None:  # money moved to another profile (quick add's Transfer)
+            if not isinstance(to, str) or not 0 < len(to) <= 64 or t.transaction_type != "Expense":
+                return None
+            out["to_profile"] = to
+        return out
     except Exception:
         return None
 
@@ -674,6 +688,7 @@ def decide(account: str, decisions: list[tuple[str, bool, Optional[str]]]) -> di
                 problems.append("One was already answered.")
                 continue
             item, owner = mine.pop(item_id)
+            to = item["transaction"].get("to_profile")
             if not accept:
                 item["state"], declined = "declined", declined + 1
             elif not owner:
@@ -682,12 +697,15 @@ def decide(account: str, decisions: list[tuple[str, bool, Optional[str]]]) -> di
             else:
                 try:
                     _add(item, owner, category)
+                except transfers.TransferError as e:
+                    problems.append(f"{item['transaction']['description']}: {e.message}")
+                    continue
                 except Exception:
                     logger.exception("Couldn't add a queued transaction")
                     problems.append(f"{item['transaction']['description']} couldn't be saved. Try it again.")
                     continue
                 item["state"], added = "added", added + 1
-                touched.add(owner["username"])
+                touched.update([owner["username"], *([to] if to else [])])
             _inbox_file.write(inbox)  # after each, so a crash repeats nothing
     sync_soon(n for n in touched if n != registry.get_active())  # that one syncs by itself
     with _lock:
@@ -698,14 +716,24 @@ def decide(account: str, decisions: list[tuple[str, bool, Optional[str]]]) -> di
 
 
 def _add(item: dict, owner: dict, category: Optional[str]) -> None:
-    t = TransactionIn(**{**item["transaction"], **({"category": category} if category else {})})
+    """A transfer (`to_profile`) becomes both sides at once, and only between
+    two profiles of the same account by this computer's own list: what the
+    phone says about whose they are counts for nothing."""
+    to = item["transaction"].get("to_profile")
+    t = TransactionIn(**{**item["transaction"], **({"category": category} if category and not to else {})})
     with session_for(owner["db_file"]) as session:
         if session.scalar(sql_select(Transaction.id).where(Transaction.phone_queue_id == item["id"])) is not None:
             return  # added just before a crash
+        if to:
+            transfers.check_other(owner["username"], to)
         txn = TransactionRepository(session).create(
             date=t.date, description=t.description, amount=t.amount, transaction_type=TransactionType(t.transaction_type),
-            category=CategoryRepository(session).add(t.category), account=AccountRepository(session).resolve(t.account),
-            notes=t.notes,
+            category=CategoryRepository(session).add("Other" if to else t.category),
+            account=AccountRepository(session).resolve(t.account), notes=t.notes,
         )
         txn.phone_queue_id = item["id"]
-        session.commit()
+        if to:
+            session.flush()
+            transfers.mark(session, owner["username"], txn.transaction_id, to, create=True)  # commits both
+        else:
+            session.commit()

@@ -136,7 +136,10 @@ Helpers along the way:
   category; *✕* hides it until next month. Anything marked "doesn't repeat" on
   the desktop stays out.
 - **The category fills itself in** from what that profile filed the same
-  description under before. Choosing one yourself always wins.
+  description under before. Failing that, from the words the desktop's AI
+  learned for that profile ("petrol" is Transport): a linked desktop sends
+  them to the phone, only for the accounts on the phone, and only the words
+  and category names. Unlinking removes them. Choosing one yourself always wins.
 - **Quick add** skips the dashboard: an *Add expense* tile in the phone's quick
   settings opens a small form over whatever you're doing, with the server off
   too. Switch on the accounts it may add to in the app's *Quick add* card
@@ -149,6 +152,11 @@ Helpers along the way:
   the amount (the last number; `+` is income, `k` is thousand), the date
   (today, yesterday, a weekday or d/m) and the description. The fields below
   show what it read and can still be changed. Enter adds it.
+- **Transfers too.** *Transfer* in quick add moves money from one of the
+  account's profiles to another: choose *From* and *To*. When you accept it on
+  the desktop, both sides are made and marked as a transfer (Moved out and
+  Moved in), but only if the desktop's own list has both profiles in the same
+  account and they keep the same currency.
 - **A home-screen widget**: long-press the home screen, *Widgets*, *Budget
   Tracker*, *Quick add*. Tap the bar for an expense or *+ Income* for income;
   Quick add opens with the keyboard up. Like the tile it shows no data.
