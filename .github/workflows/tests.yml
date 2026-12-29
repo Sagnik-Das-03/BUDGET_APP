@@ -63,7 +63,8 @@ jobs:
           PYTHONUTF8: "1"
       - if: always()
         run: |
-          { echo '### How much of the app the tests run'; echo '```'; python -m coverage report --sort=-miss | head -25; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          python -m coverage report --sort=-miss > /tmp/coverage.txt || true  # below the floor: still listed
+          { echo '### How much of the app the tests run'; echo '```'; head -25 /tmp/coverage.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           python -m coverage report --format=total
         working-directory: backend
 
