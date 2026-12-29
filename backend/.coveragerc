@@ -1,0 +1,11 @@
+# How much of backend/app the tests run: python -m pytest --cov (CI does it on
+# every pull request), then python -m coverage report.
+[run]
+source = app
+parallel = true
+
+[report]
+# The floor: a pull request that lowers it below this fails. 85% on GitHub and
+# 86% on Windows when it was set (2026-12-29). Raise it as tests are added.
+fail_under = 83
+skip_covered = true

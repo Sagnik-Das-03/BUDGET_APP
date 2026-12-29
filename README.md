@@ -331,6 +331,8 @@ pip install --no-deps -r requirements-nodeps.txt
 python -m pytest
 ```
 They use temporary databases and a fake Google Sheets: no network, no keys.
+`python -m pytest e2e -n0` clicks through the app in Chrome (build the website
+first), on a throwaway copy with made-up data in the demo account.
 They run in parallel, one per CPU (`backend/pytest.ini`); add `-n0` to run them
 one after another. Lint: `ruff check backend/app backend/tests backend/scripts scripts installer`
 from the repo folder (what it checks: `ruff.toml`). CI uses the same versions.
