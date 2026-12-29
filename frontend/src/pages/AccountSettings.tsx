@@ -16,6 +16,7 @@ import { ScopeNote } from '@/components/ScopeNote';
 import { PhoneLinkCard } from '@/components/PhoneLink';
 import { InboxSheetCard } from '@/components/InboxSheetCard';
 import { GoogleSignInCard } from '@/components/GoogleSignIn';
+import { GoogleSwitchCard } from '@/components/GoogleSwitch';
 import { SignedInDevices } from '@/components/SignedInDevices';
 import { usePhoneInbox } from '../lib/usePhoneInbox';
 import { useCapabilities } from '../lib/useCapabilities';
@@ -32,7 +33,7 @@ export function AccountSettings() {
   const account = activeUser?.account ?? null;
   const accountMe = useQuery({ queryKey: ['accountMe'], queryFn: () => api.accountMe(), retry: false, enabled: !!account });
   const isDark = useIsDark();
-  const { has } = useCapabilities();
+  const { has, readOnly, thisComputer } = useCapabilities();
   const phone = usePhoneInbox();
   const tagsOf = (name: string) => users.data?.find((u) => u.username === name)?.tags ?? [];
   const tenantNames = (accountMe.data?.tenants ?? []).map((t) => t.username);
@@ -154,6 +155,7 @@ export function AccountSettings() {
         />
       </Card>
       )}
+      {has('google_signin') && !readOnly && thisComputer && <GoogleSwitchCard />}
 
       {has('phone_inbox') && phone.data && (
         <section className="space-y-2">

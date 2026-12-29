@@ -17,7 +17,8 @@ Drive folder). Tried on a real phone in a throwaway copy with a test Google
 account: the signed-in phone read the desktop's Sheet (open question 4: yes).
 Step 4 is built as the *phone inbox Sheet*, for service account keys too (see
 below), and worked on that phone over mobile data. Not built yet: step 2, and "Use my own
-Google client" per person (admin's client is the one used).
+Google client" per person (admin's client is the one used). An account can switch between a key and the sign-in later, both ways:
+[switching](switch-google-way.md).
 
 ## Why
 
