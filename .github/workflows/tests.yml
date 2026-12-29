@@ -48,9 +48,10 @@ jobs:
           cache-dependency-path: |
             backend/requirements.txt
             backend/requirements-dev.txt
+            backend/requirements-nodeps.txt
       # The local AI model's runtime is optional and large; the tests stand in for it.
       # requirements-dev.txt: the same test and lint tools, at the same versions, as on the laptop.
-      - run: grep -v '^litert-lm-api' backend/requirements.txt > /tmp/requirements.txt && pip install -r /tmp/requirements.txt -r backend/requirements-dev.txt
+      - run: grep -v '^litert-lm-api' backend/requirements.txt > /tmp/requirements.txt && pip install -r /tmp/requirements.txt -r backend/requirements-dev.txt && pip install --no-deps -r backend/requirements-nodeps.txt
       # What counts as a mistake: ruff.toml.
       - run: ruff check backend/app backend/tests backend/scripts scripts installer
       # In parallel (backend/pytest.ini).
