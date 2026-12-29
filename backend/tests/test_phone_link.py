@@ -1140,3 +1140,10 @@ def test_the_phone_page_gets_each_phones_news_and_place(desk):
     phones = phone_inbox._view("Asha")["phones"]
     assert [(p["id"], p["name"], p["on_phone"], p["nearby"], p["error"]) for p in phones] == \
         [(one, "Pixel", True, False, ""), (two, "Galaxy", False, False, "")]
+
+
+def test_the_link_is_kept_in_a_home_that_has_no_keys_folder_yet(tmp_path, monkeypatch):
+    from app.phone_link import host
+    monkeypatch.setattr(host, "_PLAIN", tmp_path / "data" / "keys" / ".phone_link_host")
+    host.PlainStore.save('{"root": "ab"}')
+    assert host.PlainStore.load() == '{"root": "ab"}'
