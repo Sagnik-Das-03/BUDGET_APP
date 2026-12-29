@@ -116,7 +116,8 @@ before adding anything.
    6-digit number: if it's the same, press *Linked* on the desktop. No network
    needed, so it works on a Wi-Fi that keeps devices apart (then send the queue
    as a file, below). The code is only shown for 5 minutes: anyone who sees it
-   could link instead.
+   could link instead. With two-step login on, the desktop asks for a code
+   from your authenticator app first.
    Or, on a Wi-Fi where they can see each other: start the server in the phone
    app and tap *Link a desktop*, press *Look for phone* on the desktop, pick it,
    and check both show the same number.

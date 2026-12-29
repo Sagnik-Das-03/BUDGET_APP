@@ -20,7 +20,7 @@ edit too. An Android app shows the same dashboard on your phone.
 | [Install it](#install-it) | [Everyday use](#everyday-use) |
 | [The phone app](docs/phone.md) | [Connecting Google Sheets](backend/docs/service_account_setup.md) |
 | [Design notes and limits](docs/design.md) | [For developers](#for-developers) |
-| [The command line](docs/cli.md) | [Google sign-in (desktop built, phones planned)](docs/plans/google-sign-in.md) |
+| [The command line](docs/cli.md) | [Google sign-in](docs/plans/google-sign-in.md) |
 | [How the numbers are worked out](docs/formulas.md) | |
 
 ## Screenshots
@@ -78,8 +78,16 @@ Made-up data from the demo account (taken with `scripts/screenshots.py`).
   back as one ([split transactions](docs/design.md#split-transactions)).
 - Two-way Google Sheets sync per profile, with report tabs: one for
   the current month, one per year for the months before it, and summaries.
+  Each account reaches Google with a service account key, or by signing in
+  with Google, which makes the Sheets in your own Drive
+  ([Google sign-in](docs/plans/google-sign-in.md)).
+- **Sync and close** (*All profiles*) sends and fetches every profile's Sheet
+  before the app stops, and says how each one went.
 - The words that pick a category can be copied to another profile: only the
   words and category names go, never a transaction or an amount.
+- Logins: a password per account, optional **two-step login** with an
+  authenticator app, and a list of where you're logged in to sign a device out.
+  Wi-Fi sharing is one switch on the Admin page.
 - `admin` only manages accounts and has no money data of its own. It can set a
   daily backup of the whole app to a drive like a USB stick, and see how fast
   the app, the Sheets sync and the AI answered over the last week, and what failed.
@@ -125,14 +133,18 @@ For changing the app, or for the local AI. It needs Python 3.13 and Node.js.
    (about 5 minutes) to get a service account key, then upload it and set
    your spreadsheet ID from **Settings -> Google Sheets sync**, from inside
    your own profile (not `admin`, which has no Settings page). No restart or
-   `.env` edit needed - it's saved straight into that profile.
+   `.env` edit needed - it's saved straight into that profile. Or have admin
+   make the account with **Sign in with Google** instead: you sign in once on
+   Account settings and each profile gets a Sheet in your Drive
+   ([Google sign-in](docs/plans/google-sign-in.md)).
 4. **To open it on other devices** on your Wi-Fi (off by default): log in as
    `admin`, open **Admin -> Wi-Fi sharing**, switch it on and restart (the
    installed app has a **Restart now** button). They log in with their
    account, each into its own profile; the profile open on this computer stays
    as it is. An account needs a password of its own for this (not the setup
-   one), and too many wrong tries make a device wait. The address to open
-   shows in the `run.bat` window once the app is ready.
+   one), and too many wrong tries make a device wait. The address to open,
+   with a QR code for a phone, is on that Admin tab, and in the `run.bat`
+   window once the app is ready.
 5. **To have it always running**: double-click `tools.bat`, choose *1 Start with
    Windows* and then *on*.
    It then starts hidden whenever you log in to Windows, and starts again by
@@ -183,7 +195,7 @@ Python changes restart the backend, page changes show in the browser at once.
 - **CLI** (needs `backend/.venv`, which `run.bat` creates - run these from a
   *second* terminal):
   ```
-  cd budget_tracker/backend
+  cd budget-tracker/backend
   .venv\Scripts\activate
   python -m app.cli add-transaction -d "Coffee" -a 150 -t Expense -c Shopping
   python -m app.cli list --year 2026 --month 9
@@ -224,9 +236,9 @@ flowchart LR
 
     REG[("users_registry.yaml<br/>accounts, profiles → db file,<br/>password hashes")]
     DB[("SQLite<br/>ONE active user's file<br/>+ chat history + that user's<br/>own spreadsheet_id setting")]
-    CREDS[("data/keys/credentials/&lt;username&gt;.enc<br/>per-user service account key, encrypted<br/>(optional - falls back to .env)")]
+    CREDS[("data/keys/credentials/&lt;username&gt;.enc<br/>per-profile service account key, encrypted<br/>(or the account's Google sign-in)")]
     SHEETS[("Google Sheets<br/>THAT user's own spreadsheet<br/>human-editable mirror")]
-    MODELS[["Local models<br/>Qwen3 0.6B / 4B-int4<br/>via LiteRT-LM"]]
+    MODELS[["Local models<br/>.litertlm files picked on the Admin page<br/>via LiteRT-LM"]]
 
     FE <-->|HTTP JSON| API
     FE <-.->|read/write, key namespaced| LS
@@ -238,7 +250,7 @@ flowchart LR
     CALC --> DB
     LLMR --> MODELS
     SYNC -.->|"reload_for_active_user on switch"| DB
-    SYNC -.->|"falls back to shared .env key<br/>if this user has none"| CREDS
+    SYNC -.->|"that profile's own key"| CREDS
     SYNC <-->|two-way, ID-based| SHEETS
     SYNC <--> DB
 ```
@@ -251,7 +263,7 @@ files, so they are always current; that is why the tables aren't listed here.
 ### Project layout
 
 ```
-budget_tracker/
+budget-tracker/
   run.bat              starts everything: builds the frontend, runs the backend
   tools.bat            a menu for everything else, each item one script below
   scripts/
@@ -262,6 +274,10 @@ budget_tracker/
     release.py         a new version: checks, tags master, builds and checks the phone app, publishes
     release_phone.bat  attaches the signed phone app to a tag's GitHub release
     release_windows.bat  has GitHub make the setup file and attach it to a tag's release
+    docker_dev.py      a development copy in Docker with the demo account (see above)
+    screenshots.py     the README's pictures, from a throwaway copy with made-up data
+    phone_test.py      the test phone app, for trying the phone without a real account
+    build_site.py      the website and its demo (site/, published by GitHub Pages)
   backend/
     app/
       main.py          puts the app together; start here (cli.py: the same from a command line)
@@ -276,19 +292,21 @@ budget_tracker/
       sync/, sheets/   two-way sync and the report tabs; all calls to Google
       imports/         bank files, a profile's backup, demo data
       llm/             the local AI, rules first
-      phone_link/      transactions queued on the phone
+      phone_link/      linking a phone, and the transactions queued on it
     data/              your databases, accounts and encrypted keys (never committed)
     tests/
   frontend/src/        pages/, components/, lib/ (React, TypeScript, Tailwind)
   android/             the phone app: hosts the same backend and frontend, view-only
-  docs/                phone guide, design notes, plans/ for what isn't built yet
+  installer/           the Windows setup file (Inno Setup) and its test on a clean Windows
+  site/                the website: landing page, privacy and terms
+  docs/                phone guide, design notes, command line, plans/ for the bigger features
 ```
 
 ### Working on the frontend
 
 With the backend running, in a second terminal:
 ```
-cd budget_tracker/frontend
+cd budget-tracker/frontend
 npm run dev
 ```
 It has its own port (usually 5173), shows changes at once and passes `/api/*` on
@@ -308,13 +326,13 @@ from the repo folder (what it checks: `ruff.toml`). CI uses the same versions.
 
 ### Comparing local AI models
 
-`backend/scripts/bench_llm.py` ranks the models in `app/llm/config.py` on a small
+`backend/scripts/bench_llm.py` ranks the models added on the Admin page on a small
 hand-labeled test set. It needs the model files, takes a while, and never touches
 your data. Stop the app first, so that no model is in memory twice.
 ```
 cd backend
 .venv\Scripts\activate
-python -m scripts.bench_llm        # or: --tasks categorize, --models qwen3_0_6b
+python -m scripts.bench_llm        # or: --tasks categorize, --models <key>,<key>
 ```
 
 `python -m scripts.grade_search` grades Ask AI on the Transactions page the same way:
