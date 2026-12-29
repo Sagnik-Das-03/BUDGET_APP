@@ -195,6 +195,19 @@ def same_google(account: str) -> list[str]:
             if a["username"] != account and signed_in_as(a["username"]) == email]
 
 
+def revoke(account: str) -> None:
+    """Ends the account's sign-in at Google, keeping it here. Offline, it's
+    left for the person to remove under their Google account's third-party
+    access."""
+    path = keys.account_key(account, "writer")
+    try:
+        token = json.loads(credentials_crypto.read_service_account_text(path)).get("refresh_token") if path else None
+        if token:
+            _revoke(token)
+    except Exception:
+        log.warning("Google sign-in: couldn't end the sign-in at Google; forgotten here only", exc_info=True)
+
+
 def sign_out(account: str) -> list[str]:
     """Ends the sign-in at Google, then forgets it here; the profiles that
     lost it. Google ends the app's access for the whole Google account, so
@@ -202,14 +215,8 @@ def sign_out(account: str) -> list[str]:
     first) are signed out here too. Offline, it's forgotten here all the
     same and the person can remove the app under their Google account's
     third-party access."""
-    path = keys.account_key(account, "writer")
     others = same_google(account)
-    try:
-        token = json.loads(credentials_crypto.read_service_account_text(path)).get("refresh_token") if path else None
-        if token:
-            _revoke(token)
-    except Exception:
-        log.warning("Google sign-in: couldn't end the sign-in at Google; forgotten here only", exc_info=True)
+    revoke(account)
     cleared = keys.clear_account_key(account, "writer")
     for other in others:
         cleared += keys.clear_account_key(other, "writer")

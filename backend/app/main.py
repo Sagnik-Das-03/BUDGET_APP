@@ -12,7 +12,7 @@ from app.phone_link import inbox_sheet
 from app.api import backup as backup_api
 from app.api import (
     account_login, account_view, accounts, appearance, usage, budgets, categories, category_groups, conflicts, dashboard, data_export, devices, docs_live,
-    google_signin as google_signin_api, two_step as two_step_api,
+    google_signin as google_signin_api, google_switch as google_switch_api, two_step as two_step_api,
     imports, kpis, llm, phone_inbox, phone_queue, recurring, saved_views, savings_goal, schema, sync, training, transactions, transfers, balances, debts,
     timings as timings_api, update, users, wifi_sharing as wifi_sharing_api, yearly,
 )
@@ -189,6 +189,7 @@ app.include_router(users.router, dependencies=_auth)
 app.include_router(account_login.router, dependencies=_auth)
 app.include_router(two_step_api.router, dependencies=_auth)
 app.include_router(google_signin_api.router, dependencies=_auth)
+app.include_router(google_switch_api.router, dependencies=_auth)
 app.include_router(devices.router, dependencies=_auth)
 app.include_router(data_export.router, dependencies=_auth)
 app.include_router(account_view.router, dependencies=_auth)

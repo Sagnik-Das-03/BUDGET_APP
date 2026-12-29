@@ -171,7 +171,7 @@ export function GoogleWaysInfo() {
           <li>The app can see only the files it made, nothing else in their Drive.</li>
           <li>New Sheets: old ones are left as they were. Signing in happens on this computer.</li>
         </ul>
-        <p className="mt-3 text-muted-foreground">Chosen once, when the account is made.</p>
+        <p className="mt-3 text-muted-foreground">Chosen when the account is made. Its owner can switch later, on Account settings.</p>
       </PopoverContent>
     </Popover>
   );

@@ -381,6 +381,22 @@ class UserRegistry:
         return self.get_account(username) is not None
 
     @_writes
+    def set_google_way(self, username: str, google: str) -> None:
+        """Switches how the account's profiles reach Google (app/sync/google_switch.py)."""
+        if google not in GOOGLE_WAYS:
+            raise ValueError(f"Unknown way to reach Google: {google!r}")
+        data = self._load()
+        for a in data["accounts"]:
+            if a["username"] == username:
+                if google == "key":
+                    a.pop("google", None)
+                else:
+                    a["google"] = google
+                self._save(data)
+                return
+        raise ValueError(f"Account {username!r} not found")
+
+    @_writes
     def add_account(self, username: str, password: Optional[str] = None, google: str = "key") -> None:
         """google: how its profiles reach Google Sheets, chosen once by admin:
         "key" (a service account key, set on Account settings) or "signin"

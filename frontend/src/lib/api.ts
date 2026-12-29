@@ -77,6 +77,16 @@ export interface TwoStepStatus { on: boolean; recovery_left: number }
 const twoStepPath = (who: TwoStepWho) =>
   who === 'admin' ? '/api/two_step/admin' : `/api/two_step/account/${encodeURIComponent(who.account)}`;
 
+export interface GoogleSwitch {
+  account: string;
+  way: 'key' | 'signin';
+  client_configured: boolean;
+  signed_in_as: string | null;
+  same_google: string[];
+  pending: boolean;
+  profiles: { name: string; sheet: string | null; conflicts: number }[];
+}
+
 export const api = {
   // ---------- dashboard ----------
   // A caller passing dateBounds also passes range: 'custom' to activate them -
@@ -395,6 +405,17 @@ export const api = {
   googleStart: () => request<{ url: string }>('/api/google/start', { method: 'POST' }),
   googleMakeSheets: () => request<{ made: string[]; shared: string[] }>('/api/google/sheets', { method: 'POST' }),
   googleSignOut: () => request<{ profiles: string[] }>('/api/google/signout', { method: 'POST' }),
+  // Switching between a key and Google sign-in (backend app/api/google_switch.py).
+  googleSwitch: () => request<GoogleSwitch>('/api/google_switch'),
+  googleSwitchToSignin: (password: string, code?: string) =>
+    request<{ synced: { name: string; error: string; conflicts: number }[] }>('/api/google_switch/to_signin', {
+      method: 'POST', body: JSON.stringify({ password, code: code || '' }),
+    }),
+  googleSwitchCancel: () => request<{ pending: boolean }>('/api/google_switch/cancel', { method: 'POST' }),
+  googleSwitchToKey: (key: string, password: string, code?: string) =>
+    request<{ moved: string[]; way: 'key' | 'signin' }>('/api/google_switch/to_key', {
+      method: 'POST', body: JSON.stringify({ key, password, code: code || '' }),
+    }),
   renameAccount: (username: string, newUsername: string, adminPassword?: string) =>
     request<{ renamed: boolean; username: string }>(`/api/account/${encodeURIComponent(username)}/rename`, {
       method: 'POST', body: JSON.stringify({ new_username: newUsername, admin_password: adminPassword || null }),
