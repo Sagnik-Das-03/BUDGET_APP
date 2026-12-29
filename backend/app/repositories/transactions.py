@@ -19,8 +19,10 @@ RECURRING_RULE_MIN_COUNT = 3
 
 # "a phrase", > 500 with or without the space, or a word.
 _WORD = r'(?:"[^"]+"|[^\s"|]+)'
-_SEARCH_TERM = re.compile(rf'-?{_WORD}(?:\|{_WORD})+|-?"[^"]+"|[<>]=?\s*[₹$€£]?[\d,.]+|\S+')
-_AMOUNT = re.compile(r"(?P<op>[<>]=?)?\s*[₹$€£]?(?P<low>\d[\d,]*(?:\.\d+)?)(?:-(?P<high>\d[\d,]*(?:\.\d+)?))?")
+# One space at most between > and the number: \s* there could make a long run
+# of spaces slow to search (CodeQL).
+_SEARCH_TERM = re.compile(rf'-?{_WORD}(?:\|{_WORD})+|-?"[^"]+"|[<>]=? ?[₹$€£]?[\d,.]+|\S+')
+_AMOUNT = re.compile(r"(?P<op>[<>]=?)? ?[₹$€£]?(?P<low>\d[\d,]*(?:\.\d+)?)(?:-(?P<high>\d[\d,]*(?:\.\d+)?))?")
 
 
 def _search_conditions(search: str) -> list:

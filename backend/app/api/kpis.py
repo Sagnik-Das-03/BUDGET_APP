@@ -42,7 +42,7 @@ def _check(payload: KpiIn, session: Session) -> None:
     try:
         kpi_formula.validate(payload.formula, {v["name"] for v in _variable_names(session)})
     except kpi_formula.FormulaError as e:
-        raise HTTPException(400, str(e)) from e
+        raise HTTPException(400, e.text) from e
     if payload.format == "percent" and not kpi_formula.is_share(payload.formula):
         raise HTTPException(400, "A % needs a division, such as Savings ÷ Income. An amount can be shown as % of income.")
 
@@ -123,7 +123,7 @@ def preview(formula: str, format: str = "money", session: Session = Depends(get_
     try:
         is_share = kpi_formula.is_share(formula)
     except kpi_formula.FormulaError as e:
-        raise HTTPException(400, str(e)) from e
+        raise HTTPException(400, e.text) from e
     start, end = calc.range_this_month()
     last = start - timedelta(days=1)
     return {"is_share": is_share,

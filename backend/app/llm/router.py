@@ -19,6 +19,10 @@ try:
 except Exception as exc:  # pragma: no cover - missing package, or Python < 3.10
     litert_lm = None
     _IMPORT_ERROR = exc
+    logger.warning("The AI runtime (litert_lm) couldn't load: %s", exc)
+
+# The screen's words for it: the reason itself is in the log.
+AI_RUNTIME_MISSING = "The AI runtime (LiteRT-LM) couldn't load on this computer. The details are in the app's log."
 
 
 class LLMRouter:
@@ -50,7 +54,7 @@ class LLMRouter:
 
     def reason(self, task: Optional[str] = None) -> Optional[str]:
         if litert_lm is None:
-            return str(_IMPORT_ERROR)
+            return AI_RUNTIME_MISSING
         if (self.ready(task) if task else self.available):
             return None
         return "No AI model is set for this yet: add one on the Admin page and choose it for this feature."

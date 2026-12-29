@@ -11,12 +11,14 @@ import math
 import operator
 from typing import Optional
 
+from app.core.errors import ShownError
+
 _BINOPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
 _UNARY = {ast.USub: operator.neg, ast.UAdd: operator.pos}
 MAX_LENGTH = 300
 
 
-class FormulaError(ValueError):
+class FormulaError(ShownError):
     pass
 
 
@@ -80,7 +82,7 @@ def validate(formula: str, names: set[str]) -> None:
     try:
         _walk(_parse(formula), {n: 1.0 for n in names})
     except FormulaError as e:
-        if str(e) != "Division by zero":
+        if e.text != "Division by zero":
             raise
 
 
@@ -94,4 +96,4 @@ def evaluate(formula: str, variables: dict[str, float]) -> tuple[Optional[float]
         value = _walk(_parse(formula), variables)
         return (value, None) if math.isfinite(value) else (None, "The result is too large")
     except FormulaError as e:
-        return None, str(e)
+        return None, e.text

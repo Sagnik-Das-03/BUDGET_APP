@@ -279,8 +279,9 @@ if FRONTEND_DIST.is_dir():
         if full_path == "docs" or full_path.startswith("docs/"):
             if not is_admin_profile_active():
                 return HTMLResponse(_DOCS_FORBIDDEN, status_code=403)
-        candidate = (FRONTEND_DIST / full_path).resolve()
         # Only files inside the build: "/%2e%2e/..." must not reach .env or the keys.
-        if full_path and candidate.is_relative_to(_DIST) and candidate.is_file():
+        # normpath + startswith is the check CodeQL recognises.
+        candidate = os.path.normpath(os.path.join(_DIST, full_path))
+        if full_path and candidate.startswith(str(_DIST) + os.sep) and os.path.isfile(candidate):
             return FileResponse(candidate, headers=_RECHECK)
         return FileResponse(FRONTEND_DIST / "index.html", headers=_RECHECK)

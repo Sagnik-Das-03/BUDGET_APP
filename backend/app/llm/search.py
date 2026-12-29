@@ -180,7 +180,9 @@ _EXPENSE = re.compile(r"\b(?:spend|spent|spending|spendings|expenses?|expenditur
 _INCOME = re.compile(r"\b(?:incomes?|earnings?|earned|received|credited)\b", re.IGNORECASE)
 _TOP = re.compile(r"\b(?:top|first|last|latest)\s+\d{1,3}\b|\b\d{1,3}\s+(?=(?:biggest|highest|largest|smallest|lowest|latest)\b)", re.IGNORECASE)
 _BARE = re.compile(rf"(?<![\w.,/-]){NUMBER}(?![\w/-])", re.IGNORECASE)
-_AND = re.compile(r"\s*(?:,|&|\+|\band\b|\bor\b)\s*", re.IGNORECASE)
+# The spaces around are left to words(): \s* on both sides could make a long
+# run of spaces slow to split (CodeQL).
+_AND = re.compile(r"(?:,|&|\+|\band\b|\bor\b)", re.IGNORECASE)
 
 
 class _Profile:

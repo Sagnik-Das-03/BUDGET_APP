@@ -12,6 +12,7 @@ from typing import Callable, Optional
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.errors import ShownError
 from app.money import currency
 from app.dashboard import calculations as calc
 from app.dashboard import recurring
@@ -102,7 +103,7 @@ class _ReportTabs:
             return
         if len(self._sheets.get_rows(self._spreadsheet_id, year)) < rows:
             self.remember(year, None)  # so that it's written again
-            raise RuntimeError(f"The tab {year} is missing rows. Its month tabs were kept.")
+            raise ShownError(f"The tab {year} is missing rows. Its month tabs were kept.")
         self._sheets.delete_sheets(self._spreadsheet_id, [self._ids[m] for m in done])
         for month in done:
             del self._ids[month]

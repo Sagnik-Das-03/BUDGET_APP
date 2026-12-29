@@ -8,6 +8,7 @@ from pathlib import Path
 
 from apscheduler.schedulers.background import BackgroundScheduler
 
+from app.core.errors import ShownError, describe
 from app.core import db, timings
 from app.core.config import settings
 from app.core.db import session_for, session_scope
@@ -304,7 +305,7 @@ def run_once(wait: float = 0, asked: bool = False) -> dict:
         return dict(summary)
     except Exception as e:
         logger.exception("sync cycle crashed")
-        error_text = str(e)
+        error_text = describe(e)
         _set_status(generation, state="rate_limited" if _is_rate_limited(error_text) else "error", last_error=error_text)
         return {"error": error_text}
     finally:
@@ -358,7 +359,7 @@ def syncs(username: Optional[str], spreadsheet_id: str) -> bool:
     return sheet_owner(username, spreadsheet_id) is None
 
 
-class SheetTaken(ValueError):
+class SheetTaken(ShownError):
     pass
 
 
@@ -415,7 +416,7 @@ def run_compact_and_sort_once() -> dict:
         return compact_and_sort(sheets, _current_spreadsheet_id, descending=_current_sort_descending)
     except Exception as e:
         logger.exception("manual sheet compaction crashed")
-        return {"error": str(e)}
+        return {"error": describe(e)}
     finally:
         _sync_lock.release()
 
@@ -436,7 +437,7 @@ def run_reorder_tabs_once() -> dict:
                 session, sheets, _current_spreadsheet_id, descending=_current_tab_sort_descending)
     except Exception as e:
         logger.exception("manual tab reorder crashed")
-        return {"error": str(e)}
+        return {"error": describe(e)}
     finally:
         _sync_lock.release()
 

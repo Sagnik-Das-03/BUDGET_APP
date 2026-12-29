@@ -110,7 +110,7 @@ def test_after_a_failure_only_the_rest_is_sent(session, sheets, many, monkeypatc
             raise TimeoutError("timed out")
         real(sid, tab, rows)
     monkeypatch.setattr(sheets, "append_rows", second_one_fails)
-    assert "timed out" in engine.run_sync_cycle(session, sheets, "s")["errors"][0]
+    assert "Couldn't reach Google" in engine.run_sync_cycle(session, sheets, "s")["errors"][0]
     assert TransactionRepository(session).count_waiting()[0] == 15
     assert not engine.run_sync_cycle(session, sheets, "s")["errors"]
     assert sizes == [10, 10, 10, 5]
