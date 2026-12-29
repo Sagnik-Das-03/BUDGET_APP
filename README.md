@@ -71,7 +71,9 @@ Made-up data from the demo account (taken with `scripts/screenshots.py`).
 - Search by words in any order and by amount (`450`, `>500`, `500-1000`), filter,
   sort, save a view. Undo a delete or an edit from the note that follows it,
   or later from the Trash.
-- Import bank statements (CSV and PDF) and compare any two periods. The next
+- Import bank statements (CSV, Excel or PDF) and compare any two periods. Most
+  banks' PDFs are read by their columns and checked against the balance column:
+  one that doesn't add up is refused, never read wrong. The next
   statement from the same bank starts on the same account, with categories
   you picked before, even when the reference numbers differ.
 - Bills, subscriptions, SIPs and salary are found by themselves, with price
