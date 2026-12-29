@@ -27,7 +27,10 @@ CODE_SUFFIXES = {".py", ".ts", ".tsx", ".kt", ".kts", ".yml", ".yaml", ".bat", "
 def _ignored(path: str) -> bool:
     """A path git ignores (backend/.venv, frontend/node_modules, ...): made on
     each computer, there on this one and not on GitHub's."""
-    return subprocess.run(["git", "check-ignore", "-q", path], cwd=ROOT).returncode == 0
+    # Asked as a file and as a folder: ".venv/" in a .gitignore only matches a
+    # folder, and git can't tell what a path that isn't here would be.
+    return any(subprocess.run(["git", "check-ignore", "-q", p], cwd=ROOT).returncode == 0
+               for p in (path, path.rstrip("/") + "/"))
 
 
 def _code() -> str:
