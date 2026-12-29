@@ -31,6 +31,22 @@ class LinkCryptoTest {
     }
 
     @Test
+    fun x25519LikeRfc7748() {
+        // RFC 7748, section 6.1; the desktop's test_noise.py checks the same.
+        val alice = hex("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a")
+        val bob = hex("5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb")
+        assertArrayEquals(hex("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a"), LinkCrypto.x25519Public(alice))
+        val shared = hex("4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742")
+        assertArrayEquals(shared, LinkCrypto.x25519(alice, LinkCrypto.x25519Public(bob)))
+        assertArrayEquals(shared, LinkCrypto.x25519(bob, LinkCrypto.x25519Public(alice)))
+    }
+
+    @Test
+    fun x25519RefusesALowOrderKey() {
+        assertThrows(Exception::class.java) { LinkCrypto.x25519(ByteArray(32) { 1 }, ByteArray(32)) }
+    }
+
+    @Test
     fun twoPhonesAgreeToo() {
         val (a, b) = LinkCrypto.newKey() to LinkCrypto.newKey()
         assertArrayEquals(LinkCrypto.shared(a, LinkCrypto.publicKey(b)), LinkCrypto.shared(b, LinkCrypto.publicKey(a)))

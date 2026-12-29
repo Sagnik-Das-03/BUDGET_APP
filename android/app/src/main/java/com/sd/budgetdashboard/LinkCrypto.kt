@@ -1,5 +1,6 @@
 package com.sd.budgetdashboard
 
+import com.google.crypto.tink.subtle.X25519
 import java.security.KeyFactory
 import java.security.KeyPair
 import java.security.KeyPairGenerator
@@ -12,10 +13,19 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * The four operations the desktop link needs (backend/app/phone_link/wire.py),
- * the same ones the desktop gets from its Python package. Called by link_glue.py.
+ * The operations the desktop link needs (backend/app/phone_link/wire.py and
+ * noise.py), the same ones the desktop gets from its Python package. Called by
+ * link_glue.py.
  */
 object LinkCrypto {
+    /** Noise's X25519 (RFC 7748): a private key is 32 random bytes. Tink's, as
+     *  Android itself has it only from 13 on. */
+    @JvmStatic
+    fun x25519Public(private: ByteArray): ByteArray = X25519.publicFromPrivate(private)
+
+    @JvmStatic
+    fun x25519(private: ByteArray, peer: ByteArray): ByteArray = X25519.computeSharedSecret(private, peer)
+
     @JvmStatic
     fun newKey(): KeyPair =
         KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()

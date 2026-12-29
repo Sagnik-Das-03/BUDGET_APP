@@ -167,6 +167,15 @@ How it's kept safe (`backend/app/phone_link/`):
 - **Encrypted with keys only those two have**, agreed while linking. The same
   number on both screens means nobody sat in between. The key is stored
   encrypted on both; either side can *Unlink*.
+- **Each exchange uses the [Noise protocol](https://noiseprotocol.org)**
+  (`Noise_NNpsk0_25519_AESGCM_SHA256`, `app/phone_link/noise.py`): the link's
+  key proves both sides, and fresh X25519 keys make new encryption keys every
+  time. Someone who records the Wi-Fi and later gets hold of the link's key
+  still can't read what was sent. Each handshake carries one message and its
+  answer, so neither can be sent again. A phone app from before Noise keeps
+  the old way (AES-256-GCM with the link's key) until it's updated, then moves
+  over by itself, without linking again; from then on that link takes nothing
+  else.
 - **The phone's Google keys stay view-only.** Only reader keys cross the link,
   sealed like everything else on it.
 - **A phone belongs to accounts.** The account that links it is written into

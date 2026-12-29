@@ -18,8 +18,19 @@ class Refused(Exception):
 
 
 class _Desktop:
-    """The four operations that need a crypto library. The phone has no such
+    """The operations that need a crypto library. The phone has no such
     Python package and plugs in its own (android/.../LinkCrypto.kt)."""
+
+    # X25519 for Noise (noise.py): a private key is 32 random bytes.
+    @staticmethod
+    def x25519_public(private: bytes) -> bytes:
+        from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+        return X25519PrivateKey.from_private_bytes(private).public_key().public_bytes_raw()
+
+    @staticmethod
+    def x25519(private: bytes, peer: bytes) -> bytes:
+        from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
+        return X25519PrivateKey.from_private_bytes(private).exchange(X25519PublicKey.from_public_bytes(peer))
 
     @staticmethod
     def new_key():
@@ -106,6 +117,16 @@ class Keys:
 
     def _make(self, purpose: str) -> bytes:
         return hmac.new(self.root, purpose.encode(), hashlib.sha256).digest()
+
+    @property
+    def noise_psk(self) -> bytes:
+        """Noise's pre-shared key (noise.py): only the two linked devices have it."""
+        return self._make("noise psk")
+
+    @property
+    def noise_prologue(self) -> bytes:
+        """Ties a handshake to this app and this link."""
+        return f"{APP}:noise:{self.id}".encode()
 
     def mac(self, purpose: str, text: str) -> str:
         return hmac.new(self._make("find"), f"{purpose}:{text}".encode(), hashlib.sha256).hexdigest()
