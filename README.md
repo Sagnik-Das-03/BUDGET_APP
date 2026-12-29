@@ -99,7 +99,9 @@ Made-up data from the demo account (taken with `scripts/screenshots.py`).
   Wi-Fi sharing is one switch on the Admin page.
 - `admin` only manages accounts and has no money data of its own. It can set a
   daily backup of the whole app to a drive like a USB stick, and see how fast
-  the app, the Sheets sync and the AI answered over the last week, and what failed.
+  the app, the Sheets sync and the AI answered over the last week, and what failed,
+  on this computer and on a linked phone. **Report a problem** there writes a
+  GitHub issue with those failures, names hidden, for you to read and send.
 
 **On your phone**
 - An Android app hosts the same dashboard, view-only, for any device on your

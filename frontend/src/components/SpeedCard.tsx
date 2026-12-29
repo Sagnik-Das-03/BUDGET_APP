@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { ReportProblem } from './ReportProblem';
 
 const SHOWN = 8;
 
@@ -114,10 +115,13 @@ export function SpeedCard() {
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="text-sm font-semibold">Speed and errors</CardTitle>
-          <ToggleGroup type="single" size="sm" variant="outline" value={String(days)} onValueChange={(v) => v && setDays(Number(v))}>
-            <ToggleGroupItem value="1">Today</ToggleGroupItem>
-            <ToggleGroupItem value="7">7 days</ToggleGroupItem>
-          </ToggleGroup>
+          <div className="flex flex-wrap items-center gap-2">
+            <ReportProblem />
+            <ToggleGroup type="single" size="sm" variant="outline" value={String(days)} onValueChange={(v) => v && setDays(Number(v))}>
+              <ToggleGroupItem value="1">Today</ToggleGroupItem>
+              <ToggleGroupItem value="7">7 days</ToggleGroupItem>
+            </ToggleGroup>
+          </div>
         </div>
         <CardDescription>
           How long the app, the Google Sheets sync and the AI take, and what failed, slowest first. A linked phone
