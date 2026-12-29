@@ -204,10 +204,14 @@ def run(folder: Path) -> list[str]:
 
             # The guides, from the landing page's menu.
             page.goto(site)
+            # Each click waits for the next page's address: settle() alone can
+            # see the page before, while the next one is still on its way.
             page.get_by_role("navigation").get_by_role("link", name="Guides").click()
+            page.wait_for_url("**/guides/")
             settle(300)
-            check.that(page.get_by_role("heading", name="Guides").count() == 1, "the guides open from the landing page")
+            check.that(page.get_by_role("heading", name="Guides", exact=True).count() == 1, "the guides open from the landing page")
             page.get_by_role("link", name="Install on Windows").click()
+            page.wait_for_url("**/guides/install.html")
             settle(300)
             check.that(page.get_by_role("heading", name="Installing Budget Tracker").count() == 1, "a guide opens")
 
