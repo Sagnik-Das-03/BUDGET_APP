@@ -1239,3 +1239,11 @@ export interface PhoneQueue {
 export type Feature =
   'transactions' | 'import' | 'conflicts' | 'compare' | 'trash' | 'settings' | 'sync_logs' | 'ai' | 'admin' | 'docs' |
   'account_view' | 'phone_inbox' | 'phone_queue' | 'recurring' | 'calendar' | 'transfers' | 'usage' | 'account_settings' | 'devices' | 'google_signin' | 'yearly';
+
+/** A name kept by bulk rename (backend/app/money/renames.py): later rows named
+ *  like `example` (other numbers, dates or months) get `description`. */
+export interface RenameRule {
+  id: number;
+  example: string;
+  description: string;
+}

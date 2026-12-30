@@ -20,7 +20,7 @@ from typing import Optional
 from sqlalchemy import select as sql_select
 
 from app.core import paths
-from app.money import currency, transfers
+from app.money import currency, renames, transfers
 from app.core.db import session_for
 from app.models import Transaction, TransactionType
 from app.phone_link import changes, errors, noise, wire, words
@@ -761,7 +761,7 @@ def _add(item: dict, owner: dict, category: Optional[str]) -> None:
         if to:
             transfers.check_other(owner["username"], to)
         txn = TransactionRepository(session).create(
-            date=t.date, description=t.description, amount=t.amount, transaction_type=TransactionType(t.transaction_type),
+            date=t.date, description=renames.apply(session, t.description), amount=t.amount, transaction_type=TransactionType(t.transaction_type),
             category=CategoryRepository(session).add("Other" if to else t.category),
             account=AccountRepository(session).resolve(t.account), notes=t.notes,
         )

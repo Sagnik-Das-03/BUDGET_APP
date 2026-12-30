@@ -25,7 +25,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.money import balances, networth
-from app.models import BalanceCheck, Debt, DebtCheck, SavedView, SavingsGoal, TransactionSource, TransactionType
+from app.models import BalanceCheck, Debt, DebtCheck, RenameRule, SavedView, SavingsGoal, TransactionSource, TransactionType
 from app.repositories.accounts import AccountRepository
 from app.repositories.budgets import BudgetRepository
 from app.repositories.categories import CategoryRepository
@@ -86,6 +86,11 @@ def export_tenant_data(session: Session, tenant_username: str) -> dict[str, Any]
         "saved_views": [
             {"name": v.name, "filters": v.filters}
             for v in session.scalars(select(SavedView))
+        ],
+        # Names kept by bulk rename (app/money/renames.py).
+        "rename_rules": [
+            {"match": r.match, "example": r.example, "description": r.description}
+            for r in session.scalars(select(RenameRule))
         ],
         # Typed in from the bank (app/money/balances.py): nothing else could bring them back.
         "balances": [
@@ -211,6 +216,13 @@ def import_tenant_data(session: Session, data: dict[str, Any], profile: Optional
         )
         created += 1
 
+    # After the rows: the rows come back with the names they had.
+    for r in data.get("rename_rules", []):
+        rule = session.scalar(select(RenameRule).where(RenameRule.match == r["match"]))
+        if rule is None:
+            session.add(RenameRule(match=r["match"], example=r["example"], description=r["description"]))
+        else:
+            rule.description = r["description"]
     # After the rows, so each counts as typed in once they were all there.
     for b in data.get("balances", []):
         acct_repo.get_or_create(b["account"])

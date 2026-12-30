@@ -97,6 +97,13 @@ class BulkDeleteIn(BaseModel):
     transaction_ids: list[str] = list_field(min_len=1)
 
 
+class BulkRenameIn(BaseModel):
+    transaction_ids: list[str] = list_field(min_len=1, max_len=5000)
+    description: str = Field(min_length=1, max_length=255)
+    # Later rows with any of their old names get this name too (app/money/renames.py).
+    remember: bool = False
+
+
 class RecurringIncomeSuggestion(BaseModel):
     amount: float
     description: str
