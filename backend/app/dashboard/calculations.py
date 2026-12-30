@@ -513,7 +513,8 @@ def income_base(session: Session, period_key: str, buckets: Optional[dict] = Non
 
 def goal_amount(budget, base: Optional[float]) -> float:
     """What a goal comes to: its percent of the month's budget, or the amount
-    saved with it while there's no budget (or no percent)."""
+    saved with it while there's no budget (or no percent). A fixed goal has no
+    percent, so it is always its amount."""
     if budget.goal_percent is not None and base:
         return round(base * budget.goal_percent / 100, 2)
     return budget.goal_amount

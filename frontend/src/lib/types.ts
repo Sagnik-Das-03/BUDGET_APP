@@ -612,6 +612,8 @@ export interface Budget {
   goal_amount: number;
   /** Of the monthly budget; null while there isn't one (an amount goal). */
   goal_percent: number | null;
+  /** A fixed amount, whatever the income: goal_percent is null. */
+  fixed?: boolean;
 }
 
 /** The monthly budget: the median income of the 6 full months before. */

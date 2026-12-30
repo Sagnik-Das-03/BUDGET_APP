@@ -161,9 +161,10 @@ Settings: `BASE_MONTHS` = 6, `BASE_MIN_MONTHS` = 3.
 ### What a goal comes to
 
 What a goal comes to: its percent of the month's budget, or the amount
-saved with it while there's no budget (or no percent).
+saved with it while there's no budget (or no percent). A fixed goal has no
+percent, so it is always its amount.
 
-<sub>backend/app/dashboard/calculations.py, `goal_amount` · code 48e5a836a3</sub>
+<sub>backend/app/dashboard/calculations.py, `goal_amount` · code 3e5267a6c8</sub>
 
 ### Envelopes and safe to spend
 

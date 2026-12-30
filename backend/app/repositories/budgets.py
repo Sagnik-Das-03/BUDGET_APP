@@ -25,15 +25,17 @@ class BudgetRepository:
         return {name: b.goal_amount for name, b in self.rows_for_period(period_key).items()}
 
     def set_goal(self, category: Category, goal_amount: float, period_key: Optional[str] = None,
-                 goal_percent: Optional[float] = None) -> Budget:
+                 goal_percent: Optional[float] = None, fixed: bool = False) -> Budget:
+        """`fixed`: the amount stays whatever the income (goal_percent is then None)."""
         existing = self.session.scalar(
             select(Budget).where(Budget.category_id == category.id, Budget.period_key == period_key)
         )
         if existing:
-            existing.goal_amount, existing.goal_percent = goal_amount, goal_percent
+            existing.goal_amount, existing.goal_percent, existing.fixed = goal_amount, None if fixed else goal_percent, fixed
             self.session.flush()
             return existing
-        budget = Budget(category_id=category.id, period_key=period_key, goal_amount=goal_amount, goal_percent=goal_percent)
+        budget = Budget(category_id=category.id, period_key=period_key, goal_amount=goal_amount,
+                        goal_percent=None if fixed else goal_percent, fixed=fixed)
         self.session.add(budget)
         self.session.flush()
         return budget

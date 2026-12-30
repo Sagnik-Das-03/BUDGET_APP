@@ -141,3 +141,40 @@ def test_saving_a_goal(session, monkeypatch):
     assert budgets_api.set_budget(BudgetIn(category="Food-Order", goal_percent=12.5), session)["goal_amount"] == 6250
     saved = budgets_api.set_budget(BudgetIn(category="Food-Order", goal_amount=2500), session)
     assert saved["goal_percent"] == 5  # kept as a percent while there's a budget
+
+
+def test_a_fixed_goal_keeps_its_amount_whatever_the_income(session):
+    salary(session)
+    rent = budgets_api.set_budget(BudgetIn(category="RENT", goal_amount=26000, fixed=True), session=session)
+    food = budgets_api.set_budget(BudgetIn(category="Food-Order", goal_amount=5000), session=session)
+    assert rent["fixed"] and rent["goal_percent"] is None and rent["goal_amount"] == 26000
+    assert not food["fixed"] and food["goal_percent"] == 10  # 5000 of 50000, follows income
+    salary(session, months=(12,), amount=110000)
+    salary(session, months=(1, 2, 3), amount=110000, year=2027)
+    session.commit()
+    assert calc.budget_goals(session, "2027-04") == {"RENT": 26000, "Food-Order": 11000}
+    # Never turned into a percent later, and listed as fixed.
+    assert envelopes.adopt_percents(session, today=TODAY) == 0
+    listed = {g["category"]: g for g in budgets_api.list_budgets(session=session)["goals"]}
+    assert listed["RENT"]["fixed"] and listed["RENT"]["goal_amount"] == 26000 and not listed["Food-Order"]["fixed"]
+    # Back to a percent: no longer fixed.
+    budgets_api.set_budget(BudgetIn(category="RENT", goal_percent=20), session=session)
+    rent_row = next(b for b in BudgetRepository(session).list() if b.category.name == "RENT")
+    assert not rent_row.fixed and rent_row.goal_percent == 20
+    with pytest.raises(HTTPException) as refused:
+        budgets_api.set_budget(BudgetIn(category="RENT", goal_percent=20, fixed=True), session=session)
+    assert refused.value.status_code == 422
+
+
+def test_a_fixed_goal_comes_back_from_an_export(session):
+    from app.imports import export_import
+    salary(session)
+    budgets_api.set_budget(BudgetIn(category="RENT", goal_amount=26000, fixed=True), session=session)
+    data = export_import.export_tenant_data(session, "x")
+    assert [b for b in data["budgets"] if b["category"] == "RENT"][0]["fixed"] is True
+    BudgetRepository(session).set_goal(CategoryRepository(session).add("RENT"), 1, None, 50)  # changed since
+    session.commit()
+    export_import.import_tenant_data(session, data)
+    session.commit()
+    rent = next(b for b in BudgetRepository(session).list() if b.category.name == "RENT")
+    assert rent.fixed and rent.goal_amount == 26000 and rent.goal_percent is None

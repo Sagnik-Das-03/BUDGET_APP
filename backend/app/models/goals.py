@@ -2,7 +2,7 @@
 from datetime import datetime
 from typing import Optional, TYPE_CHECKING
 
-from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, UniqueConstraint, func
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base
@@ -25,6 +25,9 @@ class Budget(Base):
     # goal_amount is then what it came to when it was set: used while there
     # isn't enough history for a budget, and by phone apps from before percents.
     goal_percent: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    # A fixed amount (rent, a SIP): goal_amount whatever the income, never a
+    # percent (envelopes.adopt_percents leaves it be).
+    fixed: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     category: Mapped["Category"] = relationship()
