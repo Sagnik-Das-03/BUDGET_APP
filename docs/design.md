@@ -380,7 +380,14 @@ The top of *All profiles* is the whole account at once:
   Phone entries waiting for an answer are counted once for the account. A
   line under it gives each profile's last transaction date.
 
-It opens every profile's file in turn, like the cards above it.
+It opens every profile's file in turn, like the cards above it, but only
+when that file changed: what was worked out from each profile is kept
+(`app/core/profile_cache.py`) under the file's own change counter (SQLite
+adds one at every commit), its size and time, and today's date. Any write,
+by this app, a sync or the phone link, changes it, so nothing stale shows;
+names, colours, tags and sync state are always read fresh. With four
+profiles of two years each, a look with nothing changed takes 2 ms instead
+of 170.
 
 ### Unusual spending
 
