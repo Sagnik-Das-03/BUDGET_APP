@@ -24,6 +24,8 @@ jobs:
       - run: pip-audit -r /tmp/requirements.txt
       # Only pdfplumber itself: it is installed without what it asks for.
       - run: pip-audit -r backend/requirements-nodeps.txt --no-deps --disable-pip
+      # The phone app's own, older set (pydantic 1): its server can be on the Wi-Fi.
+      - run: pip-audit -r android/app/requirements.txt
 
   frontend:
     runs-on: ubuntu-latest

@@ -12,34 +12,10 @@ chaquopy {
         if (System.getProperty("os.name").startsWith("Windows")) buildPython("py", "-3.13") else buildPython("python3.13")
 
         pip {
-            // The REAL backend (copied here as-is by syncBackend below) runs on this host too - this is
-            // backend/requirements.txt, trimmed to what it actually needs:
-            // pydantic<2 instead of ==2.10.6 (v2 depends on pydantic-core,
-            // a Rust extension with no Android wheel and no Rust toolchain
-            // in Chaquopy to build one - see app/core/pydantic_compat.py for
-            // how the same source tree supports both), no pydantic-settings
-            // (v1's BaseSettings lives in pydantic itself), no typer/
-            // openpyxl (app/cli.py and scripts/ aren't copied here at all),
-            // no litert-lm-api (no local LLM on this build - app/llm/router.py
-            // already degrades gracefully without it), plain uvicorn not
-            // uvicorn[standard] (the extras need C extensions this app
-            // never uses - see the original scoping in git history).
-            install("fastapi==0.115.6")
-            install("uvicorn==0.34.0")
-            install("sqlalchemy==2.0.41")
-            install("pydantic<2")
-            install("google-api-python-client==2.158.0")
-            install("google-auth==2.38.0")
-            install("apscheduler==3.11.0")
-            install("python-dotenv==1.0.1")
-            install("python-multipart==0.0.20")
-            // users_registry.yaml (app/security/user_registry.py) - pure Python. Missing
-            // this crashed the app on startup ("No module named 'yaml'"), since
-            // app.core.db imports the registry before anything else runs.
-            install("PyYAML==6.0.3")
-            // Deliberately NOT cryptography: it's only needed to encrypt the
-            // desktop's uploaded Google keys (app/security/credentials_crypto.py imports
-            // it lazily), and this host only reads its own plain key file.
+            // The REAL backend (copied here as-is by syncBackend below) runs on this host too,
+            // with the packages in requirements.txt next to this file: why each, and why
+            // pydantic 1, is written there. The weekly audit scans that file.
+            install("-r", "requirements.txt")
         }
     }
 }
