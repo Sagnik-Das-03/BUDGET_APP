@@ -10,7 +10,8 @@ import type { KpiDefinition, KpiFormat, KpiPreview } from '../lib/types';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { FormulaBuilder, FormulaChips, analyse, formulaFromTokens, parseFormula, type Token } from './FormulaBuilder';
+import { FormulaBuilder, FormulaChips } from './FormulaBuilder';
+import { analyse, formulaFromTokens, parseFormula, type Token } from '../lib/formula';
 
 type Draft = { id?: number; name: string; tokens: Token[]; format: KpiFormat; description: string };
 const EMPTY: Draft = { name: '', tokens: [], format: 'money', description: '' };
@@ -72,14 +73,17 @@ export function CustomKpisCard() {
 
   // A tile's gear icon links here as /settings#kpi-<id>: open that KPI's
   // editor and bring it into view once the list has loaded.
-  useEffect(() => {
-    const id = Number(/^#kpi-(\d+)$/.exec(hash)?.[1]);
-    const k = id ? kpis.data?.find((x) => x.id === id) : undefined;
-    if (!k) return;
+  const linkedId = Number(/^#kpi-(\d+)$/.exec(hash)?.[1]);
+  const linked = linkedId ? kpis.data?.find((x) => x.id === linkedId) : undefined;
+  const [openedFor, setOpenedFor] = useState('');
+  if (linked && openedFor !== hash) {  // once per link, not again when the list reloads
+    setOpenedFor(hash);
     setError(null);
-    setDraft(toDraft(k));
-    requestAnimationFrame(() => cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-  }, [hash, kpis.data]);
+    setDraft(toDraft(linked));
+  }
+  useEffect(() => {
+    if (linked) requestAnimationFrame(() => cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }, [hash, !!linked]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   const done = () => { setDraft(null); setError(null); queryClient.invalidateQueries(); };
   const save = useMutation({
