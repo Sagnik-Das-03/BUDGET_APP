@@ -6,7 +6,7 @@ import type {
   BackupStatus,
   Debt,
   Account, AccountInfo, PageVisit, Timings, BalanceRecorded, BalancesView, AccountViewData, AppUser, AskResponse, Budget, BudgetList, Envelopes, BudgetAlert, BudgetVsActual, Category, CategoryDrilldownNode,
-  BudgetSuggestion, CategoryGroup, Feature, Forecast, KpiDefinition, SpendingDays, KpiFormat, KpiPreview, KpiValue, Merchant, RecurringList, KpiVariable,
+  BudgetSuggestion, EnvelopeSet, EnvelopeSetPreview, EnvelopeSetSource, CategoryGroup, Feature, Forecast, KpiDefinition, SpendingDays, KpiFormat, KpiPreview, KpiValue, Merchant, RecurringList, KpiVariable,
   CloseResult, WifiSharing, CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow, CurrencySetting,
   AiModels, EssentialSplit, FrequentEntry, Highlights, ImportCommitResult, ImportDraft, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
   MonthlyBreakdownRow, NearbyPhone, PhoneInbox, PhoneQueue, ProfileSync, AccountAttention, QuickAddResult, TrashedProfile, RecurringIncomeSuggestion, SavedView, SavingsGoalProgress, SavingsStreak,
@@ -136,6 +136,14 @@ export const api = {
   listBudgets: () => request<BudgetList>('/api/budgets'),
   envelopes: () => request<Envelopes>('/api/budgets/envelopes'),
   budgetSuggestions: () => request<BudgetSuggestion[]>('/api/budgets/suggestions'),
+  envelopeSets: () => request<{ saved: EnvelopeSet[]; profiles: string[] }>('/api/budgets/sets'),
+  envelopeSetFrom: (source: EnvelopeSetSource, name = '') =>
+    request<EnvelopeSetPreview & { goals: Record<string, number> }>('/api/budgets/sets/source', { method: 'POST', body: JSON.stringify({ source, name }) }),
+  applyEnvelopeSet: (goals: Record<string, number>) =>
+    request<{ set: number; cleared: number; missing: string[] }>('/api/budgets/sets/apply', { method: 'POST', body: JSON.stringify({ goals }) }),
+  saveEnvelopeSet: (name: string, goals: Record<string, number>) =>
+    request<{ saved: EnvelopeSet[] }>('/api/budgets/sets/save', { method: 'POST', body: JSON.stringify({ name, goals }) }),
+  deleteEnvelopeSet: (name: string) => request<{ saved: EnvelopeSet[] }>(`/api/budgets/sets/${encodeURIComponent(name)}`, { method: 'DELETE' }),
   /** A percent of the monthly budget, or an amount while there isn't one. */
   setBudget: (category: string, goal: { goal_percent: number } | { goal_amount: number }) =>
     request<Budget>('/api/budgets', { method: 'POST', body: JSON.stringify({ category, ...goal }) }),

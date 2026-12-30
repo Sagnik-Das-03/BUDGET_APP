@@ -47,6 +47,9 @@ Made-up data from the demo account (taken with `scripts/screenshots.py`).
   shows what's left and what's safe to spend a day; what was left unspent is
   tracked month by month. A chart shows where each month's income went:
   spending, savings, investments and what was left.
+  *Envelope sets* fill in every goal at once: from what you actually spend
+  (your usual month of the last 6), from another profile of your account, or
+  from a set you saved. You see the goals before they replace yours.
 - A forecast for the end of the month, with how close it usually is.
 - Unusual spending in *Needs attention*: "Blinkit cost ₹2,687 on December 21,
   about 4× its usual ₹678" ([how](docs/design.md#unusual-spending)).

@@ -580,6 +580,19 @@ export interface BudgetAlert {
   kind: BudgetKind;
 }
 
+/** A set of envelope goals: category -> percent of the monthly budget (backend/app/dashboard/envelope_sets.py). */
+export interface EnvelopeSet { name: string; goals: Record<string, number> }
+
+export type EnvelopeSetSource = 'current' | 'spending' | 'profile' | 'saved';
+
+/** What applying a set would do. */
+export interface EnvelopeSetPreview {
+  rows: { category: string; now: number | null; after: number | null; amount: number | null }[];
+  /** Categories of the set this profile doesn't have: left out. */
+  missing: string[];
+  total_percent: number;
+}
+
 /** A monthly budget for one category from its last few full months. */
 export interface BudgetSuggestion {
   category: string;

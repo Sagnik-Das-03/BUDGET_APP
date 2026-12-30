@@ -23,6 +23,7 @@ import { MostUsedPages } from '@/components/MostUsedPages';
 import { SETTINGS_TABS, SettingsTabs } from '@/components/SettingsTabs';
 import { KeyRow } from '@/components/KeyRow';
 import { ScopeNote } from '@/components/ScopeNote';
+import { EnvelopeSets } from '@/components/EnvelopeSets';
 import { extractSpreadsheetId } from '../lib/sheetId';
 import { useProfileColors } from '../lib/useProfileColors';
 import { setFinancialYear, useFinancialYear } from '../lib/yearKind';
@@ -406,6 +407,7 @@ export function Settings() {
                 {' '}Planned: <span className="tabular-nums">{fmtPct(plannedTotal / budgetBase)}</span>
                 {' '}({fmtMoney(plannedTotal)}), not planned: <span className="tabular-nums">{fmtMoney(budgetBase - plannedTotal)}</span>.
               </span>
+              {!readOnly && <span className="ml-2 inline-block align-middle"><EnvelopeSets /></span>}
             </p>
           ) : (
             <p className="pt-1 text-sm text-muted-foreground">
