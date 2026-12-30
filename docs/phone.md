@@ -165,6 +165,13 @@ Helpers along the way:
 - **An evening reminder** on the phone, between 8 and 9 pm, if something hasn't been
   sent yet. It works with the server off. To switch it off: Android's settings
   for this app, *Notifications*, *Queue reminder*.
+- **A morning reminder** at about 9 am lists the bills due today or tomorrow, in
+  any of your profiles, and ones whose day has passed without them: "Flat rent,
+  ₹15,000, due today". They come from what repeats (the *Recurring* page): bills
+  only, not savings or income. The phone works them out each time it refreshes,
+  so the reminder needs no connection; one not seen for two days isn't repeated
+  from old data. To turn it off alone: Android's settings for this app,
+  *Notifications*, *Bill reminder*.
 
 How it's kept safe (`backend/app/phone_link/`):
 
@@ -308,7 +315,7 @@ branch inside the application code itself:
   backstop is Google's own: the service account behind this app must be
   shared as **Viewer** (never Editor) on every spreadsheet it reads,
   completely separate from the desktop sync's read-write one (see
-  `docs/service_account_setup.md`, same steps, Viewer instead of Editor).
+  `backend/docs/service_account_setup.md`, same steps, Viewer instead of Editor).
 - **Renders from a local database, refreshed on a timer - never a live
   Sheets call per request.** Each viewer gets their own local SQLite file
   (`android/app/src/main/python/viewers.py`, reusing `app/core/db.py`'s normal
