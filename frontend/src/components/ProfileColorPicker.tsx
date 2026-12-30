@@ -9,7 +9,11 @@ export function ProfileColorPicker({ profile, picked, shown }: { profile: string
   const queryClient = useQueryClient();
   const [value, setValue] = useState(shown);
   const timer = useRef<number | undefined>(undefined);
-  useEffect(() => setValue(shown), [shown]);
+  const [was, setWas] = useState(shown);
+  if (was !== shown) {  // saved, or changed elsewhere
+    setWas(shown);
+    setValue(shown);
+  }
   useEffect(() => () => window.clearTimeout(timer.current), []);
   const save = useMutation({
     mutationFn: (color: string | null) => api.setProfileColor(profile, color),

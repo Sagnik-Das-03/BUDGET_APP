@@ -5,8 +5,14 @@ import { afterEach, expect, test, vi } from 'vitest';
 
 const mutate = vi.fn();
 let items: object[] = [];
+// One object per set of items, as react-query keeps its data until it changes:
+// a new one on every render would make the dialog look at it again forever.
+let data = { phone: 'Phone', phones: [{}], items };
 vi.mock('../lib/usePhoneInbox', () => ({
-  usePhoneInbox: () => ({ data: { phone: 'Phone', phones: [{}], items } }),
+  usePhoneInbox: () => {
+    if (data.items !== items) data = { ...data, items };
+    return { data };
+  },
   useDecide: () => ({ mutate, isPending: false, isError: false }),
 }));
 const { PhoneRequestDialog } = await import('../components/PhoneRequestDialog');

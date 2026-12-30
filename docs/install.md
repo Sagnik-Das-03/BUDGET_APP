@@ -28,7 +28,7 @@ all: make a backup first.
 
 ## First things to do
 
-- **Import** a bank statement (CSV or PDF), or add a transaction on **Transactions**.
+- **Import** a bank statement (CSV, Excel or PDF), or add a transaction on **Transactions**.
 - The amounts start hidden: **Show numbers**, at the top of the Dashboard, shows them.
 - Set a password in **Account settings** if others use your computer. Until then the
   password is empty. On the same page you can turn on **two-step login**: a code

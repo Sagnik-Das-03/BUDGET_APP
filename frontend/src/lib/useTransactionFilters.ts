@@ -71,15 +71,17 @@ export function useTransactionFilters() {
 
   // The Dashboard opens a day, week, month or year here, or one category of it.
   const [params, setParams] = useSearchParams();
-  useEffect(() => {
-    const [from, to] = [params.get('from'), params.get('to')];
-    const only = params.get('category');
-    if (!only && !(from && to)) return;
+  const [from, to, only] = [params.get('from'), params.get('to'), params.get('category')];
+  const opened = only || (from && to) ? params.toString() : '';
+  const [taken, setTaken] = useState('');
+  if (opened && opened !== taken) {
+    setTaken(opened);
     if (only) { clearNarrowing(); setCategory([only]); }
     if (from && to) showPeriod({ date_from: from, date_to: to }); else showAllTime();
-    setParams({}, { replace: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params]);
+  }
+  useEffect(() => {
+    if (opened) setParams({}, { replace: true });
+  }, [opened, setParams]);
 
   /** Back to how the page opens: everything of this month. */
   function reset() {

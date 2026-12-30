@@ -77,6 +77,8 @@ export interface Timings {
   request: TimingRow[];
   sync: TimingRow[];
   ai: TimingRow[];
+  /** What failed on each linked phone, sent over the link (backend/app/phone_link/errors.py). */
+  phone?: TimingRow[];
 }
 
 export interface PageVisit {

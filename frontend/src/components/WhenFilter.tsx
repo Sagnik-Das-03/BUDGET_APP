@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { addDays, fyLabel, fySpan, monthSpan, quarterSpan, shiftMonthValue, thisMonthValue, todayValue, yearBounds } from '../lib/dates';
 import type { Period } from './SpendingMap';
+import { describeWhen } from '../lib/filterLabels';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -11,18 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 export interface When { year: string; month: string; from: string; to: string }
 
 const write = (iso: string, o: Intl.DateTimeFormatOptions) => new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, o);
-const day = (iso: string) => write(iso, { day: 'numeric', month: 'short', year: 'numeric' });
 const monthOf = (year: string, month: string) => `${year}-${month.padStart(2, '0')}`;
-
-export function describeWhen({ year, month, from, to }: When): string {
-  if (from && to) return from === to ? day(from) : `${day(from)} – ${day(to)}`;
-  if (from || to) return from ? `From ${day(from)}` : `Until ${day(to)}`;
-  if (month) {
-    const name = write(`${monthOf('2026', month)}-01`, { month: 'long' });
-    return year ? `${name} ${year}` : `Every ${name}`;
-  }
-  return year || 'All time';
-}
 
 /** One control for the year, the month and the days. */
 export function WhenFilter({ when, onPeriod, onDates }: {

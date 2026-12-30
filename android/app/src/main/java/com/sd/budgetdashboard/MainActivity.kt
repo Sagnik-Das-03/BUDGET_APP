@@ -70,6 +70,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         QueueReminder.ensureScheduled(this)
+        BillReminder.ensureScheduled(this)
         ThemeChoice.load(this)
         ServerService.loadOnWifi(this)
 

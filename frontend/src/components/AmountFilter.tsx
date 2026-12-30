@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { currencySymbol, fmtMoneyExact } from '../lib/format';
+import { currencySymbol } from '../lib/format';
+import { describeAmount } from '../lib/filterLabels';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -8,12 +9,6 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 
 /** As typed; blank is no limit. */
 export interface AmountRange { min: string; max: string }
-
-export function describeAmount({ min, max }: AmountRange): string {
-  if (min && max) return min === max ? fmtMoneyExact(Number(min)) : `${fmtMoneyExact(Number(min))} – ${fmtMoneyExact(Number(max))}`;
-  if (min) return `${fmtMoneyExact(Number(min))} or more`;
-  return max ? `Up to ${fmtMoneyExact(Number(max))}` : 'Amount';
-}
 
 export function AmountFilter({ amount, onChange }: { amount: AmountRange; onChange: (a: AmountRange) => void }) {
   const [open, setOpen] = useState(false);

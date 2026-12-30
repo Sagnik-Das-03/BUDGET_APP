@@ -23,7 +23,7 @@ from app.core import paths
 from app.money import currency, transfers
 from app.core.db import session_for
 from app.models import Transaction, TransactionType
-from app.phone_link import changes, noise, wire, words
+from app.phone_link import changes, errors, noise, wire, words
 from app.phone_link.store import JsonFile
 from app.phone_link.wire import Keys, Refused
 from app.repositories.accounts import AccountRepository
@@ -378,6 +378,7 @@ def unlink(account: Optional[str] = None, phone: Optional[str] = None) -> bool:
             link = None
         else:
             _write_links([l for l in _read_links() if l["keys"].id != link["keys"].id])
+            errors.forget(link["keys"].id)
             if _session is not None:
                 _session["seen"].pop(link["keys"].id, None)
     _wake.set()
@@ -476,6 +477,8 @@ def _call(link: dict) -> None:
         answer = _say(link, message)
         _keep(link)
     _named(link, answer.get("name"))
+    name = answer.get("name")
+    errors.take(link_id, wire.clean_name(name) if isinstance(name, str) and name else link["name"], answer.get("errors"))
     _phone_readers[link_id] = answer.get("readers")
     if learned is not None:
         _phone_words[link_id] = answer.get("words")  # None from an app before words.py: not sent again
