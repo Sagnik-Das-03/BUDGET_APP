@@ -239,6 +239,7 @@ export const api = {
   llmStatus: () => request<LlmStatus>('/api/llm/status'),
   aiModels: () => request<AiModels>('/api/llm/models'),
   timings: (days: number) => request<Timings>(`/api/timings?days=${days}`),
+  report: (version: string) => request<{ body: string; url: string; repo: string }>(`/api/report?version=${encodeURIComponent(version)}`),
   /** A Hugging Face download link to a .litertlm file. */
   downloadModel: (url: string) => request<AiModels>('/api/llm/models/download', { method: 'POST', body: JSON.stringify({ url }) }),
   removeModel: (key: string) => request<AiModels>(`/api/llm/models/${key}`, { method: 'DELETE' }),

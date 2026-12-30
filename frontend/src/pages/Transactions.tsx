@@ -4,7 +4,7 @@ import { CloudOff, Lock, Plus, Search, Sparkles, Trash2, Unlock, X } from 'lucid
 import { api } from '../lib/api';
 import { useLocalStorage } from '../lib/useLocalStorage';
 import { useConfirmDialog } from '../lib/useConfirmDialog';
-import { useUndo } from '../lib/undo';
+import { useUndo } from '../lib/undoContext';
 import type { Transaction, ViewFilters } from '../lib/types';
 import {
   ANY, buildQueryParams, computeTotals, draftFromTransaction, toUpdate, type EditDraft,
@@ -27,7 +27,8 @@ import { Pagination } from '@/components/transactions/Pagination';
 import { SplitDialog } from '@/components/transactions/SplitDialog';
 import { MultiSelectFilter } from '@/components/MultiSelectFilter';
 import { AmountFilter } from '@/components/AmountFilter';
-import { WhenFilter, describeWhen } from '@/components/WhenFilter';
+import { WhenFilter } from '@/components/WhenFilter';
+import { describeWhen } from '@/lib/filterLabels';
 import { SaveViewPopover } from '@/components/SaveViewPopover';
 import { ModelBadge } from '@/components/ModelBadge';
 import { TransferDialog } from '@/components/TransferDialog';
@@ -47,11 +48,13 @@ export function Transactions() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const newRows = useNewRows();
   const [page, setPage] = useState(1);
-  // New filters: back to page 1, nothing selected.
-  useEffect(() => {
+  // New filters: back to page 1, nothing selected (set while rendering, not after).
+  const [filtersShown, setFiltersShown] = useState(f.applied);
+  if (filtersShown !== f.applied) {
+    setFiltersShown(f.applied);
     setSelected(new Set());
     setPage(1);
-  }, [f.applied]);
+  }
   const [pageSize, setPageSize] = useLocalStorage('budget_tracker.transactionsPageSize', 50);
   const [dateSortDir, setDateSortDir] = useLocalStorage<'asc' | 'desc'>('budget_tracker.transactionsDateSort', 'desc');
   // Not remembered: the page opens by date.
@@ -86,7 +89,7 @@ export function Transactions() {
     } catch {
       // malformed/missing legacy data - nothing to migrate
     }
-  }, [savedViewsQuery.isSuccess, savedViewsQuery.data, queryClient]);
+  }, [readOnly, savedViewsQuery.isSuccess, savedViewsQuery.data, queryClient]);
   // Per-device, not a server setting - a lightweight "don't let me fat-finger
   // an edit" guard, not an access-control mechanism (the API itself is
   // unaffected either way).

@@ -1,6 +1,6 @@
 import { Monitor, Moon, Sun } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { useTheme } from '@/components/theme-provider';
+import { useTheme } from '@/lib/theme';
 
 // Same order as the docs page's own switch (frontend/public/docs).
 const THEMES = {
