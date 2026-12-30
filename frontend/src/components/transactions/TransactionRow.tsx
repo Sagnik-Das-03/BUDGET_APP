@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 
 /** One row of the table as it is shown. The buttons only appear where editing is possible. */
 export function TransactionRow({
-  t, readOnly, selected, onSelect, locked, onEdit, onDelete, canPair, onPair, onUnpair, unpairing, onSplit, onUnsplit, unsplitting,
+  t, readOnly, selected, onSelect, locked, onEdit, onDelete, canPair, onPair, onUnpair, unpairing, onSplit, onUnsplit, unsplitting, onAsk,
 }: {
   t: Transaction;
   readOnly: boolean;
@@ -28,6 +28,8 @@ export function TransactionRow({
   onSplit: () => void;
   onUnsplit: () => void;
   unsplitting: boolean;
+  /** On the phone: ask the desktop to change or delete it. Not for splits or transfers. */
+  onAsk?: () => void;
 }) {
   const isPart = !!t.split_of;
   return (
@@ -58,7 +60,14 @@ export function TransactionRow({
       </TableCell>
       <TableCell className="hidden md:table-cell">{t.account}</TableCell>
       <TableCell className="hidden md:table-cell">{t.transaction_type}</TableCell>
-      <TableCell className="text-right tabular-nums">{fmtMoneyExact(t.amount)}</TableCell>
+      <TableCell className="text-right tabular-nums">
+        {fmtMoneyExact(t.amount)}
+        {readOnly && onAsk && !isPart && !t.transfer_profile && (
+          <Button variant="ghost" size="sm" className="ml-1" onClick={onAsk} aria-label={`Change ${t.description}`} title="Ask the desktop to change or delete it">
+            <Pencil className="size-4" />
+          </Button>
+        )}
+      </TableCell>
       {!readOnly && (
         <>
           <TableCell className="hidden md:table-cell"><Badge variant={SYNC_VARIANT[t.sync_status] ?? 'secondary'}>{t.sync_status}</Badge></TableCell>

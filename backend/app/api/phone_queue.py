@@ -4,13 +4,15 @@ import hashlib
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import Literal
+from datetime import date as date_type
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from app.api.account_view import logged_in_account
 from app.core import paths
+from app.core.pydantic_compat import model_to_dict
 from app.phone_link import entry, host, queue
 from app.phone_link.wire import Refused
 from app.schemas import TransactionIn
@@ -24,6 +26,20 @@ link_router = APIRouter(tags=["phone queue"])
 class QueueIn(BaseModel):
     profile: str
     transaction: TransactionIn
+
+
+class ChangeFieldsIn(BaseModel):
+    date: date_type
+    description: str = Field(min_length=1, max_length=255)
+    amount: float
+    category: str = Field(min_length=1, max_length=64)
+
+
+class ChangeIn(BaseModel):
+    """An edit (`after`) or, without it, a delete."""
+    profile: str = Field(max_length=64)
+    transaction_id: str = Field(min_length=1, max_length=64)
+    after: Optional[ChangeFieldsIn] = None
 
 
 class SearchIn(BaseModel):
@@ -71,6 +87,23 @@ def show(account: str = Depends(logged_in_account)):
 def add(payload: QueueIn, account: str = Depends(logged_in_account)):
     try:
         entry.add(account, payload.profile, payload.transaction)
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from e
+    except OverflowError as e:
+        raise HTTPException(409, str(e)) from e
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    return _view(account)
+
+
+@router.post("/change")
+def change(payload: ChangeIn, account: str = Depends(logged_in_account)):
+    """Asks the desktop to change or delete a transaction (phone_link/changes.py)."""
+    after = None
+    if payload.after is not None:
+        after = {**model_to_dict(payload.after), "date": payload.after.date.isoformat()}
+    try:
+        entry.change(account, payload.profile, payload.transaction_id, after)
     except LookupError as e:
         raise HTTPException(404, str(e)) from e
     except OverflowError as e:

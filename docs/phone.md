@@ -128,6 +128,18 @@ before adding anything.
    ones are saved in their own profile and synced to its Sheet, also when that
    profile isn't the open one.
 
+**Changing or deleting a transaction from the phone.** On the phone's
+*Transactions* page, the pencil next to an amount asks the desktop to change
+its date, description, amount or category, or to delete it. The request
+waits in the queue and travels like any queued one (Wi-Fi, a file, or the
+inbox Sheet). The desktop lists it under *Changes asked for on the phone*,
+showing before and after, and always asks first: *Accept all* and the inbox
+Sheet's automatic accept leave changes out, and a delete asks once more. If
+the transaction was changed on the desktop since the phone's last refresh,
+the desktop shows what it is now, and you choose. Splits and transfers can
+only be changed on the desktop. An older desktop declines a change rather
+than adding it as a new transaction (`backend/app/phone_link/changes.py`).
+
 Helpers along the way:
 
 - **Due now** lists what usually goes out or comes in by now and isn't in this

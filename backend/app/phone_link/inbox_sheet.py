@@ -202,7 +202,9 @@ def poll(account: str) -> dict:
     added = 0
     if _read().get(account, {}).get("auto"):
         waiting = {w["id"]: w for w in desktop.waiting_for(account)["items"]}
-        go = [(i["id"], True, None) for i in mine if i["id"] in waiting and not waiting[i["id"]].get("duplicate")]
+        # Never an edit or a delete: those always wait for a yes.
+        go = [(i["id"], True, None) for i in mine if i["id"] in waiting
+              and not waiting[i["id"]].get("duplicate") and "change" not in waiting[i["id"]]]
         if go:
             added = desktop.decide(account, go)["added"]
     answers = desktop.answers_for({i for i, (_, _, item) in found.items() if not item["answer"]})
