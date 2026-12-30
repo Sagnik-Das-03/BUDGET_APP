@@ -30,6 +30,12 @@ class BillReminderTest {
     )
 
     @Test
+    fun anOldFileSaysSo() {
+        assertEquals(null, staleNote("2026-12-02", "2026-12-02"))
+        assertEquals("From the refresh on 2026-11-28: open the app to check", staleNote("2026-11-28", "2026-12-02"))
+    }
+
+    @Test
     fun indianGrouping() = assertEquals("₹1,50,000", mention("2026-12-03", bill("Car", "2026-12-03", amount = 150000.0))[0].amount)
 
     @Test

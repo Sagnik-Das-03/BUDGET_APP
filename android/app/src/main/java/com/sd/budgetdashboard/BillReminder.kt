@@ -72,6 +72,11 @@ internal fun billsToMention(written: String, items: List<FileBill>, today: Strin
     }
 }
 
+/** When the file is older than yesterday, a bill in it may have been paid since:
+ *  the notification says so instead of staying quiet (a reminder is still worth more). */
+internal fun staleNote(written: String, yesterday: String): String? =
+    if (written >= yesterday) null else "From the refresh on $written: open the app to check"
+
 /** "Flat rent, ₹15,000, due today": what one line of the notification says. */
 internal fun describe(b: DueBill, today: String): String = "${b.name}, ${b.amount}, " + when {
     b.late -> "not seen yet"
@@ -114,22 +119,23 @@ class BillReminder : BroadcastReceiver() {
         if (intent.action == ACTION_REMIND) {
             val now = Calendar.getInstance()
             val today = isoDay(now)
-            val bills = due(context, today, isoDay(now, -1), isoDay(now, 1))
-            if (bills.isNotEmpty()) notify(context, bills, today)
+            val (written, bills) = due(context, today, isoDay(now, -1), isoDay(now, 1))
+            if (bills.isNotEmpty()) notify(context, bills, today, staleNote(written, isoDay(now, -1)))
         }
         schedule(context)
     }
 
-    private fun due(context: Context, today: String, yesterday: String, tomorrow: String): List<DueBill> = try {
+    /** When the file was written, and the bills in it worth mentioning. */
+    private fun due(context: Context, today: String, yesterday: String, tomorrow: String): Pair<String, List<DueBill>> = try {
         val file = File(context.filesDir, "budget/data/state/bills_due.json")
-        if (!file.exists()) emptyList()
-        else readBillsFile(file.readText()).let { (written, items) -> billsToMention(written, items, today, yesterday, tomorrow) }
+        if (!file.exists()) today to emptyList()
+        else readBillsFile(file.readText()).let { (written, items) -> written to billsToMention(written, items, today, yesterday, tomorrow) }
     } catch (e: Exception) {
         Log.w("BillReminder", "Couldn't read the bills due", e)
-        emptyList()
+        today to emptyList()
     }
 
-    private fun notify(context: Context, bills: List<DueBill>, today: String) {
+    private fun notify(context: Context, bills: List<DueBill>, today: String, stale: String?) {
         val manager = context.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
@@ -150,7 +156,8 @@ class BillReminder : BroadcastReceiver() {
             builder
                 .setContentTitle(if (bills.size == 1) lines[0] else "${bills.size} bills due soon")
                 .setContentText(if (bills.size == 1) "From what repeats in ${bills[0].profile}." else lines.joinToString("; "))
-                .setStyle(Notification.InboxStyle().also { style -> lines.forEach { style.addLine(it) } })
+                .setStyle(Notification.InboxStyle().also { style -> lines.forEach { style.addLine(it) }; stale?.let(style::setSummaryText) })
+                .apply { if (stale != null) setSubText(stale) }
                 .setSmallIcon(R.drawable.ic_wallet)
                 .setColor(0xFF155DFC.toInt())
                 .setContentIntent(open)
