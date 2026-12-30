@@ -128,11 +128,11 @@ def test_another_device_neither_sees_nor_starts_it(github, monkeypatch):
 
 
 def test_the_login_screen_sees_a_newer_version():
-    """Before anyone logs in, only the update's own two routes open up: what
-    they show and start is for this computer alone (the test above)."""
+    """Before anyone logs in, only the update's own routes open up: what they
+    show, ask and start is for this computer alone (the tests above)."""
     from app.security import one_login
-    assert one_login.allowed("GET", "/api/update", {}) and one_login.allowed("POST", "/api/update", {})
-    assert not one_login.allowed("POST", "/api/update/check", {})
+    for method, path in (("GET", "/api/update"), ("POST", "/api/update"), ("POST", "/api/update/check")):
+        assert one_login.allowed(method, path, {})
     assert not one_login.allowed("GET", "/api/transactions", {})
 
 

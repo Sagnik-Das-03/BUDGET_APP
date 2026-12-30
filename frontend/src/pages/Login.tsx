@@ -326,7 +326,7 @@ export function Login() {
         </div>}
 
         {section === 'admin' ? <AdminSection /> : firstStart ? <Welcome /> : <AccountSection />}
-        {thisComputer && !readOnly && <div className="mt-5"><UpdateNotice onlyNew /></div>}
+        {thisComputer && !readOnly && <div className="mt-5"><UpdateNotice /></div>}
       </Card>
     </div>
   );

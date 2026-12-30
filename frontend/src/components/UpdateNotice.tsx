@@ -7,11 +7,11 @@ import { Button } from '@/components/ui/button';
 
 const reloadPage = () => window.location.reload();
 
-/** The installed Windows app: a newer version, one click away. Nothing shows
- *  otherwise. The setup closes the app and starts the new one, so this keeps
- *  asking until another version answers, then loads its page. `onlyNew` (the
- *  login screen): no "Check for updates" button while it is up to date. */
-export function UpdateNotice({ reload = reloadPage, onlyNew = false }: { reload?: () => void; onlyNew?: boolean }) {
+/** The installed Windows app: a newer version, one click away, or "Check for
+ *  updates" while it is up to date. The setup closes the app and starts the new
+ *  one, so this keeps asking until another version answers, then loads its page.
+ *  In the menu and on the login screen. */
+export function UpdateNotice({ reload = reloadPage }: { reload?: () => void }) {
   const queryClient = useQueryClient();
   const start = useMutation({
     mutationFn: api.installUpdate,
@@ -34,7 +34,7 @@ export function UpdateNotice({ reload = reloadPage, onlyNew = false }: { reload?
   }, [current, reload]);
 
   if (!latest) {
-    if (!can_check || onlyNew) return null;
+    if (!can_check) return null;
     // Up to date as far as the last look knows: ask now, on request.
     const fine = check.isSuccess;
     return (
