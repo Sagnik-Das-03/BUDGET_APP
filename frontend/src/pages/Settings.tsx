@@ -265,7 +265,7 @@ export function Settings() {
             <div>
               Credentials: {config.data?.credentials_configured
                 ? (config.data.account_keys?.writer ? `✓ ${config.data.account}'s writer key` : '✓ this profile\'s own writer key')
-                : '✗ no writer key: this profile doesn\'t sync — see docs/service_account_setup.md'}
+                : '✗ no writer key: this profile doesn\'t sync — see backend/docs/service_account_setup.md'}
             </div>
             <div>Sync interval: every {config.data?.sync_interval_seconds}s</div>
             <div>
@@ -311,7 +311,7 @@ export function Settings() {
           <span className="w-full text-xs text-muted-foreground">
             Paste the sheet's full URL or just the ID (the long value between /d/ and /edit) - either works, a
             pasted URL is trimmed down automatically. Leave blank to turn sync off for this profile. See
-            docs/service_account_setup.md for sharing a sheet with the service account first.
+            backend/docs/service_account_setup.md for sharing a sheet with the service account first.
           </span>
         </CardContent>
         <CardContent className="flex flex-wrap items-center gap-2.5">

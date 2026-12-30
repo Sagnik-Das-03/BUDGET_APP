@@ -134,7 +134,8 @@ def test_a_backup_of_the_new_layout_copies_databases_safely_and_comes_back(tmp_p
 
 
 @pytest.mark.parametrize("module, name", [
-    ("app.security.user_registry", "REGISTRY_PATH"), ("app.security.credentials_crypto", "CREDENTIALS_DIR"),
+    ("app.security.user_registry", "REGISTRY_PATH"),
+    ("app.core.paths", "CREDENTIALS"),  # credentials_crypto.CREDENTIALS_DIR: each test has its own
     ("app.api.usage", "PATH"), ("app.core.paths", "TIMINGS"),  # timings.PATH: each test has its own ("app.llm.models_store", "CHOICES"),
 ])
 def test_every_file_is_in_one_of_the_folders(module, name):

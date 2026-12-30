@@ -1,4 +1,5 @@
 import { execFileSync, execSync } from 'node:child_process'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
@@ -57,9 +58,58 @@ function versionLogFile(): Plugin {
   }
 }
 
+// The code explorer's figures and file tree, counted from the code each
+// build, so the website (which has no server to ask) shows today's and not
+// the numbers the page was written with. The running app answers the same
+// from /api/docs/repo (backend/app/api/docs_live.py), live.
+const SOURCE_DIRS: Record<string, string[]> = { 'backend/app': ['.py'], 'backend/tests': ['.py'], 'frontend/src': ['.ts', '.tsx', '.css'] }
+export function repoFacts(root = path.resolve(__dirname, '..')) {
+  const files: Record<string, number> = {}
+  const walk = (rel: string, exts: string[]) => {
+    for (const name of readdirSync(path.join(root, rel)).sort()) {
+      const sub = `${rel}/${name}`
+      if (name === '__pycache__' || name === 'node_modules') continue
+      if (statSync(path.join(root, sub)).isDirectory()) walk(sub, exts)
+      else if (exts.includes(path.extname(name))) files[sub] = readFileSync(path.join(root, sub), 'utf8').split('\n').length - 1
+    }
+  }
+  try {
+    for (const [rel, exts] of Object.entries(SOURCE_DIRS)) walk(rel, exts)
+  } catch {
+    return { available: false }
+  }
+  const text = (prefix: string) => Object.keys(files).filter((f) => f.startsWith(prefix) && f.endsWith('.py'))
+    .map((f) => readFileSync(path.join(root, f), 'utf8')).join('\n')
+  const count = (re: RegExp, s: string) => (s.match(re) ?? []).length
+  const tests = Object.keys(files).filter((f) => /^backend\/tests\/test_[^/]*\.py$/.test(f))
+  const sum = (keep: (f: string) => boolean) => Object.entries(files).filter(([f]) => keep(f)).reduce((t, [, n]) => t + n, 0)
+  return {
+    available: true, built: true, generated_at: new Date().toISOString().slice(0, 19) + 'Z', files,
+    figures: {
+      python_lines: sum((f) => f.startsWith('backend/app/')),
+      ts_lines: sum((f) => f.startsWith('frontend/src/') && !f.endsWith('.css')),
+      // @router.get(...) in api/, plus routes on the app or another router under /api.
+      endpoints: count(/^@router\.(get|post|put|patch|delete)\(|^@\w+\.(get|post|put|patch|delete)\("\/api/gm,
+        text('backend/app/api/') + text('backend/app/main.py')),
+      tables: count(/^\s+__tablename__\s*=/gm, text('backend/app/models/')),
+      tests: count(/^\s*(?:async\s+)?def\s+test_/gm, tests.map((f) => readFileSync(path.join(root, f), 'utf8')).join('\n')),
+      test_files: tests.length,
+    },
+  }
+}
+
+function repoFactsFile(): Plugin {
+  return {
+    name: 'repo-facts',
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'docs/repo.json', source: JSON.stringify(repoFacts()) })
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), tailwindcss(), versionLogFile()],
+  plugins: [react(), tailwindcss(), versionLogFile(), repoFactsFile()],
   define: { __APP_VERSION__: JSON.stringify(version()) },
   resolve: {
     alias: {
