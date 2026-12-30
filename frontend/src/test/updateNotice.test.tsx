@@ -15,14 +15,26 @@ vi.mock('../lib/api', () => ({
 }));
 const { UpdateNotice } = await import('../components/UpdateNotice');
 
-function show() {
+function show(onlyNew = false) {
   const reload = vi.fn();
-  render(<QueryClientProvider client={new QueryClient()}><UpdateNotice reload={reload} /></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><UpdateNotice reload={reload} onlyNew={onlyNew} /></QueryClientProvider>);
   return reload;
 }
 afterEach(cleanup);
 
 describe('UpdateNotice', () => {
+  it('on the login screen: a newer version shows, Check for updates does not', async () => {
+    server.status = { ...idle, latest: null, can_check: true };
+    show(true);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByRole('button', { name: 'Check for updates' })).toBeNull();
+    cleanup();
+    server.status = { ...idle, can_check: true };
+    show(true);
+    expect(await screen.findByText('v1.60 is available')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Update' })).toBeTruthy();
+  });
+
   it('offers Check for updates on an installed copy, and says when it is up to date', async () => {
     Object.assign(server, { status: { ...idle, latest: null, can_check: true }, checked: 0, published: null });
     show();

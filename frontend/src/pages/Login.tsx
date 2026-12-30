@@ -6,6 +6,7 @@ import { useCapabilities } from '../lib/useCapabilities';
 import { markLoginGatePassed } from '../lib/loginGate';
 import { Version } from '@/components/Version'
 import { Welcome } from '@/components/Welcome';
+import { UpdateNotice } from '@/components/UpdateNotice';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -292,7 +293,7 @@ function AdminSection() {
 }
 
 export function Login() {
-  const { has, readOnly } = useCapabilities();
+  const { has, readOnly, thisComputer } = useCapabilities();
   const loginAccounts = useQuery({ queryKey: ['loginAccounts'], queryFn: () => api.listLoginAccounts() });
   // Nobody has an account yet: this is a new install, not a login.
   const firstStart = has('admin') && !readOnly && loginAccounts.data?.length === 0;
@@ -325,6 +326,7 @@ export function Login() {
         </div>}
 
         {section === 'admin' ? <AdminSection /> : firstStart ? <Welcome /> : <AccountSection />}
+        {thisComputer && !readOnly && <div className="mt-5"><UpdateNotice onlyNew /></div>}
       </Card>
     </div>
   );
