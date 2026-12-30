@@ -125,8 +125,8 @@ def clean(goals) -> dict[str, float]:
 def save(session: Session, name: str, goals: dict[str, float]) -> list[dict]:
     """Saves (or replaces) a set under `name`. Commits."""
     name = name.strip()
-    if not 0 < len(name) <= MAX_NAME:
-        raise SetError(f"Give the set a name of up to {MAX_NAME} characters.")
+    if not 0 < len(name) <= MAX_NAME or "/" in name:
+        raise SetError(f"Give the set a name of up to {MAX_NAME} characters, without /.")
     goals = clean(goals)
     sets = [s for s in _saved(session) if s["name"].casefold() != name.casefold()]
     if len(sets) >= MAX_SAVED:
@@ -179,7 +179,7 @@ def apply(session: Session, goals: dict[str, float], today: Optional[date] = Non
     missing = []
     for name, percent in goals.items():
         category = categories.get_by_name(name)
-        if category is None:
+        if category is None or not category.is_active:  # as the preview: hidden ones are left out
             missing.append(name)
             continue
         budgets.set_goal(category, round(base["median"] * percent / 100, 2), None, percent)

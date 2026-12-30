@@ -59,6 +59,16 @@ def test_applying_replaces_the_monthly_goals_and_leaves_one_month_goals(session)
     assert BudgetRepository(session).rows_for_period("2026-12")["Shopping"].goal_percent == 50  # untouched
 
 
+def test_a_hidden_category_is_left_out_as_the_preview_says(session):
+    salary(session)
+    CategoryRepository(session).add("Rent")
+    CategoryRepository(session).add("Pets").is_active = False
+    session.commit()
+    assert sets.preview(session, {"Rent": 30, "Pets": 2}, TODAY)["missing"] == ["Pets"]
+    assert sets.apply(session, {"Rent": 30, "Pets": 2}, TODAY)["missing"] == ["Pets"]
+    assert "Pets" not in goals(session)
+
+
 def test_nothing_is_applied_without_a_budget(session):
     goal(session, "Rent", amount=12000)
     session.commit()
@@ -79,8 +89,9 @@ def test_sets_are_saved_by_name_replaced_and_deleted(session, monkeypatch):
     sets.save(session, "Normal", {"Rent": 30, "Food-Order": 10})
     assert [(s["name"], s["goals"]) for s in sets.saved(session)] == [("Normal", {"Rent": 30.0, "Food-Order": 10.0}),
                                                                       ("tight MONTH", {"Rent": 31.0})]
-    with pytest.raises(sets.SetError, match="name"):
-        sets.save(session, " ", {"Rent": 30})
+    for bad in (" ", "Rent/Food"):  # a / couldn't be deleted by its address
+        with pytest.raises(sets.SetError, match="name"):
+            sets.save(session, bad, {"Rent": 30})
     monkeypatch.setattr(sets, "MAX_SAVED", 2)
     with pytest.raises(sets.SetError, match="delete one"):
         sets.save(session, "Third", {"Rent": 30})
