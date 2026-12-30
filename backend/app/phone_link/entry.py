@@ -8,7 +8,7 @@ from app.money import currency
 from app.core.pydantic_compat import model_to_dict
 from app.core.db import session_for
 from app.dashboard import recurring
-from app.phone_link import queue, words
+from app.phone_link import changes, queue, words
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
 from app.repositories.transactions import TransactionRepository
@@ -48,13 +48,16 @@ def usual_category(account: str, profile: str, description: str, transaction_typ
 
 
 def already_there(item: dict) -> int:
-    """How many of this queued transaction its profile on the phone has."""
+    """How many of this queued transaction its profile on the phone has. For
+    an edit or a delete: 1 once the profile shows it made."""
     t = item["transaction"]
     try:
         user = _profile(item["account"], item["profile"])
     except LookupError:
         return 0
     with session_for(user["db_file"]) as session:
+        if changes.of(t) is not None:
+            return int(changes.landed(session, changes.of(t)))
         found = TransactionRepository(session).find_duplicates(
             date=date.fromisoformat(t["date"]), amount=t["amount"], transaction_type=t["transaction_type"])
         return sum(f.description == t["description"] for f in found)
@@ -65,7 +68,8 @@ def _due(account: str, today: date) -> list[tuple[dict, recurring.Series]]:
     not in the profile yet, nor queued or put off this month."""
     month = today.strftime("%Y-%m")
     queued = {(i["profile"], i["transaction"]["description"]) for i in queue.items_for(account)
-              if i["transaction"]["date"][:7] == month and i["state"] != "declined"}
+              if changes.of(i["transaction"]) is None and i["transaction"]["date"][:7] == month
+              and i["state"] != "declined"}
     put_off = queue.skipped(account, month)
     last_day = monthrange(today.year, today.month)[1]
     out = []
@@ -119,3 +123,26 @@ def add(account: str, profile: str, t: TransactionIn, to_profile: Optional[str] 
     if not t.amount < 1e12 or len(t.notes or "") > 1000:
         raise ValueError("That amount or note is too long.")
     queue.add(account, profile, user.get("spreadsheet_id") or "", transaction)
+
+
+def change(account: str, profile: str, transaction_id: str, after: Optional[dict] = None) -> None:
+    """Queues an edit (`after`: date, description, amount, category) or, with
+    no `after`, a delete, for the desktop to ask about. What the phone shows
+    now goes with it, so the desktop can tell if it was changed there since.
+    LookupError, ValueError (not valid, or a transfer or split) or OverflowError."""
+    user = _profile(account, profile)
+    if any(changes.of(i["transaction"]) and changes.of(i["transaction"])["transaction_id"] == transaction_id
+           and i["profile"] == profile and i["state"] in queue.OPEN for i in queue.items_for(account)):
+        raise ValueError("A change to this one is already waiting for the desktop.")
+    with session_for(user["db_file"]) as session:
+        try:
+            current = changes.fields(changes.row(session, transaction_id))
+        except changes.ChangeError as e:
+            raise ValueError(str(e)) from e
+    raw = {"kind": "edit" if after is not None else "delete", "transaction_id": transaction_id, "before": current}
+    if after is not None:
+        raw["after"] = after
+    made = changes.checked(raw)
+    if made is None:
+        raise ValueError("Nothing changed, or something isn't valid." if after is not None else "That can't be deleted.")
+    queue.add(account, profile, user.get("spreadsheet_id") or "", {"change": made})

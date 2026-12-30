@@ -25,6 +25,7 @@ import { TotalsBar } from '@/components/transactions/TotalsBar';
 import { EditTransactionRow, TransactionRow } from '@/components/transactions/TransactionRow';
 import { Pagination } from '@/components/transactions/Pagination';
 import { SplitDialog } from '@/components/transactions/SplitDialog';
+import { AskChangeDialog } from '../components/AskChangeDialog';
 import { MultiSelectFilter } from '@/components/MultiSelectFilter';
 import { AmountFilter } from '@/components/AmountFilter';
 import { WhenFilter, describeWhen } from '@/components/WhenFilter';
@@ -115,6 +116,11 @@ export function Transactions() {
 
   // Pairing two sides of one transfer; "Not a transfer" undoes both.
   const canPair = has('transfers') && !readOnly;
+  // The phone: edits go to the desktop to be asked about (AskChangeDialog).
+  const canAsk = readOnly && has('phone_queue');
+  const [asking, setAsking] = useState<Transaction | null>(null);
+  const users = useQuery({ queryKey: ['users'], queryFn: () => api.listUsers(), enabled: canAsk });
+  const openProfile = users.data?.find((u) => u.is_active)?.username ?? '';
   const [pairing, setPairing] = useState<Transaction | null>(null);
   const unpair = useMutation({
     mutationFn: (id: string) => api.unmarkTransfer(id),
@@ -522,6 +528,7 @@ export function Transactions() {
                   canPair={canPair} onPair={() => setPairing(t)}
                   onUnpair={() => unpair.mutate(t.transaction_id)} unpairing={unpair.isPending}
                   onSplit={() => setSplitting(t)} onUnsplit={() => unsplit.mutate(t)} unsplitting={unsplit.isPending}
+                  onAsk={canAsk && openProfile ? () => setAsking(t) : undefined}
                 />
               )
             ))}
@@ -539,6 +546,7 @@ export function Transactions() {
       {confirmDialog}
       {canPair && <TransferDialog txn={pairing} onClose={() => setPairing(null)} />}
       {!readOnly && <SplitDialog txn={splitting} onClose={() => setSplitting(null)} />}
+      {canAsk && <AskChangeDialog txn={asking} profile={openProfile} onClose={() => setAsking(null)} />}
     </>
   );
 }
