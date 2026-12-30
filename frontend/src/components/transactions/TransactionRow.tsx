@@ -119,8 +119,11 @@ export function EditTransactionRow({ t, draft, onChange, categories, valid, savi
     <Input type="text" value={draft.account} aria-label="Bank account"
       onChange={(e) => onChange({ ...draft, account: e.target.value })} className="w-28" />
   );
+  // One side of a transfer: its category and type stay ("Not a transfer" first);
+  // a new date or amount changes on the other side too (transfers.follow).
+  const transfer = t.transfer_profile;
   const type = (
-    <Select value={draft.transaction_type} onValueChange={(v) => onChange({ ...draft, transaction_type: v })}>
+    <Select disabled={!!transfer} value={draft.transaction_type} onValueChange={(v) => onChange({ ...draft, transaction_type: v })}>
       <SelectTrigger size="sm" className="w-[110px]" aria-label="Type"><SelectValue /></SelectTrigger>
       <SelectContent>
         <SelectItem value="Expense">Expense</SelectItem>
@@ -129,7 +132,7 @@ export function EditTransactionRow({ t, draft, onChange, categories, valid, savi
     </Select>
   );
   const category = (
-    <Select value={draft.category || ANY} onValueChange={(v) => onChange({ ...draft, category: v === ANY ? '' : v })}>
+    <Select disabled={!!transfer} value={draft.category || ANY} onValueChange={(v) => onChange({ ...draft, category: v === ANY ? '' : v })}>
       <SelectTrigger size="sm" className="w-[150px]" aria-label="Category"><SelectValue placeholder="Category…" /></SelectTrigger>
       <SelectContent>
         <SelectItem value={ANY}>Category…</SelectItem>
@@ -148,6 +151,7 @@ export function EditTransactionRow({ t, draft, onChange, categories, valid, savi
         <Input type="text" aria-label="Description" value={draft.description}
           onChange={(e) => onChange({ ...draft, description: e.target.value })}
           className="min-w-[160px]" />
+        {transfer && <p className="mt-1 text-xs text-muted-foreground">A new date or amount changes in {transfer} too.</p>}
         {/* A phone has no Category, Bank account and Type columns: the same fields here. */}
         <div className="mt-1.5 space-y-1.5 md:hidden">{category}{account}{type}</div>
       </TableCell>

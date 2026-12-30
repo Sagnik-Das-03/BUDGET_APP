@@ -265,8 +265,13 @@ never picks it: a row becomes a transfer only when you say so.
   profiles. Nothing is marked without an answer.
 - **Not a transfer** undoes both sides: each gets its old category back, and a
   side that was added for the pairing goes to the Trash. Deleting one side does
-  the same for the other. A paired row's category, amount and type can't be
-  edited until it is unpaired.
+  the same for the other. A paired row's category and type can't be edited
+  until it is unpaired.
+- **Editing one side** changes the other too (`follow()`): a new amount is
+  copied, and a new date moves the other side by the same number of days, so a
+  bank that booked it a day later stays a day later. Each side keeps its own
+  description and notes, the words its own bank wrote. Only edits made in the
+  app follow: an amount changed by hand in one profile's Sheet stays on that side.
 - **All profiles** has a *Money moved between profiles* chart for the period:
   senders on the left, receivers on the right, each band as wide as the money,
   in each profile's own colour; hover for the transfers, or switch to a table.
