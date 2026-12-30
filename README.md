@@ -79,7 +79,8 @@ Made-up data from the demo account (taken with `scripts/screenshots.py`).
   statement from the same bank starts on the same account, with categories
   you picked before, even when the reference numbers differ.
 - Bills, subscriptions, SIPs and salary are found by themselves, with price
-  changes and what hasn't come yet.
+  changes and what hasn't come yet. A calendar shows them on their days, this
+  month and the next eleven, and the bills are ranked by what they cost a year.
 
 **Profiles and sync**
 - Every profile is its own database, with its own Google Sheet, key and currency.
