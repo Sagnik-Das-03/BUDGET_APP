@@ -48,6 +48,9 @@ Made-up data from the demo account (taken with `scripts/screenshots.py`).
   shows what's left and what's safe to spend a day; what was left unspent is
   tracked month by month. A chart shows where each month's income went:
   spending, savings, investments and what was left.
+  *Envelope sets* fill in every goal at once: from what you actually spend
+  (your usual month of the last 6), from another profile of your account, or
+  from a set you saved. You see the goals before they replace yours.
 - A forecast for the end of the month, with how close it usually is.
 - Yearly payments (insurance, a subscription paid once a year) as a fund: found
   in your payments or added by you, with what to set aside each month so the
