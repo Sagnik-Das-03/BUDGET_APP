@@ -57,7 +57,7 @@ all: make a backup first.
 - **Your data** is in `%LOCALAPPDATA%\BudgetTracker` on your computer. Nobody else
   can see it, and nobody can get it back for you: copy that folder now and then, or
   set a backup drive on the admin page.
-- **Updating:** when there is a newer version, the app says so at the bottom of the
+- **Updating:** when there is a newer version, the app says so on the login screen and at the bottom of the
   menu. Press **Update**: it closes for a moment and comes back by itself. Your data
   stays. Opening a newer setup file does the same. The app asks GitHub every few hours
   and sends nothing about you; `CHECK_FOR_UPDATES=false` in
