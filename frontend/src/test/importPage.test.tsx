@@ -7,6 +7,8 @@ import type { ImportDraft } from '../lib/types';
 
 // Stands in for the server: the draft, and what the page sends.
 const server = vi.hoisted(() => ({ draft: null as ImportDraft | null, commits: [] as unknown[], undos: 0 }));
+// 50 rows of the app's Select is slow under coverage: plain <select>s stand in.
+vi.mock('@/components/ui/select', () => import('./nativeSelect'));
 vi.mock('../lib/api', () => ({
   api: {
     capabilities: async () => ({ read_only: false, features: {} }),

@@ -35,4 +35,5 @@ site-out/
 # Coverage measurements (backend/.coveragerc)
 .coverage
 .coverage.*
+frontend/coverage/
 htmlcov/
