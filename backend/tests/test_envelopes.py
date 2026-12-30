@@ -178,3 +178,63 @@ def test_a_fixed_goal_comes_back_from_an_export(session):
     session.commit()
     rent = next(b for b in BudgetRepository(session).list() if b.category.name == "RENT")
     assert rent.fixed and rent.goal_amount == 26000 and rent.goal_percent is None
+
+
+def test_goals_together_stay_within_the_monthly_budget(session, monkeypatch):
+    monkeypatch.setattr(budgets_api, "date", type("D", (), {"today": staticmethod(lambda: TODAY)}))
+    salary(session)  # a 50,000 budget
+    for name in ("RENT", "SIP", "Food-Order"):
+        CategoryRepository(session).add(name)
+    session.commit()
+    budgets_api.set_budget(BudgetIn(category="RENT", goal_amount=26000, fixed=True), session)
+    budgets_api.set_budget(BudgetIn(category="SIP", goal_percent=40), session)  # 20,000: 46,000 planned
+    with pytest.raises(HTTPException) as caught:
+        budgets_api.set_budget(BudgetIn(category="Food-Order", goal_percent=10), session)
+    assert caught.value.status_code == 409
+    assert caught.value.detail == ("All goals together would come to 102.0% of the monthly budget, more than comes in. "
+                                   "This one can be at most 8% of it (4,000).")
+    assert budgets_api.set_budget(BudgetIn(category="Food-Order", goal_percent=8), session)["goal_amount"] == 4000  # exactly all
+    with pytest.raises(HTTPException) as caught:
+        budgets_api.set_budget(BudgetIn(category="Food-Order", goal_amount=4001), session)
+    assert "over 100%" in caught.value.detail and caught.value.detail.endswith("at most 8% of it (4,000).")
+    CategoryRepository(session).add("Shopping")
+    session.commit()
+    with pytest.raises(HTTPException) as caught:  # all 50,000 is planned: nothing left for a new one
+        budgets_api.set_budget(BudgetIn(category="Shopping", goal_percent=1), session)
+    assert caught.value.detail.endswith("Lower another goal first.")
+    # A goal changed for its own value: the others don't count it twice.
+    assert budgets_api.set_budget(BudgetIn(category="SIP", goal_percent=40), session)["goal_percent"] == 40
+
+
+def test_lowering_a_goal_goes_through_while_income_fell_below_the_goals(session, monkeypatch):
+    monkeypatch.setattr(budgets_api, "date", type("D", (), {"today": staticmethod(lambda: TODAY)}))
+    salary(session, amount=40000)  # the budget fell to 40,000
+    for name, amount in (("RENT", 26000), ("SIP", 20000)):
+        BudgetRepository(session).set_goal(CategoryRepository(session).add(name), amount, None, None, fixed=True)
+    session.commit()  # 46,000 planned, more than comes in
+    assert budgets_api.set_budget(BudgetIn(category="SIP", goal_amount=15000, fixed=True), session)["goal_amount"] == 15000
+    with pytest.raises(HTTPException):
+        budgets_api.set_budget(BudgetIn(category="SIP", goal_amount=16000, fixed=True), session)
+
+
+def test_an_envelope_set_over_the_budget_is_refused(session):
+    from app.dashboard import envelope_sets
+    salary(session)
+    for name in ("RENT", "SIP"):
+        CategoryRepository(session).add(name)
+    session.commit()
+    with pytest.raises(envelope_sets.SetError, match=r"plans 105.0% .* Take 5.0% off"):
+        envelope_sets.apply(session, {"RENT": 60, "SIP": 45}, TODAY)
+    assert envelope_sets.apply(session, {"RENT": 60, "SIP": 40}, TODAY)["set"] == 2
+
+
+def test_the_net_takes_overspending_off(session):
+    salary(session)
+    goal(session, "Food-Order", percent=10)  # 5,000
+    goal(session, "Shopping", percent=4)  # 2,000
+    add(session, date(2026, 12, 5), 1400, "Food-Order")
+    add(session, date(2026, 12, 6), 2500, "Shopping")  # 500 over
+    session.commit()
+    view = envelopes.view(session, TODAY)
+    assert view["safe_to_spend"] == 3600  # the over one counts as 0 left
+    assert view["net_left"] == 3100  # and here it's taken off

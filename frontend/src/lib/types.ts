@@ -653,6 +653,8 @@ export interface Envelopes {
   unassigned: number | null;
   safe_to_spend: number;
   safe_per_day: number;
+  /** What the spending envelopes have left together, overspent ones taken off: below 0, over in all. */
+  net_left?: number;
   unplanned_spent: number;
   /** The last 12 full months: what the spending envelopes had left, and how far the others went over. */
   unspent: { period_key: string; unspent: number; over: number }[];

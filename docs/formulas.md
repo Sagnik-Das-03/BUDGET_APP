@@ -171,13 +171,14 @@ percent, so it is always its amount.
 Each envelope this month: its goal, what went out of it (refunds taken
 off), what's left, and for spending what's left shared over the days left,
 today included. Safe to spend is what the spending envelopes have left
-together; spending in a category without a goal is counted apart. Last
+together; `net_left` the same with the overspent ones taken off (below 0:
+over in all). Spending in a category without a goal is counted apart. Last
 month's figures and the last 12 months' unspent use each month's own goals
 and budget.
 
 Settings: `HISTORY_MONTHS` = 12.
 
-<sub>backend/app/dashboard/envelopes.py, `view` · code 81004a4a81</sub>
+<sub>backend/app/dashboard/envelopes.py, `view` · code d38ea34ce0</sub>
 
 ### Unspent each month
 

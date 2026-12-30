@@ -170,6 +170,10 @@ def apply(session: Session, goals: dict[str, float], today: Optional[date] = Non
         raise SetError("There's no monthly budget yet, so a goal can't be a percent of it. Set goals as amounts for now.")
     categories = CategoryRepository(session)
     budgets = BudgetRepository(session)
+    planned = sum(p for name, p in goals.items() if (c := categories.get_by_name(name)) is not None and c.is_active)
+    if planned > 100.005:
+        raise SetError(f"This set plans {planned:.1f}% of the monthly budget, more than comes in. "
+                       f"Take {planned - 100:.1f}% off its goals first.")
     set_count, cleared = 0, 0
     for name in goals_now(session, today):
         if name not in goals:

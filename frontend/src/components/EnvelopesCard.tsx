@@ -32,6 +32,15 @@ export function EnvelopesCard({ revealed, height }: { revealed: boolean; height?
             {' '}- {money(data.safe_per_day)} a day for {data.days_left} {data.days_left === 1 ? 'day' : 'days'}
           </span>
         </p>
+        {data.net_left != null && (
+          // All the spending envelopes together, the overspent ones taken off.
+          <p className="text-sm" title="What all the spending envelopes have left together, overspending taken off">
+            All envelopes{' '}
+            <span className={`font-semibold tabular-nums ${data.net_left < 0 ? 'text-destructive' : 'text-emerald-700 dark:text-emerald-400'}`}>
+              {money(Math.abs(data.net_left))} {data.net_left < 0 ? 'over' : 'under'}
+            </span>
+          </p>
+        )}
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <p className="text-xs text-muted-foreground">
