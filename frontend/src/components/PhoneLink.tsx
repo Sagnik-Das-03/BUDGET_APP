@@ -278,7 +278,6 @@ function QrLink({ onEnd }: { onEnd: (message: string) => void }) {
   const [twoStepCode, setTwoStepCode] = useState('');
 
   async function show() {
-    setError('');
     try {
       const made = await api.phoneLinkQr(needCode ? twoStepCode : undefined);
       setNeedCode(false);
@@ -290,7 +289,8 @@ function QrLink({ onEnd }: { onEnd: (message: string) => void }) {
       else setError((e as Error).message);
     }
   }
-  useEffect(() => { show(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // The first code, asked for once it's open (set when it comes, never at once).
+  useEffect(() => { Promise.resolve().then(show); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!shown) return;
     const tick = () => setLeft(Math.max(0, Math.round((shown.until - Date.now()) / 1000)));
@@ -329,7 +329,7 @@ function QrLink({ onEnd }: { onEnd: (message: string) => void }) {
         {needCode && (
           <div className="flex items-end gap-2">
             <CodeField id="qr-two-step-code" value={twoStepCode} onChange={setTwoStepCode} onEnter={show} />
-            <Button disabled={!twoStepCode.trim()} onClick={show}>Show</Button>
+            <Button disabled={!twoStepCode.trim()} onClick={() => { setError(''); show(); }}>Show</Button>
           </div>
         )}
         {shown && !expired && (
@@ -344,7 +344,7 @@ function QrLink({ onEnd }: { onEnd: (message: string) => void }) {
         <div className="grid grid-cols-2 gap-2">
           <Button variant="outline" onClick={cancel}>Cancel</Button>
           {expired
-            ? <Button onClick={show}>New code</Button>
+            ? <Button onClick={() => { setError(''); show(); }}>New code</Button>
             : <Button disabled={!shown || confirm.isPending} onClick={() => confirm.mutate()}>Linked</Button>}
         </div>
       </DialogContent>

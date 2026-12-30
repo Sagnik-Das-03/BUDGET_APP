@@ -8,6 +8,7 @@ import type { SyncStatus, SyncStep } from '../lib/types';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
+import { useNow } from '../lib/useNow';
 
 const STEP_LABEL: Record<SyncStep['key'], string> = {
   pull: 'Read your Google Sheet',
@@ -124,6 +125,7 @@ export function SyncStatusWidget() {
     onSettled: refreshStatus,
   });
   const switchOff = useMutation({ mutationFn: api.syncOff, onSettled: refreshStatus });
+  const now = useNow(status?.state === 'syncing');
 
   if (!status) return null;
 
@@ -131,7 +133,7 @@ export function SyncStatusWidget() {
     ? { label: "Can't reach the server", tone: 'bad' as const, Icon: TriangleAlert, spin: false }
     : summarize(status);
   const syncing = status.state === 'syncing';
-  const elapsed = syncing && status.started_at ? Math.max(0, Math.round((Date.now() - Date.parse(status.started_at)) / 1000)) : 0;
+  const elapsed = syncing && status.started_at ? Math.max(0, Math.round((now - Date.parse(status.started_at)) / 1000)) : 0;
 
   return (
     <div className={cn('flex flex-wrap items-center gap-x-1.5 text-xs font-medium', TONE[tone])}>

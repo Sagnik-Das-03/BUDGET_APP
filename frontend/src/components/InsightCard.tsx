@@ -1,6 +1,6 @@
 import { AI_OFF_NOTE, useCapabilities } from '../lib/useCapabilities';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ChevronUp, Sparkles } from 'lucide-react';
 import { api, type DateBounds } from '../lib/api';
 import { useElapsedSeconds } from '../lib/useElapsedSeconds';
@@ -72,7 +72,11 @@ function ReadyInsightPanel(props: InsightProps) {
   const elapsed = useElapsedSeconds(insight.isFetching);
   const duration = useLastDuration(insight.isFetching);
   const [open, setOpen] = useState(true);
-  useEffect(() => { if (insight.isFetching) setOpen(true); }, [insight.isFetching]);
+  const [wasFetching, setWasFetching] = useState(insight.isFetching);
+  if (wasFetching !== insight.isFetching) {  // a new answer coming: open again
+    setWasFetching(insight.isFetching);
+    if (insight.isFetching) setOpen(true);
+  }
 
   if (!insight.isFetching && !insight.isError && !insight.data) return null;
 

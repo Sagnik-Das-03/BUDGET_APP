@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { ReportProblem } from './ReportProblem';
 
 const SHOWN = 8;
 
@@ -103,7 +104,8 @@ function Section({ title, what, rows }: { title: string; what: string; rows: Tim
 }
 
 /** On the Admin page: how long the app, the Sheets sync and the AI take, and
- *  what failed. Kept on this computer for 7 days, never sent anywhere. */
+ *  what failed, here and on a linked phone. Kept on this computer for 7 days,
+ *  never sent anywhere. */
 export function SpeedCard() {
   const [days, setDays] = useState(1);
   const timings = useQuery({ queryKey: ['timings', days], queryFn: () => api.timings(days), refetchInterval: 60_000 });
@@ -113,14 +115,17 @@ export function SpeedCard() {
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="text-sm font-semibold">Speed and errors</CardTitle>
-          <ToggleGroup type="single" size="sm" variant="outline" value={String(days)} onValueChange={(v) => v && setDays(Number(v))}>
-            <ToggleGroupItem value="1">Today</ToggleGroupItem>
-            <ToggleGroupItem value="7">7 days</ToggleGroupItem>
-          </ToggleGroup>
+          <div className="flex flex-wrap items-center gap-2">
+            <ReportProblem />
+            <ToggleGroup type="single" size="sm" variant="outline" value={String(days)} onValueChange={(v) => v && setDays(Number(v))}>
+              <ToggleGroupItem value="1">Today</ToggleGroupItem>
+              <ToggleGroupItem value="7">7 days</ToggleGroupItem>
+            </ToggleGroup>
+          </div>
         </div>
         <CardDescription>
-          How long the app, the Google Sheets sync and the AI take, and what failed, slowest first. Kept on this
-          computer for 7 days, never sent anywhere.
+          How long the app, the Google Sheets sync and the AI take, and what failed, slowest first. A linked phone
+          sends what failed on it over the link. Kept on this computer for 7 days, never sent anywhere.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -130,6 +135,7 @@ export function SpeedCard() {
             <Section title="The app" what="Request" rows={t.request} />
             <Section title="Google Sheets sync" what="Profile" rows={t.sync} />
             <Section title="AI" what="Feature · model" rows={t.ai} />
+            {!!t.phone?.length && <Section title="Phone" what="Phone · what failed" rows={t.phone} />}
           </>
         )}
       </CardContent>

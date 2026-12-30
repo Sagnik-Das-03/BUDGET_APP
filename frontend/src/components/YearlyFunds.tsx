@@ -50,7 +50,7 @@ export function YearlyFunds({ readOnly }: { readOnly: boolean }) {
   const update = { onSuccess: (d: Awaited<ReturnType<typeof api.yearly>>) => queryClient.setQueryData(['yearly'], d) };
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
-  const [month, setMonth] = useState(String(new Date().getMonth() + 1));
+  const [month, setMonth] = useState(() => String(new Date().getMonth() + 1));
   const [day, setDay] = useState('1');
   const add = useMutation({
     mutationFn: () => api.addYearly(name.trim(), Number(amount), Number(month), Number(day) || 1),

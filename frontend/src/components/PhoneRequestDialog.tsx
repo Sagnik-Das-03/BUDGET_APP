@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Smartphone } from 'lucide-react';
 import { fmtMoneyExact } from '../lib/format';
@@ -15,20 +15,25 @@ export function PhoneRequestDialog() {
   const inbox = usePhoneInbox();
   const navigate = useNavigate();
   const onPhonePage = useLocation().pathname === '/phone';
-  const seen = useRef(new Set<string>());
+  const [seen, setSeen] = useState(() => new Set<string>());
+  const [shownData, setShownData] = useState<typeof inbox.data>(undefined);
   const [open, setOpen] = useState(false);
   const decide = useDecide(() => setOpen(false));
   const data = inbox.data;
   // Possible duplicates first, so none hides under "and 3 more".
   const items = [...(data?.items ?? [])].sort((a, b) => Number(!!b.duplicate) - Number(!!a.duplicate));
 
-  useEffect(() => {
+  // Opens for a request not seen before, while rendering, not after.
+  const [shownOnPhonePage, setShownOnPhonePage] = useState(onPhonePage);
+  if (data !== shownData || onPhonePage !== shownOnPhonePage) {
+    setShownData(data);
+    setShownOnPhonePage(onPhonePage);
     const now = data?.items ?? [];
-    const fresh = now.some((i) => !seen.current.has(i.id));
-    now.forEach((i) => seen.current.add(i.id));
+    const fresh = now.some((i) => !seen.has(i.id));
+    if (fresh) setSeen(new Set([...seen, ...now.map((i) => i.id)]));
     if (now.length === 0 || onPhonePage) setOpen(false);
     else if (fresh) setOpen(true);
-  }, [data, onPhonePage]);
+  }
 
   const profiles = [...new Set(items.map((i) => i.profile))];
   const answer = (add: boolean) => decide.mutate(items.map((i) => ({ id: i.id, add })));
