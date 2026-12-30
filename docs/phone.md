@@ -308,7 +308,7 @@ branch inside the application code itself:
   backstop is Google's own: the service account behind this app must be
   shared as **Viewer** (never Editor) on every spreadsheet it reads,
   completely separate from the desktop sync's read-write one (see
-  `docs/service_account_setup.md`, same steps, Viewer instead of Editor).
+  `backend/docs/service_account_setup.md`, same steps, Viewer instead of Editor).
 - **Renders from a local database, refreshed on a timer - never a live
   Sheets call per request.** Each viewer gets their own local SQLite file
   (`android/app/src/main/python/viewers.py`, reusing `app/core/db.py`'s normal
