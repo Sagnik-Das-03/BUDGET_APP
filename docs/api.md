@@ -4,7 +4,7 @@
 
 Every endpoint of the backend, by the file it is in. Most need a login (the
 `budget_session` cookie); `app/core/features.yaml` turns some off on the phone.
-260 endpoints in 38 files.
+261 endpoints in 39 files.
 
 ## `backend/app/api/account_login.py`
 
@@ -284,6 +284,12 @@ Every endpoint of the backend, by the file it is in. Most need a login (the
 | GET | `/api/recurring` | List recurring |
 | POST | `/api/recurring/add` | One tap for an expected bill: a copy of its last payment (same description, type, category and account), dated today, for its usual amount. |
 | POST | `/api/recurring/ignore` | "This doesn't repeat", or taking that back. |
+
+## `backend/app/api/report.py`
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/api/report` | The text of a GitHub issue with names hidden, for the person to read and send. |
 
 ## `backend/app/api/saved_views.py`
 
