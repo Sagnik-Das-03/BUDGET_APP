@@ -49,6 +49,9 @@ Made-up data from the demo account (taken with `scripts/screenshots.py`).
   tracked month by month. A chart shows where each month's income went:
   spending, savings, investments and what was left.
 - A forecast for the end of the month, with how close it usually is.
+- Yearly payments (insurance, a subscription paid once a year) as a fund: found
+  in your payments or added by you, with what to set aside each month so the
+  money is there when it's due.
 - Unusual spending in *Needs attention*: "Blinkit cost ₹2,687 on December 21,
   about 4× its usual ₹678" ([how](docs/design.md#unusual-spending)).
 - Every day from green to red in a calendar that zooms from a year to a week.
@@ -101,11 +104,17 @@ Made-up data from the demo account (taken with `scripts/screenshots.py`).
 - `admin` only manages accounts and has no money data of its own. It can set a
   daily backup of the whole app to a drive like a USB stick, and see how fast
   the app, the Sheets sync and the AI answered over the last week, and what failed.
+  Backups are locked with a key that only you keep: the app can make them but
+  never open them, so a lost drive gives nothing away.
 
 **On your phone**
 - An Android app hosts the same dashboard, view-only, for any device on your
   Wi-Fi. Transactions noted there count once you accept them on the desktop
   ([phone guide](docs/phone.md)).
+- Quick add on the phone: an expense, income, or a transfer between two of your
+  profiles. The words the desktop has learned go to the phone, so it guesses
+  categories the same way. Phone and desktop talk over an encrypted link
+  (the Noise protocol), set up by scanning a code once.
 - Every page fits a phone's screen, in light or dark mode.
 
 **AI that stays on your computer** (optional)
