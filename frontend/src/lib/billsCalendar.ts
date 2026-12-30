@@ -13,6 +13,37 @@ export interface DayEntry {
 const iso = (y: number, m: number, d: number) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 const daysIn = (y: number, m: number) => new Date(y, m + 1, 0).getDate();
 
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+const MONTH_WORD = /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i;
+
+/** The name a payment has in another month: "Paycheck November", paid in
+ *  December, is "Paycheck December" in January. The first month name in it
+ *  moves on by the months from `lastDate` to `year`/`month` (0-11), written
+ *  as it was (Nov, NOVEMBER), and a year next to it moves with it. */
+export function nameInMonth(name: string, lastDate: string, year: number, month: number): string {
+  const ahead = (year * 12 + month) - (Number(lastDate.slice(0, 4)) * 12 + Number(lastDate.slice(5, 7)) - 1);
+  const found = name.match(MONTH_WORD);
+  if (!ahead || !found || found.index === undefined) return name;
+  const word = found[0];
+  const from = MONTHS.findIndex((m) => m.startsWith(word.toLowerCase().slice(0, 3)));
+  const moved = from + ahead;
+  const full = MONTHS[((moved % 12) + 12) % 12];
+  // Written out stays written out; short stays short (Sept is September's).
+  const short = word.toLowerCase() !== MONTHS[from];
+  let next = !short ? full : full === 'september' && word.length === 4 ? 'sept' : full.slice(0, 3);
+  if (word.length > 1 && word === word.toUpperCase()) next = next.toUpperCase();
+  else if (word[0] === word[0].toUpperCase()) next = next[0].toUpperCase() + next.slice(1);
+  const before = name.slice(0, found.index), after = name.slice(found.index + word.length);
+  // A year right after it ("Nov 2026", "November, 2026") or right before it ("2026 Nov").
+  const years = Math.floor(moved / 12);
+  const shiftYear = (y: string) => String(Number(y) + years);
+  const yearAfter = after.match(/^(\W{0,2})((?:19|20)\d\d)\b/);
+  if (yearAfter) return before + next + yearAfter[1] + shiftYear(yearAfter[2]) + after.slice(yearAfter[0].length);
+  const yearBefore = before.match(/\b((?:19|20)\d\d)(\W{0,2})$/);
+  if (yearBefore) return before.slice(0, before.length - yearBefore[0].length) + shiftYear(yearBefore[1]) + yearBefore[2] + next + after;
+  return before + next + after;
+}
+
 /** `year`, `month` (0-11): each day of it with what repeats on it. Monthly
  *  payments sit on their usual day (the last day in a shorter month); those
  *  every few months on their next date and every 3 or 12 months after.
@@ -29,7 +60,7 @@ export function calendarMonth(
     if (thisMonth && p.status === 'paid' && p.last_date.slice(0, 7) === today.slice(0, 7)) {
       put(Number(p.last_date.slice(8)), { key: p.key, name: p.name, amount: p.amount, kind: p.kind, state: 'paid' });
     } else {
-      put(day, { key: p.key, name: p.name, amount: p.amount, kind: p.kind, state: iso(year, month, day) < today ? 'late' : 'expected' });
+      put(day, { key: p.key, name: nameInMonth(p.name, p.last_date, year, month), amount: p.amount, kind: p.kind, state: iso(year, month, day) < today ? 'late' : 'expected' });
     }
   }
   const first = iso(year, month, 1), end = iso(year, month, last);
@@ -44,7 +75,7 @@ export function calendarMonth(
     while (iso(y, m, 1) <= first) {
       if (y === year && m === month) {
         const day = Math.min(d, last);
-        put(day, { key: o.key, name: o.name, amount: o.amount, kind: o.kind, state: iso(year, month, day) < today ? 'late' : 'expected' });
+        put(day, { key: o.key, name: nameInMonth(o.name, o.last_date, year, month), amount: o.amount, kind: o.kind, state: iso(year, month, day) < today ? 'late' : 'expected' });
         break;
       }
       m += o.every;
