@@ -82,7 +82,8 @@ jobs:
       - run: npm ci
         working-directory: frontend
       # A lint warning fails too: there are none, and a new one is fixed when it comes.
-      - run: npx tsc -b && npx oxlint --deny-warnings && npm test && npx vite build
+      # The unit tests with coverage: below the floor in vite.config.ts fails.
+      - run: npx tsc -b && npx oxlint --deny-warnings && npm run test:coverage && npx vite build
         working-directory: frontend
 
   # The app as a person uses it, clicked through in Chrome (backend/e2e): a
