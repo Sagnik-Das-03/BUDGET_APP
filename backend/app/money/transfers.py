@@ -248,6 +248,39 @@ def _undo_other_side(profile: str, link: TransferLink) -> bool:
         return made
 
 
+def follow(profile: str, link: TransferLink, days: int, amount: Optional[float]) -> Optional[tuple]:
+    """One side's date or amount changed: the other side's date moves by the
+    same days (a bank that booked it a day later stays a day later) and it
+    takes the amount. Its description and notes stay its own. Saved in the
+    other profile at once; what it was is returned, for put_back(). None when
+    there is nothing to follow (no change, the other profile or side gone)."""
+    if not days and amount is None:
+        return None
+    try:
+        entry = _other(profile, link.other_profile)
+    except TransferError:
+        return None
+    with _open(entry) as other:
+        side = _get(other, link.other_transaction_id)
+        if side is None:
+            return None
+        was = (side.date, side.amount)
+        TransactionRepository(other).update(side.transaction_id, amount=amount,
+                                            date=side.date + timedelta(days=days) if days else None)
+        other.commit()
+    _sync_soon([link.other_profile])
+    return was
+
+
+def put_back(profile: str, link: TransferLink, was: Optional[tuple]) -> None:
+    """Undoes follow() when this side's own change then failed to save."""
+    if was is None:
+        return
+    with _open(_other(profile, link.other_profile)) as other:
+        TransactionRepository(other).update(link.other_transaction_id, date=was[0], amount=was[1])
+        other.commit()
+
+
 def before_delete(session: Session, profile: str, transaction_ids: Iterable[str]) -> None:
     """Deleting one side of a transfer puts the other back the way it was, and
     this side's category too, so restoring it from the Trash restores it as it
