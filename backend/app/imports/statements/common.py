@@ -12,6 +12,12 @@ class StatementError(Exception):
     """The file can't be read as a statement; the message is shown to the user."""
 
 
+class FoundButWrong(StatementError):
+    """The file is this reader's kind of statement, but something in it is
+    wrong (rows that don't add up): its reason is shown as it is, not "not a
+    statement this app can read"."""
+
+
 @dataclass
 class ParsedRow:
     row_key: str
@@ -81,12 +87,13 @@ def decode_text(content: bytes) -> str:
     return content.decode("utf-8", errors="replace")
 
 
-def pdf_text(content: bytes) -> str:
+def pdf_text(content: bytes, layout: bool = False) -> str:
+    """The PDF's text; with `layout`, laid out as on the page, columns lined up."""
     import pdfplumber  # heavy import (pulls in pypdfium2/Pillow) - deferred to actual use
 
     try:
         with pdfplumber.open(io.BytesIO(content)) as pdf:
-            return "\n".join(page.extract_text() or "" for page in pdf.pages)
+            return "\n".join(page.extract_text(layout=layout) or "" for page in pdf.pages)
     except Exception as exc:
         if "PasswordIncorrect" in repr(exc):
             raise StatementError("This PDF has a password. Open it with the password, print it to a new PDF "
