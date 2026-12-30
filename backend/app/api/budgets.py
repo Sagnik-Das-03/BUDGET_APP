@@ -35,7 +35,7 @@ def list_budgets(session: Session = Depends(get_session)):
     base = calc.income_base(session, this)
     median = base["median"] if base else None
     return {"base": base, "goals": [
-        {"category": b.category.name, "period_key": b.period_key, "goal_percent": b.goal_percent,
+        {"category": b.category.name, "period_key": b.period_key, "goal_percent": b.goal_percent, "fixed": b.fixed,
          "goal_amount": calc.goal_amount(b, median if b.period_key in (None, this) else None)}
         for b in BudgetRepository(session).list()]}
 
@@ -136,6 +136,8 @@ def set_budget(payload: BudgetIn, session: Session = Depends(get_session)):
         raise HTTPException(404, f"Category {payload.category!r} not found")
     if (payload.goal_percent is None) == (payload.goal_amount is None):
         raise HTTPException(422, "Give the goal as a percent or as an amount.")
+    if payload.fixed and payload.goal_amount is None:
+        raise HTTPException(422, "A fixed goal is an amount.")
     base = calc.income_base(session, payload.period_key or period_key_for(date.today()))
     median = base["median"] if base else None
     if payload.goal_percent is not None:
@@ -148,12 +150,14 @@ def set_budget(payload: BudgetIn, session: Session = Depends(get_session)):
     else:
         if payload.goal_amount <= 0:
             raise HTTPException(422, "Enter a goal greater than 0.")
-        # Kept as a percent whenever there's a budget, so it follows income.
-        amount, percent = payload.goal_amount, round(payload.goal_amount / median * 100, 4) if median else None
-    budget = BudgetRepository(session).set_goal(category, amount, payload.period_key, percent)
+        # Kept as a percent whenever there's a budget, so it follows income;
+        # a fixed one stays this amount.
+        amount = payload.goal_amount
+        percent = None if payload.fixed or not median else round(payload.goal_amount / median * 100, 4)
+    budget = BudgetRepository(session).set_goal(category, amount, payload.period_key, percent, fixed=payload.fixed)
     session.commit()
     return {"category": category.name, "period_key": budget.period_key, "goal_amount": budget.goal_amount,
-            "goal_percent": budget.goal_percent}
+            "goal_percent": budget.goal_percent, "fixed": budget.fixed}
 
 
 @router.delete("/{category_name}")

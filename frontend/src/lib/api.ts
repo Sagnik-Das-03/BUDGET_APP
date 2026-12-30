@@ -145,7 +145,7 @@ export const api = {
     request<{ saved: EnvelopeSet[] }>('/api/budgets/sets/save', { method: 'POST', body: JSON.stringify({ name, goals }) }),
   deleteEnvelopeSet: (name: string) => request<{ saved: EnvelopeSet[] }>(`/api/budgets/sets/${encodeURIComponent(name)}`, { method: 'DELETE' }),
   /** A percent of the monthly budget, or an amount while there isn't one. */
-  setBudget: (category: string, goal: { goal_percent: number } | { goal_amount: number }) =>
+  setBudget: (category: string, goal: { goal_percent: number } | { goal_amount: number; fixed?: boolean }) =>
     request<Budget>('/api/budgets', { method: 'POST', body: JSON.stringify({ category, ...goal }) }),
   clearBudget: (category: string) => request(`/api/budgets/${encodeURIComponent(category)}`, { method: 'DELETE' }),
 

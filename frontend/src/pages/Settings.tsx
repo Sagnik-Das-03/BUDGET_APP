@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Trash2, X } from 'lucide-react';
+import { Lock, LockOpen, Trash2, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { fmtMoney, fmtPct, numberStyle, setNumberStyle, sheetUrl, type NumberStyle } from '../lib/format';
 import { useCapabilities } from '../lib/useCapabilities';
@@ -140,11 +140,12 @@ export function Settings() {
   const [budgetInputs, setBudgetInputs] = useState<Record<string, string>>({});
   // Goals are saved as percents of the monthly budget; they can be typed as money too.
   const [goalUnit, setGoalUnit] = useState<GoalUnit>('percent');
+  const [fixedRows, setFixedRows] = useState<Record<string, boolean>>({});
   // The monthly budget: goals are typed as a percent of it once there is one.
   const budgetBase = budgets.data?.base?.median || null;
   const saveBudget = useMutation({
-    mutationFn: ({ category, value }: { category: string; value: number }) =>
-      api.setBudget(category, budgetBase ? { goal_percent: value } : { goal_amount: value }),
+    mutationFn: ({ category, value, fixed = false }: { category: string; value: number; fixed?: boolean }) =>
+      api.setBudget(category, fixed ? { goal_amount: value, fixed: true } : budgetBase ? { goal_percent: value } : { goal_amount: value }),
     onSuccess: () => { invalidate('budgets'); invalidate('envelopes'); },
   });
   const clearBudget = useMutation({
@@ -225,18 +226,22 @@ export function Settings() {
 
   const goalByCategory: Record<string, number> = {};
   const percentByCategory: Record<string, number | null> = {};
+  const savedFixed: Record<string, boolean> = {};
   budgets.data?.goals.filter((b) => !b.period_key).forEach((b) => {
     goalByCategory[b.category] = b.goal_amount;
     percentByCategory[b.category] = b.goal_percent;
+    savedFixed[b.category] = !!b.fixed;
   });
+  // A fixed goal is typed and kept as money, whatever the income (the lock on its row).
+  const isFixed = (category: string) => fixedRows[category] ?? savedFixed[category] ?? false;
   /** What's typed in the goal box: a percent once there's a budget, else an amount. */
   const goalText = (category: string) => {
-    if (budgetBase) return goalBoxText(goalUnit, percentByCategory[category], goalByCategory[category]);
+    if (budgetBase) return goalBoxText(isFixed(category) ? 'money' : goalUnit, percentByCategory[category], goalByCategory[category]);
     return goalByCategory[category] ? String(goalByCategory[category]) : '';
   };
   const switchUnit = (unit: GoalUnit) => {
     if (!budgetBase || unit === goalUnit) return;
-    setBudgetInputs(Object.fromEntries(Object.entries(budgetInputs).map(([c, v]) => [c, convertTyped(v, unit, budgetBase)])));
+    setBudgetInputs(Object.fromEntries(Object.entries(budgetInputs).map(([c, v]) => [c, isFixed(c) ? v : convertTyped(v, unit, budgetBase)])));
     setGoalUnit(unit);
   };
   /** A suggestion (an amount) as it goes in the box: to the nearest half percent once there's a budget. */
@@ -440,7 +445,8 @@ export function Settings() {
                   </button>
                 ))}
               </div>
-              {goalUnit === 'money' && <span>Saved as its percent of the budget, so it follows your income.</span>}
+              <span>{goalUnit === 'money' ? 'Saved as its percent of the budget, so it follows your income.' : ''}
+                {' '}The lock on a row fixes its amount instead (rent, a SIP).</span>
             </div>
           )}
           {plannedTotal > 0 && <GoalSplit parts={split} ofBudget={!!budgetBase} />}
@@ -476,6 +482,8 @@ export function Settings() {
                 const goal = goalByCategory[c.name];
                 const inputValue = budgetInputs[c.name] ?? goalText(c.name);
                 const typed = parseFloat(inputValue);
+                const fixed = isFixed(c.name);
+                const unit: GoalUnit = fixed ? 'money' : goalUnit;
                 return (
                   <TableRow key={c.id}>
                     <TableCell className="pl-6">
@@ -511,20 +519,42 @@ export function Settings() {
                       <div className="flex items-center justify-end gap-2">
                         {budgetBase && typed > 0 && (
                           <span className="text-xs text-muted-foreground tabular-nums">
-                            {goalUnit === 'money' ? fmtPct(typed / budgetBase) : fmtMoney(budgetBase * typed / 100)}
+                            {unit === 'money' ? fmtPct(typed / budgetBase) : fmtMoney(budgetBase * typed / 100)}
                           </span>
                         )}
-                        <Input type="number" step={budgetBase && goalUnit === 'percent' ? '0.5' : budgetBase ? '1' : '0.01'} min="0"
-                          max={!budgetBase ? undefined : goalUnit === 'money' ? String(budgetBase) : '100'}
+                        {!readOnly && (
+                          <button type="button" aria-pressed={fixed}
+                            aria-label={fixed ? `${c.name}: a fixed amount, click to make it follow your income` : `${c.name}: follows your income, click to fix the amount`}
+                            title={fixed ? 'Fixed amount: stays the same whatever your income. Click to make it follow your income.'
+                              : 'Follows your income. Click to fix the amount (rent, a SIP), then Save.'}
+                            className={`rounded p-1 ${fixed ? 'text-foreground' : 'text-muted-foreground/60 hover:text-foreground'}`}
+                            onClick={() => {
+                              const to = !fixed;
+                              const text = budgetInputs[c.name] ?? goalText(c.name);
+                              const now = to ? 'money' : goalUnit;
+                              setBudgetInputs({ ...budgetInputs, [c.name]: budgetBase && unit !== now ? convertTyped(text, now, budgetBase) : text });
+                              setFixedRows({ ...fixedRows, [c.name]: to });
+                            }}>
+                            {fixed ? <Lock className="size-3.5" /> : <LockOpen className="size-3.5" />}
+                          </button>
+                        )}
+                        {readOnly && fixed && <Lock className="size-3.5 text-muted-foreground" aria-label="A fixed amount" />}
+                        <Input type="number" step={budgetBase && unit === 'percent' ? '0.5' : budgetBase ? '1' : '0.01'} min="0"
+                          max={!budgetBase || fixed ? undefined : unit === 'money' ? String(budgetBase) : '100'}
                           className="w-24 text-right" placeholder="No goal" value={inputValue}
-                          aria-label={budgetBase && goalUnit === 'percent' ? `${c.name} goal, percent of the monthly budget` : `${c.name} goal amount`}
+                          aria-label={budgetBase && unit === 'percent' ? `${c.name} goal, percent of the monthly budget` : `${c.name} goal amount`}
                           onChange={(e) => setBudgetInputs({ ...budgetInputs, [c.name]: e.target.value })} />
-                        {budgetBase && goalUnit === 'percent' && <span className="text-sm text-muted-foreground" aria-hidden="true">%</span>}
+                        {budgetBase && <span className="w-3 text-sm text-muted-foreground" aria-hidden="true">{unit === 'percent' ? '%' : ''}</span>}
                       </div>
                     </TableCell>
                     <TableCell className="pr-6">
                       <div className="flex justify-end gap-1.5">
                         <Button size="sm" variant="outline" onClick={() => {
+                          if (fixed) {
+                            if (!(typed > 0)) { alert('Enter an amount above 0'); return; }
+                            saveBudget.mutate({ category: c.name, value: typed, fixed: true });
+                            return;
+                          }
                           if (budgetBase) {
                             const got = goalPercent(typed, goalUnit, budgetBase);
                             if ('error' in got) { alert(got.error); return; }

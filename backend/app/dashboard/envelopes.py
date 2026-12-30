@@ -115,12 +115,12 @@ def view(session: Session, today: Optional[date] = None) -> dict:
 
 def adopt_percents(session: Session, today: Optional[date] = None) -> int:
     """Goals saved as amounts become percents of their month's budget, once,
-    so they follow income from then on. Nothing changes while there isn't
+    so they follow income from then on; a fixed one stays its amount. Nothing changes while there isn't
     enough history for a budget. How many changed."""
     this = period_key_for(today or date.today())
     changed, bases = 0, {}
     for budget in BudgetRepository(session).list():
-        if budget.goal_percent is not None or budget.goal_amount <= 0:
+        if budget.goal_percent is not None or budget.fixed or budget.goal_amount <= 0:
             continue
         key = budget.period_key or this
         if key not in bases:

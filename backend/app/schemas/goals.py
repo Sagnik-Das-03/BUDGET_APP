@@ -14,6 +14,8 @@ class BudgetIn(BaseModel):
     period_key: Optional[str] = None  # None = recurring monthly default
     goal_amount: Optional[float] = None
     goal_percent: Optional[float] = None
+    # With goal_amount: keep that amount whatever the income, not a percent.
+    fixed: bool = False
 
     @field_validator("goal_amount", "goal_percent")
     @classmethod
