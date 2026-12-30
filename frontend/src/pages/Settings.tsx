@@ -26,6 +26,7 @@ import { KeyRow } from '@/components/KeyRow';
 import { ScopeNote } from '@/components/ScopeNote';
 import { EnvelopeSets } from '@/components/EnvelopeSets';
 import { extractSpreadsheetId } from '../lib/sheetId';
+import { convertTyped, goalBoxText, goalPercent, type GoalUnit } from '../lib/goalInput';
 import { useProfileColors } from '../lib/useProfileColors';
 import { setFinancialYear, useFinancialYear } from '../lib/yearKind';
 
@@ -136,6 +137,8 @@ export function Settings() {
   });
 
   const [budgetInputs, setBudgetInputs] = useState<Record<string, string>>({});
+  // Goals are saved as percents of the monthly budget; they can be typed as money too.
+  const [goalUnit, setGoalUnit] = useState<GoalUnit>('percent');
   // The monthly budget: goals are typed as a percent of it once there is one.
   const budgetBase = budgets.data?.base?.median || null;
   const saveBudget = useMutation({
@@ -227,12 +230,16 @@ export function Settings() {
   });
   /** What's typed in the goal box: a percent once there's a budget, else an amount. */
   const goalText = (category: string) => {
-    const percent = percentByCategory[category];
-    if (budgetBase && percent != null) return String(Math.round(percent * 100) / 100);
+    if (budgetBase) return goalBoxText(goalUnit, percentByCategory[category], goalByCategory[category]);
     return goalByCategory[category] ? String(goalByCategory[category]) : '';
   };
+  const switchUnit = (unit: GoalUnit) => {
+    if (!budgetBase || unit === goalUnit) return;
+    setBudgetInputs(Object.fromEntries(Object.entries(budgetInputs).map(([c, v]) => [c, convertTyped(v, unit, budgetBase)])));
+    setGoalUnit(unit);
+  };
   /** A suggestion (an amount) as it goes in the box: to the nearest half percent once there's a budget. */
-  const suggestionText = (amount: number) => budgetBase ? String(Math.round(amount / budgetBase * 200) / 2) : String(amount);
+  const suggestionText = (amount: number) => budgetBase && goalUnit === 'percent' ? String(Math.round(amount / budgetBase * 200) / 2) : String(amount);
   const plannedTotal = Object.values(goalByCategory).reduce((sum, v) => sum + v, 0);
   const suggestedFor = new Map((suggestions.data ?? []).map((s) => [s.category, s] as const));
   // Categories the history has a figure for, with no goal and nothing typed in yet.
@@ -419,12 +426,27 @@ export function Settings() {
               </span>
               {!readOnly && <span className="ml-2 inline-block align-middle"><EnvelopeSets /></span>}
             </p>
-          ) : (
+          ) : null)}
+          {budgets.data && budgetBase && !readOnly && (
+            <div className="flex items-center gap-2 pt-1 text-sm text-muted-foreground">
+              <span id="goal-unit">Type goals as</span>
+              <div className="flex gap-1 rounded-md bg-muted p-0.5" role="group" aria-labelledby="goal-unit">
+                {(['percent', 'money'] as const).map((u) => (
+                  <button key={u} type="button" aria-pressed={goalUnit === u} onClick={() => switchUnit(u)}
+                    className={`rounded px-2.5 py-0.5 text-xs ${goalUnit === u ? 'bg-background font-medium text-foreground shadow-sm' : ''}`}>
+                    {u === 'percent' ? '% of budget' : 'Amount'}
+                  </button>
+                ))}
+              </div>
+              {goalUnit === 'money' && <span>Saved as its percent of the budget, so it follows your income.</span>}
+            </div>
+          )}
+          {budgets.data && !budgetBase && (
             <p className="pt-1 text-sm text-muted-foreground">
               There's no monthly budget yet: it needs income in 3 of the last 6 months. Set goals as amounts for now;
               they become percents of the budget once there is one.
             </p>
-          ))}
+          )}
           {suggestedFor.size > 0 && (
             <div className="flex flex-wrap items-center gap-2 pt-1 text-sm text-muted-foreground">
               <span>"From your history" is your typical month of the last {suggestions.data?.[0]?.months ?? 6}, rounded up.</span>
@@ -442,7 +464,7 @@ export function Settings() {
               <TableRow>
                 <TableHead className="pl-6">Category</TableHead>
                 {suggestedFor.size > 0 && <TableHead className="text-right">From your history</TableHead>}
-                <TableHead className="text-right">{budgetBase ? 'Monthly Goal (% of budget)' : 'Monthly Goal'}</TableHead><TableHead className="pr-6"><span className="sr-only">Actions</span></TableHead>
+                <TableHead className="text-right">{!budgetBase ? 'Monthly Goal' : goalUnit === 'money' ? 'Monthly Goal (amount)' : 'Monthly Goal (% of budget)'}</TableHead><TableHead className="pr-6"><span className="sr-only">Actions</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -469,22 +491,28 @@ export function Settings() {
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-2">
                         {budgetBase && typed > 0 && (
-                          <span className="text-xs text-muted-foreground tabular-nums">{fmtMoney(budgetBase * typed / 100)}</span>
+                          <span className="text-xs text-muted-foreground tabular-nums">
+                            {goalUnit === 'money' ? fmtPct(typed / budgetBase) : fmtMoney(budgetBase * typed / 100)}
+                          </span>
                         )}
-                        <Input type="number" step={budgetBase ? '0.5' : '0.01'} min="0" max={budgetBase ? '100' : undefined}
+                        <Input type="number" step={budgetBase && goalUnit === 'percent' ? '0.5' : budgetBase ? '1' : '0.01'} min="0"
+                          max={!budgetBase ? undefined : goalUnit === 'money' ? String(budgetBase) : '100'}
                           className="w-24 text-right" placeholder="No goal" value={inputValue}
-                          aria-label={budgetBase ? `${c.name} goal, percent of the monthly budget` : `${c.name} goal amount`}
+                          aria-label={budgetBase && goalUnit === 'percent' ? `${c.name} goal, percent of the monthly budget` : `${c.name} goal amount`}
                           onChange={(e) => setBudgetInputs({ ...budgetInputs, [c.name]: e.target.value })} />
-                        {budgetBase && <span className="text-sm text-muted-foreground" aria-hidden="true">%</span>}
+                        {budgetBase && goalUnit === 'percent' && <span className="text-sm text-muted-foreground" aria-hidden="true">%</span>}
                       </div>
                     </TableCell>
                     <TableCell className="pr-6">
                       <div className="flex justify-end gap-1.5">
                         <Button size="sm" variant="outline" onClick={() => {
-                          if (!typed || typed <= 0 || (budgetBase && typed > 100)) {
-                            alert(budgetBase ? 'Enter a percent above 0 and at most 100' : 'Enter a goal amount greater than 0');
+                          if (budgetBase) {
+                            const got = goalPercent(typed, goalUnit, budgetBase);
+                            if ('error' in got) { alert(got.error); return; }
+                            saveBudget.mutate({ category: c.name, value: got.percent });
                             return;
                           }
+                          if (!typed || typed <= 0) { alert('Enter a goal amount greater than 0'); return; }
                           saveBudget.mutate({ category: c.name, value: typed });
                         }}>Save</Button>
                         {goal ? <Button size="sm" variant="ghost" onClick={() => clearBudget.mutate(c.name)}>Clear</Button> : null}
