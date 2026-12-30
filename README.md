@@ -58,60 +58,105 @@ Made-up data from the demo account (taken with `scripts/screenshots.py`).
 - Income and savings rate by month, zooming out to three years or all of them.
 - Account balances, once you type in what the bank shows: now, at each month's
   end, and per profile on *All profiles* ([balances](docs/design.md#account-balances)).
-- *All profiles* adds the profiles up (income, spent, kept, net worth) and lists
-  what needs a look in any of them: payments due in a week or late, budgets
-  used up, a failed sync, phone entries waiting, a profile with nothing new
-  for 10 days ([how](docs/design.md#all-profiles-needs-attention)).
 - Merchants: where the money goes, by money or by visits, with the average and
   share. "UPI/4471/ZOMATO LTD" and "UPI/9921/ZOMATO LTD" count as one merchant.
-- Your own figures as formulas, such as `income - savings - investment`
+- Your own figures as formulas, such as `income - savings - investment`, with
+  suggestions that skip the ones you already have
   ([groups and KPIs](docs/design.md#category-groups--custom-kpis)).
+- Every page shows a month, a quarter, a year, a financial year (April to
+  March) or all time. One switch hides every amount, charts included.
 
 **Transactions**
 - Search by words in any order and by amount (`450`, `>500`, `500-1000`), filter,
   sort, save a view. Undo a delete or an edit from the note that follows it,
   or later from the Trash.
-- Import bank statements (CSV and PDF) and compare any two periods. The next
-  statement from the same bank starts on the same account, with categories
-  you picked before, even when the reference numbers differ.
-- Bills, subscriptions, SIPs and salary are found by themselves, with price
-  changes and what hasn't come yet.
-
-**Profiles and sync**
-- Every profile is its own database, with its own Google Sheet, key and currency.
-  One account can own several, and see them side by side without adding them up.
-- Money moved between two of your profiles can be marked as a transfer: it shows
-  as moved out of one and into the other, not as spending and income
-  ([transfers](docs/design.md#transfers-between-profiles)).
+- Import bank statements: CSV, PDF, PhonePe statements and Indian Bank `.txt`
+  files. The next statement from the same bank starts on the same account, with
+  categories you picked before, even when the reference numbers differ. Rows
+  already in the app are left unticked, and an import is kept in the profile
+  while you review it, page by page.
+- Compare any two periods.
+- A tool in `tools.bat` blanks out names and numbers in a statement before you
+  share it.
 - One transaction can be split into parts with their own categories, and put
   back as one ([split transactions](docs/design.md#split-transactions)).
-- Two-way Google Sheets sync per profile, with report tabs: one for
-  the current month, one per year for the months before it, and summaries.
-  Each account reaches Google with a service account key, or by signing in
+- Bank descriptions are shown short, with the full text on hover or tap.
+
+**Recurring**
+- Bills, subscriptions, SIPs and salary are found by themselves, with price
+  changes and what hasn't come yet.
+- A payment that is due can be added in one tap.
+
+**Profiles**
+- Every profile is its own database, with its own Google Sheet, key and currency.
+  One account can own several, and see them side by side without adding them up.
+- Each profile has a colour that tints the app, and tags. A new profile can
+  start with demo data. A deleted profile goes to a trash in Account settings
+  and can be restored.
+- Each browser tab keeps its own profile and its own login, and a profile can be
+  opened in a new tab.
+- Money moved between two of your profiles can be marked as a transfer: it shows
+  as moved out of one and into the other, not as spending and income, with
+  suggestions and the reason for each
+  ([transfers](docs/design.md#transfers-between-profiles)).
+- *All profiles* adds the profiles up (income, spent, kept, money moved between
+  them, net worth) and lists what needs a look in any of them: payments due in
+  a week or late, budgets used up, a failed sync, phone entries waiting, a
+  profile with nothing new for 10 days
+  ([how](docs/design.md#all-profiles-needs-attention)).
+- The words that pick a category can be copied to another profile: only the
+  words and category names go, never a transaction or an amount.
+
+**Google Sheets sync** (optional)
+- Two-way sync per profile, with report tabs: one for the current month, one per
+  year for the months before it, and summaries. Conflicts are shown and you
+  pick which side wins.
+- It syncs soon after a change and every hour, and can be turned off per profile.
+- Each account reaches Google with a service account key, or by signing in
   with Google, which makes the Sheets in your own Drive
   ([Google sign-in](docs/plans/google-sign-in.md)).
 - **Sync and close** (*All profiles*) sends and fetches every profile's Sheet
   before the app stops, and says how each one went.
-- The words that pick a category can be copied to another profile: only the
-  words and category names go, never a transaction or an amount.
-- Logins: a password per account, optional **two-step login** with an
-  authenticator app, and a list of where you're logged in to sign a device out.
-  Wi-Fi sharing is one switch on the Admin page.
+
+**Logins and safety**
+- A password per account, optional **two-step login** with an authenticator
+  app, and a list of where you're logged in to sign a device out.
+- On Windows the Google keys are locked to your Windows login, so a copied data
+  folder can't open them.
+- Wi-Fi sharing, off by default, is one switch on the Admin page.
 - `admin` only manages accounts and has no money data of its own. It can set a
-  daily backup of the whole app to a drive like a USB stick, and see how fast
-  the app, the Sheets sync and the AI answered over the last week, and what failed.
+  daily backup of the whole app to a drive like a USB stick, locked with a key
+  only you hold if you want, and see how fast the app, the Sheets sync and the
+  AI answered over the last week, and what failed.
 
 **On your phone**
 - An Android app hosts the same dashboard, view-only, for any device on your
-  Wi-Fi. Transactions noted there count once you accept them on the desktop
-  ([phone guide](docs/phone.md)).
-- Every page fits a phone's screen, in light or dark mode.
+  Wi-Fi ([phone guide](docs/phone.md)). Every page fits a phone's screen, in
+  light or dark mode.
+- Link it by scanning a QR code on the desktop; one desktop can link several
+  phones. The link is encrypted with the Noise protocol, and a phone sees only
+  the accounts linked to it.
+- Note a transaction with one line of quick add, a favourite, a home-screen
+  widget, or one tap on a payment that is due. It counts once you accept it on
+  the desktop.
+- What you note reaches the desktop over the Wi-Fi, through a Sheet of its own
+  when the two aren't on the same Wi-Fi, or as a sealed file sent any way you
+  like (WhatsApp, mail, Bluetooth).
+- The app is signed and updates itself from GitHub.
 
 **AI that stays on your computer** (optional)
 - Ask questions about your money, quick add, and categories filled in. Small
   local models, no cloud and no API key. The numbers are always computed by
   Python, never by the model, and it
   [learns from a 👎](docs/design.md#how-the-self-learning-feedback-loop-works).
+- Each profile teaches it its own words. What it learned can be shared, and the
+  models can be picked on the Admin page.
+
+**On Windows**
+- A setup file installs it with nothing else needed, and the app updates itself.
+- It can start with Windows, hidden, and keeps running.
+- A command line and a `tools.bat` menu for passwords, demo data, backups and
+  more ([command line](docs/cli.md)).
 
 ## Install it
 
