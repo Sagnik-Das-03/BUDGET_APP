@@ -4,7 +4,13 @@ Windows setup file (.github/workflows/installer.yml).
 
     py -3.13 scripts/release.py v1.64 --notes notes.md   tag and publish a new version
     py -3.13 scripts/release.py                          publish the tag this commit has again
-    add --dry-run to only run the checks
+    py -3.13 scripts/release.py v1.64 --notes notes.md --dry-run [--windows]
+
+--dry-run does everything but publish: the checks, then the signed phone app
+built and checked under the new version (tagged here only while it builds,
+then untagged), and nothing pushed or published. --windows also starts the
+Windows setup file's workflow on master (.github/workflows/installer.yml):
+built, installed, updated and removed on a clean Windows, attached nowhere.
 
 Stops before changing anything unless: on master, nothing uncommitted, the same
 commit as GitHub's master, and the version is the next one after the last tag.
@@ -135,6 +141,23 @@ def build(tag: str) -> Path:
     return named
 
 
+def dry_run(tag: str, notes: Path | None, windows: bool) -> None:
+    """The release without publishing: the app built and checked as it would
+    be. A new version is tagged here only while it builds (the app reads its
+    version from the tag) and untagged after, whatever happens."""
+    if notes:
+        git("tag", "-a", tag, "-F", str(notes.resolve()))
+    try:
+        named = build(tag)
+    finally:
+        if notes:
+            git("tag", "-d", tag)
+    if windows:
+        subprocess.run([gh(), "workflow", "run", "installer.yml", "--ref", "master"], cwd=ROOT, check=True)
+        print("Started the Windows setup file's check on GitHub: gh run watch, or the Actions tab (installer).")
+    print(f"Dry run passed for {tag}: {named.name} is built and checked. Nothing was pushed or published.")
+
+
 def stop(found: list[str]) -> None:
     if found:
         sys.exit("Stopped, nothing published:\n- " + "\n- ".join(found))
@@ -144,7 +167,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("tag", nargs="?", help="the new version, like v1.64; leave out to publish this commit's tag again")
     parser.add_argument("--notes", type=Path, help="the release notes (the tag's message)")
-    parser.add_argument("--dry-run", action="store_true", help="only run the checks")
+    parser.add_argument("--dry-run", action="store_true", help="everything but publishing: the checks, then the app built and checked")
+    parser.add_argument("--windows", action="store_true", help="with --dry-run: also try the Windows setup file on GitHub")
     args = parser.parse_args()
 
     if args.tag:
@@ -162,7 +186,10 @@ def main() -> None:
         stop([] if tag else ["This commit has no version tag: give one, like v1.64."])
         stop(["There are uncommitted changes: the app would not match " + tag] if dirty() else [])
     print(f"Checks passed for {tag}.")
+    if args.windows and not args.dry_run:
+        parser.error("--windows goes with --dry-run (a real release makes the setup file by itself)")
     if args.dry_run:
+        dry_run(tag, args.notes if args.tag else None, args.windows)
         return
 
     if args.tag:

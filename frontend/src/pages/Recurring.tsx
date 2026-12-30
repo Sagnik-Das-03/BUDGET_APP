@@ -6,6 +6,8 @@ import type { OccasionalPayment, RecurringPayment } from '../lib/types';
 import { useCapabilities } from '../lib/useCapabilities';
 import { useAddExpected } from '../lib/useAddExpected';
 import { YearlyFunds } from '@/components/YearlyFunds';
+import { BillsByCost } from '@/components/BillsByCost';
+import { BillsCalendar } from '@/components/BillsCalendar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
@@ -78,6 +80,10 @@ export function Recurring() {
           {!list.data.items.length && (
             <Card><CardContent className="text-sm text-muted-foreground">Nothing found yet. Something shows up here once it was paid in three different months.</CardContent></Card>
           )}
+          {(list.data.items.length > 0 || (list.data.occasional ?? []).length > 0) && (
+            <BillsCalendar monthly={list.data.items} occasional={list.data.occasional ?? []} />
+          )}
+          <BillsByCost monthly={list.data.items} occasional={list.data.occasional ?? []} />
           {KINDS.map(({ kind, title, paid }) => {
             const items = list.data.items.filter((p) => p.kind === kind);
             const monthly = items.reduce((sum, p) => sum + p.amount, 0);

@@ -4,6 +4,7 @@ import { CalendarClock, FileLock2, Monitor, Plus, Search, Send, X } from 'lucide
 import { api } from '../lib/api';
 import { todayValue } from '../lib/dates';
 import { fmtMoneyExact } from '../lib/format';
+import { CHANGE_LABELS, changedFields } from '../lib/phoneChanges';
 import type { PhoneQueue, QueueState } from '../lib/types';
 import { PhoneRadar } from '../components/PhoneRadar';
 import { Badge } from '@/components/ui/badge';
@@ -134,19 +135,28 @@ export function Queue() {
           </Card>
           {data.items.length > 0 && (
             <Card className="gap-0 divide-y py-0">
-              {data.items.map((i) => (
+              {data.items.map((i) => {
+                const money = data.profiles.find((p) => p.name === i.profile)?.currency;
+                const c = i.change;
+                const name = c ? c.before.description : i.description;
+                return (
                 <div key={i.id} className="flex items-center gap-3 px-4 py-3">
                   <div className="min-w-0 flex-1">
-                    <div className="truncate font-medium">{i.description}</div>
-                    <div className="truncate text-xs text-muted-foreground">{i.date} · {i.category} · {i.profile}</div>
-                    <Badge className={`mt-1 ${STATE[i.state].className}`}>{STATE[i.state].label}</Badge>
+                    <div className="truncate font-medium">{c ? `${c.kind === 'delete' ? 'Delete' : 'Edit'}: ${name}` : name}</div>
+                    <div className="truncate text-xs text-muted-foreground">
+                      {c?.after
+                        ? changedFields(c.before, c.after).map((k) => `${CHANGE_LABELS[k]} ${k === 'amount' ? fmtMoneyExact(c.after!.amount, money) : c.after![k]}`).join(' · ')
+                        : `${(c?.before ?? i).date} · ${(c?.before ?? i).category} · ${i.profile}`}
+                    </div>
+                    <Badge className={`mt-1 ${STATE[i.state].className}`}>{c && i.state === 'added' ? 'Done' : STATE[i.state].label}</Badge>
                   </div>
-                  <span className="tabular-nums">{i.transaction_type === 'Income' ? '+' : ''}{fmtMoneyExact(i.amount, data.profiles.find((p) => p.name === i.profile)?.currency)}</span>
+                  {!c && <span className="tabular-nums">{i.transaction_type === 'Income' ? '+' : ''}{fmtMoneyExact(i.amount, money)}</span>}
                   {i.state !== 'delivered' && (
-                    <Button variant="ghost" size="icon" aria-label={`Remove ${i.description}`} onClick={() => remove.mutate(i.id)}><X className="size-4" /></Button>
+                    <Button variant="ghost" size="icon" aria-label={`Remove ${name}`} onClick={() => remove.mutate(i.id)}><X className="size-4" /></Button>
                   )}
                 </div>
-              ))}
+                );
+              })}
             </Card>
           )}
         </>
