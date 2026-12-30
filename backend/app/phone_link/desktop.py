@@ -636,6 +636,12 @@ def _owner(item: dict) -> Optional[dict]:
     return named or (matches[0] if len(matches) == 1 and matches is not users else None)
 
 
+def waiting_count(account: str) -> int:
+    """How many entries from the phone wait for this account's answer."""
+    with _inbox_lock:
+        return len(_for_account(_inbox_file.read(), account))
+
+
 def _for_account(inbox: dict, account: str) -> list[tuple[dict, Optional[dict]]]:
     """Whose it is gets decided by this computer, not by what the phone says."""
     out = []

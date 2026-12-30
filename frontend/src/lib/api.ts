@@ -9,7 +9,7 @@ import type {
   BudgetSuggestion, CategoryGroup, Feature, Forecast, KpiDefinition, SpendingDays, KpiFormat, KpiPreview, KpiValue, Merchant, RecurringList, KpiVariable,
   CloseResult, WifiSharing, CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow, CurrencySetting,
   AiModels, EssentialSplit, FrequentEntry, Highlights, ImportCommitResult, ImportDraft, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
-  MonthlyBreakdownRow, NearbyPhone, PhoneInbox, PhoneQueue, ProfileSync, QuickAddResult, TrashedProfile, RecurringIncomeSuggestion, SavedView, SavingsGoalProgress, SavingsStreak,
+  MonthlyBreakdownRow, NearbyPhone, PhoneInbox, PhoneQueue, ProfileSync, AccountAttention, QuickAddResult, TrashedProfile, RecurringIncomeSuggestion, SavedView, SavingsGoalProgress, SavingsStreak,
   RulesTaken, SearchParseResult, SplitPart, SpendConcentration, SpendingPattern, SyncConfig, SyncLogEntry, SyncStatus, Totals, Training, Transaction,
   TransferCandidates, TransferSuggestion, TrashedTransaction, UnusualSpend, TrendForRange, UpdateStatus, UserStats, ViewFilters,
 } from './types';
@@ -639,6 +639,7 @@ export const api = {
   // ---------- the whole account ----------
   accountView: (range: string) => request<AccountViewData>(`/api/account_view${qs({ range })}`),
   accountSync: () => request<ProfileSync[]>('/api/account_view/sync'),
+  accountAttention: () => request<AccountAttention>('/api/account_view/attention'),
   setProfileColor: (profile: string, color: string | null) =>
     request<{ profile: string; color: string | null }>('/api/account_view/color', { method: 'PUT', body: JSON.stringify({ profile, color }) }),
   accountSyncNow: () => request<ProfileSync[]>('/api/account_view/sync', { method: 'POST' }),
