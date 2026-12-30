@@ -128,6 +128,18 @@ before adding anything.
    ones are saved in their own profile and synced to its Sheet, also when that
    profile isn't the open one.
 
+**Changing or deleting a transaction from the phone.** On the phone's
+*Transactions* page, the pencil next to an amount asks the desktop to change
+its date, description, amount or category, or to delete it. The request
+waits in the queue and travels like any queued one (Wi-Fi, a file, or the
+inbox Sheet). The desktop lists it under *Changes asked for on the phone*,
+showing before and after, and always asks first: *Accept all* and the inbox
+Sheet's automatic accept leave changes out, and a delete asks once more. If
+the transaction was changed on the desktop since the phone's last refresh,
+the desktop shows what it is now, and you choose. Splits and transfers can
+only be changed on the desktop. An older desktop declines a change rather
+than adding it as a new transaction (`backend/app/phone_link/changes.py`).
+
 Helpers along the way:
 
 - **Due now** lists what usually goes out or comes in by now and isn't in this
@@ -165,6 +177,13 @@ Helpers along the way:
 - **An evening reminder** on the phone, between 8 and 9 pm, if something hasn't been
   sent yet. It works with the server off. To switch it off: Android's settings
   for this app, *Notifications*, *Queue reminder*.
+- **A morning reminder** at about 9 am lists the bills due today or tomorrow, in
+  any of your profiles, and ones whose day has passed without them: "Flat rent,
+  ₹15,000, due today". They come from what repeats (the *Recurring* page): bills
+  only, not savings or income. The phone works them out each time it refreshes,
+  so the reminder needs no connection; one not seen for two days isn't repeated
+  from old data. To turn it off alone: Android's settings for this app,
+  *Notifications*, *Bill reminder*.
 
 How it's kept safe (`backend/app/phone_link/`):
 
@@ -308,7 +327,7 @@ branch inside the application code itself:
   backstop is Google's own: the service account behind this app must be
   shared as **Viewer** (never Editor) on every spreadsheet it reads,
   completely separate from the desktop sync's read-write one (see
-  `docs/service_account_setup.md`, same steps, Viewer instead of Editor).
+  `backend/docs/service_account_setup.md`, same steps, Viewer instead of Editor).
 - **Renders from a local database, refreshed on a timer - never a live
   Sheets call per request.** Each viewer gets their own local SQLite file
   (`android/app/src/main/python/viewers.py`, reusing `app/core/db.py`'s normal
@@ -335,6 +354,12 @@ branch inside the application code itself:
   `app/sync/reports.py`), read with that profile's reader key: a rename, a
   colour or a new password reaches the phone without linking again. It only
   changes a profile the link already sent, in the same account.
+- **What fails on the phone shows on the desktop.** The phone times its
+  requests and Sheets reads with the desktop's own `app/core/timings.py`.
+  With each exchange over the link it sends the rows that failed, today's
+  and the week's (`app/phone_link/errors.py`), and the Admin page's Speed and
+  errors card lists them under *Phone*, with the phone's name and the last
+  error. Inside the link's encryption, kept until the phone is unlinked.
 - **Built with [Chaquopy](https://chaquo.com/chaquopy/)**, which embeds a
   real CPython 3.13 inside the Android app - the server runs inside a
   foreground `Service` (survives backgrounding) bound to `0.0.0.0:8000`, so

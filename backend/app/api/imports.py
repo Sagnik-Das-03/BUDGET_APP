@@ -252,7 +252,9 @@ def preview(file: UploadFile = File(...), session: Session = Depends(get_session
     # Sync def, not async - FastAPI runs this in its threadpool instead of
     # the event loop (`file.file.read()` is UploadFile's underlying sync file
     # object; `await file.read()` isn't available outside an async def).
-    content = file.file.read()
+    # Read one byte past the limit, never the whole upload, so a huge file
+    # can't fill the memory before it is refused.
+    content = file.file.read(MAX_UPLOAD_BYTES + 1)
     if len(content) > MAX_UPLOAD_BYTES:
         raise HTTPException(400, "File too large (max 5 MB)")
     try:

@@ -1,11 +1,8 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { NavLink } from 'react-router-dom';
-import {
-  AlertTriangle, ArrowLeftRight, BookOpen, GitCompare, GraduationCap, Layers, LayoutDashboard, ListPlus, Menu, Repeat,
-  ShieldCheck, Settings, Smartphone, Trash2, Upload, UserCog, type LucideIcon,
-} from 'lucide-react';
-import type { Feature } from '@/lib/types';
+import { BookOpen, Menu } from 'lucide-react';
+import { ADMIN_LINKS, LINKS, type NavItem } from '@/lib/navLinks';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useCapabilities } from '@/lib/useCapabilities';
@@ -19,34 +16,6 @@ import { Version } from '@/components/Version'
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 
-type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean; feature?: Feature; account?: boolean };
-// `feature`: shown only where backend/app/core/features.yaml has it on.
-// `account`: about the whole account, listed under it; the rest is the open profile's.
-const LINKS: NavItem[] = [
-  { to: '/', label: 'Dashboard', end: true, icon: LayoutDashboard },
-  { to: '/transactions', label: 'Transactions', icon: ArrowLeftRight },
-  { to: '/recurring', label: 'Recurring', icon: Repeat, feature: 'recurring' },
-  { to: '/queue', label: 'Queue', icon: ListPlus, feature: 'phone_queue' },
-  { to: '/import', label: 'Import', icon: Upload, feature: 'import' },
-  { to: '/compare', label: 'Compare', icon: GitCompare, feature: 'compare' },
-  { to: '/training', label: 'AI training', icon: GraduationCap, feature: 'ai' },
-  { to: '/conflicts', label: 'Conflicts', icon: AlertTriangle, feature: 'conflicts' },
-  { to: '/trash', label: 'Trash', icon: Trash2, feature: 'trash' },
-  { to: '/settings', label: 'Settings', icon: Settings, feature: 'settings' },
-  { to: '/account', label: 'All profiles', icon: Layers, feature: 'account_view', account: true },
-  { to: '/phone', label: 'Phone queue', icon: Smartphone, feature: 'phone_inbox', account: true },
-  { to: '/account-settings', label: 'Account settings', icon: UserCog, feature: 'account_settings', account: true },
-];
-
-/** A page's name as the sidebar shows it (Settings > Most used pages). */
-export const PAGE_LABELS: Record<string, string> = Object.fromEntries(
-  [...LINKS, { to: '/admin', label: 'Admin' }].map((l) => [l.to, l.label]),
-);
-
-const ADMIN_LINKS: NavItem[] = [
-  { to: '/admin', label: 'Admin', end: true, icon: ShieldCheck },
-  { to: '/training', label: 'AI training', icon: GraduationCap, feature: 'ai' },
-];
 
 // Ask and Logs live in TopRightDrawers (rendered from App.tsx) instead of
 // here - they're drawers reachable from every page, not routed tabs.

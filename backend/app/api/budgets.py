@@ -100,6 +100,7 @@ def envelope_set_from(payload: SetSourceIn, session: Session = Depends(get_sessi
 
 @router.post("/sets/preview")
 def envelope_set_preview(payload: SetIn, session: Session = Depends(get_session)):
+    """Each goal of the set next to the one now, and what is missing, before anything is replaced."""
     return _set_error(envelope_sets.preview, session, payload.goals)
 
 
@@ -111,11 +112,13 @@ def envelope_set_apply(payload: SetIn, session: Session = Depends(get_session)):
 
 @router.post("/sets/save")
 def envelope_set_save(payload: SaveSetIn, session: Session = Depends(get_session)):
+    """Saves the set under a name in this profile, to apply again later."""
     return {"saved": _set_error(envelope_sets.save, session, payload.name, payload.goals)}
 
 
 @router.delete("/sets/{name}")
 def envelope_set_delete(name: str, session: Session = Depends(get_session)):
+    """Forgets a saved set. The goals it filled in stay."""
     return {"saved": envelope_sets.delete(session, name)}
 
 

@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
 import type { TransferSuggestion } from './types';
-import { useUndo } from './undo';
+import { useUndo } from './undoContext';
 
 /** Yes (mark it a transfer, with an undo) or No (don't suggest it again)
  *  to one suggested pair: the Dashboard's list and the Import page. */

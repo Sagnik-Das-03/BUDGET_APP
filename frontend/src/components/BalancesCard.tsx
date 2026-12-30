@@ -22,7 +22,7 @@ export function BalancesCard({ revealed, height = 260 }: { revealed: boolean; he
   const written = amountsFor(revealed);
   const view = useQuery({ queryKey: ['balances'], queryFn: api.balances });
   const accounts = view.data?.accounts ?? [];
-  const series = view.data?.series ?? [];
+  const series = useMemo(() => view.data?.series ?? [], [view.data]);
   const money = (v: number) => (revealed ? fmtMoney(v) : MASK);
 
   const option = useMemo<EChartsOption>(() => {
