@@ -34,15 +34,17 @@ const LOOKS: Record<TrainingWord['state'], { look: string; says: (w: TrainingWor
 
 /** Seconds left, counted down here between two answers of the server. */
 function useSecondsLeft(state: TrainingState): number | null {
-  const [, tick] = useState(0);
-  const [offset, setOffset] = useState(0); // its clock against this one
-  useEffect(() => setOffset(state.now - Date.now() / 1000), [state.now]);
+  const [left, setLeft] = useState<number | null>(null);
   useEffect(() => {
-    if (!state.answer_by) return;
-    const timer = setInterval(() => tick((n) => n + 1), 500);
+    const by = state.answer_by;
+    if (!by) return;
+    const offset = state.now - Date.now() / 1000; // its clock against this one, as of this answer
+    const tick = () => setLeft(Math.max(0, Math.round(by - Date.now() / 1000 - offset)));
+    tick();
+    const timer = setInterval(tick, 500);
     return () => clearInterval(timer);
-  }, [state.answer_by]);
-  return state.answer_by ? Math.max(0, Math.round(state.answer_by - Date.now() / 1000 - offset)) : null;
+  }, [state.answer_by, state.now]);
+  return state.answer_by ? left : null;
 }
 
 /** What has come through each step so far. */
@@ -247,7 +249,7 @@ function ProfileTraining({ profile }: { profile?: string }) {
   const goOn = useMutation({ mutationFn: () => api.continueTraining(profile), onSuccess: again });
   const answer = useMutation({ mutationFn: ({ text, category, wrong }: { text: string; category: string | null; wrong?: boolean }) => api.answerTraining(text, category, profile, wrong), onSuccess: show });
   const forget = useMutation({ mutationFn: (id: number) => api.forgetRule(id, profile), onSuccess: show });
-  const state: TrainingState = training.data?.state ?? { running: false, now: Date.now() / 1000 };
+  const state: TrainingState = training.data?.state ?? { running: false, now: 0 };
   const left = useSecondsLeft(state);
 
   if (training.isError) return <p className="text-sm text-destructive">{(training.error as Error).message}</p>;

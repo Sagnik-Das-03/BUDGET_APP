@@ -58,7 +58,7 @@ def test_gradle_is_called_by_its_whole_path():
     assert release.GRADLEW.is_absolute() and release.GRADLEW.is_file()
 
 
-def run(monkeypatch, tmp_path, build, asked=None):
+def run(monkeypatch, tmp_path, build, asked=None, extra=(), commands=None):
     """main() for v1.64 with git, the build and GitHub stood in for; what it
     asked git, in order (with whatever the build adds to `asked`)."""
     asked = [] if asked is None else asked
@@ -67,8 +67,9 @@ def run(monkeypatch, tmp_path, build, asked=None):
     monkeypatch.setattr(release, "git", lambda *a: asked.append(a) or ("master" if a[0] == "branch" else ""))
     monkeypatch.setattr(release, "problems", lambda **_: [])
     monkeypatch.setattr(release, "build", build)
-    monkeypatch.setattr(release.subprocess, "run", lambda *a, **k: release.subprocess.CompletedProcess(a, 0))
-    monkeypatch.setattr(release.sys, "argv", ["release.py", "v1.64", "--notes", str(notes)])
+    commands = [] if commands is None else commands
+    monkeypatch.setattr(release.subprocess, "run", lambda *a, **k: commands.append(a[0]) or release.subprocess.CompletedProcess(a, 0))
+    monkeypatch.setattr(release.sys, "argv", ["release.py", "v1.64", "--notes", str(notes), *extra])
     try:
         release.main()
     except SystemExit:
@@ -105,3 +106,36 @@ def test_files_git_doesnt_keep_dont_count_as_uncommitted(monkeypatch):
     monkeypatch.setattr(release, "git", lambda *a: asked.append(a) or "")
     assert release.dirty() is False
     assert "--untracked-files=no" in asked[0]
+
+
+def test_a_dry_run_builds_and_checks_the_app_and_publishes_nothing(monkeypatch, tmp_path):
+    asked, commands = [], []
+
+    def good(tag):
+        asked.append(("build", tag))
+        return tmp_path / "app.apk"
+
+    order = run(monkeypatch, tmp_path, good, asked, extra=["--dry-run"], commands=commands)
+    assert order.index(("tag", "-a")) < order.index(("build", "v1.64")) < order.index(("tag", "-d"))  # tagged only while it builds
+    assert not any(a[0] == "push" for a in order)
+    assert not any("release" in c for c in commands)  # no GitHub release made or changed
+
+
+def test_a_dry_run_that_fails_leaves_no_tag(monkeypatch, tmp_path):
+    def broken(tag):
+        release.stop(["The app shows version 1.63, not 1.64."])
+
+    order = run(monkeypatch, tmp_path, broken, extra=["--dry-run"])
+    assert ("tag", "-a") in order and ("tag", "-d") in order and not any(a[0] == "push" for a in order)
+
+
+def test_a_dry_run_can_try_the_windows_setup_file_on_github(monkeypatch, tmp_path):
+    commands = []
+    run(monkeypatch, tmp_path, lambda tag: tmp_path / "app.apk", extra=["--dry-run", "--windows"], commands=commands)
+    assert [c[1:] for c in commands] == [["workflow", "run", "installer.yml", "--ref", "master"]]
+
+
+def test_windows_alone_is_refused(monkeypatch, tmp_path):
+    built = []
+    run(monkeypatch, tmp_path, lambda tag: built.append(tag), extra=["--windows"])
+    assert built == []  # stopped before anything was tagged or built

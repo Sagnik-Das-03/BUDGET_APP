@@ -67,8 +67,8 @@ export function OverviewCard({ summary: s, forecast, when, goal, goalWhen, revea
     ...(f ? [{
       id: 'expected', label: 'Still expected', value: f.bills + f.everyday_total, color: palette.expenses, hatched: true,
       notes: [
-        <span title={f.bills_due.map((b) => b.name).join(', ')}>bills {money(f.bills)}, everyday {money(f.everyday_total)}</span>,
-        has('recurring') && <Link to="/recurring" className="underline underline-offset-2">What repeats</Link>,
+        <span key="bills" title={f.bills_due.map((b) => b.name).join(', ')}>bills {money(f.bills)}, everyday {money(f.everyday_total)}</span>,
+        has('recurring') && <Link key="repeats" to="/recurring" className="underline underline-offset-2">What repeats</Link>,
       ],
     }] : []),
     {

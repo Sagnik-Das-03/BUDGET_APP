@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
-import { useUndo } from '../lib/undo';
+import { useUndo } from '../lib/undoContext';
 import { fmtMoneyExact } from '../lib/format';
 import type { Transaction } from '../lib/types';
 import { Button } from '@/components/ui/button';
@@ -20,19 +20,17 @@ export function TransferDialog({ txn, onClose }: { txn: Transaction | null; onCl
     queryFn: () => api.transferCandidates(txn!.transaction_id),
     enabled: !!txn,
   });
-  const [profile, setProfile] = useState('');
-  const [pick, setPick] = useState('');
+  // What was picked by hand, for this transaction only; until then the
+  // likeliest choice, ready to confirm.
+  const [picked, setPicked] = useState<{ txn?: string; profile: string; pick: string | null }>({ profile: '', pick: null });
+  const mine = picked.txn === txn?.transaction_id ? picked : { profile: '', pick: null };
   const profiles = found.data?.profiles ?? [];
+  const profile = mine.profile || (profiles.find((p) => p.matches.length) ?? profiles[0])?.profile || '';
   const chosen = profiles.find((p) => p.profile === profile);
+  const pick = mine.pick ?? (chosen ? chosen.matches[0]?.transaction_id ?? (chosen.same_currency ? CREATE : '') : '');
+  const setProfile = (p: string) => setPicked({ txn: txn?.transaction_id, profile: p, pick: null });
+  const setPick = (x: string) => setPicked({ txn: txn?.transaction_id, profile, pick: x });
   const why = chosen?.matches.find((m) => m.transaction_id === pick)?.why;
-
-  useEffect(() => { setProfile(''); setPick(''); }, [txn?.transaction_id]);
-  useEffect(() => {  // the likeliest choice, ready to confirm
-    if (!profile && profiles.length) setProfile((profiles.find((p) => p.matches.length) ?? profiles[0]).profile);
-  }, [profiles, profile]);
-  useEffect(() => {
-    if (chosen) setPick(chosen.matches[0]?.transaction_id ?? (chosen.same_currency ? CREATE : ''));
-  }, [chosen]);
 
   const mark = useMutation({
     mutationFn: () => api.markTransfer({

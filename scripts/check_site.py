@@ -8,7 +8,7 @@ Checks the landing page, the demo's pages, what can be changed in the demo
 (add, edit, delete, undo, the Trash, search) and that the rest says it's a demo.
 Each page is also checked for accessibility problems (axe-core, from the
 frontend's dev packages), in light and dark mode, and the keyboard's way past
-the menu.
+the menu. The guides open from the landing page and pass the same checks.
 """
 import functools
 import http.server
@@ -21,6 +21,8 @@ BASE_PATH = "/budget-tracker"
 AXE = Path(__file__).resolve().parents[1] / "frontend" / "node_modules" / "axe-core" / "axe.min.js"
 # Every page the demo has, checked for accessibility problems.
 A11Y_PAGES = ["", "transactions", "recurring", "compare", "account", "trash", "settings", "settings?tab=budgets"]
+# The guides (scripts/site_guides.py): their index and the longest ones, with tables and code.
+GUIDE_PAGES = ["guides/", "guides/install.html", "guides/phone.html", "guides/design.html"]
 
 
 class PagesLike(http.server.SimpleHTTPRequestHandler):
@@ -186,7 +188,7 @@ def run(folder: Path) -> list[str]:
             # Accessibility: each page, light and dark, and the keyboard's first Tab.
             for scheme in ("light", "dark"):
                 page.emulate_media(color_scheme=scheme)
-                for address in [site] + [demo + a for a in A11Y_PAGES]:
+                for address in [site] + [site + g for g in GUIDE_PAGES] + [demo + a for a in A11Y_PAGES]:
                     page.goto(address)
                     settle(800)
                     problems = accessibility(page)
@@ -199,6 +201,19 @@ def run(folder: Path) -> list[str]:
             page.keyboard.press("Enter")
             check.that(first == "Skip to content" and page.evaluate("document.activeElement.id") == "main",
                        f"the first Tab offers Skip to content, which moves to the page ({first!r})")
+
+            # The guides, from the landing page's menu.
+            page.goto(site)
+            # Each click waits for the next page's address: settle() alone can
+            # see the page before, while the next one is still on its way.
+            page.get_by_role("navigation").get_by_role("link", name="Guides").click()
+            page.wait_for_url("**/guides/")
+            settle(300)
+            check.that(page.get_by_role("heading", name="Guides", exact=True).count() == 1, "the guides open from the landing page")
+            page.get_by_role("link", name="Install on Windows").click()
+            page.wait_for_url("**/guides/install.html")
+            settle(300)
+            check.that(page.get_by_role("heading", name="Installing Budget Tracker").count() == 1, "a guide opens")
 
             # The code explorer.
             page.goto(site + "code/")

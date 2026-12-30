@@ -1,17 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import type { SignedInDevice } from '../lib/types';
+import { lastUsed } from '../lib/lastUsed';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-
-/** "just now", "5 min ago", "3 h ago", or the date. */
-export function lastUsed(seconds: number, now = Date.now()): string {
-  const minutes = Math.floor((now - seconds * 1000) / 60000);
-  if (minutes < 5) return 'just now';
-  if (minutes < 60) return `${minutes} min ago`;
-  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h ago`;
-  return new Date(seconds * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-}
 
 /** Account settings: where this account is logged in. Signing one out ends
  *  it on that device, with the tabs and profiles opened from it. */
