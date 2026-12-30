@@ -21,7 +21,8 @@ edit too. An Android app shows the same dashboard on your phone.
 | [The phone app](docs/phone.md) | [Connecting Google Sheets](backend/docs/service_account_setup.md) |
 | [Design notes and limits](docs/design.md) | [For developers](#for-developers) |
 | [The command line](docs/cli.md) | [Google sign-in](docs/plans/google-sign-in.md) |
-| [How the numbers are worked out](docs/formulas.md) | |
+| [How the numbers are worked out](docs/formulas.md) | [Settings in .env](docs/settings.md) |
+| [Every API endpoint](docs/api.md) | |
 
 ## Screenshots
 
@@ -48,6 +49,9 @@ Made-up data from the demo account (taken with `scripts/screenshots.py`).
   tracked month by month. A chart shows where each month's income went:
   spending, savings, investments and what was left.
 - A forecast for the end of the month, with how close it usually is.
+- Yearly payments (insurance, a subscription paid once a year) as a fund: found
+  in your payments or added by you, with what to set aside each month so the
+  money is there when it's due.
 - Unusual spending in *Needs attention*: "Blinkit cost ₹2,687 on December 21,
   about 4× its usual ₹678" ([how](docs/design.md#unusual-spending)).
 - Every day from green to red in a calendar that zooms from a year to a week.
@@ -75,7 +79,8 @@ Made-up data from the demo account (taken with `scripts/screenshots.py`).
   statement from the same bank starts on the same account, with categories
   you picked before, even when the reference numbers differ.
 - Bills, subscriptions, SIPs and salary are found by themselves, with price
-  changes and what hasn't come yet.
+  changes and what hasn't come yet. A calendar shows them on their days, this
+  month and the next eleven, and the bills are ranked by what they cost a year.
 
 **Profiles and sync**
 - Every profile is its own database, with its own Google Sheet, key and currency.
@@ -100,11 +105,17 @@ Made-up data from the demo account (taken with `scripts/screenshots.py`).
 - `admin` only manages accounts and has no money data of its own. It can set a
   daily backup of the whole app to a drive like a USB stick, and see how fast
   the app, the Sheets sync and the AI answered over the last week, and what failed.
+  Backups are locked with a key that only you keep: the app can make them but
+  never open them, so a lost drive gives nothing away.
 
 **On your phone**
 - An Android app hosts the same dashboard, view-only, for any device on your
   Wi-Fi. Transactions noted there count once you accept them on the desktop
   ([phone guide](docs/phone.md)).
+- Quick add on the phone: an expense, income, or a transfer between two of your
+  profiles. The words the desktop has learned go to the phone, so it guesses
+  categories the same way. Phone and desktop talk over an encrypted link
+  (the Noise protocol), set up by scanning a code once.
 - Every page fits a phone's screen, in light or dark mode.
 
 **AI that stays on your computer** (optional)
@@ -336,6 +347,22 @@ first), on a throwaway copy with made-up data in the demo account.
 They run in parallel, one per CPU (`backend/pytest.ini`); add `-n0` to run them
 one after another. Lint: `ruff check backend/app backend/tests backend/scripts scripts installer`
 from the repo folder (what it checks: `ruff.toml`). CI uses the same versions.
+
+### Docs that follow the code
+
+The docs are checked by the backend tests, so a change that leaves them stale
+fails in its own pull request:
+
+- `docs/formulas.md`, `docs/api.md` and `docs/settings.md` are written from the
+  code (`backend/scripts/formulas_doc.py`, `reference_doc.py`). The tests write
+  them again and fail when they changed: commit the new files.
+- Every file, `.env` setting, endpoint (`POST /api/...`) and `module.function()`
+  named in the README, `docs/` and the code explorer must still exist, and the
+  layout above must list every folder of `backend/app`
+  (`tests/test_docs_match_code.py`). No AI model is named anywhere.
+- New endpoints need a docstring: it is their line in `docs/api.md`.
+- The code explorer's figures and file tree are counted from the code when the
+  website is built (`frontend/vite.config.ts`), and live in the running app.
 
 ### Comparing local AI models
 
