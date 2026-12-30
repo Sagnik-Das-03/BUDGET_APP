@@ -27,13 +27,13 @@ export function useLocalStorage<T>(key: string, initial: T, { shared = false } =
   const [value, setValue] = useState<T>(() => readValue(namespacedKey, initial));
 
   // Lazy useState init only runs once, so switching users (which changes
-  // namespacedKey without unmounting the component) needs an explicit
-  // re-sync - useLayoutEffect (not useEffect) so it happens before paint,
-  // avoiding a flash of the previous user's value.
-  useLayoutEffect(() => {
+  // namespacedKey without unmounting the component) reads the new user's
+  // value while rendering: no flash of the previous user's value.
+  const [readFor, setReadFor] = useState(namespacedKey);
+  if (readFor !== namespacedKey) {
+    setReadFor(namespacedKey);
     setValue(readValue(namespacedKey, initial));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [namespacedKey]);
+  }
 
   useLayoutEffect(() => {
     try {
