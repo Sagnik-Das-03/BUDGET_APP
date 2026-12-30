@@ -81,3 +81,38 @@ def test_a_cost_needs_a_real_amount_and_month():
     for bad in ({"amount": 0, "month": 3}, {"amount": float("inf"), "month": 3}, {"amount": 10, "month": 13}):
         with pytest.raises(ValueError):
             api.AddIn(name="x", **bad)
+
+
+# ---------- save-up targets ----------
+
+def test_a_target_is_spread_from_the_day_it_was_added_to_its_month(session):
+    yearly.add_target(session, "Laptop", 60000, date(2027, 6, 20), today=date(2026, 12, 30))
+    (t,) = yearly.targets(session, date(2026, 12, 30))
+    assert (t.name, t.amount, t.due, t.monthly, t.saved, t.months_left, t.source) == \
+        ("Laptop", 60000, date(2027, 6, 1), 10000, 0, 6, "target")  # December to June: 6 months
+    (t,) = yearly.targets(session, date(2027, 3, 15))
+    assert (t.saved, t.months_left) == (30000, 3)
+    (t,) = yearly.targets(session, date(2027, 6, 30))
+    assert (t.saved, t.months_left) == (60000, 0)  # its month: all of it
+    assert yearly.targets(session, date(2027, 7, 1)) == []  # then it ends
+
+
+def test_a_target_this_month_is_all_of_it_now_and_a_past_month_is_refused(session):
+    yearly.add_target(session, "Gift", 5000, date(2026, 12, 1), today=date(2026, 12, 30))
+    (t,) = yearly.targets(session, date(2026, 12, 30))
+    assert t.monthly == 5000
+    with pytest.raises(ValueError, match="this month or a later one"):
+        yearly.add_target(session, "Late", 100, date(2026, 11, 1), today=date(2026, 12, 30))
+
+
+def test_targets_through_the_api(session):
+    body = api.add_target(api.TargetIn(name=" Trip ", amount=24000, due=date(date.today().year + 1, 1, 1)), session)
+    (t,) = body["targets"]
+    assert t["name"] == "Trip" and body["monthly"] == t["monthly"] > 0
+    assert api.remove_target(t["key"].split("|")[1], session) == {"targets": [], "monthly": 0}
+    with pytest.raises(HTTPException) as caught:
+        api.remove_target("nope", session)
+    assert caught.value.status_code == 404
+    with pytest.raises(HTTPException) as caught:
+        api.add_target(api.TargetIn(name="Old", amount=1, due=date(2020, 1, 1)), session)
+    assert caught.value.status_code == 422
