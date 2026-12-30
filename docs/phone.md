@@ -342,6 +342,12 @@ branch inside the application code itself:
   `app/sync/reports.py`), read with that profile's reader key: a rename, a
   colour or a new password reaches the phone without linking again. It only
   changes a profile the link already sent, in the same account.
+- **What fails on the phone shows on the desktop.** The phone times its
+  requests and Sheets reads with the desktop's own `app/core/timings.py`.
+  With each exchange over the link it sends the rows that failed, today's
+  and the week's (`app/phone_link/errors.py`), and the Admin page's Speed and
+  errors card lists them under *Phone*, with the phone's name and the last
+  error. Inside the link's encryption, kept until the phone is unlinked.
 - **Built with [Chaquopy](https://chaquo.com/chaquopy/)**, which embeds a
   real CPython 3.13 inside the Android app - the server runs inside a
   foreground `Service` (survives backgrounding) bound to `0.0.0.0:8000`, so
