@@ -50,6 +50,7 @@ FORMULAS = [
         ("What a goal comes to", f"{CALC}:goal_amount"),
         ("Envelopes and safe to spend", "app.dashboard.envelopes:view"),
         ("Unspent each month", "app.dashboard.envelopes:_unspent"),
+        ("An envelope set from what you spend", "app.dashboard.envelope_sets:from_spending"),
     ]),
     ("Needs attention", [
         ("Unusual spending", "app.dashboard.unusual:unusual"),

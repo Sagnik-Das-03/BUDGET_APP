@@ -4,7 +4,7 @@
 
 Every endpoint of the backend, by the file it is in. Most need a login (the
 `budget_session` cookie); `app/core/features.yaml` turns some off on the phone.
-262 endpoints in 39 files.
+268 endpoints in 39 files.
 
 ## `backend/app/api/account_login.py`
 
@@ -81,6 +81,12 @@ Every endpoint of the backend, by the file it is in. Most need a login (the
 | GET | `/api/budgets` | Each goal as saved, with what it comes to this month and the budget. |
 | POST | `/api/budgets` | Set budget |
 | GET | `/api/budgets/envelopes` | This month's envelopes, what's safe to spend, and what was left unspent each of the last 12 months. |
+| GET | `/api/budgets/sets` | Where a set can come from: the saved sets and the account's other profiles. |
+| POST | `/api/budgets/sets/apply` | Replaces this profile's monthly goals with the set. |
+| POST | `/api/budgets/sets/preview` | Each goal of the set next to the one now, and what is missing, before anything is replaced. |
+| POST | `/api/budgets/sets/save` | Saves the set under a name in this profile, to apply again later. |
+| POST | `/api/budgets/sets/source` | A set from one of the three places, and what applying it would do. |
+| DELETE | `/api/budgets/sets/{name}` | Forgets a saved set. |
 | GET | `/api/budgets/suggestions` | A monthly budget per spending category from its last 6 full months. |
 | DELETE | `/api/budgets/{category_name}` | Clear budget |
 
@@ -452,9 +458,9 @@ Every endpoint of the backend, by the file it is in. Most need a login (the
 
 | Method | Path | What it does |
 |---|---|---|
-| GET | `/api/yearly` | List funds |
-| POST | `/api/yearly` | Add cost |
-| DELETE | `/api/yearly/{item_id}` | Remove cost |
+| GET | `/api/yearly` | Each yearly payment as a fund: what to set aside a month, and the total a month. |
+| POST | `/api/yearly` | Adds a yearly payment by hand: its name, amount and the day it is due. |
+| DELETE | `/api/yearly/{item_id}` | Removes a yearly payment added by hand. |
 
 ## `backend/app/main.py`
 
