@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lastUsed } from '../components/SignedInDevices';
+import { lastUsed } from '../lib/lastUsed';
 
 describe('lastUsed', () => {
   const now = Date.UTC(2026, 11, 27, 12, 0, 0);

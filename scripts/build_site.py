@@ -5,6 +5,7 @@
     site-out/            the landing page (site/index.html) and its pictures
     site-out/demo/       the app, built to answer from recorded data
     site-out/code/       the code explorer (frontend/public/docs/index.html)
+    site-out/guides/     the setup and how-to guides in docs/ (scripts/site_guides.py)
 
 Without --recording, scripts/record_demo.py makes one first, from a throwaway
 copy with made-up data. The site lives at /budget-tracker/ (the repo's name).
@@ -75,11 +76,16 @@ def build(out: Path, recording: Path) -> None:
     code.mkdir()
     explorer = (demo / "docs" / "index.html").read_text(encoding="utf-8")
     # Its version list sits beside it here; the parts read from a running app say they can't be read.
-    explorer = explorer.replace("fetch('/docs/versions.json')", "fetch('versions.json')").replace('"/favicon.svg', '"../favicon.svg')
+    # Its version list and figures (counted from the code by the build) sit beside it here.
+    explorer = (explorer.replace("fetch('/docs/versions.json')", "fetch('versions.json')")
+                .replace("fetch('/docs/repo.json')", "fetch('repo.json')").replace('"/favicon.svg', '"../favicon.svg'))
     (code / "index.html").write_text(explorer, encoding="utf-8")
-    if (demo / "docs" / "versions.json").exists():
-        shutil.copy2(demo / "docs" / "versions.json", code / "versions.json")
+    for name in ("versions.json", "repo.json"):
+        if (demo / "docs" / name).exists():
+            shutil.copy2(demo / "docs" / name, code / name)
     shutil.rmtree(demo / "docs")
+    import site_guides  # beside this file
+    site_guides.build(out)
     (out / ".nojekyll").write_text("")
     print(f"Built the website into {out}")
 

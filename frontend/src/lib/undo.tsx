@@ -1,35 +1,22 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { UndoContext, type Offer } from './undoContext';
 import { X } from 'lucide-react';
 
 const SHOWN_MS = 6000;
 
 interface Note { id: number; message: string; undo: () => Promise<unknown> }
-type Offer = (message: string, undo: () => Promise<unknown>) => void;
-
-const UndoContext = createContext<Offer>(() => {});
-
-/** `offer("Deleted …", () => api.restore…)` after a change: a note at the
- *  bottom for a few seconds with an Undo button. One at a time; a newer one
- *  replaces it. Hovering or focusing it keeps it open. */
-export function useUndo(): Offer {
-  return useContext(UndoContext);
-}
-
 export function UndoProvider({ children }: { children: ReactNode }) {
   const [note, setNote] = useState<Note | null>(null);
   const [state, setState] = useState<'idle' | 'undoing' | 'failed'>('idle');
   const [why, setWhy] = useState('');
-  const [held, setHeld] = useState(false);
+  const [heldNote, setHeldNote] = useState<number | null>(null);
+  const held = !!note && heldNote === note.id;  // a removed note never gets its mouseleave
   const next = useRef(1);
 
   const offer = useCallback<Offer>((message, undo) => {
     setNote({ id: next.current++, message, undo });
     setState('idle');
   }, []);
-
-  useEffect(() => {
-    if (!note) setHeld(false);  // a removed note never gets its mouseleave
-  }, [note]);
 
   useEffect(() => {
     if (!note || held || state === 'undoing') return;
@@ -56,8 +43,8 @@ export function UndoProvider({ children }: { children: ReactNode }) {
         {note && (
           <div
             key={note.id} role="status"
-            onMouseEnter={() => setHeld(true)} onMouseLeave={() => setHeld(false)}
-            onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}
+            onMouseEnter={() => setHeldNote(note.id)} onMouseLeave={() => setHeldNote(null)}
+            onFocus={() => setHeldNote(note.id)} onBlur={() => setHeldNote(null)}
             className="pointer-events-auto flex max-w-xl min-w-0 items-center gap-4 rounded-lg border bg-popover px-4 py-2.5 text-sm text-popover-foreground shadow-lg"
           >
             <span className="min-w-0 truncate">

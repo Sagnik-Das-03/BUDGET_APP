@@ -148,14 +148,14 @@ export function Import() {
       <Card className="mb-5">
         <CardHeader>
           <CardTitle className="text-sm font-semibold">1. Choose a file</CardTitle>
-          <CardDescription>CSV: works with split Debit/Credit columns or a single signed Amount column - most Indian bank exports included, and PhonePe's CSV. PDF: Indian Bank and India Post account statements, and PhonePe's transaction statement. TXT: Indian Bank's text download.</CardDescription>
+          <CardDescription>CSV or Excel (.xlsx): split Debit/Credit columns or one Amount column, most bank exports and PhonePe's CSV. PDF: Indian Bank, India Post and PhonePe by their own layouts, and most other banks by their columns, checked against the balance column (a statement that doesn't add up is refused). A scanned PDF has no text to read. TXT: Indian Bank's text download.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap items-center gap-3">
           <input
             ref={fileInputRef}
             type="file"
             aria-label="Statement file"
-            accept=".csv,text/csv,.pdf,application/pdf,.txt,text/plain"
+            accept=".csv,text/csv,.pdf,application/pdf,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.txt,text/plain"
             onChange={onFileChange}
             disabled={reading}
             className="text-sm file:mr-3 file:rounded-md file:border file:border-input file:bg-transparent file:px-3 file:py-1.5 file:text-sm file:font-medium file:hover:bg-accent"

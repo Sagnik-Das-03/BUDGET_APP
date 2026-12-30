@@ -1,7 +1,8 @@
 import ReactECharts from 'echarts-for-react';
 import { useMemo } from 'react';
 import type { EChartsOption } from 'echarts';
-import { monthLabel, quarterLabel, quartersFrom, shiftMonthValue, weekBounds } from '../lib/dates';
+import { monthLabel, weekBounds } from '../lib/dates';
+import { byQuarter, type Point } from '../lib/trend';
 import { amountsFor } from '../lib/mask';
 import type { MonthlyBreakdownRow, TrendForRange, TrendRow } from '../lib/types';
 import { useFinancialYear, yearName, yearOf } from '../lib/yearKind';
@@ -30,19 +31,6 @@ function rowLabel(row: TrendRow): string {
     return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' }).formatRange(day(date_from), day(date_to));
   }
   return row.period_key ? monthLabel(row.period_key).slice(0, 3) : String(row.year ?? '');
-}
-
-type Point = { label: string; income: number | null; expenses: number | null; net: number | null };
-
-/** The year's months added up into its four quarters; a quarter not reached yet stays empty. */
-export function byQuarter(rows: TrendRow[], start: string, fy: boolean): Point[] {
-  return quartersFrom(start).map((first) => {
-    const months = new Set([0, 1, 2].map((n) => shiftMonthValue(first, n)));
-    const inside = rows.filter((r) => r.period_key && months.has(r.period_key));
-    const sum = (k: 'income' | 'expenses' | 'net') =>
-      inside.length ? Math.round(inside.reduce((total, r) => total + r[k], 0) * 100) / 100 : null;
-    return { label: quarterLabel(first, fy), income: sum('income'), expenses: sum('expenses'), net: sum('net') };
-  });
 }
 
 /** All months added up by financial year. */
