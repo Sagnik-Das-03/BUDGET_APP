@@ -23,7 +23,7 @@ from app.core import paths
 from app.money import currency, transfers
 from app.core.db import session_for
 from app.models import Transaction, TransactionType
-from app.phone_link import errors, noise, wire, words
+from app.phone_link import changes, errors, noise, wire, words
 from app.phone_link.store import JsonFile
 from app.phone_link.wire import Keys, Refused
 from app.repositories.accounts import AccountRepository
@@ -525,6 +525,9 @@ def status() -> dict:
 
 def _checked(transaction) -> Optional[dict]:
     """What the phone sent, held to the same rules as the Add form."""
+    if changes.of(transaction) is not None:  # an edit or a delete (changes.py)
+        change = changes.checked(changes.of(transaction))
+        return {"change": change} if change else None
     try:
         t = TransactionIn(**transaction)
         if not t.category.strip() or len(t.category) > 64 or len(t.account or "") > 64 or not t.amount < 1e12:
@@ -659,6 +662,8 @@ def _for_account(inbox: dict, account: str) -> list[tuple[dict, Optional[dict]]]
 def _already_there(session, item: dict) -> Optional[dict]:
     """Probably the same purchase, e.g. from a bank import."""
     t = item["transaction"]
+    if "change" in t:
+        return None
     day = date.fromisoformat(t["date"])
     found = TransactionRepository(session).find_duplicates(
         date=day, amount=t["amount"], transaction_type=t["transaction_type"], days=DUPLICATE_DAYS)
@@ -671,17 +676,21 @@ def _already_there(session, item: dict) -> Optional[dict]:
 def waiting_for(account: str) -> dict:
     with _inbox_lock:
         rows = _for_account(_inbox_file.read(), account)
-    profiles, duplicates, currencies = {}, {}, {}
+    profiles, duplicates, currencies, now = {}, {}, {}, {}
     for owner in {o["username"]: o for _, o in rows if o}.values():
         with session_for(owner["db_file"]) as session:
             profiles[owner["username"]] = [c.name for c in CategoryRepository(session).choosable()]
             currencies[owner["username"]] = currency.get(session).shown
             for item in (i for i, o in rows if o and o["username"] == owner["username"]):
                 duplicates[item["id"]] = _already_there(session, item)
+                if "change" in item["transaction"]:
+                    current, problem = changes.now(session, item["transaction"]["change"])
+                    now[item["id"]] = {"now": current, "problem": problem}
     return {
         "items": [{"id": i["id"], "received_at": i["received_at"], **i["transaction"],
                    "profile": o["username"] if o else i["profile"], "profile_exists": o is not None,
-                   "duplicate": duplicates.get(i["id"]), "currency": currencies.get(o["username"]) if o else None} for i, o in rows],
+                   "duplicate": duplicates.get(i["id"]), "currency": currencies.get(o["username"]) if o else None,
+                   **now.get(i["id"], {})} for i, o in rows],
         "categories": profiles,
     }
 
@@ -707,11 +716,14 @@ def decide(account: str, decisions: list[tuple[str, bool, Optional[str]]]) -> di
                 try:
                     _add(item, owner, category)
                 except transfers.TransferError as e:
-                    problems.append(f"{item['transaction']['description']}: {e.message}")
+                    problems.append(f"{_what(item)}: {e.message}")
+                    continue
+                except changes.ChangeError as e:
+                    problems.append(f"{_what(item)}: {e}")
                     continue
                 except Exception:
                     logger.exception("Couldn't add a queued transaction")
-                    problems.append(f"{item['transaction']['description']} couldn't be saved. Try it again.")
+                    problems.append(f"{_what(item)} couldn't be saved. Try it again.")
                     continue
                 item["state"], added = "added", added + 1
                 touched.update([owner["username"], *([to] if to else [])])
@@ -724,10 +736,23 @@ def decide(account: str, decisions: list[tuple[str, bool, Optional[str]]]) -> di
     return {"added": added, "declined": declined, "problems": problems}
 
 
+def _what(item: dict) -> str:
+    """The entry's name in a problem: its description."""
+    t = item["transaction"]
+    return t["change"]["before"]["description"] if "change" in t else t["description"]
+
+
 def _add(item: dict, owner: dict, category: Optional[str]) -> None:
-    """A transfer (`to_profile`) becomes both sides at once, and only between
+    """An edit or a delete from the phone (changes.py) is made as it was asked.
+    A transfer (`to_profile`) becomes both sides at once, and only between
     two profiles of the same account by this computer's own list: what the
     phone says about whose they are counts for nothing."""
+    if "change" in item["transaction"]:
+        change = item["transaction"]["change"]
+        with session_for(owner["db_file"]) as session:
+            if not changes.landed(session, change):  # made just before a crash
+                changes.apply(session, change)
+        return
     to = item["transaction"].get("to_profile")
     t = TransactionIn(**{**item["transaction"], **({"category": category} if category and not to else {})})
     with session_for(owner["db_file"]) as session:

@@ -4,7 +4,7 @@
 
 Every endpoint of the backend, by the file it is in. Most need a login (the
 `budget_session` cookie); `app/core/features.yaml` turns some off on the phone.
-261 endpoints in 39 files.
+262 endpoints in 39 files.
 
 ## `backend/app/api/account_login.py`
 
@@ -270,6 +270,7 @@ Every endpoint of the backend, by the file it is in. Most need a login (the
 | GET | `/api/phone_queue` | Show |
 | POST | `/api/phone_queue` | Add |
 | GET | `/api/phone_queue/category` | What that profile usually files this under, or "". |
+| POST | `/api/phone_queue/change` | Asks the desktop to change or delete a transaction (phone_link/changes.py). |
 | POST | `/api/phone_queue/due` | A repeating payment that is due: queue it, or not this month. |
 | GET | `/api/phone_queue/file` | Get file |
 | POST | `/api/phone_queue/file` | Seals the queue for the linked desktop. |

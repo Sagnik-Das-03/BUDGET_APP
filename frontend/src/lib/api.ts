@@ -9,7 +9,7 @@ import type {
   BudgetSuggestion, CategoryGroup, Feature, Forecast, KpiDefinition, SpendingDays, KpiFormat, KpiPreview, KpiValue, Merchant, RecurringList, KpiVariable,
   CloseResult, WifiSharing, CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow, CurrencySetting,
   AiModels, EssentialSplit, FrequentEntry, Highlights, ImportCommitResult, ImportDraft, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
-  MonthlyBreakdownRow, NearbyPhone, PhoneInbox, PhoneQueue, ProfileSync, AccountAttention, QuickAddResult, TrashedProfile, RecurringIncomeSuggestion, SavedView, SavingsGoalProgress, SavingsStreak,
+  MonthlyBreakdownRow, NearbyPhone, PhoneInbox, PhoneQueue, ChangeFields, ProfileSync, AccountAttention, QuickAddResult, TrashedProfile, RecurringIncomeSuggestion, SavedView, SavingsGoalProgress, SavingsStreak,
   RulesTaken, SearchParseResult, SplitPart, SpendConcentration, SpendingPattern, SyncConfig, SyncLogEntry, SyncStatus, Totals, Training, Transaction,
   TransferCandidates, TransferSuggestion, TrashedTransaction, UnusualSpend, TrendForRange, UpdateStatus, UserStats, ViewFilters,
 } from './types';
@@ -684,6 +684,9 @@ export const api = {
   queueCategory: (profile: string, description: string, transaction_type: string) =>
     request<{ category: string }>(`/api/phone_queue/category?${new URLSearchParams({ profile, description, transaction_type })}`),
   queueSend: () => request<PhoneQueue>('/api/phone_queue/send', { method: 'POST' }),
+  /** An edit (`after`) or, with null, a delete, for the desktop to ask about. */
+  queueChange: (profile: string, transaction_id: string, after: ChangeFields | null) =>
+    request<PhoneQueue>('/api/phone_queue/change', { method: 'POST', body: JSON.stringify({ profile, transaction_id, after }) }),
   queueSearch: (on: boolean) => request<PhoneQueue>('/api/phone_queue/search', { method: 'POST', body: JSON.stringify({ on }) }),
   queueRemove: (id: string) => request<PhoneQueue>(`/api/phone_queue/${id}/remove`, { method: 'POST' }),
   queueDue: (profile: string, key: string, add: boolean) =>
