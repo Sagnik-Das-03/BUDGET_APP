@@ -4,7 +4,7 @@
 
 Every endpoint of the backend, by the file it is in. Most need a login (the
 `budget_session` cookie); `app/core/features.yaml` turns some off on the phone.
-268 endpoints in 39 files.
+271 endpoints in 39 files.
 
 ## `backend/app/api/account_login.py`
 
@@ -375,12 +375,15 @@ Every endpoint of the backend, by the file it is in. Most need a login (the
 | POST | `/api/transactions/bulk` | Bulk create transactions |
 | POST | `/api/transactions/bulk_delete` | Bulk delete transactions |
 | POST | `/api/transactions/bulk_permanent_delete` | Bulk permanent delete transactions |
+| POST | `/api/transactions/bulk_rename` | One new name for the ticked rows; with `remember`, later rows with any of their old names get it too (typed in, imported, from the phone). |
 | POST | `/api/transactions/bulk_restore` | Bulk restore transactions |
 | GET | `/api/transactions/days` | Spending per day for the Dashboard's calendar. |
 | GET | `/api/transactions/frequent` | Quick add's favourites: what was entered at least three times in the last four months, the same way (description, type, category, account), most often first, with the latest amount. |
 | DELETE | `/api/transactions/pending` | Bulk-deletes every transaction currently in pending/error sync state - registered before /{transaction_id} so "pending" isn't swallowed as an id. |
 | GET | `/api/transactions/recurring_income` | One-click-away reminders for a recurring income (a monthly paycheck, say) that hasn't shown up yet this month - see TransactionRepository.missing_recurring_income for how "recurring" is recognized (by amount across 3+ distinct months, since the description itself is usually too irregular - "Paycheck September" vs "Paycheck August 2026 (credited ...)" - to normalize the way suggest_from_rules does for other recurring transactions). |
 | POST | `/api/transactions/recurring_income/dismiss` | "Not this time" for one recurring_income() suggestion, for the CURRENT month only - see TransactionRepository.dismiss_recurring_income. |
+| GET | `/api/transactions/rename_rules` | The names kept by bulk rename: an old name, as it was, and the new one. |
+| DELETE | `/api/transactions/rename_rules/{rule_id}` | Later rows keep the name they come with again; renamed rows stay renamed. |
 | GET | `/api/transactions/trash` | List trash |
 | DELETE | `/api/transactions/{transaction_id}` | Delete transaction |
 | PUT | `/api/transactions/{transaction_id}` | Changes a transaction. |

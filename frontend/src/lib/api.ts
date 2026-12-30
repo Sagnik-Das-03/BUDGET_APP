@@ -10,7 +10,7 @@ import type {
   CloseResult, WifiSharing, CategoryTotal, CategoryTrend, CategoryVolatility, ChartPalette, ChatMessage, ChatThread, ConflictRow, CurrencySetting,
   AiModels, EssentialSplit, FrequentEntry, Highlights, ImportCommitResult, ImportDraft, ImportPreviewResult, ImportRowIn, Insight, LlmStatus,
   MonthlyBreakdownRow, NearbyPhone, PhoneInbox, PhoneQueue, ChangeFields, ProfileSync, AccountAttention, QuickAddResult, TrashedProfile, RecurringIncomeSuggestion, SavedView, SavingsGoalProgress, SavingsStreak,
-  RulesTaken, SearchParseResult, SplitPart, SpendConcentration, SpendingPattern, SyncConfig, SyncLogEntry, SyncStatus, Totals, Training, Transaction,
+  RenameRule, RulesTaken, SearchParseResult, SplitPart, SpendConcentration, SpendingPattern, SyncConfig, SyncLogEntry, SyncStatus, Totals, Training, Transaction,
   TransferCandidates, TransferSuggestion, TrashedTransaction, UnusualSpend, TrendForRange, UpdateStatus, UserStats, ViewFilters,
 } from './types';
 import { clearLoginGate } from './loginGate';
@@ -237,6 +237,13 @@ export const api = {
   unsplitTransaction: (id: string) =>
     request<{ transaction_id: string; parts: SplitPart[] }>(`/api/transactions/${encodeURIComponent(id)}/unsplit`, { method: 'POST' }),
   restoreTransaction: (id: string) => request<Transaction>(`/api/transactions/${id}/restore`, { method: 'POST' }),
+  /** One new name for these rows; `remember`: later rows with their old names get it too. */
+  bulkRenameTransactions: (transaction_ids: string[], description: string, remember: boolean) =>
+    request<{ renamed: number; remembered: number; rules: number[] }>('/api/transactions/bulk_rename', {
+      method: 'POST', body: JSON.stringify({ transaction_ids, description, remember }),
+    }),
+  listRenameRules: () => request<RenameRule[]>('/api/transactions/rename_rules'),
+  forgetRenameRule: (id: number) => request<RenameRule[]>(`/api/transactions/rename_rules/${id}`, { method: 'DELETE' }),
   bulkRestoreTransactions: (transaction_ids: string[]) =>
     request<{ restored_count: number }>('/api/transactions/bulk_restore', { method: 'POST', body: JSON.stringify({ transaction_ids }) }),
   permanentDeleteTransaction: (id: string) => request(`/api/transactions/${id}/permanent`, { method: 'DELETE' }),

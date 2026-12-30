@@ -12,6 +12,7 @@ from app.models.balances import BalanceCheck
 from app.models.debts import Debt, DebtCheck
 from app.models.splits import SplitLink
 from app.models.imports import ImportDraft
+from app.models.renames import RenameRule
 
 __all__ = [
     "TransactionType", "TransactionSource", "SyncStatus", "LogLevel",
@@ -21,5 +22,5 @@ __all__ = [
     "AppSetting", "SavedView",
     "SyncMeta", "SyncLog",
     "ChatThread", "ChatMessage", "AskCorrection", "AiRule", "AiRound",
-    "TransferLink", "TransferDismissal", "BalanceCheck", "Debt", "DebtCheck", "SplitLink", "ImportDraft",
+    "TransferLink", "TransferDismissal", "BalanceCheck", "Debt", "DebtCheck", "SplitLink", "ImportDraft", "RenameRule",
 ]
