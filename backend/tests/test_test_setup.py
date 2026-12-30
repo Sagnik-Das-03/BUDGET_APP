@@ -18,3 +18,10 @@ def test_every_file_that_starts_a_simulated_phone_runs_in_the_phone_group():
 def test_each_test_has_its_own_keys_folder(tmp_path):
     from app.security import credentials_crypto
     assert credentials_crypto.CREDENTIALS_DIR == tmp_path / "credentials"
+
+
+def test_each_test_starts_with_no_profile_opened_by_name():
+    """conftest's _profile_engines_apart: an earlier test's profile file,
+    still on disk, would otherwise answer for the same name here."""
+    from app.core import db
+    assert db._other_engines == {}
