@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Trash2, X } from 'lucide-react';
 import { api } from '../lib/api';
@@ -20,7 +20,8 @@ import { CustomKpisCard } from '@/components/CustomKpisCard';
 import { BalancesSettings } from '@/components/BalancesSettings';
 import { DebtsSettings } from '@/components/DebtsSettings';
 import { MostUsedPages } from '@/components/MostUsedPages';
-import { SETTINGS_TABS, SettingsTabs } from '@/components/SettingsTabs';
+import { SettingsTabs } from '@/components/SettingsTabs';
+import { SETTINGS_TABS } from '@/lib/settingsTabs';
 import { KeyRow } from '@/components/KeyRow';
 import { ScopeNote } from '@/components/ScopeNote';
 import { extractSpreadsheetId } from '../lib/sheetId';
@@ -60,9 +61,14 @@ export function Settings() {
   const { active: profileTint } = useProfileColors();
   const fy = useFinancialYear();
   const [spreadsheetIdInput, setSpreadsheetIdInput] = useState('');
-  useEffect(() => {
-    setSpreadsheetIdInput(config.data?.google_spreadsheet_id ?? '');
-  }, [config.data?.google_spreadsheet_id]);
+  // Each input shows what the server says, again whenever that changes; set
+  // while rendering, not after.
+  const savedSheet = config.data?.google_spreadsheet_id ?? '';
+  const [shownSheet, setShownSheet] = useState<string | null>(null);
+  if (shownSheet !== savedSheet) {
+    setShownSheet(savedSheet);
+    setSpreadsheetIdInput(savedSheet);
+  }
   const saveSpreadsheetId = useMutation({
     mutationFn: (id: string) => api.setSpreadsheetId(id),
     onSuccess: () => invalidate('syncConfig'),
@@ -70,14 +76,18 @@ export function Settings() {
 
 
   const [goalInput, setGoalInput] = useState('');
-  useEffect(() => {
+  const [shownGoal, setShownGoal] = useState(savingsGoal.data);
+  if (shownGoal !== savingsGoal.data) {
+    setShownGoal(savingsGoal.data);
     if (savingsGoal.data?.goal_amount) setGoalInput(String(savingsGoal.data.goal_amount));
-  }, [savingsGoal.data]);
+  }
 
   const [intervalInput, setIntervalInput] = useState('');
-  useEffect(() => {
+  const [shownConfig, setShownConfig] = useState(config.data);
+  if (shownConfig !== config.data) {
+    setShownConfig(config.data);
     if (config.data) setIntervalInput(String(config.data.sync_interval_seconds));
-  }, [config.data]);
+  }
   const saveInterval = useMutation({
     mutationFn: (seconds: number) => api.setSyncInterval(seconds),
     onSuccess: () => invalidate('syncConfig'),
