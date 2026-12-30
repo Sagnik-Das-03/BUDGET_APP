@@ -8,6 +8,7 @@ import { useDecide, usePhoneInbox } from '../lib/usePhoneInbox';
 import { PhoneConnection } from '../components/PhoneLink';
 import { Link } from 'react-router-dom';
 import { PossibleDuplicate } from '../components/PossibleDuplicate';
+import { PhoneChanges } from '../components/PhoneChanges';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -76,7 +77,10 @@ function Waiting({ data }: { data: PhoneInbox }) {
   const [categories, setCategories] = useState<Record<string, string>>({});
   const decide = useDecide();
   const answer = (ids: string[], add: boolean) => decide.mutate(ids.map((id) => ({ id, add, category: categories[id] })));
-  const addable = data.items.filter((i) => i.profile_exists).map((i) => i.id);
+  const adds = data.items.filter((i) => !i.change);
+  const changes = data.items.filter((i) => i.change);
+  // Accept all is for new ones only: each change needs its own yes.
+  const addable = adds.filter((i) => i.profile_exists).map((i) => i.id);
   const problems = decide.data?.problems ?? [];
 
   return (
@@ -85,16 +89,16 @@ function Waiting({ data }: { data: PhoneInbox }) {
         <div className="flex-1 text-sm font-semibold">
           {data.items.length ? `${data.items.length} waiting for your answer` : 'Nothing is waiting'}
         </div>
-        {data.items.length > 1 && (
+        {adds.length > 1 && (
           <>
-            <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => answer(data.items.map((i) => i.id), false)}>Decline all</Button>
+            <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => answer(adds.map((i) => i.id), false)}>Decline all</Button>
             <Button size="sm" disabled={decide.isPending || !addable.length} onClick={() => answer(addable, true)}>Accept all</Button>
           </>
         )}
       </div>
       {decide.isError && <p className="px-6 pb-3 text-sm text-destructive">{(decide.error as Error).message}</p>}
       {problems.map((p, n) => <p key={n} className="px-6 pb-3 text-sm text-destructive">{p}</p>)}
-      {data.items.length > 0 && (
+      {adds.length > 0 && (
         <Table className="border-t">
           <TableHeader>
             <TableRow>
@@ -107,7 +111,7 @@ function Waiting({ data }: { data: PhoneInbox }) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {data.items.map((i) => {
+            {adds.map((i) => {
               const options = [...new Set([i.category, ...(data.categories[i.profile] ?? [])])];
               return (
                 <TableRow key={i.id}>
@@ -142,6 +146,7 @@ function Waiting({ data }: { data: PhoneInbox }) {
           </TableBody>
         </Table>
       )}
+      <PhoneChanges items={changes} busy={decide.isPending} answer={answer} />
     </Card>
   );
 }

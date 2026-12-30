@@ -4,7 +4,7 @@ import { Check, CheckCircle2, Power, TriangleAlert } from 'lucide-react';
 import { api, ApiError } from '../lib/api';
 import { stopClosing } from '../lib/closing';
 import type { CloseResult } from '../lib/types';
-import { describe } from './AccountSync';
+import { describe } from '../lib/accountSync';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';

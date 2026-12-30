@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, X } from 'lucide-react';
 import { api } from '@/lib/api';
-import { useUndo } from '@/lib/undo';
+import { useUndo } from '@/lib/undoContext';
 import { fmtMoneyExact } from '@/lib/format';
 import { ANY } from '@/lib/transactionRows';
 import type { Transaction } from '@/lib/types';
@@ -32,11 +32,12 @@ export function SplitDialog({ txn, onClose }: { txn: Transaction | null; onClose
   const [parts, setParts] = useState<Part[]>([]);
   const [firstTyped, setFirstTyped] = useState(false);
 
-  useEffect(() => {
-    if (!txn) return;
+  const [splitting, setSplitting] = useState<typeof txn>(null);
+  if (txn && txn !== splitting) {  // a new one opened: start from it
+    setSplitting(txn);
     setParts([{ category: txn.category, amount: String(txn.amount) }, { category: '', amount: '' }]);
     setFirstTyped(false);
-  }, [txn]);
+  }
 
   function change(i: number, patch: Partial<Part>) {
     setParts((old) => {

@@ -15,4 +15,5 @@ def speed_and_errors(days: int = Query(timings.DAYS, ge=1, le=timings.DAYS)):
         raise HTTPException(403, "Speed and errors are shown on the computer itself.")
     if not is_admin_profile_active():
         raise HTTPException(403, "Only the admin profile sees speed and errors.")
-    return timings.summary(days)
+    from app.phone_link import errors
+    return {**timings.summary(days), "phone": errors.shown(days)}

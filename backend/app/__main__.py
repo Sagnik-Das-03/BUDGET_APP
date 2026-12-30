@@ -30,6 +30,13 @@ def addresses(chosen: str) -> str:
     return "\n".join(["", bar, " Budget Tracker is ready", *(f"   {line}" for line in lines), bar, ""])
 
 
+# How long closing waits for requests still under way. Without a limit, one
+# that never finishes (a phone or browser that stalled half way through
+# sending) kept the program running after it stopped answering: the update's
+# setup then couldn't replace its files and rolled back.
+CLOSE_GRACE_SECONDS = 5
+
+
 class Server(uvicorn.Server):
     """Shows the addresses after the start-up messages, not above them."""
 
@@ -43,7 +50,8 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     from app.core import wifi_sharing
     wifi_sharing.apply()  # before host(): what the Admin page chose
-    server = Server(uvicorn.Config("app.main:app", host=host(), port=settings.app_port))
+    server = Server(uvicorn.Config("app.main:app", host=host(), port=settings.app_port,
+                                   timeout_graceful_shutdown=CLOSE_GRACE_SECONDS))
     from app.core import shutdown
     shutdown.set_stopper(lambda: setattr(server, "should_exit", True))  # "Sync and close"
     try:

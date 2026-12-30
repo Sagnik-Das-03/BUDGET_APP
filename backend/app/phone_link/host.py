@@ -10,7 +10,7 @@ import time
 from typing import Callable, Optional
 
 from app.core import paths
-from app.phone_link import noise, queue, wire, words
+from app.phone_link import errors, noise, queue, wire, words
 from app.phone_link.wire import Keys, Refused
 
 logger = logging.getLogger("budget_tracker.phone_link")
@@ -353,6 +353,7 @@ def _exchange(request: dict) -> dict:
               "words": words.held_hash()}
     if _readers:
         answer["readers"] = _readers.hash()
+    answer["errors"] = errors.to_send()
     return answer
 
 

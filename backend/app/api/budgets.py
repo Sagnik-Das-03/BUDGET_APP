@@ -2,16 +2,20 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-from typing import Optional
+from typing import Literal, Optional
+
+from pydantic import BaseModel, Field
 
 from app.core.config import settings
 from app.core.db import get_session
 from app.dashboard import calculations as calc
-from app.dashboard import envelopes
+from app.dashboard import envelope_sets, envelopes
 from app.dashboard.calculations import period_key_for
+from app.money.transfers import other_profiles
 from app.repositories.budgets import BudgetRepository
 from app.repositories.categories import CategoryRepository
 from app.schemas import BudgetIn
+from app.security.user_registry import registry
 
 router = APIRouter(prefix="/api/budgets", tags=["budgets"])
 
@@ -42,6 +46,80 @@ def envelope_view(session: Session = Depends(get_session)):
     each of the last 12 months."""
     _adopt(session)
     return envelopes.view(session)
+
+
+class SetSourceIn(BaseModel):
+    source: Literal["current", "spending", "profile", "saved"]
+    name: str = Field(default="", max_length=64)  # the profile or the saved set
+
+
+class SetIn(BaseModel):
+    goals: dict[str, float]
+
+
+class SaveSetIn(SetIn):
+    name: str = Field(max_length=envelope_sets.MAX_NAME)
+
+
+def _set_error(action, *args):
+    try:
+        return action(*args)
+    except envelope_sets.SetError as e:
+        raise HTTPException(409, str(e)) from e
+
+
+@router.get("/sets")
+def envelope_set_sources(session: Session = Depends(get_session)):
+    """Where a set can come from: the saved sets and the account's other profiles."""
+    return {"saved": envelope_sets.saved(session),
+            "profiles": [u["username"] for u in other_profiles(registry.get_active() or "")]}
+
+
+@router.post("/sets/source")
+def envelope_set_from(payload: SetSourceIn, session: Session = Depends(get_session)):
+    """A set from one of the three places, and what applying it would do."""
+    if payload.source == "current":  # to save as a set
+        goals = envelope_sets.goals_now(session)
+    elif payload.source == "spending":
+        goals = _set_error(envelope_sets.from_spending, session)
+    elif payload.source == "profile":
+        # Only another profile of the same account, by this computer's own list.
+        other = next((u for u in other_profiles(registry.get_active() or "") if u["username"] == payload.name), None)
+        if other is None:
+            raise HTTPException(404, f"{payload.name} isn't another profile of your account.")
+        goals = envelope_sets.from_profile(other["db_file"])
+    else:
+        found = next((s for s in envelope_sets.saved(session) if s["name"] == payload.name), None)
+        if found is None:
+            raise HTTPException(404, f"There's no saved set {payload.name!r}.")
+        goals = found["goals"]
+    if not goals:
+        raise HTTPException(409, "That has no goals to use.")
+    return {"goals": goals, **_set_error(envelope_sets.preview, session, goals)}
+
+
+@router.post("/sets/preview")
+def envelope_set_preview(payload: SetIn, session: Session = Depends(get_session)):
+    """Each goal of the set next to the one now, and what is missing, before anything is replaced."""
+    return _set_error(envelope_sets.preview, session, payload.goals)
+
+
+@router.post("/sets/apply")
+def envelope_set_apply(payload: SetIn, session: Session = Depends(get_session)):
+    """Replaces this profile's monthly goals with the set."""
+    return _set_error(envelope_sets.apply, session, payload.goals)
+
+
+@router.post("/sets/save")
+def envelope_set_save(payload: SaveSetIn, session: Session = Depends(get_session)):
+    """Saves the set under a name in this profile, to apply again later."""
+    return {"saved": _set_error(envelope_sets.save, session, payload.name, payload.goals)}
+
+
+@router.delete("/sets/{name}")
+def envelope_set_delete(name: str, session: Session = Depends(get_session)):
+    """Forgets a saved set. The goals it filled in stay."""
+    return {"saved": envelope_sets.delete(session, name)}
 
 
 @router.get("/suggestions")

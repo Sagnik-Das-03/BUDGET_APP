@@ -21,7 +21,8 @@ edit too. An Android app shows the same dashboard on your phone.
 | [The phone app](docs/phone.md) | [Connecting Google Sheets](backend/docs/service_account_setup.md) |
 | [Design notes and limits](docs/design.md) | [For developers](#for-developers) |
 | [The command line](docs/cli.md) | [Google sign-in](docs/plans/google-sign-in.md) |
-| [How the numbers are worked out](docs/formulas.md) | |
+| [How the numbers are worked out](docs/formulas.md) | [Settings in .env](docs/settings.md) |
+| [Every API endpoint](docs/api.md) | |
 
 ## Screenshots
 
@@ -47,7 +48,13 @@ Made-up data from the demo account (taken with `scripts/screenshots.py`).
   shows what's left and what's safe to spend a day; what was left unspent is
   tracked month by month. A chart shows where each month's income went:
   spending, savings, investments and what was left.
+  *Envelope sets* fill in every goal at once: from what you actually spend
+  (your usual month of the last 6), from another profile of your account, or
+  from a set you saved. You see the goals before they replace yours.
 - A forecast for the end of the month, with how close it usually is.
+- Yearly payments (insurance, a subscription paid once a year) as a fund: found
+  in your payments or added by you, with what to set aside each month so the
+  money is there when it's due.
 - Unusual spending in *Needs attention*: "Blinkit cost ₹2,687 on December 21,
   about 4× its usual ₹678" ([how](docs/design.md#unusual-spending)).
 - Every day from green to red in a calendar that zooms from a year to a week.
@@ -70,8 +77,9 @@ Made-up data from the demo account (taken with `scripts/screenshots.py`).
 - Search by words in any order and by amount (`450`, `>500`, `500-1000`), filter,
   sort, save a view. Undo a delete or an edit from the note that follows it,
   or later from the Trash.
-- Import bank statements: CSV, PDF, PhonePe statements and Indian Bank `.txt`
-  files. The next statement from the same bank starts on the same account, with
+- Import bank statements: CSV, Excel, PDF, PhonePe statements and Indian Bank
+  `.txt` files. Most banks' PDFs are read by their columns and checked against
+  the balance column: one that doesn't add up is refused, never read wrong. The next statement from the same bank starts on the same account, with
   categories you picked before, even when the reference numbers differ. Rows
   already in the app are left unticked, and an import is kept in the profile
   while you review it, page by page.
@@ -84,7 +92,8 @@ Made-up data from the demo account (taken with `scripts/screenshots.py`).
 
 **Recurring**
 - Bills, subscriptions, SIPs and salary are found by themselves, with price
-  changes and what hasn't come yet.
+  changes and what hasn't come yet. A calendar shows them on their days, this
+  month and the next eleven, and the bills are ranked by what they cost a year.
 - A payment that is due can be added in one tap.
 
 **Profiles**
@@ -127,7 +136,9 @@ Made-up data from the demo account (taken with `scripts/screenshots.py`).
 - `admin` only manages accounts and has no money data of its own. It can set a
   daily backup of the whole app to a drive like a USB stick, locked with a key
   only you hold if you want, and see how fast the app, the Sheets sync and the
-  AI answered over the last week, and what failed.
+  AI answered over the last week, and what failed, on this computer and on a
+  linked phone. **Report a problem** there writes a GitHub issue with those
+  failures, names hidden, for you to read and send.
 
 **On your phone**
 - An Android app hosts the same dashboard, view-only, for any device on your
@@ -136,9 +147,13 @@ Made-up data from the demo account (taken with `scripts/screenshots.py`).
 - Link it by scanning a QR code on the desktop; one desktop can link several
   phones. The link is encrypted with the Noise protocol, and a phone sees only
   the accounts linked to it.
-- Note a transaction with one line of quick add, a favourite, a home-screen
-  widget, or one tap on a payment that is due. It counts once you accept it on
-  the desktop.
+- Note an expense, income or a transfer between two of your profiles with one
+  line of quick add, a favourite, a home-screen widget, or one tap on a payment
+  that is due. The words the desktop has learned go to the phone, so it guesses
+  categories the same way. It counts once you accept it on the desktop.
+- Ask the desktop to change a transaction's category, description, amount or
+  date, or to delete it. Nothing changes until you say yes on the desktop.
+- A morning reminder for bills due today or tomorrow.
 - What you note reaches the desktop over the Wi-Fi, through a Sheet of its own
   when the two aren't on the same Wi-Fi, or as a sealed file sent any way you
   like (WhatsApp, mail, Bluetooth).
@@ -381,6 +396,22 @@ first), on a throwaway copy with made-up data in the demo account.
 They run in parallel, one per CPU (`backend/pytest.ini`); add `-n0` to run them
 one after another. Lint: `ruff check backend/app backend/tests backend/scripts scripts installer`
 from the repo folder (what it checks: `ruff.toml`). CI uses the same versions.
+
+### Docs that follow the code
+
+The docs are checked by the backend tests, so a change that leaves them stale
+fails in its own pull request:
+
+- `docs/formulas.md`, `docs/api.md` and `docs/settings.md` are written from the
+  code (`backend/scripts/formulas_doc.py`, `reference_doc.py`). The tests write
+  them again and fail when they changed: commit the new files.
+- Every file, `.env` setting, endpoint (`POST /api/...`) and `module.function()`
+  named in the README, `docs/` and the code explorer must still exist, and the
+  layout above must list every folder of `backend/app`
+  (`tests/test_docs_match_code.py`). No AI model is named anywhere.
+- New endpoints need a docstring: it is their line in `docs/api.md`.
+- The code explorer's figures and file tree are counted from the code when the
+  website is built (`frontend/vite.config.ts`), and live in the running app.
 
 ### Comparing local AI models
 

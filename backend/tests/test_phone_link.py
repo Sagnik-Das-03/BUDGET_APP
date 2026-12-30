@@ -1343,3 +1343,29 @@ def test_an_old_copy_of_the_link_keeps_noise(pair):
     to = linked(pair)
     desktop._keep({**to, "noise": False, "name": "Renamed"})
     assert desktop._read_link()["noise"] and desktop._read_link()["name"] == "Renamed"
+
+
+def test_what_failed_on_the_phone_shows_on_the_desktop(pair):
+    """The phone's failures come with each exchange, inside the link, under
+    the phone's name; checked on arrival; written only when they change; and
+    gone when the phone is unlinked. (Both sides share one timings here.)"""
+    from app.core import timings
+    from app.phone_link import errors
+    linked(pair)
+    timings.record("sync", "Asha-HDFC", 120, error="SheetsError: Secret quota reached")
+    timings.record("request", "GET /api/dashboard", 30)  # not a failure: not sent
+    exchange()
+    today = errors.shown(1)
+    assert [r["key"] for r in today] == [f"{desktop._read_link()['name']} · sync · Asha-HDFC"]
+    assert today[0]["errors"] == 1 and "quota" in today[0]["last_error"]["what"]
+    assert errors.shown(timings.DAYS) == today
+    assert "Secret quota" not in json.dumps(pair)  # sealed on the way
+
+    written = errors._file.path.stat().st_mtime_ns
+    exchange()
+    assert errors._file.path.stat().st_mtime_ns == written  # nothing new, nothing written
+
+    errors.take(desktop._read_link()["keys"].id, "Phone", {"1": [{"key": "x", "count": "lots"}, "junk"], "7": "junk"})
+    assert errors.shown(1) == errors.shown(7) == []  # what doesn't look like a row is dropped
+    desktop.unlink()
+    assert errors._file.read() == {"phones": {}}

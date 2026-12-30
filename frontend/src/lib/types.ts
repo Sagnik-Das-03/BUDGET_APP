@@ -77,6 +77,8 @@ export interface Timings {
   request: TimingRow[];
   sync: TimingRow[];
   ai: TimingRow[];
+  /** What failed on each linked phone, sent over the link (backend/app/phone_link/errors.py). */
+  phone?: TimingRow[];
 }
 
 export interface PageVisit {
@@ -578,6 +580,19 @@ export interface BudgetAlert {
   pct: number;
   status: 'warning' | 'critical' | 'met';
   kind: BudgetKind;
+}
+
+/** A set of envelope goals: category -> percent of the monthly budget (backend/app/dashboard/envelope_sets.py). */
+export interface EnvelopeSet { name: string; goals: Record<string, number> }
+
+export type EnvelopeSetSource = 'current' | 'spending' | 'profile' | 'saved';
+
+/** What applying a set would do. */
+export interface EnvelopeSetPreview {
+  rows: { category: string; now: number | null; after: number | null; amount: number | null }[];
+  /** Categories of the set this profile doesn't have: left out. */
+  missing: string[];
+  total_percent: number;
 }
 
 /** A monthly budget for one category from its last few full months. */
@@ -1138,6 +1153,19 @@ interface QueuedTransaction {
   to_profile?: string;
 }
 
+/** What a phone edit can change (backend/app/phone_link/changes.py). */
+export interface ChangeFields { date: string; description: string; amount: number; category: string }
+
+/** An edit or a delete asked for on the phone; the desktop always asks first. */
+export interface PhoneChange {
+  kind: 'edit' | 'delete';
+  transaction_id: string;
+  /** The row as the phone saw it. */
+  before: ChangeFields;
+  /** What it should be (edits only). */
+  after?: ChangeFields;
+}
+
 /** The desktop's side of the phone queue (backend/app/phone_link/desktop.py). */
 /** One linked phone, and the logged-in account's place on it. */
 export interface LinkedPhone {
@@ -1170,6 +1198,12 @@ export interface PhoneInbox {
     duplicate: { date: string; description: string } | null;
     /** Its profile's; null once that profile is gone. */
     currency: Currency | null;
+    /** An edit or a delete instead of a new transaction (it then has none of the fields above). */
+    change?: PhoneChange;
+    /** The row here when it was changed since the phone saw it. */
+    now?: ChangeFields | null;
+    /** Why it can't be made (gone, a split, a transfer); '' when it can. */
+    problem?: string;
   })[];
   categories: Record<string, string[]>;
 }
@@ -1194,7 +1228,7 @@ export interface PhoneQueue {
   /** The desktop set up an inbox Sheet: Send goes over the internet. */
   inbox?: boolean;
   profiles: { name: string; currency: Currency; categories: { name: string; is_income: boolean }[]; accounts: string[] }[];
-  items: (QueuedTransaction & { state: QueueState; created_at: number })[];
+  items: (QueuedTransaction & { state: QueueState; created_at: number; change?: PhoneChange })[];
   /** Repeating payments due by today and not paid yet (backend/app/phone_link/entry.py). */
   due: { profile: string; key: string; description: string; amount: number; category: string;
     transaction_type: 'Income' | 'Expense'; day: number }[];

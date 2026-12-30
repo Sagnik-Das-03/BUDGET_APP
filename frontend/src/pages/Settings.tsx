@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Trash2, X } from 'lucide-react';
 import { api } from '../lib/api';
@@ -20,9 +20,11 @@ import { CustomKpisCard } from '@/components/CustomKpisCard';
 import { BalancesSettings } from '@/components/BalancesSettings';
 import { DebtsSettings } from '@/components/DebtsSettings';
 import { MostUsedPages } from '@/components/MostUsedPages';
-import { SETTINGS_TABS, SettingsTabs } from '@/components/SettingsTabs';
+import { SettingsTabs } from '@/components/SettingsTabs';
+import { SETTINGS_TABS } from '@/lib/settingsTabs';
 import { KeyRow } from '@/components/KeyRow';
 import { ScopeNote } from '@/components/ScopeNote';
+import { EnvelopeSets } from '@/components/EnvelopeSets';
 import { extractSpreadsheetId } from '../lib/sheetId';
 import { useProfileColors } from '../lib/useProfileColors';
 import { setFinancialYear, useFinancialYear } from '../lib/yearKind';
@@ -60,9 +62,14 @@ export function Settings() {
   const { active: profileTint } = useProfileColors();
   const fy = useFinancialYear();
   const [spreadsheetIdInput, setSpreadsheetIdInput] = useState('');
-  useEffect(() => {
-    setSpreadsheetIdInput(config.data?.google_spreadsheet_id ?? '');
-  }, [config.data?.google_spreadsheet_id]);
+  // Each input shows what the server says, again whenever that changes; set
+  // while rendering, not after.
+  const savedSheet = config.data?.google_spreadsheet_id ?? '';
+  const [shownSheet, setShownSheet] = useState<string | null>(null);
+  if (shownSheet !== savedSheet) {
+    setShownSheet(savedSheet);
+    setSpreadsheetIdInput(savedSheet);
+  }
   const saveSpreadsheetId = useMutation({
     mutationFn: (id: string) => api.setSpreadsheetId(id),
     onSuccess: () => invalidate('syncConfig'),
@@ -70,14 +77,18 @@ export function Settings() {
 
 
   const [goalInput, setGoalInput] = useState('');
-  useEffect(() => {
+  const [shownGoal, setShownGoal] = useState(savingsGoal.data);
+  if (shownGoal !== savingsGoal.data) {
+    setShownGoal(savingsGoal.data);
     if (savingsGoal.data?.goal_amount) setGoalInput(String(savingsGoal.data.goal_amount));
-  }, [savingsGoal.data]);
+  }
 
   const [intervalInput, setIntervalInput] = useState('');
-  useEffect(() => {
+  const [shownConfig, setShownConfig] = useState(config.data);
+  if (shownConfig !== config.data) {
+    setShownConfig(config.data);
     if (config.data) setIntervalInput(String(config.data.sync_interval_seconds));
-  }, [config.data]);
+  }
   const saveInterval = useMutation({
     mutationFn: (seconds: number) => api.setSyncInterval(seconds),
     onSuccess: () => invalidate('syncConfig'),
@@ -255,7 +266,7 @@ export function Settings() {
             <div>
               Credentials: {config.data?.credentials_configured
                 ? (config.data.account_keys?.writer ? `✓ ${config.data.account}'s writer key` : '✓ this profile\'s own writer key')
-                : '✗ no writer key: this profile doesn\'t sync — see docs/service_account_setup.md'}
+                : '✗ no writer key: this profile doesn\'t sync — see backend/docs/service_account_setup.md'}
             </div>
             <div>Sync interval: every {config.data?.sync_interval_seconds}s</div>
             <div>
@@ -301,7 +312,7 @@ export function Settings() {
           <span className="w-full text-xs text-muted-foreground">
             Paste the sheet's full URL or just the ID (the long value between /d/ and /edit) - either works, a
             pasted URL is trimmed down automatically. Leave blank to turn sync off for this profile. See
-            docs/service_account_setup.md for sharing a sheet with the service account first.
+            backend/docs/service_account_setup.md for sharing a sheet with the service account first.
           </span>
         </CardContent>
         <CardContent className="flex flex-wrap items-center gap-2.5">
@@ -406,6 +417,7 @@ export function Settings() {
                 {' '}Planned: <span className="tabular-nums">{fmtPct(plannedTotal / budgetBase)}</span>
                 {' '}({fmtMoney(plannedTotal)}), not planned: <span className="tabular-nums">{fmtMoney(budgetBase - plannedTotal)}</span>.
               </span>
+              {!readOnly && <span className="ml-2 inline-block align-middle"><EnvelopeSets /></span>}
             </p>
           ) : (
             <p className="pt-1 text-sm text-muted-foreground">

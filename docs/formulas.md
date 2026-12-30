@@ -185,6 +185,17 @@ the overspent ones went over.
 
 <sub>backend/app/dashboard/envelopes.py, `_unspent` · code cc0554cd45</sub>
 
+### An envelope set from what you spend
+
+Each category's usual month (the median of the last MONTHS full months,
+a month without any counting as zero) as a percent of this month's budget.
+Spending and set-aside categories both; only those with money in at least
+MIN_MONTHS of them. SetError while there is no budget yet.
+
+Settings: `MONTHS` = 6, `MIN_MONTHS` = 4.
+
+<sub>backend/app/dashboard/envelope_sets.py, `from_spending` · code 99d2d52239</sub>
+
 ## Needs attention
 
 ### Unusual spending

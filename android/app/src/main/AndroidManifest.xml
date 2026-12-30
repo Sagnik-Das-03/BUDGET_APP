@@ -88,9 +88,19 @@
         <receiver
             android:name=".InstallResult"
             android:exported="false" />
-        <!-- Android forgets alarms on a restart; these set the evening reminder again. -->
+        <!-- Android forgets alarms on a restart; these set the reminders again. -->
         <receiver
             android:name=".QueueReminder"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name=".BillReminder"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
