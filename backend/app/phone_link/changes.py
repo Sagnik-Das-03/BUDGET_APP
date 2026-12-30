@@ -106,6 +106,9 @@ def apply(session: Session, change: dict) -> None:
         repo.soft_delete(txn.transaction_id)
     else:
         after = change["after"]
+        existing = CategoryRepository(session).get_by_name(after["category"])
+        if existing is not None and existing.is_transfer:
+            raise ChangeError("A transfer is made on the desktop (Mark as transfer), not by its category.")
         repo.update(txn.transaction_id, date=date_type.fromisoformat(after["date"]), description=after["description"],
                     amount=after["amount"], category=CategoryRepository(session).add(after["category"]))
     session.commit()

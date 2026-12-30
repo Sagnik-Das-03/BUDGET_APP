@@ -112,6 +112,18 @@ def test_gone_split_or_transfer_rows_are_not_changed(both):
     assert len(desktop.waiting_for("Asha")["items"]) == 3  # still there to decline
 
 
+def test_an_edit_cant_make_a_transfer_by_its_category(both):
+    tid = _row()
+    with db.session_for("Asha-HDFC.db") as s:
+        transfer = CategoryRepository(s).ensure_transfer().name
+        s.commit()
+    entry.change("Asha", "Asha-HDFC", tid, _after(category=transfer))
+    (item,) = _send()
+    done = desktop.decide("Asha", [(item["id"], True, None)])
+    assert done["added"] == 0 and "Mark as transfer" in done["problems"][0]
+    assert _row_now(tid)["category"] == "Food"
+
+
 def test_the_phone_refuses_what_cant_be_asked(both):
     tid = _row()
     with pytest.raises(ValueError, match="Nothing changed"):
