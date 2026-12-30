@@ -127,6 +127,15 @@ def test_another_device_neither_sees_nor_starts_it(github, monkeypatch):
     assert refused.value.status_code == 403 and not github["asked"] and not github["ran"]
 
 
+def test_the_login_screen_sees_a_newer_version():
+    """Before anyone logs in, only the update's own two routes open up: what
+    they show and start is for this computer alone (the test above)."""
+    from app.security import one_login
+    assert one_login.allowed("GET", "/api/update", {}) and one_login.allowed("POST", "/api/update", {})
+    assert not one_login.allowed("POST", "/api/update/check", {})
+    assert not one_login.allowed("GET", "/api/transactions", {})
+
+
 def test_a_downloaded_setup_file_never_goes_into_the_backups():
     from app import backup
     assert not updater.FOLDER.resolve().is_relative_to(backup.DATA.resolve())

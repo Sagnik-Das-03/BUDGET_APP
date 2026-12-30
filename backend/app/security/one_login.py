@@ -39,6 +39,10 @@ _OPEN = [(method, re.compile(path)) for method, path in (
     ("POST", r"/api/account/logout"),
     ("POST", r"/api/users/[A-Za-z0-9_-]+/activate"),
     ("POST", r"/api/link"),  # the phone link proves itself with its own key
+    # A newer version, on the login screen too. Both answer this computer only
+    # (app/api/update.py): another device gets nothing and can't start it.
+    ("GET", r"/api/update"),
+    ("POST", r"/api/update"),
 )]
 
 MAX_PER_DEVICE, DEVICE_WINDOW = 10, 300
