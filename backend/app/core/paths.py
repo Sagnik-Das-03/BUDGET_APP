@@ -115,6 +115,8 @@ PHONE_QUEUE = STATE / "phone_queue.json"
 PHONE_QUEUE_SKIPPED = STATE / "phone_queue_skipped.json"
 PHONE_WORDS = STATE / "phone_words.json"
 PHONE_ERRORS = STATE / "phone_errors.json"  # what failed on each linked phone (app/phone_link/errors.py)
+# The phone: bills due soon, for its morning reminder (app/dashboard/upcoming.py, BillReminder.kt).
+BILLS_DUE = STATE / "bills_due.json"
 QUEUE_FILES = STATE / "queue_files"
 
 CREDENTIALS_KEY = KEYS / ".credentials_key"

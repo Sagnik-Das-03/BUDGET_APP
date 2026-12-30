@@ -40,7 +40,7 @@ from sqlalchemy import delete, func, select
 from app.money import currency
 from app.core import paths, timings
 from app.money.currency import parse_amount
-from app.dashboard import recurring
+from app.dashboard import recurring, upcoming
 from app.core.db import create_empty_db, db_file_size, delete_db_file, session_for
 from app.models import BalanceCheck, DismissedRecurringIncome, Transaction, TransferLink
 from app.repositories.accounts import AccountRepository
@@ -613,6 +613,7 @@ def _pull_everyone() -> None:
             failed.append(name)
     if _profile_updates(found):
         _apply_list()
+    _write_bills_due()
     google = sorted({_made_by(n) for n in failed + no_key} - {""})
     errors = ([f"Couldn't read: {', '.join(failed)}"] if failed else []) + \
         ([f"No reader key for {', '.join(no_key)}: add one on the desktop, or sign in with Google here."] if no_key else []) + \
@@ -621,6 +622,14 @@ def _pull_everyone() -> None:
     failed += no_key
     if len(failed) < len(list_viewers()):
         _status["last_refresh"] = time.time()
+
+
+def _write_bills_due() -> None:
+    """For the morning reminder (BillReminder.kt), which reads the file itself."""
+    try:
+        upcoming.write_for_phone(paths.BILLS_DUE, [(n, _db_file_for(n)) for n in list_viewers()], date_type.today())
+    except Exception:
+        logger.exception("Couldn't write the bills due")
 
 
 _NO_KEY = "No profiles yet - link this phone to the desktop, and add your account to it there."

@@ -60,13 +60,16 @@ class Settings(BaseSettings):
             env_file_encoding = "utf-8"
             extra = "ignore"
 
+    # Seconds between syncs of the open profile with its Google Sheet.
     sync_interval_seconds: int = 45
     # For the whole app, whatever the number of profiles: see app/sheets/adapter.py,
     # which keeps it between 10 and 100.
     sheets_calls_per_minute: int = 60
     # HTTP Basic Auth - off by default. Set both to turn it on (see docs).
     auth_username: str = ""
+    # The password for HTTP Basic Auth, with auth_username.
     auth_password: str = ""
+    # The port the app answers on: 8000, or 8100 for the installed app.
     app_port: int = INSTALLED_PORT if INSTALLED else 8000
     # More names this computer answers to, besides localhost, its own name and
     # IP addresses (app/security/request_origin.py). Comma-separated.
@@ -74,6 +77,7 @@ class Settings(BaseSettings):
     # The installed Windows app asks GitHub now and then for a newer version
     # (app/core/updater.py). Another update_url is only for testing that.
     check_for_updates: bool = True
+    # Where to ask for the newest release.
     update_url: str = "https://api.github.com/repos/Sagnik-Das-03/budget-tracker/releases/latest"
     # Lets other devices on the same Wi-Fi open the desktop app. They log in
     # with their account, each into its own profile. See app/__main__.py and

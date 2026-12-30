@@ -122,6 +122,11 @@ A locked file is in the standard age format, so the `age` tool opens it too,
 without this app: `age -d -i key.txt 2026-12-27.age > backup.zip`.
 Without the key nothing opens it: keep the key somewhere other than the backup drive.
 
+Every test run proves a restore works (`backend/tests/test_backup_round_trip.py`):
+two profiles filled with made-up data are backed up locked, put back into an
+empty folder as on a new computer, and every table, every other file and the
+totals must come back the same.
+
 ## For developers
 
 From `budget-tracker\backend`, with `.venv` active, after
@@ -133,6 +138,7 @@ From `budget-tracker\backend`, with `.venv` active, after
 | `python -m pytest` | All backend tests, in parallel (one per CPU). Add `-n0` to run them one after another, or a file such as `tests/test_release.py` to run only that. |
 | `python -m pytest e2e -n0` | The click-through tests: the app in Chrome, on a throwaway copy with made-up data in the demo account. Build the website first (`cd frontend`, `npm run build`). |
 | `python scripts/formulas_doc.py` | Writes `docs/formulas.md` again from the code. The tests do it too, and fail when it changed. |
+| `python scripts/reference_doc.py` | Writes `docs/api.md` (every endpoint) and `docs/settings.md` (every `.env` setting) again from the code. The tests do it too, and fail when they changed. |
 | `python -m scripts.load_demo` | Fills the demo profiles (as tools.bat 3). `--dry-run` only shows what it would add. |
 | `python -m scripts.grade_search` | Grades *Ask AI* on made-up transactions. `fresh` runs only the set not used for tuning. Needs an AI model. |
 | `python -m scripts.bench_llm` | Compares the AI models on a labelled test set. `--models <key>,<key>` (the models folder's subfolders), `--tasks categorize`. Stop the app first. |

@@ -54,12 +54,16 @@ class Browser:
         assert self.post(f"/api/users/{profile}/activate")[0] == 200
 
 
+PHONE_HOME: list = []  # the simulated phone's folder, once started
+
+
 @pytest.fixture(scope="module")
 def base(tmp_path_factory):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     home = tmp_path_factory.mktemp("phone")
+    PHONE_HOME.append(home)
     log = open(home / "server.log", "w")
     proc = subprocess.Popen([sys.executable, str(Path(__file__).with_name("android_host.py")), str(port), str(home)],
                             stdout=log, stderr=subprocess.STDOUT)
@@ -223,6 +227,12 @@ def test_browsers_ask_again_for_files_that_keep_their_name(base):
     for path in ("/", "/favicon.svg"):
         with urllib.request.urlopen(base + path, timeout=10) as res:
             assert res.headers["Cache-Control"] == "no-cache"
+
+
+def test_a_refresh_writes_the_bills_due_for_the_morning_reminder(base):
+    """BillReminder.kt reads this file itself, at 9 in the morning."""
+    found = json.loads((PHONE_HOME[0] / "data" / "state" / "bills_due.json").read_text(encoding="utf-8"))
+    assert found["written"] and isinstance(found["items"], list)
 
 
 def test_trash_comes_from_the_sheet(base):
