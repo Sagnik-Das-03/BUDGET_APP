@@ -27,6 +27,7 @@ import { Button } from '@/components/ui/button';
 import { Eye, EyeOff } from 'lucide-react';
 import { useCapabilities } from '../lib/useCapabilities';
 import { useLocalStorage } from '../lib/useLocalStorage';
+import { useToday } from '../lib/useNow';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cloneElement, isValidElement, type ReactNode } from 'react';
@@ -148,7 +149,7 @@ export function Dashboard() {
   // to the picked period; the figures that only exist per month (budgets, the
   // savings goal, what needs attention) are left out of a period without today,
   // and the last two show only while this month is what's on screen.
-  const [today] = useState(() => new Date().toLocaleDateString('en-CA'));
+  const today = useToday();
   const { past: pastPeriod, monthly, map: mapFocus, months: monthsFocus } = periodFollowers({
     range, drill: drillKind, month: selectedMonth, quarter: selectedQuarter, year: selectedYear,
     bounds: effectiveBounds, today,
