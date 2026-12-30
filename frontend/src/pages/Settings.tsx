@@ -27,6 +27,7 @@ import { ScopeNote } from '@/components/ScopeNote';
 import { EnvelopeSets } from '@/components/EnvelopeSets';
 import { extractSpreadsheetId } from '../lib/sheetId';
 import { convertTyped, goalBoxText, goalPercent, type GoalUnit } from '../lib/goalInput';
+import { budgetSplit, goalKind, type GoalKind } from '../lib/budgetSplit';
 import { useProfileColors } from '../lib/useProfileColors';
 import { setFinancialYear, useFinancialYear } from '../lib/yearKind';
 
@@ -241,6 +242,7 @@ export function Settings() {
   /** A suggestion (an amount) as it goes in the box: to the nearest half percent once there's a budget. */
   const suggestionText = (amount: number) => budgetBase && goalUnit === 'percent' ? String(Math.round(amount / budgetBase * 200) / 2) : String(amount);
   const plannedTotal = Object.values(goalByCategory).reduce((sum, v) => sum + v, 0);
+  const split = categories.data ? budgetSplit(categories.data, goalByCategory, budgetBase) : [];
   const suggestedFor = new Map((suggestions.data ?? []).map((s) => [s.category, s] as const));
   // Categories the history has a figure for, with no goal and nothing typed in yet.
   const emptyWithSuggestion = [...suggestedFor.keys()].filter((c) => !goalByCategory[c] && !budgetInputs[c]);
@@ -441,6 +443,7 @@ export function Settings() {
               {goalUnit === 'money' && <span>Saved as its percent of the budget, so it follows your income.</span>}
             </div>
           )}
+          {plannedTotal > 0 && <GoalSplit parts={split} ofBudget={!!budgetBase} />}
           {budgets.data && !budgetBase && (
             <p className="pt-1 text-sm text-muted-foreground">
               There's no monthly budget yet: it needs income in 3 of the last 6 months. Set goals as amounts for now;
@@ -463,6 +466,7 @@ export function Settings() {
             <TableHeader>
               <TableRow>
                 <TableHead className="pl-6">Category</TableHead>
+                <TableHead title="Essential or discretionary spending (also on Categories & KPIs), or money kept">Kind</TableHead>
                 {suggestedFor.size > 0 && <TableHead className="text-right">From your history</TableHead>}
                 <TableHead className="text-right">{!budgetBase ? 'Monthly Goal' : goalUnit === 'money' ? 'Monthly Goal (amount)' : 'Monthly Goal (% of budget)'}</TableHead><TableHead className="pr-6"><span className="sr-only">Actions</span></TableHead>
               </TableRow>
@@ -476,6 +480,21 @@ export function Settings() {
                   <TableRow key={c.id}>
                     <TableCell className="pl-6">
                       <span className="mr-1.5 inline-block size-2.5 rounded-full align-middle ring-1 ring-border" style={{ background: c.color_hex }} /> {c.name}
+                    </TableCell>
+                    <TableCell className="text-sm">
+                      {goalKind(c) === 'kept' ? (
+                        <span className="text-muted-foreground">{categoryGroups.data?.find((g) => g.id === c.group_id)?.name ?? 'Kept'}</span>
+                      ) : readOnly ? (
+                        <span className={KIND_TEXT[goalKind(c)]}>{KIND_LABEL[goalKind(c)]}</span>
+                      ) : (
+                        <button type="button" className={`underline decoration-dotted underline-offset-2 ${KIND_TEXT[goalKind(c)]}`}
+                          title="Click to flip: essential or discretionary spending"
+                          aria-label={`${c.name}: ${KIND_LABEL[goalKind(c)]}, click to make it ${c.is_essential ? 'discretionary' : 'essential'}`}
+                          disabled={setCategoryEssential.isPending}
+                          onClick={() => setCategoryEssential.mutate({ id: c.id, isEssential: !c.is_essential })}>
+                          {KIND_LABEL[goalKind(c)]}
+                        </button>
+                      )}
                     </TableCell>
                     {suggestedFor.size > 0 && (
                       <TableCell className="text-right text-sm text-muted-foreground">
@@ -822,3 +841,32 @@ export function Settings() {
   );
 }
 
+const KIND_LABEL: Record<GoalKind, string> = { essential: 'Essential', discretionary: 'Discretionary', kept: 'Saved & invested' };
+const KIND_TEXT: Record<GoalKind, string> = {
+  essential: 'text-emerald-700 dark:text-emerald-400', discretionary: 'text-amber-700 dark:text-amber-400', kept: 'text-sky-700 dark:text-sky-400',
+};
+const KIND_BAR: Record<GoalKind, string> = { essential: 'bg-emerald-600', discretionary: 'bg-amber-500', kept: 'bg-sky-600' };
+
+/** The goals added up: essential and discretionary spending, and money kept,
+ *  each as a part of the monthly budget (or of what is planned, without one). */
+function GoalSplit({ parts, ofBudget }: { parts: { kind: GoalKind; amount: number; share: number }[]; ofBudget: boolean }) {
+  const shown = parts.filter((p) => p.amount > 0);
+  return (
+    <div className="space-y-1.5 pt-2" aria-label="Goals by kind">
+      <div className="flex h-2 w-full max-w-xl gap-0.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+        {shown.map((p) => <span key={p.kind} className={KIND_BAR[p.kind]} style={{ width: `${Math.min(p.share, 1) * 100}%` }} />)}
+      </div>
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+        {parts.map((p) => (
+          <li key={p.kind} className="flex items-center gap-1.5">
+            <span className={`inline-block size-2 rounded-full ${KIND_BAR[p.kind]}`} aria-hidden="true" />
+            <span>{KIND_LABEL[p.kind]}</span>
+            <span className="font-medium tabular-nums">{fmtPct(p.share)}</span>
+            <span className="text-muted-foreground tabular-nums">({fmtMoney(p.amount)})</span>
+          </li>
+        ))}
+        <li className="text-muted-foreground">{ofBudget ? 'of the monthly budget' : 'of what is planned'}</li>
+      </ul>
+    </div>
+  );
+}
