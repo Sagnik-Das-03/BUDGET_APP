@@ -122,6 +122,11 @@ A locked file is in the standard age format, so the `age` tool opens it too,
 without this app: `age -d -i key.txt 2026-12-27.age > backup.zip`.
 Without the key nothing opens it: keep the key somewhere other than the backup drive.
 
+Every test run proves a restore works (`backend/tests/test_backup_round_trip.py`):
+two profiles filled with made-up data are backed up locked, put back into an
+empty folder as on a new computer, and every table, every other file and the
+totals must come back the same.
+
 ## For developers
 
 From `budget-tracker\backend`, with `.venv` active, after
