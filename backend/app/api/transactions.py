@@ -283,13 +283,19 @@ def dismiss_recurring_income(payload: DismissRecurringIncomeIn, session: Session
 
 @router.put("/{transaction_id}", response_model=TransactionOut)
 def update_transaction(transaction_id: str, payload: TransactionIn, session: Session = Depends(get_session)):
+    """Changes a transaction. On one side of a transfer the category and type
+    stay; a new date or amount follows to the other side (transfers.follow)."""
     link = transfers.link_of(session, transaction_id)
+    days, amount = 0, None
     if link is not None:
         txn = TransactionRepository(session).get_by_transaction_id(transaction_id)
-        if txn is not None and (payload.category != txn.category.name or payload.amount != txn.amount
+        if txn is not None and (payload.category != txn.category.name
                                 or payload.transaction_type != txn.transaction_type.value):
             raise HTTPException(409, f"This is a transfer with {link.other_profile}: choose Not a transfer first "
-                                     "to change its category, amount or type.")
+                                     "to change its category or type.")
+        if txn is not None:
+            days = (payload.date - txn.date).days
+            amount = round(payload.amount, 2) if round(payload.amount, 2) != round(txn.amount, 2) else None
     cat_repo, acct_repo, tx_repo = CategoryRepository(session), AccountRepository(session), TransactionRepository(session)
     category = cat_repo.add(payload.category)
     account = acct_repo.resolve(payload.account)
@@ -300,8 +306,14 @@ def update_transaction(transaction_id: str, payload: TransactionIn, session: Ses
     )
     if not txn:
         raise HTTPException(404, "Transaction not found")
-    session.commit()
-    return _to_out(txn)
+    was = transfers.follow(_profile(), link, days, amount) if link is not None else None
+    try:
+        session.commit()
+    except Exception:
+        session.rollback()
+        transfers.put_back(_profile(), link, was)
+        raise
+    return _to_out(txn, transfer_profile=link.other_profile if link is not None else None)
 
 
 @router.delete("/{transaction_id}")

@@ -383,7 +383,7 @@ Every endpoint of the backend, by the file it is in. Most need a login (the
 | POST | `/api/transactions/recurring_income/dismiss` | "Not this time" for one recurring_income() suggestion, for the CURRENT month only - see TransactionRepository.dismiss_recurring_income. |
 | GET | `/api/transactions/trash` | List trash |
 | DELETE | `/api/transactions/{transaction_id}` | Delete transaction |
-| PUT | `/api/transactions/{transaction_id}` | Update transaction |
+| PUT | `/api/transactions/{transaction_id}` | Changes a transaction. |
 | DELETE | `/api/transactions/{transaction_id}/permanent` | Permanent delete transaction |
 | POST | `/api/transactions/{transaction_id}/restore` | Restore transaction |
 | POST | `/api/transactions/{transaction_id}/split` | One row into parts with their own categories, adding up to its amount. |

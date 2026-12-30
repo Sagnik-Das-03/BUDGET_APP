@@ -8,7 +8,7 @@ from sqlalchemy import select
 from app.core import db
 from app.dashboard import calculations as calc
 from app.dashboard import recurring
-from app.models import Category, Transaction, TransactionType
+from app.models import Category, SyncStatus, Transaction, TransactionType
 from app.money import currency, transfers
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
@@ -465,3 +465,68 @@ def test_a_transfer_that_fails_to_save_leaves_neither_side_marked(two, monkeypat
     assert rows("Asha-HDFC")["To SBI"][0] == "Shopping" and rows("Asha-SBI")["From HDFC"][0] == "Income"
     with db.session_for("Asha-SBI.db") as s:
         assert transfers.linked_profiles(s, [into]) == {}
+
+
+def side(profile, transaction_id):
+    with db.session_for(f"{profile}.db") as s:
+        t = TransactionRepository(s).get_by_transaction_id(transaction_id)
+        return t.date, t.amount, t.description, t.category.name, t.sync_status.value
+
+
+def test_a_new_date_or_amount_follows_to_the_other_side(two, monkeypatch):
+    from app.security import account_session, one_login
+    from collections import defaultdict
+    monkeypatch.setattr(one_login, "_wrong_device", defaultdict(list))
+    monkeypatch.setattr(one_login, "_wrong_name", defaultdict(list))
+    monkeypatch.setattr(account_session, "_SECRET_PATH", two_path(monkeypatch) / "secret")
+    monkeypatch.setattr(account_session, "_secret", None)
+    day = date.today() - timedelta(days=10)
+    out = add("Asha-HDFC", "NEFT to SBI", 700, day=day)
+    into = add("Asha-SBI", "NEFT from HDFC", 700, IN, "Income", day=day + timedelta(days=1))  # booked a day later
+    here = Device(PHONE)
+    assert here.login("Asha", "Asha-pw") == 200 and here.open("Asha-HDFC") == 200
+    assert here.call("POST", "/api/transfers", {"transaction_id": out, "other_profile": "Asha-SBI",
+                                                "other_transaction_id": into})[0] == 200
+    with db.session_for("Asha-SBI.db") as s:  # as if the SBI side had been synced already
+        TransactionRepository(s).get_by_transaction_id(into).sync_status = SyncStatus.synced
+        s.commit()
+    listed = {t["description"]: t for t in here.call("GET", "/api/transactions")[1]}
+    edit = {k: listed["NEFT to SBI"][k] for k in ("date", "description", "amount", "transaction_type", "category", "account")}
+
+    moved = (day + timedelta(days=3)).isoformat()
+    status, got = here.call("PUT", f"/api/transactions/{out}", {**edit, "date": moved, "amount": 750, "description": "Rent pot"})
+    assert status == 200 and got["transfer_profile"] == "Asha-SBI"
+    assert side("Asha-HDFC", out)[:3] == (day + timedelta(days=3), 750, "Rent pot")
+    # The SBI side moves by the same 3 days, still a day after, and takes the
+    # amount; its own bank's words stay, and it goes to its Sheet again.
+    assert side("Asha-SBI", into) == (day + timedelta(days=4), 750, "NEFT from HDFC", "Transfer", "pending")
+    assert ["Asha-SBI"] in two
+
+    # A description or notes alone stays on its own side.
+    two.clear()
+    assert here.call("PUT", f"/api/transactions/{out}", {**edit, "date": moved, "amount": 750, "description": "Rent"})[0] == 200
+    assert side("Asha-SBI", into)[:3] == (day + timedelta(days=4), 750, "NEFT from HDFC") and two == []
+    # Category and type still need "Not a transfer" first.
+    assert here.call("PUT", f"/api/transactions/{out}", {**edit, "date": moved, "amount": 750, "category": "Shopping"})[0] == 409
+    assert here.call("PUT", f"/api/transactions/{out}", {**edit, "date": moved, "amount": 750, "transaction_type": "Income"})[0] == 409
+
+    # From the other side it follows back the same way.
+    here.open("Asha-SBI")
+    listed = {t["description"]: t for t in here.call("GET", "/api/transactions")[1]}
+    back = {k: listed["NEFT from HDFC"][k] for k in ("date", "description", "amount", "transaction_type", "category", "account")}
+    assert here.call("PUT", f"/api/transactions/{into}", {**back, "amount": 720})[0] == 200
+    assert side("Asha-HDFC", out)[:2] == (day + timedelta(days=3), 720)
+
+
+def test_the_other_side_is_put_back_when_this_side_fails_to_save(two):
+    out = add("Asha-HDFC", "To SBI", 500, day=TODAY)
+    into = add("Asha-SBI", "From HDFC", 500, IN, "Income", day=TODAY)
+    run("Asha-HDFC", transfers.mark, out, "Asha-SBI", into)
+    with db.session_for("Asha-HDFC.db") as s:
+        link = transfers.link_of(s, out)
+        was = transfers.follow("Asha-HDFC", link, 2, 900)
+        assert side("Asha-SBI", into)[:2] == (TODAY + timedelta(days=2), 900)
+        transfers.put_back("Asha-HDFC", link, was)
+    assert side("Asha-SBI", into)[:2] == (TODAY, 500)
+    with db.session_for("Asha-HDFC.db") as s:  # nothing to follow: no change, or the other side gone
+        assert transfers.follow("Asha-HDFC", transfers.link_of(s, out), 0, None) is None
