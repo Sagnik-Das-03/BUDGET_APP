@@ -21,7 +21,8 @@ edit too. An Android app shows the same dashboard on your phone.
 | [The phone app](docs/phone.md) | [Connecting Google Sheets](backend/docs/service_account_setup.md) |
 | [Design notes and limits](docs/design.md) | [For developers](#for-developers) |
 | [The command line](docs/cli.md) | [Google sign-in](docs/plans/google-sign-in.md) |
-| [How the numbers are worked out](docs/formulas.md) | |
+| [How the numbers are worked out](docs/formulas.md) | [Settings in .env](docs/settings.md) |
+| [Every API endpoint](docs/api.md) | |
 
 ## Screenshots
 
@@ -336,6 +337,22 @@ first), on a throwaway copy with made-up data in the demo account.
 They run in parallel, one per CPU (`backend/pytest.ini`); add `-n0` to run them
 one after another. Lint: `ruff check backend/app backend/tests backend/scripts scripts installer`
 from the repo folder (what it checks: `ruff.toml`). CI uses the same versions.
+
+### Docs that follow the code
+
+The docs are checked by the backend tests, so a change that leaves them stale
+fails in its own pull request:
+
+- `docs/formulas.md`, `docs/api.md` and `docs/settings.md` are written from the
+  code (`backend/scripts/formulas_doc.py`, `reference_doc.py`). The tests write
+  them again and fail when they changed: commit the new files.
+- Every file, `.env` setting, endpoint (`POST /api/...`) and `module.function()`
+  named in the README, `docs/` and the code explorer must still exist, and the
+  layout above must list every folder of `backend/app`
+  (`tests/test_docs_match_code.py`). No AI model is named anywhere.
+- New endpoints need a docstring: it is their line in `docs/api.md`.
+- The code explorer's figures and file tree are counted from the code when the
+  website is built (`frontend/vite.config.ts`), and live in the running app.
 
 ### Comparing local AI models
 

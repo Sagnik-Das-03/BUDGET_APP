@@ -3,7 +3,8 @@
 # recorded fresh each time by scripts/record_demo.py, from a throwaway copy with
 # made-up data in the demo account only (its guards: tests/test_screenshots_guard.py).
 # Publishes when a release is published, so the demo matches the app people
-# download, and when a pull request that changes the site is merged to master.
+# download, and when a pull request that changes the site or the code explorer
+# is merged to master.
 name: pages
 on:
   release:
@@ -19,6 +20,7 @@ on:
       - scripts/check_site.py
       - scripts/record_video.py
       - frontend/src/demo/**
+      - frontend/public/docs/**  # the code explorer
       - .github/workflows/pages.yml
   # A change to the site in a pull request is built and checked (not published).
   pull_request:
