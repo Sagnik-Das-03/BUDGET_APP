@@ -135,8 +135,8 @@ jobs:
         env:
           PRIVATE_PATTERNS: ${{ secrets.PRIVATE_PATTERNS }}
 
-  # The simulated phone on the phone's own packages (pydantic 1, an older
-  # FastAPI): the backend job runs everything on the desktop's newer ones.
+  # The simulated phone on the phone's own packages (some older than the
+  # desktop's): the backend job runs everything on the desktop's.
   phone-packages:
     needs: changes
     if: needs.changes.outputs.android == 'true'

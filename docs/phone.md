@@ -308,16 +308,14 @@ branch inside the application code itself:
   each request (`UserRegistry.set_active_resolver`), so two devices can look
   at two profiles at once. Admin and Docs need the admin password, which
   must be set on the desktop first.
-- **One backend, made Pydantic-version-agnostic.** The real blocker to
-  reusing `backend/app/` on Android was Pydantic v2's dependency on
-  `pydantic-core` (a Rust extension - no Android wheel, no Rust toolchain in
-  Chaquopy to build one). `app/core/pydantic_compat.py` routes every v2-only
-  call site (`field_validator`, `model_config`, `.model_dump()`) through a
-  tiny shim, so the identical source installs `pydantic==2.10.6` on
-  desktop/Docker (`backend/requirements.txt`, unchanged) and real
-  `pydantic<2` on Android (`android/app/build.gradle.kts`'s `chaquopy {
-  pip {} }` block) - verified by running the full test suite, and a live
-  server, under both.
+- **One backend, on the same Pydantic.** Pydantic 2 is mostly
+  `pydantic-core`, a Rust extension nobody publishes for Android, so the
+  phone ran pydantic 1 (and FastAPI 0.125) for a long time.
+  `.github/workflows/android-wheels.yml` now compiles it for Android, linked
+  against Chaquopy's own Python, and `android/app/wheels/` holds the result
+  (its README says how to update it). Both apps run pydantic 2 and the same
+  FastAPI. `app/core/pydantic_compat.py`, which let the same source run on
+  both versions, stays until the phone has run on 2 for a while.
 - **Read-only by construction, not just convention.** `app/main.py`'s
   `enforce_read_only` middleware rejects every non-GET/HEAD/OPTIONS request
   with a 403 when `settings.read_only_mode` is true (set only by
@@ -402,8 +400,8 @@ py scripts/phone_test.py --model <model>    one of several plugged in (or TEST_P
 ```
 
 It checks that the phone's server starts and its own Python raises nothing
-(the phone runs pydantic 1: a list field written for pydantic 2 stopped it
-from v1.54 to v1.66), that its pages open, that it refuses every change, that
+(on pydantic 1, a list field written for pydantic 2 stopped it from v1.54
+to v1.66), that its pages open, that it refuses every change, that
 the lock is skipped only on a test build, and that another device reaches it
 over the Wi-Fi only while *Share on Wi-Fi* is on. It never logs in to an
 account; the lock-skip file and the switch are put back as they were. Unlock
