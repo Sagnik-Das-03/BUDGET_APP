@@ -12,7 +12,7 @@ The test app is only read from, except two things put back as they were: the tes
 build's lock-skip file and the "Share on Wi-Fi" switch. Never a real account:
 the phone's own pages are only opened, never logged in to.
 
-Checks the phone's own Python (pydantic 1 on Android: a list field written for
+Checks the phone's own Python (on pydantic 1, a list field written for
 pydantic 2 stopped its server in v1.54-v1.66, which no test here saw), its
 read-only guard, Wi-Fi sharing from another device, and the lock."""
 import os

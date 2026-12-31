@@ -1,6 +1,7 @@
-"""The phone runs pydantic 1 (android/app/build.gradle.kts), which refuses
-min_length/max_length on a list when the class is made: the phone's server
-then can't start at all. Lists use app.core.pydantic_compat.list_field."""
+"""pydantic 1 refuses min_length/max_length on a list when the class is made,
+and the phone's server then can't start at all (v1.54-v1.66). The phone is on
+pydantic 2 now, but app.core.pydantic_compat still supports 1: until it goes,
+lists use its list_field."""
 import ast
 from pathlib import Path
 

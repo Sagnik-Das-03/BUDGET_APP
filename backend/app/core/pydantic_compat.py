@@ -1,12 +1,10 @@
 """Makes app/schemas and app/core/config.py agnostic to whether Pydantic v1 or
-v2 is installed, so the SAME source tree runs on desktop/Docker (real
-pydantic==2.x, pinned in requirements.txt) and on Android via Chaquopy (real
-pydantic<2, pinned in the Android build's own dependency list). v2 depends
-on pydantic-core (a Rust extension with no Android wheel and no Rust
-toolchain in Chaquopy to build one), so Android genuinely cannot install v2
-at all - this is NOT the pydantic.v1 compatibility shim bundled inside the
-real v2 package, which still requires v2 (and therefore pydantic-core) to be
-installed. This module picks between the two real, separate packages.
+v2 is installed. Both apps now install v2: the phone was held at pydantic<2
+because pydantic-core (a Rust extension) had no Android wheel, until
+.github/workflows/android-wheels.yml started compiling one
+(android/app/wheels/). The v1 branch stays until the phone has run on v2 for
+a while; then this module can go. It is NOT the pydantic.v1 shim bundled
+inside v2: it picks between the two real, separate packages.
 
 Deliberately avoids metaclass tricks - Pydantic's own BaseModel already uses
 a custom metaclass in both versions, and a second one here would conflict

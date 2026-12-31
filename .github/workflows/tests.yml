@@ -135,8 +135,8 @@ jobs:
         env:
           PRIVATE_PATTERNS: ${{ secrets.PRIVATE_PATTERNS }}
 
-  # The simulated phone on the phone's own packages (pydantic 1, an older
-  # FastAPI): the backend job runs everything on the desktop's newer ones.
+  # The simulated phone on the phone's own packages (some older than the
+  # desktop's): the backend job runs everything on the desktop's.
   phone-packages:
     needs: changes
     if: needs.changes.outputs.android == 'true'
@@ -147,7 +147,15 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install -r android/app/requirements.txt pytest pytest-xdist cryptography
-      - run: python -c "import pydantic, fastapi; assert pydantic.VERSION.startswith('1.'), pydantic.VERSION; print(fastapi.__version__)"
+      - name: Installed exactly as pinned
+        shell: python
+        run: |
+          import re
+          from importlib.metadata import version
+          pins = re.findall(r"^([\w.-]+)==([^\s#]+)", open("android/app/requirements.txt").read(), re.M)
+          wrong = [(n, v, version(n)) for n, v in pins if version(n) != v]
+          assert not wrong, wrong
+          print(len(pins), "pins, all installed as written")
       - run: python -m pytest -q -W ignore -p no:cacheprovider -n0 tests/test_android_host.py
         working-directory: backend
         env:
