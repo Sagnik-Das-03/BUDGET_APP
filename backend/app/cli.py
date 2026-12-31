@@ -1,4 +1,5 @@
 from datetime import date as date_type
+from typing import Optional
 
 import typer
 
@@ -43,7 +44,7 @@ def add_transaction(
 
 
 @app.command("list")
-def list_transactions(year: int = None, month: int = None, limit: int = 50):
+def list_transactions(year: Optional[int] = None, month: Optional[int] = None, limit: int = 50):
     _bootstrap()
     with session_scope() as session:
         rows = TransactionRepository(session).filter(year=year, month=month)[:limit]
