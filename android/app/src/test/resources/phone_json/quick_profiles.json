@@ -1,0 +1,68 @@
+[
+  {
+    "name": "Asha-HDFC",
+    "currency": {
+      "code": "USD",
+      "symbol": "$",
+      "grouping": "en-US"
+    },
+    "categories": [
+      {
+        "name": "Food",
+        "is_income": false
+      },
+      {
+        "name": "SIP",
+        "is_income": false
+      },
+      {
+        "name": "Salary",
+        "is_income": false
+      },
+      {
+        "name": "Travel",
+        "is_income": false
+      },
+      {
+        "name": "Utilities",
+        "is_income": false
+      }
+    ],
+    "accounts": [
+      "Primary"
+    ]
+  },
+  {
+    "name": "Asha-SBI",
+    "currency": {
+      "code": "INR",
+      "symbol": "₹",
+      "grouping": "en-IN"
+    },
+    "categories": [
+      {
+        "name": "Food",
+        "is_income": false
+      },
+      {
+        "name": "SIP",
+        "is_income": false
+      },
+      {
+        "name": "Salary",
+        "is_income": false
+      },
+      {
+        "name": "Travel",
+        "is_income": false
+      },
+      {
+        "name": "Utilities",
+        "is_income": false
+      }
+    ],
+    "accounts": [
+      "Primary"
+    ]
+  }
+]

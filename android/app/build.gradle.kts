@@ -170,5 +170,6 @@ dependencies {
     // requests, which crashes on both ("Can only use lower 16 bits for requestCode").
     implementation(libs.androidx.fragment)
     testImplementation(libs.junit)
+    testImplementation(libs.org.json)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
