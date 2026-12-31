@@ -1,7 +1,8 @@
 # Every push and pull request: lint, the backend's tests (on temporary databases and
 # fake Sheets, never Google), the frontend's type check, tests and build, a
-# search of the change for keys and private data, and the phone app built and
-# searched the same way (scripts/check_apk.py).
+# search of the change for keys and private data, and the phone app's unit
+# tests (on the Java VM, no emulator), its build, searched the same way
+# (scripts/check_apk.py).
 name: tests
 on:
   push:
@@ -54,6 +55,10 @@ jobs:
       - run: grep -v '^litert-lm-api' backend/requirements.txt > /tmp/requirements.txt && pip install -r /tmp/requirements.txt -r backend/requirements-dev.txt && pip install --no-deps -r backend/requirements-nodeps.txt
       # What counts as a mistake: ruff.toml.
       - run: ruff check backend/app backend/tests backend/e2e backend/scripts scripts installer
+      # Types (pyright, basic mode): errors it had found before are listed in
+      # backend/type-check-known.txt; a new one fails, a fixed one must leave the list.
+      - run: python scripts/type_check.py
+        working-directory: backend
       # In parallel (backend/pytest.ini), measuring how much of the app they run
       # (backend/.coveragerc): it fails if that drops below its floor, and the
       # files with the most untested lines are listed on the run's summary page.
@@ -171,7 +176,8 @@ jobs:
       - run: npm ci
         working-directory: frontend
       # A debug build: no signing key on GitHub, so Android's own debug key.
-      - run: ./gradlew assembleDebug --no-daemon -q
+      # Unit tests run on the plain Java VM: no emulator or phone needed.
+      - run: ./gradlew testDebugUnitTest assembleDebug --no-daemon -q
         working-directory: android
       - run: python -I scripts/check_apk.py android/app/build/outputs/apk/debug/app-debug.apk
       # Built and checked only: a test build is never put on GitHub (not even

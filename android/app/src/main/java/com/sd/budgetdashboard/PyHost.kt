@@ -6,7 +6,6 @@ import com.chaquo.python.PyException
 import com.chaquo.python.PyObject
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
@@ -92,24 +91,7 @@ object PyHost {
     }
 
     /** Devices that have talked to the server since the app started, latest first. */
-    fun connections(): List<Connection> {
-        val rows = JSONArray(module("traffic").callAttr("traffic_json").toString())
-        return (0 until rows.length()).map { i ->
-            rows.getJSONObject(i).run {
-                Connection(
-                    ip = getString("ip"),
-                    device = getString("device"),
-                    profile = getString("profile"),
-                    loopback = getBoolean("loopback"),
-                    active = getBoolean("active"),
-                    blocked = getBoolean("blocked"),
-                    lastSeenMs = (getDouble("last_seen") * 1000).toLong(),
-                    requests = getInt("requests"),
-                    wrongPasswords = getInt("wrong_passwords"),
-                )
-            }
-        }
-    }
+    fun connections(): List<Connection> = PhoneJson.connections(module("traffic").callAttr("traffic_json").toString())
 
     fun setBlocked(ip: String, blocked: Boolean) {
         module("traffic").callAttr("set_blocked", ip, blocked)
@@ -125,17 +107,7 @@ object PyHost {
         return module("app.phone_link.host")
     }
 
-    fun desktopLink(): DesktopLink = JSONObject(link().callAttr("status_json").toString()).run {
-        DesktopLink(
-            desktop = getString("desktop"),
-            nearby = getBoolean("nearby"),
-            secondsLeft = getInt("seconds_left"),
-            code = getString("code"),
-            codeFrom = getString("code_from"),
-            confirmed = getBoolean("confirmed"),
-            lastContact = optLong("last_contact", 0),
-        )
-    }
+    fun desktopLink(): DesktopLink = PhoneJson.desktopLink(link().callAttr("status_json").toString())
 
     fun findDesktop(on: Boolean) {
         link().callAttr(if (on) "switch_on" else "switch_off")
@@ -153,18 +125,8 @@ object PyHost {
         link().callAttr("unlink")
     }
 
-    fun quickProfiles(account: String): List<QuickProfile> {
-        val rows = JSONArray(module("quick_add").callAttr("profiles_json", account).toString())
-        return (0 until rows.length()).map { i ->
-            val categories = rows.getJSONObject(i).getJSONArray("categories").let { c -> List(c.length()) { c.getJSONObject(it) } }
-            QuickProfile(
-                name = rows.getJSONObject(i).getString("name"),
-                currency = rows.getJSONObject(i).getJSONObject("currency").getString("symbol").trim(),
-                categories = categories.map { it.getString("name") },
-                incomeCategory = categories.find { it.getBoolean("is_income") }?.getString("name"),
-            )
-        }
-    }
+    fun quickProfiles(account: String): List<QuickProfile> =
+        PhoneJson.quickProfiles(module("quick_add").callAttr("profiles_json", account).toString())
 
     fun usualCategory(account: String, profile: String, description: String, income: Boolean): String =
         module("quick_add").callAttr("usual_category", account, profile, description, if (income) "Income" else "Expense").toString()
@@ -183,19 +145,7 @@ object PyHost {
         module("quick_add").callAttr("add", account, profile, transaction.toString(), toProfile ?: "")
     }
 
-    fun status(): DataStatus {
-        val json = JSONObject(module("viewers").callAttr("status_json").toString())
-        val rows = json.getJSONArray("profiles")
-        return DataStatus(
-            lastRefreshMs = (json.getDouble("last_refresh") * 1000).toLong(),
-            error = json.getString("error"),
-            busy = json.getString("busy"),
-            hasKey = json.getBoolean("has_key"),
-            profiles = (0 until rows.length()).map { i ->
-                rows.getJSONObject(i).run { Profile(getString("name"), getString("account"), getInt("transactions")) }
-            },
-        )
-    }
+    fun status(): DataStatus = PhoneJson.status(module("viewers").callAttr("status_json").toString())
 }
 
 /** "ValueError: That file isn't..." -> "That file isn't..." */
