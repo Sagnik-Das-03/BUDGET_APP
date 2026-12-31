@@ -38,17 +38,17 @@ jobs:
       - name: The phone's Python, to link against
         run: |
           zip="target-$CHAQUOPY_PYTHON-${{ matrix.abi }}.zip"
-          curl -fsSL -o "$zip" "https://repo1.maven.org/maven2/com/chaquo/python/target/$CHAQUOPY_PYTHON/$zip"
+          curl -fsSL --retry 5 --retry-all-errors -o "$zip" "https://repo1.maven.org/maven2/com/chaquo/python/target/$CHAQUOPY_PYTHON/$zip"
           echo "${{ matrix.sha256 }}  $zip" | sha256sum -c -
           unzip -q "$zip" "jniLibs/*" "include/python3.13/*" -d target
           # Its build settings, which maturin reads: in the standard library's zip.
           std="target-$CHAQUOPY_PYTHON-stdlib.zip"
-          curl -fsSL -o "$std" "https://repo1.maven.org/maven2/com/chaquo/python/target/$CHAQUOPY_PYTHON/$std"
+          curl -fsSL --retry 5 --retry-all-errors -o "$std" "https://repo1.maven.org/maven2/com/chaquo/python/target/$CHAQUOPY_PYTHON/$std"
           echo "$CHAQUOPY_STDLIB_SHA256  $std" | sha256sum -c -
           unzip -q -j "$std" "_sysconfigdata__android_${{ matrix.rust }}.py" -d "target/jniLibs/${{ matrix.abi }}"
       - name: pydantic-core's source
         run: |
-          curl -fsSL -o src.tar.gz "https://files.pythonhosted.org/packages/fb/63/0ceb815a7762576027ce388544c573d440574f95afb1302a2496b96db548/pydantic_core-$PYDANTIC_CORE.tar.gz"
+          curl -fsSL --retry 5 --retry-all-errors -o src.tar.gz "https://files.pythonhosted.org/packages/fb/63/0ceb815a7762576027ce388544c573d440574f95afb1302a2496b96db548/pydantic_core-$PYDANTIC_CORE.tar.gz"
           echo "$PYDANTIC_CORE_SHA256  src.tar.gz" | sha256sum -c -
           tar -xzf src.tar.gz
       - name: Compile
