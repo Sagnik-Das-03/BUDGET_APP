@@ -1,0 +1,73 @@
+# pydantic-core, compiled for the phone. Pydantic 2 is mostly this Rust
+# extension, and nobody publishes it for Android (not PyPI, not Chaquopy), so
+# the phone was held at pydantic 1 and FastAPI 0.125. This builds it from
+# PyPI's source with GitHub's Rust and Android NDK, linked against the very
+# Python Chaquopy puts in the app. Both downloads are checked against pinned
+# SHA-256 fingerprints: a changed file fails the build.
+name: android-wheels
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/android-wheels.yml
+
+permissions:
+  contents: read
+
+env:
+  PYDANTIC_CORE: "2.50.5"  # what pydantic 2.14.4 asks for
+  PYDANTIC_CORE_SHA256: 1e740886083ff95530d694e6a3f09ed914bcf92a496d16acd307c6c3484fc36d
+  CHAQUOPY_PYTHON: "3.13.9-0"  # the one Chaquopy 17.0.0 puts in the app
+  MATURIN: "1.17.3"
+
+jobs:
+  pydantic-core:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { abi: arm64-v8a, rust: aarch64-linux-android, sha256: c19f39fecada0b3932ab7a61b0f214c1212068cbbae0dc22c2afa38a4f354b8e }
+          - { abi: x86_64, rust: x86_64-linux-android, sha256: f9f2e36b08e60e92bcdd201eea4aff5ba13681b7b425ce24e0a140eca626674d }
+    steps:
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Rust for Android
+        run: rustup target add ${{ matrix.rust }}
+      - name: The phone's Python, to link against
+        run: |
+          zip="target-$CHAQUOPY_PYTHON-${{ matrix.abi }}.zip"
+          curl -fsSL -o "$zip" "https://repo1.maven.org/maven2/com/chaquo/python/target/$CHAQUOPY_PYTHON/$zip"
+          echo "${{ matrix.sha256 }}  $zip" | sha256sum -c -
+          unzip -q "$zip" "jniLibs/*" "include/python3.13/*" -d target
+      - name: pydantic-core's source
+        run: |
+          curl -fsSL -o src.tar.gz "https://files.pythonhosted.org/packages/fb/63/0ceb815a7762576027ce388544c573d440574f95afb1302a2496b96db548/pydantic_core-$PYDANTIC_CORE.tar.gz"
+          echo "$PYDANTIC_CORE_SHA256  src.tar.gz" | sha256sum -c -
+          tar -xzf src.tar.gz
+      - name: Compile
+        run: |
+          pip install "maturin==$MATURIN" wheel
+          ndk="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          target="${{ matrix.rust }}"
+          upper=$(echo "$target" | tr a-z- A-Z_)
+          export "CARGO_TARGET_${upper}_LINKER=$ndk/${target}24-clang"
+          export "CC_${target//-/_}=$ndk/${target}24-clang" "AR_${target//-/_}=$ndk/llvm-ar"
+          export PYO3_CROSS_LIB_DIR="$PWD/target/jniLibs/${{ matrix.abi }}" PYO3_CROSS_PYTHON_VERSION=3.13
+          cd "pydantic_core-$PYDANTIC_CORE"
+          maturin build --release --target "$target" --out ../dist
+      - name: Label it for Android, and check what's inside
+        run: |
+          abi="${{ matrix.abi }}"
+          python -m wheel tags --remove --platform-tag "android_24_${abi//-/_}" dist/*.whl
+          ls -l dist
+          unzip -o -q dist/*.whl -d unpacked
+          so=$(find unpacked -name "*.so")
+          file "$so"
+          readelf -d "$so" | grep NEEDED  # libpython3.13.so must be one: Android doesn't load it for us
+          readelf -d "$so" | grep -q "libpython3.13.so"
+          sha256sum dist/*.whl
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pydantic-core-${{ matrix.abi }}
+          path: dist/*.whl
