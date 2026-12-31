@@ -13,8 +13,9 @@ chaquopy {
 
         pip {
             // The REAL backend (copied here as-is by syncBackend below) runs on this host too,
-            // with the packages in requirements.txt next to this file: why each, and why
-            // pydantic 1, is written there. The weekly audit scans that file.
+            // with the packages in requirements.txt next to this file: why each, and where
+            // pydantic-core comes from, is written there. The weekly audit scans that file.
+            options("--find-links", file("wheels").path)  // pydantic-core for Android (android-wheels.yml)
             install("-r", "requirements.txt")
         }
     }

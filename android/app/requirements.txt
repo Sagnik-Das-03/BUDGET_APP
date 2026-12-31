@@ -3,19 +3,20 @@
 # phone-packages job in tests.yml runs the simulated phone on exactly these.
 #
 # backend/requirements.txt, trimmed to what the phone needs:
-# - pydantic<2: v2 needs pydantic-core, a Rust extension with no Android wheel
-#   (app/core/pydantic_compat.py lets the same code run on both). So FastAPI
-#   stays at 0.125.0, the last version that supports pydantic 1, and starlette
-#   at the newest it allows.
-# - no pydantic-settings (v1 has BaseSettings), typer, openpyxl (app/cli.py and
+# - pydantic 2 and FastAPI as on the desktop. pydantic-core is a Rust
+#   extension nobody publishes for Android: it comes from wheels/, compiled by
+#   .github/workflows/android-wheels.yml (build.gradle.kts points pip there).
+#   Its version must match what this pydantic asks for.
+# - no typer, openpyxl (app/cli.py and
 #   scripts/ aren't copied), litert-lm-api (no local AI here), cryptography
 #   (only the desktop encrypts uploaded Google keys).
 # - plain uvicorn, not uvicorn[standard]: the extras need C extensions.
-fastapi==0.125.0
-starlette==0.50.0
+fastapi==0.168.5
 uvicorn==0.34.0
 sqlalchemy==2.0.41
-pydantic<2
+pydantic==2.14.4
+pydantic-core==2.50.5
+pydantic-settings==2.16.4
 google-api-python-client==2.158.0
 google-auth==2.38.0
 apscheduler==3.11.0
