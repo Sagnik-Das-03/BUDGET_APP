@@ -9,6 +9,7 @@
 
 answer() runs them in this order and saves the exchange in the chat."""
 import json
+import logging
 import time
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -26,6 +27,8 @@ from app.repositories.categories import CategoryRepository
 from app.repositories.chat import ChatRepository
 from app.repositories.transactions import TransactionRepository
 from app.schemas import AskOut, AskRowOut
+
+logger = logging.getLogger(__name__)
 
 RANGE_TYPES = ["this_week", "this_month", "last_month", "last_n_days", "last_n_months", "this_year", "all_time"]
 AGGREGATIONS = ["sum", "count", "avg", "breakdown"]
@@ -100,7 +103,7 @@ def answer(session: Session, question: str, thread_id: Optional[int]) -> AskOut:
     corrections = chat.recent_corrections(limit=5)
     try:
         query = understand(session, question, chat.list_messages(thread.id)[-5:], corrections)
-    except Exception as e:
+    except Exception as e:  # quiet: the answer says what went wrong
         return no_answer(f"Couldn't understand that question ({e}).")
 
     result = compute(session, query)
@@ -287,6 +290,7 @@ def phrase(session: Session, question: str, query: Query, result: Result) -> str
             max_output_tokens=130,
         ).strip()
     except Exception:
+        logger.warning("Phrasing the answer failed: a plain sentence instead", exc_info=True)
         text = ""
     return text if text and _keeps_the_figure(text, query, result) else _plain_sentence(query, result, cur)
 

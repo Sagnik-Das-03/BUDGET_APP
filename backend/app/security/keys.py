@@ -15,6 +15,7 @@ All are stored encrypted under data/credentials/. Profile and account names
 never hold a dot, so "<name>.reader.enc" and "account.<name>.<role>.enc"
 can't meet a writer's "<name>.enc"."""
 import json
+import logging
 import os
 from pathlib import Path
 from typing import Optional
@@ -24,6 +25,8 @@ from app.repositories.app_settings import CREDENTIALS_PATH_KEY, SPREADSHEET_ID_K
 from app.security import credentials_crypto
 from app.security.credentials_crypto import encrypt_text, read_service_account_text
 from app.security.user_registry import ADMIN_USERNAME, registry
+
+logger = logging.getLogger(__name__)
 
 READER_PATH_KEY = "reader_credentials_path"  # in a profile's own database
 
@@ -75,6 +78,7 @@ def email(path: Optional[str]) -> Optional[str]:
         info = json.loads(read_service_account_text(path))
         return info.get("client_email") or info.get("email")  # a Google sign-in: whose
     except Exception:
+        logger.warning("A Google key can't be read: %s", path, exc_info=True)
         return None
 
 
@@ -184,8 +188,9 @@ def for_phone(accounts: list[str]) -> dict:
                 made_by = settings.get("spreadsheet_made_by")  # app/sync/new_sheets.py: a phone signs in as it
             if path and Path(path).exists():
                 readers[name] = read_service_account_text(path)
-        except Exception:
-            continue  # one unreadable profile doesn't keep the others from the phone
+        except Exception:  # one unreadable profile doesn't keep the others from the phone
+            logger.warning("%s was left off the phone: its key or settings can't be read", name, exc_info=True)
+            continue
         if sheet:
             entries.append({"username": name, "spreadsheet_id": sheet, "account": account,
                             "color": user.get("color", ""), "tags": user.get("tags", []),

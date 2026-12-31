@@ -37,7 +37,7 @@ def _names() -> list[str]:
     names += [a["username"] for a in registry.list_accounts(include_deleted=True)]
     try:
         names += [link["name"] for link in desktop._read_links()]
-    except Exception:  # an unreadable link file mustn't stop a report about it
+    except Exception:  # quiet: an unreadable link file mustn't stop a report about it
         pass
     names += [Path.home().name, str(Path.home())]
     # Longest first, so "Asha-HDFC" goes whole before "Asha".
