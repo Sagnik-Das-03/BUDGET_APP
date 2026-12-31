@@ -1,0 +1,26 @@
+{
+  "last_refresh": 1798702214.559123,
+  "error": "",
+  "busy": "",
+  "has_key": true,
+  "profiles": [
+    {
+      "name": "Asha-HDFC",
+      "account": "Asha",
+      "transactions": 59,
+      "bytes": 258048
+    },
+    {
+      "name": "Asha-SBI",
+      "account": "Asha",
+      "transactions": 59,
+      "bytes": 258048
+    },
+    {
+      "name": "Ravi",
+      "account": "Ravi",
+      "transactions": 59,
+      "bytes": 258048
+    }
+  ]
+}
