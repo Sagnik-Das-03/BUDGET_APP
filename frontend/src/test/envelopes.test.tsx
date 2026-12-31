@@ -7,7 +7,7 @@ import { setNumbersShown } from '../lib/numbers';
 
 const server = vi.hoisted(() => ({ view: null as unknown }));
 vi.mock('../lib/api', () => ({ api: { envelopes: async () => server.view, getPalette: async () => ({}) } }));
-vi.mock('echarts-for-react', () => ({ default: () => <div data-testid="chart" /> }));
+vi.mock('@/lib/echarts', () => ({ default: () => <div data-testid="chart" /> }));
 const { EnvelopesCard } = await import('../components/EnvelopesCard');
 
 const VIEW: Envelopes = {

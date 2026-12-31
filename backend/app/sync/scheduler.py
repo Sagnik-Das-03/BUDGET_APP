@@ -237,7 +237,8 @@ def _has_changes_to_send() -> bool:
         with session_scope() as session:
             return TransactionRepository(session).count_waiting()[0] > 0
     except Exception:
-        return True  # can't tell: as before
+        logger.warning("Couldn't count the changes waiting: syncing as if there were some", exc_info=True)
+        return True
 
 
 def run_once(wait: float = 0, asked: bool = False) -> dict:

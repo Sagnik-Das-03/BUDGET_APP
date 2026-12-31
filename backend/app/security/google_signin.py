@@ -66,6 +66,7 @@ def read_client() -> Optional[dict]:
     try:
         return json.loads(credentials_crypto.decrypt_bytes(path.read_bytes()))
     except Exception:
+        log.warning("The Google sign-in client file can't be read: treated as not set up", exc_info=True)
         return None
 
 
@@ -140,7 +141,7 @@ def _email_in(id_token: Optional[str]) -> Optional[str]:
     try:
         part = id_token.split(".")[1]
         return json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))).get("email")
-    except Exception:
+    except Exception:  # quiet: only says whom to show as signed in
         return None
 
 
@@ -174,6 +175,7 @@ def signed_in_as(account: str) -> Optional[str]:
     try:
         info = json.loads(credentials_crypto.read_service_account_text(path))
     except Exception:
+        log.warning("%s's Google key can't be read", account, exc_info=True)
         return None
     return (info.get("email") or "") if info.get("type") == "authorized_user" else None
 

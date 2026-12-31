@@ -106,6 +106,37 @@ def _add_missing_columns(target=None) -> None:
                     default_clause = f" DEFAULT {column.default.arg!r}" if isinstance(column.default.arg, str) \
                         else f" DEFAULT {int(column.default.arg) if isinstance(column.default.arg, bool) else column.default.arg}"
                 conn.execute(text(f'ALTER TABLE "{table.name}" ADD COLUMN "{column.name}" {col_type}{default_clause}'))
+            # An index on a column added later (transactions.phone_queue_id) was
+            # left out of files older than it, and lookups by it read every row.
+            for index in table.indexes:
+                index.create(conn, checkfirst=True)
+
+
+def _run_steps(target, steps=None) -> None:
+    """The numbered upgrades this file hasn't had yet (app/core/schema_steps.py)."""
+    from app.core.schema_steps import STEPS
+    steps = STEPS if steps is None else steps
+    with target.connect() as conn:
+        done = conn.exec_driver_sql("PRAGMA user_version").scalar() or 0
+    if done > len(steps):
+        logger.warning("%s was upgraded by a newer version of the app (%d steps, this one knows %d): left as it is",
+                       target.url.database, done, len(steps))
+        return
+    if done == len(steps):
+        return
+    path = target.url.database
+    if path and path != ":memory:" and os.path.exists(path):
+        import sqlite3
+        with sqlite3.connect(path) as source, sqlite3.connect(f"{path}.before-v{done + 1}") as copy:
+            source.backup(copy)
+    for number, step in enumerate(steps[done:], start=done + 1):
+        with target.begin() as conn:
+            # Python's sqlite3 starts no transaction before ALTER, CREATE or a
+            # PRAGMA: without this, a step failing halfway would stay half done.
+            conn.exec_driver_sql("BEGIN")
+            step(conn)
+            conn.exec_driver_sql(f"PRAGMA user_version = {number}")
+        logger.info("%s: schema step %d done", path, number)
 
 
 _migrated: set[tuple[str, int]] = set()
@@ -116,7 +147,8 @@ def _migrate(target) -> None:
     """Brings one SQLite file up to the current schema: missing tables, then
     missing columns. Every way of opening a profile's file comes through
     here - the open profile, another device's, a one-off session_for(), the
-    phone's quick add - so none can skip it. A file saved by an older version
+    phone's quick add - so none can skip it. Then the numbered steps
+    (app/core/schema_steps.py) for what adding can't do. A file saved by an older version
     otherwise fails on the first query ("no such column: categories.
     is_transfer" in the phone's quick add). Once per file per process; a file
     replaced by another one (a new inode) is checked again."""
@@ -128,6 +160,7 @@ def _migrate(target) -> None:
             return
         Base.metadata.create_all(bind=target)
         _add_missing_columns(target)
+        _run_steps(target)
         if path and os.path.exists(path):
             _migrated.add((path, os.stat(path).st_ino))
 
