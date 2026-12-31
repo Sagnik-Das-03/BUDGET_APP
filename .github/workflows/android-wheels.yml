@@ -18,6 +18,7 @@ env:
   PYDANTIC_CORE: "2.50.5"  # what pydantic 2.14.4 asks for
   PYDANTIC_CORE_SHA256: 1e740886083ff95530d694e6a3f09ed914bcf92a496d16acd307c6c3484fc36d
   CHAQUOPY_PYTHON: "3.13.9-0"  # the one Chaquopy 17.0.0 puts in the app
+  CHAQUOPY_STDLIB_SHA256: 6172dfdaa0e89dc051936790a511d81debbae66bf9f3a95ea255290e9b0b3aca
   MATURIN: "1.17.3"
 
 jobs:
@@ -40,6 +41,11 @@ jobs:
           curl -fsSL -o "$zip" "https://repo1.maven.org/maven2/com/chaquo/python/target/$CHAQUOPY_PYTHON/$zip"
           echo "${{ matrix.sha256 }}  $zip" | sha256sum -c -
           unzip -q "$zip" "jniLibs/*" "include/python3.13/*" -d target
+          # Its build settings, which maturin reads: in the standard library's zip.
+          std="target-$CHAQUOPY_PYTHON-stdlib.zip"
+          curl -fsSL -o "$std" "https://repo1.maven.org/maven2/com/chaquo/python/target/$CHAQUOPY_PYTHON/$std"
+          echo "$CHAQUOPY_STDLIB_SHA256  $std" | sha256sum -c -
+          unzip -q -j "$std" "_sysconfigdata__android_${{ matrix.rust }}.py" -d "target/jniLibs/${{ matrix.abi }}"
       - name: pydantic-core's source
         run: |
           curl -fsSL -o src.tar.gz "https://files.pythonhosted.org/packages/fb/63/0ceb815a7762576027ce388544c573d440574f95afb1302a2496b96db548/pydantic_core-$PYDANTIC_CORE.tar.gz"
