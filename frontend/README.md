@@ -19,7 +19,7 @@ data to show.
 | `src/App.tsx` | Every route, with its login, admin and feature guards |
 | `src/pages/` | One file per screen |
 | `src/components/` | Shared widgets; `ui/` is the generated shadcn kit |
-| `src/lib/api.ts`, `types.ts` | The only code that calls the backend, and its types |
+| `src/lib/api.ts`, `types/` | The only code that calls the backend, and its types (one file per part of the app) |
 | `src/lib/useCapabilities.ts` | `readOnly` and `has('feature')`, for what this version shows |
 | `public/docs/index.html` | The in-app Docs page (admin only) |
 
