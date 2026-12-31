@@ -64,7 +64,6 @@ android {
         )
         versionName = gitVersion.get()
 
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters += listOf(providers.gradleProperty("abi").getOrElse("arm64-v8a"))
         }
@@ -171,10 +170,5 @@ dependencies {
     // requests, which crashes on both ("Can only use lower 16 bits for requestCode").
     implementation(libs.androidx.fragment)
     testImplementation(libs.junit)
-    androidTestImplementation(platform(libs.androidx.compose.bom))
-    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
-    androidTestImplementation(libs.androidx.espresso.core)
-    androidTestImplementation(libs.androidx.junit)
-    debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
