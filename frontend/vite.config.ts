@@ -131,15 +131,18 @@ export default defineConfig({
     outDir: 'dist',
   },
   test: {
+    // A page test can take over 5 s (the default) on a busy machine, with
+    // coverage on: it then failed for no reason of its own.
+    testTimeout: 20_000,
     // npm run test:coverage (CI does it on every pull request). The floor: a
     // pull request that lowers it fails. Lines were 47% when it was set
-    // (2026-12-30); raise it as tests are added.
+    // (2026-12-30), 55% on 2026-12-31; raise it as tests are added.
     coverage: {
       provider: 'v8',
       include: ['src/**'],
       exclude: ['src/test/**', 'src/**/*.d.ts'],
       reporter: ['text-summary'],
-      thresholds: { lines: 45, statements: 41, functions: 33, branches: 31 },
+      thresholds: { lines: 54, statements: 50, functions: 41, branches: 39 },
     },
   },
 })
