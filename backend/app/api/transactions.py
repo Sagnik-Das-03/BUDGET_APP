@@ -1,5 +1,7 @@
 from datetime import date as date_type, timedelta
 
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
@@ -21,6 +23,8 @@ from app.sync import scheduler
 from app.sync.engine import clear_sheet_rows
 from app.core.utils import period_key_for
 from typing import List, Optional
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/transactions", tags=["transactions"])
 
@@ -219,6 +223,7 @@ def bulk_permanent_delete_transactions(payload: BulkDeleteIn, session: Session =
         try:
             _clear_synced_rows_from_sheet(synced_ids)
         except Exception:
+            logger.warning("Couldn't clear %d rows from the Sheet before deleting them for good", len(synced_ids), exc_info=True)
             # Couldn't confirm the Sheets rows are gone - don't hard-delete any
             # transaction that needed that (they'd just come back next sync).
             # Ones that never synced at all are unaffected and still go through.
