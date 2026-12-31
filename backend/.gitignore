@@ -1,5 +1,7 @@
 .env
 *.json
+# pyright's settings, never a key (scripts/type_check.py)
+!pyrightconfig.json
 !.vscode/*.json
 __pycache__/
 *.pyc

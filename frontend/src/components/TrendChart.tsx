@@ -1,4 +1,4 @@
-import ReactECharts from 'echarts-for-react';
+import ReactECharts from '@/lib/echarts';
 import { useMemo } from 'react';
 import type { EChartsOption } from 'echarts';
 import { monthLabel, weekBounds } from '../lib/dates';
