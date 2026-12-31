@@ -2,7 +2,7 @@ import { AI_OFF_NOTE, useCapabilities } from '../lib/useCapabilities';
 import { ShareRules } from '../components/ShareRules';
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import ReactECharts from 'echarts-for-react';
+import ReactECharts from '@/lib/echarts';
 import type { EChartsOption } from 'echarts';
 import { Check, ChevronRight, GraduationCap, HelpCircle, PenLine, Scale, SearchCheck, Square, Trash2, X, type LucideIcon } from 'lucide-react';
 import { api } from '../lib/api';
