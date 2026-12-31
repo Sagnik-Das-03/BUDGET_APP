@@ -106,8 +106,8 @@ def test_a_caller_changing_an_answer_changes_nothing_kept(account):
 def test_the_needs_attention_list_is_kept_too_and_follows_a_change(account, monkeypatch):
     users, opened = account
     monkeypatch.setattr(account_view.profiles, "status", lambda own: [])
-    from app.phone_link import desktop
-    monkeypatch.setattr(desktop, "waiting_count", lambda account: 0)
+    from app.phone_link import inbox
+    monkeypatch.setattr(inbox, "waiting_count", lambda account: 0)
     before = account_view.attention(account="Asha")
     opened.clear()
     assert account_view.attention(account="Asha") == before and opened == []

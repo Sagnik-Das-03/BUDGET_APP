@@ -31,7 +31,7 @@ from typing import Optional
 
 from app.core import paths
 from app.core.config import UNDER_TEST
-from app.phone_link import desktop
+from app.phone_link import desktop, inbox
 from app.phone_link.store import JsonFile
 from app.security import keys
 from app.security.user_registry import registry
@@ -196,18 +196,18 @@ def poll(account: str) -> dict:
             found[item["id"]] = (number, cells, item)
     # Only this account's own profiles, whatever a row says: anything else is refused.
     fresh = [item for _, _, item in found.values() if not item["answer"]]
-    mine = [i for i in fresh if desktop.owner_account(i) == account]
+    mine = [i for i in fresh if inbox.owner_account(i) == account]
     refused = {i["id"] for i in fresh if i not in mine}
     new = desktop.collect_rows(mine, SOURCE)
     added = 0
     if _read().get(account, {}).get("auto"):
-        waiting = {w["id"]: w for w in desktop.waiting_for(account)["items"]}
+        waiting = {w["id"]: w for w in inbox.waiting_for(account)["items"]}
         # Never an edit or a delete: those always wait for a yes.
         go = [(i["id"], True, None) for i in mine if i["id"] in waiting
               and not waiting[i["id"]].get("duplicate") and "change" not in waiting[i["id"]]]
         if go:
             added = desktop.decide(account, go)["added"]
-    answers = desktop.answers_for({i for i, (_, _, item) in found.items() if not item["answer"]})
+    answers = inbox.answers_for({i for i, (_, _, item) in found.items() if not item["answer"]})
     answers.update({i: "declined" for i in refused})
     now = datetime.now().isoformat(timespec="seconds")
     updates = {}
@@ -216,7 +216,7 @@ def poll(account: str) -> dict:
         updates[number] = (list(cells) + [""] * len(HEADER))[:ANSWER_COLUMN] + [answer, now]
     if updates:
         writer.update_rows(sheet, TAB, updates)
-        desktop.forget(set(answers) - refused)
+        inbox.forget(set(answers) - refused)
     return {"new": new, "added": added}
 
 
