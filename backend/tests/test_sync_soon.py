@@ -105,6 +105,26 @@ def test_closing_sends_the_open_profile_then_every_other_with_changes(monkeypatc
                                {"name": "B", "error": "", "conflicts": 2}]  # kept for the Conflicts page
 
 
+def test_closing_for_an_update_sends_only_the_open_profile_and_waits_less(monkeypatch, configured):
+    """Each profile took up to a minute with Google: all six took five, the
+    setup waits two and a half, and the update failed (2026-12-31)."""
+    order = []
+    monkeypatch.setattr(scheduler, "run_once", lambda wait=0: order.append(("open", wait)) or {})
+    monkeypatch.setattr(scheduler, "sync_profile", lambda name: order.append(name) or "")
+    monkeypatch.setattr(profile_sync, "with_a_sheet", lambda: ["A", "B"])
+    monkeypatch.setattr(profile_sync, "_conflicts", lambda name: 0)
+    due = []
+    monkeypatch.setattr(profile_sync, "_set_due", lambda *a: due.append(a))
+    monkeypatch.setattr(scheduler, "get_status", lambda: {"state": "idle"})
+    monkeypatch.setattr(profile_sync.registry, "stored_active", lambda: "Open")
+    done = profile_sync.sync_before_closing(others=False)
+    assert order == [("open", profile_sync.QUICK_WAIT_SECONDS)]  # never A or B
+    assert done["profiles"] == [{"name": "Open", "error": "", "conflicts": 0}] and done["others"] == {}
+    assert due == []  # theirs stay waiting in their own database, for after the next start
+    assert profile_sync.QUICK_WAIT_SECONDS < 60  # with the open one's own sync, inside the setup's wait
+    scheduler.not_closing()
+
+
 def test_closing_says_which_profile_failed_and_leaves_out_one_without_a_sheet(monkeypatch, configured):
     monkeypatch.setattr(scheduler, "run_once", lambda wait=0: {"error": "no Sheet"})
     monkeypatch.setattr(scheduler, "get_status", lambda: {"state": "not_configured"})
@@ -129,8 +149,11 @@ def test_sync_and_close_only_on_this_computer_and_only_when_it_can_stop(shared, 
     assert phone.login("Ravi", "ravi-pw") == 200
     assert phone.call("POST", "/api/sync/close")[0] == 403 and not stopped
     assert Device(HERE).call("GET", "/api/capabilities")[1]["can_close"] is True
-    monkeypatch.setattr(profile_sync, "sync_before_closing", lambda: {"profiles": []})
+    asked = []
+    monkeypatch.setattr(profile_sync, "sync_before_closing", lambda others: asked.append(others) or {"profiles": []})
     assert Device(HERE).call("POST", "/api/sync/close") == (200, {"closing": True, "profiles": []}) and stopped == [True]
+    assert Device(HERE).call("POST", "/api/sync/close", {"force": True, "others": False})[0] == 200
+    assert asked == [True, False]  # every profile, unless an update asks for the open one only
 
 
 def test_sync_and_close_stays_open_when_a_profile_failed_until_told_to_close_anyway(shared, monkeypatch):
@@ -141,7 +164,8 @@ def test_sync_and_close_stays_open_when_a_profile_failed_until_told_to_close_any
     monkeypatch.setattr(shutdown, "_sent", threading.Event())
     monkeypatch.setattr(shutdown, "stop_soon", lambda delay=0.5, sent=False: (sent and shutdown._sent.set(), shutdown._stop()))
     failed = [{"name": "A", "error": "Google said no"}, {"name": "B", "error": ""}]
-    monkeypatch.setattr(profile_sync, "sync_before_closing", lambda: (scheduler.closing(), sent_again.append(1))[0] or {"profiles": failed})
+    monkeypatch.setattr(profile_sync, "sync_before_closing",
+                        lambda others=True: (scheduler.closing(), sent_again.append(1))[0] or {"profiles": failed})
     monkeypatch.setattr(profile_sync, "sync_soon", lambda names=(): None)
     here = Device(HERE)
     assert here.call("POST", "/api/sync/close") == (200, {"closing": False, "profiles": failed})

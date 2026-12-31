@@ -225,21 +225,33 @@ def _conflicts(name: Optional[str]) -> int:
         return 0
 
 
-def sync_before_closing(wait: float = 120) -> dict:
+# Closing for an update or a removal: the setup waits about two and a half
+# minutes (core/launcher.py CLOSE_WITHIN), and a sync already running is only
+# waited for this long, so the open profile's own sync still fits.
+QUICK_WAIT_SECONDS = 30
+
+
+def sync_before_closing(wait: float = 120, others: bool = True) -> dict:
     """Closing the app: the open profile, then every other one with changes
     not sent yet, each pulled and sent as in any sync. A row changed both here
     and in the Sheet is kept as a conflict for the Conflicts page, and closing
     goes on. The report tabs are made at the next start. Waits up to `wait`
-    seconds for a sync already running."""
+    seconds for a sync already running.
+
+    `others=False` (an update or removal closing it): the open profile only,
+    waiting at most QUICK_WAIT_SECONDS. Each profile takes up to a minute with
+    Google, so all of them took longer than the setup waits, and the update
+    failed. The others' changes stay in their own database and go out after
+    the next start (sync_waiting_at_start)."""
     scheduler.closing()
-    summary = scheduler.run_once(wait=wait)
+    summary = scheduler.run_once(wait=wait if others else min(wait, QUICK_WAIT_SECONDS))
     done = {"open": summary, "others": {}, "profiles": []}  # profiles: each one tried, and its error or ""
     if not summary.get("off") and scheduler.get_status()["state"] != "not_configured":
         error = summary.get("error") or "; ".join(summary.get("errors") or []) \
             or ("The sync already running didn't finish in time." if summary.get("queued") else "")
         open_profile = registry.stored_active()
         done["profiles"].append({"name": open_profile, "error": error, "conflicts": _conflicts(open_profile)})
-    for name in with_a_sheet():
+    for name in with_a_sheet() if others else []:
         _note(name, "syncing")
         try:
             error = scheduler.sync_profile(name)
