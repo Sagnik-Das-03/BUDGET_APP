@@ -136,13 +136,13 @@ export default defineConfig({
     testTimeout: 20_000,
     // npm run test:coverage (CI does it on every pull request). The floor: a
     // pull request that lowers it fails. Lines were 47% when it was set
-    // (2026-12-30), 55% on 2026-12-31; raise it as tests are added.
+    // (2026-12-30), 55% and then 60% on 2026-12-31; raise it as tests are added.
     coverage: {
       provider: 'v8',
       include: ['src/**'],
       exclude: ['src/test/**', 'src/**/*.d.ts'],
       reporter: ['text-summary'],
-      thresholds: { lines: 54, statements: 50, functions: 41, branches: 39 },
+      thresholds: { lines: 59, statements: 56, functions: 47, branches: 46 },
     },
   },
 })
