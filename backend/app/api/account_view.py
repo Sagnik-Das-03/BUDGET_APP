@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.money import balances, currency, networth, transfers
 from app.security.account_session import verify_token
-from app.dashboard import account_check, calculations as calc
+from app.dashboard import account_check, calculations as calc, ranges
 from app.core import profile_cache
 from app.core.db import session_for
 from app.models import Category
@@ -66,7 +66,7 @@ def _top_category(session: Session, start: Optional[date_type], end: Optional[da
 def _months(first: str, last: str) -> list[str]:
     out = [first]
     while out[-1] < last:
-        out.append(period_key_for(calc.period_end(out[-1]) + timedelta(days=1)))
+        out.append(period_key_for(ranges.period_end(out[-1]) + timedelta(days=1)))
     return out
 
 
@@ -78,7 +78,7 @@ def _trend(by_profile: dict[str, dict[str, dict]], range_: str, today: date_type
     started = {name: min(rows) for name, rows in by_profile.items() if rows}
     first = min([now, *started.values()])
     if range_ != "all_time":
-        since = (period_key_for(calc.resolve_range(range_)[0]) if range_ in ("this_year", "this_fy")
+        since = (period_key_for(ranges.resolve_range(range_)[0]) if range_ in ("this_year", "this_fy")
                  else f"{today.year - 1}-{today.month:02d}")
         first = max(first, since)
     months = _months(first, now)
@@ -111,8 +111,8 @@ _EMPTY = _counted({"income": 0.0, "expenses": 0.0, "moved_in": 0.0, "moved_out":
 @router.get("")
 def account_view(range: str = "this_month", account: str = fastapi.Depends(logged_in_account)):
     today = date_type.today()
-    start, end = calc.resolve_range(range, None, None)
-    before = calc.same_days_before(range, start, today) if start else None
+    start, end = ranges.resolve_range(range, None, None)
+    before = ranges.same_days_before(range, start, today) if start else None
     rows, by_month, moved = [], {}, []
     own = {u["username"] for u in _own(account)}
 
@@ -180,7 +180,7 @@ def sync_status(account: str = fastapi.Depends(logged_in_account)):
 def attention(account: str = fastapi.Depends(logged_in_account)):
     """What needs a look, profile by profile (dashboard/account_check.py), with
     each one's sync and the phone entries waiting for the whole account."""
-    from app.phone_link import desktop
+    from app.phone_link import inbox
     today = date_type.today()
     synced = {s["name"]: s for s in profiles.status(_own(account))}
     rows = []
@@ -192,7 +192,7 @@ def attention(account: str = fastapi.Depends(logged_in_account)):
         sync = synced.get(user["username"], {})
         rows.append({"name": user["username"], **found, "waiting": sync.get("waiting", 0), "sync_state": sync.get("state"),
                      "sync_error": sync.get("error") or "", "synced_at": sync.get("synced_at")})
-    return {"profiles": rows, "phone_waiting": desktop.waiting_count(account),
+    return {"profiles": rows, "phone_waiting": inbox.waiting_count(account),
             "soon_days": account_check.SOON_DAYS, "stale_days": account_check.STALE_DAYS}
 
 

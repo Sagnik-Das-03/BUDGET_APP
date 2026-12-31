@@ -4,7 +4,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.dashboard import kpi_formula
+from app.dashboard import kpi_formula, ranges
 from app.dashboard import calculations as calc
 from app.core.db import get_session
 from app.repositories.category_groups import CategoryGroupRepository
@@ -109,7 +109,7 @@ def kpi_values(range: str = "this_month", date_from: Optional[date_type] = None,
     """Every custom KPI worked out for the same range as /api/dashboard/summary.
     A formula that fails for this period (e.g. a group was deleted, or it
     divides by a zero total) comes back with `error` set instead of a value."""
-    d_from, d_to = calc.resolve_range(range, date_from, date_to)
+    d_from, d_to = ranges.resolve_range(range, date_from, date_to)
     totals = calc.totals(session, d_from, d_to)
     return [{"id": kpi.id, "name": kpi.name, "formula": kpi.formula, "format": kpi.format,
              "description": kpi.description, **_work_out(kpi.formula, kpi.format, totals)}
@@ -124,7 +124,7 @@ def preview(formula: str, format: str = "money", session: Session = Depends(get_
         is_share = kpi_formula.is_share(formula)
     except kpi_formula.FormulaError as e:
         raise HTTPException(400, e.text) from e
-    start, end = calc.range_this_month()
+    start, end = ranges.range_this_month()
     last = start - timedelta(days=1)
     return {"is_share": is_share,
             "this_month": _work_out(formula, format, calc.totals(session, start, end)),

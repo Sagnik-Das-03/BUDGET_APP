@@ -5,7 +5,7 @@ from datetime import date
 
 import pytest
 
-from app.dashboard import calculations as calc
+from app.dashboard import calculations as calc, ranges
 from app.models import TransactionType
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
@@ -19,12 +19,12 @@ from app.repositories.transactions import TransactionRepository
     (date(2026, 12, 24), (date(2026, 4, 1), date(2027, 3, 31))),
 ])
 def test_the_days_of_a_financial_year(today, fy):
-    assert calc.range_this_fy(today) == fy
+    assert ranges.range_this_fy(today) == fy
 
 
 def test_each_is_compared_with_as_many_days_of_the_one_before():
-    assert calc.same_days_before("this_fy", date(2028, 4, 1), date(2029, 2, 28)) == (date(2027, 4, 1), date(2028, 2, 28))
-    assert calc._previous_range_bounds("this_fy", date(2026, 4, 1)) == (date(2025, 4, 1), date(2026, 3, 31))
+    assert ranges.same_days_before("this_fy", date(2028, 4, 1), date(2029, 2, 28)) == (date(2027, 4, 1), date(2028, 2, 28))
+    assert ranges.previous_range("this_fy", date(2026, 4, 1)) == (date(2025, 4, 1), date(2026, 3, 31))
 
 
 def test_the_pages_take_them_by_name(session):
@@ -34,11 +34,11 @@ def test_the_pages_take_them_by_name(session):
                     category=cats.add("Food-Order"), account=acct)
     session.commit()
     today = date(2026, 12, 24)
-    fy = calc.range_this_fy(today)
+    fy = ranges.range_this_fy(today)
     assert calc.totals(session, *fy)["expenses"] == 800  # March is last financial year
     assert calc.trend_for_range(session, "this_fy", *fy)["granularity"] == "monthly"
     assert calc.period_comparison(session, "this_fy", *fy, today=today) is not None
-    assert calc.resolve_range("this_fy") == calc.range_this_fy()
+    assert ranges.resolve_range("this_fy") == ranges.range_this_fy()
 
 
 def test_a_picked_quarter_is_shown_week_by_week(session):

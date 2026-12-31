@@ -5,7 +5,7 @@ from fastapi import APIRouter, Body, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from app.api.account_view import logged_in_account
-from app.phone_link import desktop, inbox_sheet, wire
+from app.phone_link import desktop, inbox, inbox_sheet, wire
 from app.security import one_login, two_step
 from app.api.two_step import require_code
 from app.phone_link.wire import Refused
@@ -49,7 +49,7 @@ def _view(account: str) -> dict:
     news, mine = desktop.status(), desktop.phone_view(account)
     by_id = {p["id"]: p for p in news["phones"]}
     return {**news, **mine, "phones": [{**by_id.get(p["id"], {}), **p} for p in mine["phones"]],
-            **desktop.waiting_for(account)}
+            **inbox.waiting_for(account)}
 
 
 def _try(action, *args):

@@ -1,6 +1,6 @@
 from datetime import date
 
-from app.dashboard import calculations as calc
+from app.dashboard import insights
 from app.models import TransactionType
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
@@ -25,7 +25,7 @@ def test_splits_essential_and_discretionary_by_category_flag(session):
     _txn(tx_repo, shopping, account, d=date(2026, 9, 5), amount=4500.0)
     session.commit()
 
-    result = calc.essential_vs_discretionary(session, date(2026, 9, 1), date(2026, 9, 30))
+    result = insights.essential_vs_discretionary(session, date(2026, 9, 1), date(2026, 9, 30))
 
     assert result["essential"] == 25500.0
     assert result["discretionary"] == 4500.0
@@ -44,7 +44,7 @@ def test_category_breakdown_is_sorted_by_amount_descending(session):
     _txn(tx_repo, quick, account, d=date(2026, 9, 3), amount=1000.0)
     session.commit()
 
-    result = calc.essential_vs_discretionary(session, date(2026, 9, 1), date(2026, 9, 30))
+    result = insights.essential_vs_discretionary(session, date(2026, 9, 1), date(2026, 9, 30))
 
     assert [r["category"] for r in result["discretionary_categories"]] == ["Food-Order", "Quick-Commerce", "Shopping"]
 
@@ -62,14 +62,14 @@ def test_excludes_categories_that_do_not_count_as_expense(session):
     _txn(tx_repo, sip, account, d=date(2026, 9, 1), amount=5000.0)
     session.commit()
 
-    result = calc.essential_vs_discretionary(session, date(2026, 9, 1), date(2026, 9, 30))
+    result = insights.essential_vs_discretionary(session, date(2026, 9, 1), date(2026, 9, 30))
 
     assert result["essential"] == 0.0
     assert result["discretionary"] == 0.0
 
 
 def test_empty_range_returns_zeroed_percentages(session):
-    result = calc.essential_vs_discretionary(session, date(2026, 9, 1), date(2026, 9, 30))
+    result = insights.essential_vs_discretionary(session, date(2026, 9, 1), date(2026, 9, 30))
     assert result == {
         "essential": 0.0, "discretionary": 0.0, "essential_pct": 0.0, "discretionary_pct": 0.0,
         "essential_categories": [], "discretionary_categories": [],

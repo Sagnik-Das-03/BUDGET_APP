@@ -18,7 +18,7 @@
 #                      phone whatever it says here: its Google key is view-only.
 #
 # A new feature also needs its name in the Feature type in
-# frontend/src/lib/types.ts, and has('name') around its page or button.
+# frontend/src/lib/types/account.ts, and has('name') around its page or button.
 
 transactions: { desktop: true, android: true, demo: edit }                                  # Transactions page; always there, listed for the demo's column
 import:     { desktop: true, android: false, demo: false, routes: [/api/imports], needs_writing: true }    # Import page (CSV, bank PDFs)

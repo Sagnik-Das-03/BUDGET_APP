@@ -1,6 +1,6 @@
 from datetime import date
 
-from app.dashboard import calculations as calc
+from app.dashboard import insights
 from app.models import TransactionType
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
@@ -30,7 +30,7 @@ def test_counts_consecutive_positive_months_back_from_the_most_recent_closed_mon
     session.commit()
 
     # "as_of" September - so June/July/August are the 3 most recent CLOSED months
-    result = calc.savings_streak(session, as_of=date(2026, 9, 6))
+    result = insights.savings_streak(session, as_of=date(2026, 9, 6))
 
     assert result["current_streak_months"] == 3
     assert result["months_observed"] == 4
@@ -44,7 +44,7 @@ def test_streak_is_zero_when_the_most_recent_closed_month_was_a_loss(session):
     _month(tx_repo, shopping, account, 2026, 8, income=1000, expenses=2000)  # loss
     session.commit()
 
-    result = calc.savings_streak(session, as_of=date(2026, 9, 6))
+    result = insights.savings_streak(session, as_of=date(2026, 9, 6))
 
     assert result["current_streak_months"] == 0
 
@@ -60,7 +60,7 @@ def test_best_streak_can_exceed_the_current_one(session):
     _month(tx_repo, shopping, account, 2026, 7, income=2000, expenses=1000)  # current run of 1
     session.commit()
 
-    result = calc.savings_streak(session, as_of=date(2026, 8, 6))
+    result = insights.savings_streak(session, as_of=date(2026, 8, 6))
 
     assert result["current_streak_months"] == 1
     assert result["best_streak_months"] == 3
@@ -76,7 +76,7 @@ def test_excludes_the_in_progress_current_month(session):
     _txn(tx_repo, shopping, account, d=date(2026, 9, 6), amount=100000.0, transaction_type=TransactionType.expense)  # in-progress Sept, big loss
     session.commit()
 
-    result = calc.savings_streak(session, as_of=date(2026, 9, 6))
+    result = insights.savings_streak(session, as_of=date(2026, 9, 6))
 
     assert result["current_streak_months"] == 1
     assert result["months_observed"] == 1

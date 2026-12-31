@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import ShownError
 from app.money import currency
-from app.dashboard import calculations as calc
+from app.dashboard import calculations as calc, goal_math, ranges
 from app.dashboard import recurring
 from app.models import (Account, BalanceCheck, Category, DismissedRecurringIncome, MonthlyPeriod, SavedView,
                         SavingsGoal, Transaction, TransactionType, TransferLink)
@@ -181,8 +181,8 @@ def _trend_chart_spec(*, title: str, row_start0: int, row_end0: int, anchor_row0
 
 def regenerate_dashboard(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str) -> None:
     today = date_type.today()
-    this_month = calc.totals(session, *calc.range_this_month(today))
-    this_year = calc.totals(session, *calc.range_this_year(today))
+    this_month = calc.totals(session, *ranges.range_this_month(today))
+    this_year = calc.totals(session, *ranges.range_this_year(today))
     all_time = calc.totals(session)
 
     kpi_header_row0 = 3
@@ -225,7 +225,7 @@ def regenerate_dashboard(session: Session, sheets: GoogleSheetsService, spreadsh
     currency_ranges.append((cat_data_start0, cat_data_end0, 1, 2))
     grid.append([])
 
-    budget_rows = calc.budget_vs_actual(session, period_key_for(today))
+    budget_rows = goal_math.budget_vs_actual(session, period_key_for(today))
     chart_specs = [_trend_chart_spec(title="Monthly Trend: Income vs Expenses vs Net Savings",
                                       row_start0=trend_header_row0 + 1, row_end0=trend_data_end0, anchor_row0=3)]
     if cat_data_end0 > cat_data_start0:
@@ -257,7 +257,7 @@ def regenerate_dashboard(session: Session, sheets: GoogleSheetsService, spreadsh
 def regenerate_month_tab(session: Session, sheets: GoogleSheetsService, spreadsheet_id: str,
                           period: MonthlyPeriod) -> None:
     start = date_type(*[int(x) for x in period.period_key.split("-")], 1)
-    end = calc.period_end(period.period_key)
+    end = ranges.period_end(period.period_key)
     month_totals = calc.totals(session, start, end)
     cat_rows = calc.by_category(session, start, end)
 
@@ -311,7 +311,7 @@ def regenerate_month_tab(session: Session, sheets: GoogleSheetsService, spreadsh
 def regenerate_year_tab(session: Session, sheets: _ReportTabs, spreadsheet_id: str, year: str, months: list[str]) -> None:
     """The months of a year that no longer have their own tab, in one: month by
     month, categories by month, and all their transactions. Then their tabs go."""
-    start, end = calc.period_start(months[0]), calc.period_end(months[-1])
+    start, end = ranges.period_start(months[0]), ranges.period_end(months[-1])
     name = [month_label_for(m).split()[0] for m in months]
     grid: list[list] = [[year if len(months) == 12 else f"{year}, {name[0]}" + (f" to {name[-1]}" if len(months) > 1 else "")], [NOTE], []]
 
@@ -622,9 +622,9 @@ def _config_grid(session: Session) -> tuple[list[list], list[tuple[int, int]], l
     currency_ranges: list[tuple[int, int, int, int]] = []
     budgets_start0 = len(grid)
     this = period_key_for(date_type.today())
-    base = calc.income_base(session, this) if any(b.goal_percent is not None for b in budgets) else None
+    base = goal_math.income_base(session, this) if any(b.goal_percent is not None for b in budgets) else None
     for b in budgets:
-        amount = calc.goal_amount(b, base["median"] if base and b.period_key in (None, this) else None)
+        amount = goal_math.goal_amount(b, base["median"] if base and b.period_key in (None, this) else None)
         grid.append([b.category.name, b.period_key or "", amount, "" if b.goal_percent is None else b.goal_percent])
     currency_ranges.append((budgets_start0, len(grid), 2, 3))
     grid.append([])

@@ -231,7 +231,7 @@ Every endpoint of the backend, by the file it is in. Most need a login (the
 | POST | `/api/llm/chat/threads` | Create chat thread |
 | DELETE | `/api/llm/chat/threads/{thread_id}` | Delete chat thread |
 | GET | `/api/llm/chat/threads/{thread_id}/messages` | List chat messages |
-| GET | `/api/llm/insight` | A single detailed narrative for whichever range/period the caller is currently looking at, replacing what used to be two separate features (a short recap + a one-line anomaly summary) with one longer explanation that covers both: the overall income/spending/savings picture AND a call-out of anything unusual detected in the period (see calc.detect_anomalies), including a guess at whether an unusual transaction is a real spending spike or just a miscategorized one-off. |
+| GET | `/api/llm/insight` | A single detailed narrative for whichever range/period the caller is currently looking at, replacing what used to be two separate features (a short recap + a one-line anomaly summary) with one longer explanation that covers both: the overall income/spending/savings picture AND a call-out of anything unusual detected in the period (see insights.detect_anomalies), including a guess at whether an unusual transaction is a real spending spike or just a miscategorized one-off. |
 | GET | `/api/llm/model_status/{task}` | Model status |
 | GET | `/api/llm/models` | List models |
 | POST | `/api/llm/models/download` | Download model |

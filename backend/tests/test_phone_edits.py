@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from app.core import db
 from app.models import SyncStatus, TransactionType
 from app.money import splits, transfers
-from app.phone_link import changes, desktop, entry, inbox_sheet, queue
+from app.phone_link import changes, desktop, entry, inbox, inbox_sheet, queue
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
 from app.repositories.transactions import TransactionRepository
@@ -44,7 +44,7 @@ def _after(**changed) -> dict:
 def _send() -> list[dict]:
     queue.send("Asha")
     desktop._call(desktop._read_link())
-    return desktop.waiting_for("Asha")["items"]
+    return inbox.waiting_for("Asha")["items"]
 
 
 def _row_now(tid: str, profile="Asha-HDFC") -> dict:
@@ -109,7 +109,7 @@ def test_gone_split_or_transfer_rows_are_not_changed(both):
                                              "It's a transfer: change it on the desktop."]
     done = desktop.decide("Asha", [(i["id"], True, None) for i in items])
     assert done["added"] == 0 and len(done["problems"]) == 3
-    assert len(desktop.waiting_for("Asha")["items"]) == 3  # still there to decline
+    assert len(inbox.waiting_for("Asha")["items"]) == 3  # still there to decline
 
 
 def test_an_edit_cant_make_a_transfer_by_its_category(both):
@@ -145,8 +145,8 @@ def test_what_the_phone_sends_is_checked_again(both):
            {**good, "transaction_id": "x" * 65}, {**good, "before": None}, {**good, "kind": "delete", "before": {}}]
     rows = [{"id": f"{n:032d}", "account": "Asha", "profile": "Asha-HDFC", "spreadsheet_id": "s1", "transaction": {"change": c}}
             for n, c in enumerate(bad + [good])]
-    desktop._collect({"items": rows})
-    assert [i["id"] for i in desktop.waiting_for("Asha")["items"]] == [f"{len(bad):032d}"]
+    inbox.collect({"items": rows})
+    assert [i["id"] for i in inbox.waiting_for("Asha")["items"]] == [f"{len(bad):032d}"]
 
 
 def test_a_desktop_from_before_declines_a_change_rather_than_adding_it():
@@ -159,9 +159,9 @@ def test_a_change_is_made_once_even_after_a_crash(both):
     tid = _row()
     entry.change("Asha", "Asha-HDFC", tid)
     (item,) = _send()
-    before = desktop._inbox_file.read()
+    before = inbox._inbox_file.read()
     desktop.decide("Asha", [(item["id"], True, None)])
-    desktop._inbox_file.write(before)  # as if it stopped before noting it down
+    inbox._inbox_file.write(before)  # as if it stopped before noting it down
     assert desktop.decide("Asha", [(item["id"], True, None)]) == {"added": 1, "declined": 0, "problems": []}
 
 
@@ -195,7 +195,7 @@ def test_changes_are_never_accepted_by_themselves(both, monkeypatch):
     monkeypatch.setattr(inbox_sheet, "_row", lambda cells: next(r for r in rows if r["id"] == cells[0]))
     monkeypatch.setattr(inbox_sheet, "_read", lambda: {"Asha": {"auto": True}})
     assert inbox_sheet.poll("Asha") == {"new": 2, "added": 1}
-    assert [i["id"] for i in desktop.waiting_for("Asha")["items"]] == ["a" * 32]
+    assert [i["id"] for i in inbox.waiting_for("Asha")["items"]] == ["a" * 32]
     assert not _row_now(tid)["deleted"]
 
 

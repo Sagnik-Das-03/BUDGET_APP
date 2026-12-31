@@ -7,7 +7,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.api import budgets as budgets_api
-from app.dashboard import calculations as calc
+from app.dashboard import goal_math
 from app.dashboard import envelopes
 from app.models import TransactionType
 from app.repositories.accounts import AccountRepository
@@ -40,7 +40,7 @@ def test_the_budget_is_the_median_month_so_a_bonus_doesnt_move_it(session):
     add(session, date(2026, 12, 1), 50000, "Income", TransactionType.income)  # this month isn't over: left out
     add(session, date(2026, 5, 1), 999999, "Income", TransactionType.income)  # before the 6 months: left out
     session.commit()
-    base = calc.income_base(session, "2026-12")
+    base = goal_math.income_base(session, "2026-12")
     assert base["median"] == 50000 and base["average"] == 66666.67
     assert [m["period_key"] for m in base["months"]] == ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"]
 
@@ -48,10 +48,10 @@ def test_the_budget_is_the_median_month_so_a_bonus_doesnt_move_it(session):
 def test_no_budget_until_three_months_have_anything(session):
     salary(session, months=(10, 11))
     session.commit()
-    assert calc.income_base(session, "2026-12") is None
+    assert goal_math.income_base(session, "2026-12") is None
     add(session, date(2026, 9, 5), 300, "Food-Order")  # a month with spending only counts, as no income
     session.commit()
-    assert calc.income_base(session, "2026-12")["median"] == 50000  # 0, 50000, 50000
+    assert goal_math.income_base(session, "2026-12")["median"] == 50000  # 0, 50000, 50000
 
 
 def test_a_percent_goal_follows_income_and_an_amount_waits_for_a_budget(session):
@@ -59,13 +59,13 @@ def test_a_percent_goal_follows_income_and_an_amount_waits_for_a_budget(session)
     goal(session, "Food-Order", percent=10, amount=1)
     goal(session, "Shopping", amount=2000)
     session.commit()
-    assert calc.budget_goals(session, "2026-12") == {"Food-Order": 5000, "Shopping": 2000}
+    assert goal_math.budget_goals(session, "2026-12") == {"Food-Order": 5000, "Shopping": 2000}
     salary(session, months=(12,), amount=110000)  # a raise in December: January's budget is higher
     session.commit()
-    assert calc.budget_goals(session, "2027-01")["Food-Order"] == 5000  # median of 50000 x5 and 110000
+    assert goal_math.budget_goals(session, "2027-01")["Food-Order"] == 5000  # median of 50000 x5 and 110000
     salary(session, months=(1, 2, 3), amount=110000, year=2027)
     session.commit()
-    assert calc.budget_goals(session, "2027-04")["Food-Order"] == 11000  # October to March: 50000 x2, 110000 x4
+    assert goal_math.budget_goals(session, "2027-04")["Food-Order"] == 11000  # October to March: 50000 x2, 110000 x4
 
 
 def test_envelopes_this_month_and_what_is_safe_to_spend(session):
@@ -116,11 +116,11 @@ def test_amount_goals_become_percents_once(session):
     goal(session, "Transport", amount=1000)
     session.commit()
     envelopes.adopt_percents(session, today=TODAY)
-    assert calc.budget_goals(session, "2026-12")["Transport"] == 1000  # 2% exactly
+    assert goal_math.budget_goals(session, "2026-12")["Transport"] == 1000  # 2% exactly
     goal(session, "Gift", amount=3333)
     session.commit()
     envelopes.adopt_percents(session, today=TODAY)
-    assert calc.budget_goals(session, "2026-12")["Gift"] == 3333  # 6.666%: comes back to the same amount
+    assert goal_math.budget_goals(session, "2026-12")["Gift"] == 3333  # 6.666%: comes back to the same amount
     assert envelopes.adopt_percents(session, today=TODAY) == 0
 
 
@@ -152,7 +152,7 @@ def test_a_fixed_goal_keeps_its_amount_whatever_the_income(session):
     salary(session, months=(12,), amount=110000)
     salary(session, months=(1, 2, 3), amount=110000, year=2027)
     session.commit()
-    assert calc.budget_goals(session, "2027-04") == {"RENT": 26000, "Food-Order": 11000}
+    assert goal_math.budget_goals(session, "2027-04") == {"RENT": 26000, "Food-Order": 11000}
     # Never turned into a percent later, and listed as fixed.
     assert envelopes.adopt_percents(session, today=TODAY) == 0
     listed = {g["category"]: g for g in budgets_api.list_budgets(session=session)["goals"]}
