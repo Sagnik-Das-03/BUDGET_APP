@@ -3,7 +3,7 @@ from datetime import date, timedelta
 import pytest
 from fastapi import HTTPException
 
-from app.dashboard import kpi_formula
+from app.dashboard import kpi_formula, ranges
 from app.api import kpis as kpis_api
 from app.dashboard import calculations as calc
 from app.models import TransactionType
@@ -153,7 +153,7 @@ def test_a_percent_has_to_be_a_share(session):
 def test_the_preview_has_this_month_and_the_last(session):
     cat_repo, tx_repo = CategoryRepository(session), TransactionRepository(session)
     account = AccountRepository(session).get_or_create("Primary")
-    start = calc.range_this_month()[0]
+    start = ranges.range_this_month()[0]
     for day, amount in ((start, 100.0), (start - timedelta(days=1), 40.0)):
         tx_repo.create(date=day, description="x", amount=amount, transaction_type=TransactionType.income,
                        category=cat_repo.get_by_name("Income"), account=account)

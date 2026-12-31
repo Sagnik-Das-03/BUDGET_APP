@@ -19,8 +19,9 @@ from typing import Optional
 from sqlalchemy.orm import Session
 
 from app.core.db import session_for
-from app.dashboard import calculations as calc
-from app.dashboard.calculations import MONTH, _sums, period_key_for, period_start
+from app.dashboard import goal_math
+from app.dashboard.calculations import MONTH, _sums, period_key_for
+from app.dashboard.ranges import period_start
 from app.repositories.app_settings import AppSettingRepository
 from app.repositories.budgets import BudgetRepository
 from app.repositories.categories import CategoryRepository
@@ -45,10 +46,10 @@ def from_spending(session: Session, today: Optional[date] = None) -> dict[str, f
     Spending and set-aside categories both; only those with money in at least
     MIN_MONTHS of them. SetError while there is no budget yet."""
     this = period_key_for(today or date.today())
-    base = calc.income_base(session, this)
+    base = goal_math.income_base(session, this)
     if not base or not base["median"]:
-        raise SetError(f"There's no monthly budget yet: it needs income in {calc.BASE_MIN_MONTHS} of the last "
-                       f"{calc.BASE_MONTHS} months.")
+        raise SetError(f"There's no monthly budget yet: it needs income in {goal_math.BASE_MIN_MONTHS} of the last "
+                       f"{goal_math.BASE_MONTHS} months.")
     keys, start = [], period_start(this)
     for _ in range(MONTHS):
         start = period_start(period_key_for(start - timedelta(days=1)))
@@ -75,7 +76,7 @@ def from_spending(session: Session, today: Optional[date] = None) -> dict[str, f
 def goals_now(session: Session, today: Optional[date] = None) -> dict[str, float]:
     """This profile's monthly goals as percents. One kept only as an amount (no
     budget when it was set) counts by this month's budget, when there is one."""
-    base = calc.income_base(session, period_key_for(today or date.today()))
+    base = goal_math.income_base(session, period_key_for(today or date.today()))
     out = {}
     for b in BudgetRepository(session).list():
         if b.period_key is not None:
@@ -149,7 +150,7 @@ def preview(session: Session, goals: dict[str, float], today: Optional[date] = N
     """What applying would do: each goal now and after, what it comes to, and
     the categories of the set this profile doesn't have (left out)."""
     goals = clean(goals)
-    base = calc.income_base(session, period_key_for(today or date.today()))
+    base = goal_math.income_base(session, period_key_for(today or date.today()))
     median = base["median"] if base else None
     here = {c.name for c in CategoryRepository(session).list()}
     now = goals_now(session, today)
@@ -165,7 +166,7 @@ def apply(session: Session, goals: dict[str, float], today: Optional[date] = Non
     profile doesn't have are left out. Commits. SetError while there is no
     budget yet (a percent needs one)."""
     goals = clean(goals)
-    base = calc.income_base(session, period_key_for(today or date.today()))
+    base = goal_math.income_base(session, period_key_for(today or date.today()))
     if not base or not base["median"]:
         raise SetError("There's no monthly budget yet, so a goal can't be a percent of it. Set goals as amounts for now.")
     categories = CategoryRepository(session)

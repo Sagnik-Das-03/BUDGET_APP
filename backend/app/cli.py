@@ -4,7 +4,7 @@ from typing import Optional
 import typer
 
 from app.core.db import init_db, session_scope
-from app.dashboard import calculations as calc
+from app.dashboard import calculations as calc, ranges
 from app.models import TransactionType
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
@@ -58,8 +58,8 @@ def dashboard_cmd(range: str = "this_month"):
     _bootstrap()
     with session_scope() as session:
         range_fn = {
-            "this_week": calc.range_this_week, "this_month": calc.range_this_month,
-            "this_year": calc.range_this_year,
+            "this_week": ranges.range_this_week, "this_month": ranges.range_this_month,
+            "this_year": ranges.range_this_year,
         }.get(range)
         d_from, d_to = range_fn() if range_fn else (None, None)
         s = calc.totals(session, d_from, d_to)

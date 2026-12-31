@@ -12,8 +12,9 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 
-from app.dashboard import calculations as calc
-from app.dashboard.calculations import MONTH, _period_buckets, _sums, period_end, period_key_for, period_start
+from app.dashboard import calculations as calc, goal_math
+from app.dashboard.calculations import MONTH, _period_buckets, _sums, period_key_for
+from app.dashboard.ranges import period_end, period_start
 from app.models import Budget
 from app.repositories.budgets import BudgetRepository
 
@@ -41,7 +42,7 @@ def _spent(session: Session, first: str, last: str) -> dict[str, dict[str, float
 
 
 def _goals(session: Session, key: str, base: Optional[float]) -> dict[str, tuple[Budget, float]]:
-    return {name: (b, calc.goal_amount(b, base)) for name, b in BudgetRepository(session).rows_for_period(key).items()}
+    return {name: (b, goal_math.goal_amount(b, base)) for name, b in BudgetRepository(session).rows_for_period(key).items()}
 
 
 def _unspent(goals: dict[str, tuple[Budget, float]], spent: dict[str, float], caps: set[str]) -> tuple[float, float]:
@@ -67,9 +68,9 @@ def view(session: Session, today: Optional[date] = None) -> dict:
     this = period_key_for(today)
     history = _month_keys(this, HISTORY_MONTHS)
     # Every budget needed, from one load: each month's looks at the 6 before it.
-    first_base_month = _month_keys(history[0], calc.BASE_MONTHS)[0]
+    first_base_month = _month_keys(history[0], goal_math.BASE_MONTHS)[0]
     buckets = _period_buckets(session, period_key_for, period_start(first_base_month), period_start(this) - timedelta(days=1))
-    bases = {k: calc.income_base(session, k, buckets) for k in [*history, this]}
+    bases = {k: goal_math.income_base(session, k, buckets) for k in [*history, this]}
     median = {k: (b["median"] if b else None) for k, b in bases.items()}
     spent = _spent(session, history[0], this)
     categories = {c.name: c for c in calc._categories(session).values()}
@@ -127,7 +128,7 @@ def adopt_percents(session: Session, today: Optional[date] = None) -> int:
             continue
         key = budget.period_key or this
         if key not in bases:
-            found = calc.income_base(session, key)
+            found = goal_math.income_base(session, key)
             bases[key] = found["median"] if found else None
         if bases[key]:
             budget.goal_percent = round(budget.goal_amount / bases[key] * 100, 4)  # 4: it comes back to the same amount

@@ -1,6 +1,6 @@
 from datetime import date
 
-from app.dashboard import calculations as calc
+from app.dashboard import insights
 from app.models import TransactionType
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
@@ -22,7 +22,7 @@ def test_top_n_share_of_total_spend(session):
         _txn(tx_repo, category, account, d=date(2026, 9, 5), amount=amount)
     session.commit()
 
-    result = calc.spend_concentration(session, date(2026, 9, 1), date(2026, 9, 30), top_n=3)
+    result = insights.spend_concentration(session, date(2026, 9, 1), date(2026, 9, 30), top_n=3)
 
     assert result["top_sum"] == 10000.0  # 5000+3000+2000
     assert result["total"] == 10150.0
@@ -36,7 +36,7 @@ def test_top_n_larger_than_transaction_count_just_uses_everything(session):
     _txn(tx_repo, category, account, d=date(2026, 9, 5), amount=500.0)
     session.commit()
 
-    result = calc.spend_concentration(session, date(2026, 9, 1), date(2026, 9, 30), top_n=3)
+    result = insights.spend_concentration(session, date(2026, 9, 1), date(2026, 9, 30), top_n=3)
 
     assert result["top_sum"] == result["total"] == 500.0
     assert result["pct"] == 1.0
@@ -51,12 +51,12 @@ def test_excludes_non_expense_categories_and_income(session):
     _txn(tx_repo, shopping, account, d=date(2026, 9, 5), amount=500.0)
     session.commit()
 
-    result = calc.spend_concentration(session, date(2026, 9, 1), date(2026, 9, 30))
+    result = insights.spend_concentration(session, date(2026, 9, 1), date(2026, 9, 30))
 
     assert result["total"] == 500.0
     assert result["transaction_count"] == 1
 
 
 def test_empty_range_returns_zero_without_dividing_by_zero(session):
-    result = calc.spend_concentration(session, date(2026, 9, 1), date(2026, 9, 30))
+    result = insights.spend_concentration(session, date(2026, 9, 1), date(2026, 9, 30))
     assert result == {"top_n": 3, "top_sum": 0.0, "total": 0.0, "pct": 0.0, "transaction_count": 0}

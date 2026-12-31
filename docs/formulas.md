@@ -64,14 +64,14 @@ Compares the current range's totals to the immediately preceding range of
 the same kind (previous week/month/year). None for all_time/custom, which have
 no natural 'previous period'.
 
-<sub>backend/app/dashboard/calculations.py, `period_comparison` · code 772d4573fa</sub>
+<sub>backend/app/dashboard/calculations.py, `period_comparison` · code a031ad367f</sub>
 
 ### The same days before
 
 The previous week, month or year up to the same day, so one that has only
 begun isn't compared with a complete one.
 
-<sub>backend/app/dashboard/calculations.py, `same_days_before` · code 071adca33e</sub>
+<sub>backend/app/dashboard/ranges.py, `same_days_before` · code 071adca33e</sub>
 
 ### Each category compared with before
 
@@ -89,7 +89,7 @@ discretionary split, and anomaly detection already draw. A bigger SIP
 contribution isn't "spending moving in the wrong direction" - it doesn't
 belong in a spending-trends comparison at all.
 
-<sub>backend/app/dashboard/calculations.py, `category_trends` · code e3b5779b63</sub>
+<sub>backend/app/dashboard/calculations.py, `category_trends` · code 76dffa3c2e</sub>
 
 ## Where the month is heading
 
@@ -130,7 +130,7 @@ bills still due, warned about when heading > OVER_BY x the budget.
 
 Settings: `OVER_BY` = 1.05.
 
-<sub>backend/app/dashboard/forecast.py, `_budgets` · code fc6db9c00d</sub>
+<sub>backend/app/dashboard/forecast.py, `_budgets` · code 84abf18c65</sub>
 
 ### Safe to spend today
 
@@ -156,7 +156,7 @@ and with fewer than BASE_MIN_MONTHS of them there is no budget yet (None).
 
 Settings: `BASE_MONTHS` = 6, `BASE_MIN_MONTHS` = 3.
 
-<sub>backend/app/dashboard/calculations.py, `income_base` · code e33f906671</sub>
+<sub>backend/app/dashboard/goal_math.py, `income_base` · code e33f906671</sub>
 
 ### What a goal comes to
 
@@ -164,7 +164,7 @@ What a goal comes to: its percent of the month's budget, or the amount
 saved with it while there's no budget (or no percent). A fixed goal has no
 percent, so it is always its amount.
 
-<sub>backend/app/dashboard/calculations.py, `goal_amount` · code 3e5267a6c8</sub>
+<sub>backend/app/dashboard/goal_math.py, `goal_amount` · code 3e5267a6c8</sub>
 
 ### Envelopes and safe to spend
 
@@ -178,7 +178,7 @@ and budget.
 
 Settings: `HISTORY_MONTHS` = 12.
 
-<sub>backend/app/dashboard/envelopes.py, `view` · code d38ea34ce0</sub>
+<sub>backend/app/dashboard/envelopes.py, `view` · code bb5d2e2964</sub>
 
 ### Unspent each month
 
@@ -196,7 +196,7 @@ MIN_MONTHS of them. SetError while there is no budget yet.
 
 Settings: `MONTHS` = 6, `MIN_MONTHS` = 4.
 
-<sub>backend/app/dashboard/envelope_sets.py, `from_spending` · code 99d2d52239</sub>
+<sub>backend/app/dashboard/envelope_sets.py, `from_spending` · code fad41ce952</sub>
 
 ## Needs attention
 
@@ -222,7 +222,7 @@ more - falling short mid-month isn't flagged, since the month isn't over.
 
 Settings: `warning_threshold` = 0.9.
 
-<sub>backend/app/dashboard/calculations.py, `budget_alerts` · code b27a96e29f</sub>
+<sub>backend/app/dashboard/goal_math.py, `budget_alerts` · code b27a96e29f</sub>
 
 ### Savings goal
 
@@ -233,7 +233,7 @@ goal is set for this period.
 
 Settings: `warning_threshold` = 0.7.
 
-<sub>backend/app/dashboard/calculations.py, `savings_goal_progress` · code 9d5a44b539</sub>
+<sub>backend/app/dashboard/goal_math.py, `savings_goal_progress` · code 9d5a44b539</sub>
 
 ### Unusually large, for the AI's summary
 
@@ -256,7 +256,7 @@ overspending.
 
 Settings: `min_multiple` = 2.0, `min_absolute_gap` = 100.0, `min_history` = 3, `limit` = 5.
 
-<sub>backend/app/dashboard/calculations.py, `detect_anomalies` · code e18345d68c</sub>
+<sub>backend/app/dashboard/insights.py, `detect_anomalies` · code e18345d68c</sub>
 
 ## Patterns
 
@@ -277,7 +277,7 @@ cushion or shouldn't be budgeted as a fixed amount at all.
 
 Settings: `months` = 6, `min_months` = 3.
 
-<sub>backend/app/dashboard/calculations.py, `category_volatility` · code be4aa09726</sub>
+<sub>backend/app/dashboard/insights.py, `category_volatility` · code be4aa09726</sub>
 
 ### Suggested budgets
 
@@ -289,7 +289,7 @@ and a one-off doesn't become a budget.
 
 Settings: `months` = 6, `min_months` = 4.
 
-<sub>backend/app/dashboard/calculations.py, `budget_suggestions` · code 916c9c6c51</sub>
+<sub>backend/app/dashboard/goal_math.py, `budget_suggestions` · code 916c9c6c51</sub>
 
 ### Needs and wants
 
@@ -302,7 +302,7 @@ something this function determines on its own. Also breaks each side down
 by category (sorted by amount) so the UI can show which categories
 actually make up "essential" vs "discretionary", not just the two totals.
 
-<sub>backend/app/dashboard/calculations.py, `essential_vs_discretionary` · code 6e7ec50975</sub>
+<sub>backend/app/dashboard/insights.py, `essential_vs_discretionary` · code 6e7ec50975</sub>
 
 ### A few big purchases or many small ones
 
@@ -315,7 +315,7 @@ KPI, which only ever shows the single biggest transaction.
 
 Settings: `top_n` = 3.
 
-<sub>backend/app/dashboard/calculations.py, `spend_concentration` · code fe3bc71ced</sub>
+<sub>backend/app/dashboard/insights.py, `spend_concentration` · code fe3bc71ced</sub>
 
 ### Saving streak
 
@@ -326,7 +326,7 @@ monthly_breakdown() data as the Dashboard's monthly savings-rate trend.
 Also reports the longest streak on record, for context on whether the
 current run is actually notable.
 
-<sub>backend/app/dashboard/calculations.py, `savings_streak` · code 50aead54df</sub>
+<sub>backend/app/dashboard/insights.py, `savings_streak` · code 50aead54df</sub>
 
 ### Which days the spending falls on
 
@@ -341,7 +341,7 @@ just make "early in the month" win by default and bury the actual
 behavioral pattern (a 'weekend spender' habit, say) this is meant to
 surface in the first place.
 
-<sub>backend/app/dashboard/calculations.py, `spending_pattern` · code 632dfa160f</sub>
+<sub>backend/app/dashboard/insights.py, `spending_pattern` · code 632dfa160f</sub>
 
 ### The spending calendar's usual day
 

@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.utils import period_key_for, shift_period_key
-from app.dashboard import calculations as calc, recurring
+from app.dashboard import goal_math, recurring
 from app.models import Transaction
 
 SOON_DAYS = 7    # a repeating payment due within this many days is listed
@@ -37,7 +37,7 @@ def repeating(session: Session, today: date_type) -> list[dict]:
 def budgets(session: Session, today: date_type) -> list[dict]:
     """Spending budgets of this month used up or at 90% and more."""
     return [{"category": a["category"], "goal": a["goal"], "actual": a["actual"], "over": a["status"] == "critical"}
-            for a in calc.budget_alerts(session, period_key_for(today)) if a["status"] in ("critical", "warning")]
+            for a in goal_math.budget_alerts(session, period_key_for(today)) if a["status"] in ("critical", "warning")]
 
 
 def last_transaction(session: Session) -> Optional[date_type]:

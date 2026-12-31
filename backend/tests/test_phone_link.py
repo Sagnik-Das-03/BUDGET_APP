@@ -974,7 +974,7 @@ def on(monkeypatch, year, month, day):
         @classmethod
         def today(cls):
             return cls(year, month, day)
-    for module in (account_view, account_view.calc):
+    for module in (account_view, account_view.calc, account_view.ranges):
         monkeypatch.setattr(module, "date_type", Day)
 
 
@@ -1021,8 +1021,8 @@ def test_an_investment_is_not_what_most_was_spent_on(desk, monkeypatch):
 ])
 def test_what_a_period_is_compared_with(range_, today, expected):
     today = date(*today)
-    start = getattr(account_view.calc, f"range_{range_}")(today)[0]
-    assert tuple(map(str, account_view.calc.same_days_before(range_, start, today))) == expected
+    start = getattr(account_view.ranges, f"range_{range_}")(today)[0]
+    assert tuple(map(str, account_view.ranges.same_days_before(range_, start, today))) == expected
 
 
 def test_how_far_back_the_trend_goes():

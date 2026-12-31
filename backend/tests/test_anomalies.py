@@ -1,6 +1,6 @@
 from datetime import date
 
-from app.dashboard import calculations as calc
+from app.dashboard import insights
 from app.models import TransactionType
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
@@ -27,7 +27,7 @@ def test_flags_a_transaction_well_above_its_categorys_own_history(session):
     spike = _txn(tx_repo, category, account, day=10, amount=900.0)
     session.commit()
 
-    result = calc.detect_anomalies(session, date(2026, 9, 8), date(2026, 9, 15))
+    result = insights.detect_anomalies(session, date(2026, 9, 8), date(2026, 9, 15))
 
     assert len(result) == 1
     assert result[0]["transaction_id"] == spike.transaction_id
@@ -48,7 +48,7 @@ def test_does_not_flag_a_category_with_too_little_history(session):
     _txn(tx_repo, category, account, day=10, amount=900.0)
     session.commit()
 
-    result = calc.detect_anomalies(session, date(2026, 9, 8), date(2026, 9, 15))
+    result = insights.detect_anomalies(session, date(2026, 9, 8), date(2026, 9, 15))
     assert result == []
 
 
@@ -62,7 +62,7 @@ def test_does_not_flag_ordinary_spending_within_normal_range(session):
     _txn(tx_repo, category, account, day=10, amount=280.0)  # unremarkable
     session.commit()
 
-    result = calc.detect_anomalies(session, date(2026, 9, 8), date(2026, 9, 15))
+    result = insights.detect_anomalies(session, date(2026, 9, 8), date(2026, 9, 15))
     assert result == []
 
 
@@ -78,7 +78,7 @@ def test_ignores_a_small_absolute_gap_even_if_the_multiple_is_high(session):
     _txn(tx_repo, category, account, day=10, amount=50.0)  # 5x baseline, but only +₹40
     session.commit()
 
-    result = calc.detect_anomalies(session, date(2026, 9, 8), date(2026, 9, 15))
+    result = insights.detect_anomalies(session, date(2026, 9, 8), date(2026, 9, 15))
     assert result == []
 
 
@@ -98,7 +98,7 @@ def test_does_not_flag_sip_or_savings_even_for_a_big_contribution(session):
     _txn(tx_repo, sip, account, day=10, amount=3510.0)  # a real 6.2x spike, same shape as test_flags_a_transaction...
     session.commit()
 
-    result = calc.detect_anomalies(session, date(2026, 9, 8), date(2026, 9, 15))
+    result = insights.detect_anomalies(session, date(2026, 9, 8), date(2026, 9, 15))
     assert result == []
 
 
@@ -115,7 +115,7 @@ def test_baseline_excludes_transactions_from_the_window_itself(session):
     session.commit()
 
     # window includes the spike's own date - it must not contaminate the baseline
-    result = calc.detect_anomalies(session, date(2026, 9, 6), date(2026, 9, 12))
+    result = insights.detect_anomalies(session, date(2026, 9, 6), date(2026, 9, 12))
     assert len(result) == 1
     assert result[0]["transaction_id"] == spike.transaction_id
     assert result[0]["category_avg"] == 250.0
