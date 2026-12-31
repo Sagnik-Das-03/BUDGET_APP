@@ -54,6 +54,10 @@ jobs:
       - run: grep -v '^litert-lm-api' backend/requirements.txt > /tmp/requirements.txt && pip install -r /tmp/requirements.txt -r backend/requirements-dev.txt && pip install --no-deps -r backend/requirements-nodeps.txt
       # What counts as a mistake: ruff.toml.
       - run: ruff check backend/app backend/tests backend/e2e backend/scripts scripts installer
+      # Types (pyright, basic mode): errors it had found before are listed in
+      # backend/type-check-known.txt; a new one fails, a fixed one must leave the list.
+      - run: python scripts/type_check.py
+        working-directory: backend
       # In parallel (backend/pytest.ini), measuring how much of the app they run
       # (backend/.coveragerc): it fails if that drops below its floor, and the
       # files with the most untested lines are listed on the run's summary page.
