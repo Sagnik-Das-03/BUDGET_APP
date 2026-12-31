@@ -20,7 +20,7 @@ const VIEW: Envelopes = {
       last_month: { goal: 2000, spent: 2300, left: -300 } },
     { category: 'SIP', color: '#d97706', kind: 'target', percent: 20, goal: 10000, spent: 4000, left: 6000, per_day: null, last_month: null },
   ],
-  goals_total: 17000, assigned_percent: 34, unassigned: 33000, safe_to_spend: 3600, safe_per_day: 400, unplanned_spent: 700,
+  goals_total: 17000, assigned_percent: 34, unassigned: 33000, safe_to_spend: 3600, safe_per_day: 400, net_left: 3100, unplanned_spent: 700,
   unspent: [{ period_key: '2026-11', unspent: 800, over: 300 }], unspent_total: 800,
 };
 
@@ -59,5 +59,15 @@ describe('envelopes card', () => {
       <QueryClientProvider client={new QueryClient()}><EnvelopesCard revealed /></QueryClientProvider>);
     await new Promise((r) => setTimeout(r, 0));
     expect(container.textContent).toBe('');
+  });
+
+  it('shows all the envelopes together, overspending taken off: under or over', async () => {
+    server.view = VIEW;
+    show();
+    expect((await screen.findByText(/3,100 under/)).className).toContain('emerald');
+    cleanup();
+    server.view = { ...VIEW, net_left: -1250 };
+    show();
+    expect((await screen.findByText(/1,250 over/)).className).toContain('destructive');
   });
 });
