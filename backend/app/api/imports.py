@@ -13,6 +13,7 @@ from app.core.pydantic_compat import list_field, model_to_dict
 from app.core.db import get_session
 from app.core.descriptions import short as short_description
 from app.imports import drafts, memory
+from app.money import renames
 from app.imports.statements import ParseResult, StatementError, read_statement
 from app.llm.router import llm_router
 from app.models import TransactionSource, TransactionType
@@ -149,6 +150,10 @@ def _stream_preview(result: ParseResult, session: Session, file_name: str = ""):
     #      but the "Other" catch-all, which just means no rule fired).
     #   3. Neither - batched through the local LLM, since a wrong "Other"
     #      default is worth spending real time to improve during import.
+    # Names given by bulk rename first: what the rows are filed under follows from them.
+    known = renames.rules(session)
+    for row in result.rows:
+        row.description = renames.apply(session, row.description, known)
     guesses: list[str] = []
     unresolved: list[int] = []
     income = CategoryRepository(session).income_category()
@@ -273,12 +278,12 @@ def commit_rows(payload: ImportCommitIn, session: Session = Depends(get_session)
     acct_repo = AccountRepository(session)
     tx_repo = TransactionRepository(session)
 
-    created_ids = []
+    created_ids, known = [], renames.rules(session)
     for row in payload.rows:
         category = cat_repo.add(row.category)
         account = acct_repo.resolve(row.account)
         txn = tx_repo.create(
-            date=row.date, description=row.description, amount=row.amount,
+            date=row.date, description=renames.apply(session, row.description, known), amount=row.amount,
             transaction_type=TransactionType(row.transaction_type), category=category, account=account,
             source=TransactionSource.legacy_import,
         )

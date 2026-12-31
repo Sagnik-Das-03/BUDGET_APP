@@ -17,6 +17,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { ColorSwatchInput } from '@/components/ColorSwatchInput';
 import { CategoryGroupsCard } from '@/components/CategoryGroupsCard';
 import { GoalSplit } from '@/components/GoalSplit';
+import { RenameRulesCard } from '@/components/RenameRulesCard';
 import { CustomKpisCard } from '@/components/CustomKpisCard';
 import { BalancesSettings } from '@/components/BalancesSettings';
 import { DebtsSettings } from '@/components/DebtsSettings';
@@ -652,6 +653,8 @@ export function Settings() {
       </Card>
 
       <CategoryGroupsCard />
+
+      <RenameRulesCard />
 
       <CustomKpisCard />
       </>}

@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.core.pydantic_compat import model_to_dict
 from app.dashboard import days
-from app.money import splits, transfers
+from app.money import renames, splits, transfers
 from app.security.user_registry import registry
 from app.core.db import get_session
 from app.core.descriptions import short as short_description
@@ -14,7 +14,7 @@ from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
 from app.repositories.transactions import TransactionRepository
 from app.schemas import (
-    BulkCreateIn, BulkDeleteIn, DismissRecurringIncomeIn, SplitIn, RecurringIncomeSuggestion, TransactionIn, TransactionOut,
+    BulkCreateIn, BulkDeleteIn, BulkRenameIn, DismissRecurringIncomeIn, SplitIn, RecurringIncomeSuggestion, TransactionIn, TransactionOut,
     TransactionTrashOut,
 )
 from app.sync import scheduler
@@ -134,7 +134,7 @@ def create_transaction(payload: TransactionIn, session: Session = Depends(get_se
     category = cat_repo.add(payload.category)
     account = acct_repo.resolve(payload.account)
     txn = tx_repo.create(
-        date=payload.date, description=payload.description, amount=payload.amount,
+        date=payload.date, description=renames.apply(session, payload.description), amount=payload.amount,
         transaction_type=TransactionType(payload.transaction_type), category=category, account=account,
         notes=payload.notes,
     )
@@ -145,12 +145,12 @@ def create_transaction(payload: TransactionIn, session: Session = Depends(get_se
 @router.post("/bulk", response_model=list[TransactionOut])
 def bulk_create_transactions(payload: BulkCreateIn, session: Session = Depends(get_session)):
     cat_repo, acct_repo, tx_repo = CategoryRepository(session), AccountRepository(session), TransactionRepository(session)
-    created = []
+    created, known = [], renames.rules(session)
     for row in payload.transactions:
         category = cat_repo.add(row.category)
         account = acct_repo.resolve(row.account)
         created.append(tx_repo.create(
-            date=row.date, description=row.description, amount=row.amount,
+            date=row.date, description=renames.apply(session, row.description, known), amount=row.amount,
             transaction_type=TransactionType(row.transaction_type), category=category, account=account,
             notes=row.notes,
         ))
@@ -164,6 +164,33 @@ def bulk_delete_transactions(payload: BulkDeleteIn, session: Session = Depends(g
     count = TransactionRepository(session).bulk_soft_delete(payload.transaction_ids)
     session.commit()
     return {"deleted_count": count}
+
+
+@router.post("/bulk_rename")
+def bulk_rename_transactions(payload: BulkRenameIn, session: Session = Depends(get_session)):
+    """One new name for the ticked rows; with `remember`, later rows with any
+    of their old names get it too (typed in, imported, from the phone)."""
+    description = payload.description.strip()
+    if not description:
+        raise HTTPException(422, "Type the new name.")
+    result = renames.rename(session, payload.transaction_ids, description, payload.remember)
+    session.commit()
+    return result
+
+
+@router.get("/rename_rules")
+def rename_rules(session: Session = Depends(get_session)):
+    """The names kept by bulk rename: an old name, as it was, and the new one."""
+    return renames.listed(session)
+
+
+@router.delete("/rename_rules/{rule_id}")
+def forget_rename_rule(rule_id: int, session: Session = Depends(get_session)):
+    """Later rows keep the name they come with again; renamed rows stay renamed."""
+    if not renames.forget(session, rule_id):
+        raise HTTPException(404, "That rule is already gone.")
+    session.commit()
+    return renames.listed(session)
 
 
 @router.get("/trash", response_model=list[TransactionTrashOut])

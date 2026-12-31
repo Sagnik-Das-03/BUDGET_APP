@@ -91,6 +91,10 @@ Made-up data from the demo account (taken with `scripts/screenshots.py`).
   share it.
 - One transaction can be split into parts with their own categories, and put
   back as one ([split transactions](docs/design.md#split-transactions)).
+- Rename many at once: tick the rows and give them one name. It can be
+  remembered, so rows added later with the old name (other numbers or dates
+  in it are fine) get the new one too, typed in, imported or from the phone;
+  Settings, Categories lists what is remembered.
 - Bank descriptions are shown short, with the full text on hover or tap.
 
 **Recurring**
