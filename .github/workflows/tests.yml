@@ -1,7 +1,8 @@
 # Every push and pull request: lint, the backend's tests (on temporary databases and
 # fake Sheets, never Google), the frontend's type check, tests and build, a
-# search of the change for keys and private data, and the phone app built and
-# searched the same way (scripts/check_apk.py).
+# search of the change for keys and private data, and the phone app's unit
+# tests (on the Java VM, no emulator), its build, searched the same way
+# (scripts/check_apk.py).
 name: tests
 on:
   push:
@@ -175,7 +176,8 @@ jobs:
       - run: npm ci
         working-directory: frontend
       # A debug build: no signing key on GitHub, so Android's own debug key.
-      - run: ./gradlew assembleDebug --no-daemon -q
+      # Unit tests run on the plain Java VM: no emulator or phone needed.
+      - run: ./gradlew testDebugUnitTest assembleDebug --no-daemon -q
         working-directory: android
       - run: python -I scripts/check_apk.py android/app/build/outputs/apk/debug/app-debug.apk
       # Built and checked only: a test build is never put on GitHub (not even
