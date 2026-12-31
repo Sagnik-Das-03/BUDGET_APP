@@ -154,10 +154,29 @@ def set_budget(payload: BudgetIn, session: Session = Depends(get_session)):
         # a fixed one stays this amount.
         amount = payload.goal_amount
         percent = None if payload.fixed or not median else round(payload.goal_amount / median * 100, 4)
+    if median:
+        _within_budget(session, payload.period_key or period_key_for(date.today()), median, category.name, amount)
     budget = BudgetRepository(session).set_goal(category, amount, payload.period_key, percent, fixed=payload.fixed)
     session.commit()
     return {"category": category.name, "period_key": budget.period_key, "goal_amount": budget.goal_amount,
             "goal_percent": budget.goal_percent, "fixed": budget.fixed}
+
+
+def _within_budget(session: Session, period_key: str, median: float, category: str, amount: float) -> None:
+    """All the month's goals together stay within the monthly budget: more
+    can't be planned than comes in. Refused (409) with what is left to plan.
+    Lowering a goal always goes through, even while the goals are over (the
+    income fell since they were set)."""
+    goals = envelopes._goals(session, period_key, median)
+    others = sum(goal for name, (_, goal) in goals.items() if name != category)
+    now = goals[category][1] if category in goals else 0.0
+    if others + amount > median + 0.5 and amount > now + 0.005:  # half a rupee: rounding of percents
+        total, left = (others + amount) / median * 100, max(median - others, 0.0)
+        shown = f"{total:.1f}%" if round(total, 1) > 100 else "over 100%"
+        raise HTTPException(409, f"All goals together would come to {shown} of the monthly budget, more than comes in. "
+                                 + ("Lower another goal first." if left <= 0.5 else
+                                    f"This one can be at most {left / median * 100:.2f}".rstrip("0").rstrip(".")
+                                    + f"% of it ({left:,.0f})."))
 
 
 @router.delete("/{category_name}")

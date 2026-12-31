@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CloudOff, Lock, Plus, Search, Sparkles, Trash2, Unlock, X } from 'lucide-react';
+import { CloudOff, Lock, PenLine, Plus, Search, Sparkles, Trash2, Unlock, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { useLocalStorage } from '../lib/useLocalStorage';
 import { useConfirmDialog } from '../lib/useConfirmDialog';
@@ -25,6 +25,7 @@ import { TotalsBar } from '@/components/transactions/TotalsBar';
 import { EditTransactionRow, TransactionRow } from '@/components/transactions/TransactionRow';
 import { Pagination } from '@/components/transactions/Pagination';
 import { SplitDialog } from '@/components/transactions/SplitDialog';
+import { RenameDialog } from '@/components/transactions/RenameDialog';
 import { AskChangeDialog } from '../components/AskChangeDialog';
 import { MultiSelectFilter } from '@/components/MultiSelectFilter';
 import { AmountFilter } from '@/components/AmountFilter';
@@ -47,6 +48,7 @@ export function Transactions() {
   const f = useTransactionFilters();
   const [showAddForm, setShowAddForm] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [renaming, setRenaming] = useState(false);
   const newRows = useNewRows();
   const [page, setPage] = useState(1);
   // New filters: back to page 1, nothing selected (set while rendering, not after).
@@ -449,6 +451,9 @@ export function Transactions() {
       {!readOnly && selected.size > 0 && (
         <div className="mb-4 flex items-center gap-2.5 rounded-lg border border-destructive/40 bg-destructive/5 px-3.5 py-2.5">
           <span className="text-sm font-medium">{selected.size} selected</span>
+          <Button variant="outline" size="sm" disabled={editsLocked} onClick={() => setRenaming(true)}>
+            <PenLine className="size-4" /> Rename
+          </Button>
           <Button
             variant="destructive"
             size="sm"
@@ -549,6 +554,12 @@ export function Transactions() {
       {confirmDialog}
       {canPair && <TransferDialog txn={pairing} onClose={() => setPairing(null)} />}
       {!readOnly && <SplitDialog txn={splitting} onClose={() => setSplitting(null)} />}
+      {!readOnly && (
+        <RenameDialog
+          open={renaming} rows={(transactions.data ?? []).filter((t) => selected.has(t.transaction_id))}
+          onClose={() => setRenaming(false)} onDone={() => { setRenaming(false); setSelected(new Set()); }}
+        />
+      )}
       {canAsk && <AskChangeDialog txn={asking} profile={openProfile} onClose={() => setAsking(null)} />}
     </>
   );

@@ -45,8 +45,10 @@ Made-up data from the demo account (taken with `scripts/screenshots.py`).
   attention: budgets, bills not paid yet.
 - Envelopes: each category's goal is a percent of your monthly budget (the
   median income of the last 6 full months), so goals follow your income, or a
-  fixed amount (rent, a SIP) that stays the same. Each
-  shows what's left and what's safe to spend a day; what was left unspent is
+  fixed amount (rent, a SIP) that stays the same. All goals together stay
+  within the monthly budget. Each shows what's left and what's safe to spend
+  a day, and all of them together show one net, overspending taken off
+  ("₹3,100 under" or "₹1,250 over"); what was left unspent is
   tracked month by month. A chart shows where each month's income went:
   spending, savings, investments and what was left.
   *Envelope sets* fill in every goal at once: from what you actually spend
@@ -91,6 +93,10 @@ Made-up data from the demo account (taken with `scripts/screenshots.py`).
   share it.
 - One transaction can be split into parts with their own categories, and put
   back as one ([split transactions](docs/design.md#split-transactions)).
+- Rename many at once: tick the rows and give them one name. It can be
+  remembered, so rows added later with the old name (other numbers or dates
+  in it are fine) get the new one too, typed in, imported or from the phone;
+  Settings, Categories lists what is remembered.
 - Bank descriptions are shown short, with the full text on hover or tap.
 
 **Recurring**
@@ -286,7 +292,9 @@ Python changes restart the backend, page changes show in the browser at once.
 - Categories, accounts, budgets and the savings goal are in **Settings**.
   Budget goals are typed as a percent of the monthly budget or as an amount
   (saved as its percent), or locked to a fixed amount that doesn't follow income
-  (amounts until there are 3 months of history). They can start from your history: your
+  (amounts until there are 3 months of history). Together they can't plan more
+  than the monthly budget: a goal that would is refused with how much it can be,
+  and the bar of goals by kind shows what is Unallocated. They can start from your history: your
   typical month of the last 6 full months for each category, rounded up (the median, a month without any counting
   as zero, for categories with spending in at least 4 of them).
 

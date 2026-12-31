@@ -45,10 +45,12 @@ def home(tmp_path, monkeypatch):
     db.request_db.reset(token)
 
 
-def call(router, method, path, body=None):
-    """(status, JSON answer) of one request to an app made of `router` alone."""
+def call(router, method, path, body=None, overrides=None):
+    """(status, JSON answer) of one request to an app made of `router` alone;
+    `overrides`: FastAPI dependency overrides, such as who is logged in."""
     app = FastAPI()
     app.include_router(router)
+    app.dependency_overrides.update(overrides or {})
     sent = []
     path, _, query = path.partition("?")
     raw = json.dumps(body).encode() if body is not None else b""

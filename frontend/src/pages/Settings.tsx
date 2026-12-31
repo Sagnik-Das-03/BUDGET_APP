@@ -16,6 +16,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { ColorSwatchInput } from '@/components/ColorSwatchInput';
 import { CategoryGroupsCard } from '@/components/CategoryGroupsCard';
+import { GoalSplit } from '@/components/GoalSplit';
+import { RenameRulesCard } from '@/components/RenameRulesCard';
 import { CustomKpisCard } from '@/components/CustomKpisCard';
 import { BalancesSettings } from '@/components/BalancesSettings';
 import { DebtsSettings } from '@/components/DebtsSettings';
@@ -27,7 +29,7 @@ import { ScopeNote } from '@/components/ScopeNote';
 import { EnvelopeSets } from '@/components/EnvelopeSets';
 import { extractSpreadsheetId } from '../lib/sheetId';
 import { convertTyped, goalBoxText, goalPercent, type GoalUnit } from '../lib/goalInput';
-import { budgetSplit, goalKind, type GoalKind } from '../lib/budgetSplit';
+import { budgetSplit, goalKind, KIND_LABEL, KIND_TEXT } from '../lib/budgetSplit';
 import { useProfileColors } from '../lib/useProfileColors';
 import { setFinancialYear, useFinancialYear } from '../lib/yearKind';
 
@@ -147,6 +149,8 @@ export function Settings() {
     mutationFn: ({ category, value, fixed = false }: { category: string; value: number; fixed?: boolean }) =>
       api.setBudget(category, fixed ? { goal_amount: value, fixed: true } : budgetBase ? { goal_percent: value } : { goal_amount: value }),
     onSuccess: () => { invalidate('budgets'); invalidate('envelopes'); },
+    // More than the monthly budget, all goals together (backend/app/api/budgets.py): says how much this one can be.
+    onError: (err: Error) => alert(err.message),
   });
   const clearBudget = useMutation({
     mutationFn: (category: string) => api.clearBudget(category),
@@ -429,7 +433,9 @@ export function Settings() {
                 {' '}- the median income of your last {budgets.data.base!.months.length} months
                 (average {fmtMoney(budgets.data.base!.average)}). Goals are a percent of it, so they follow your income.
                 {' '}Planned: <span className="tabular-nums">{fmtPct(plannedTotal / budgetBase)}</span>
-                {' '}({fmtMoney(plannedTotal)}), not planned: <span className="tabular-nums">{fmtMoney(budgetBase - plannedTotal)}</span>.
+                {' '}({fmtMoney(plannedTotal)}), {plannedTotal > budgetBase + 0.5
+                  ? <span className="font-medium text-destructive">over the budget by <span className="tabular-nums">{fmtMoney(plannedTotal - budgetBase)}</span></span>
+                  : <>not planned: <span className="tabular-nums">{fmtMoney(budgetBase - plannedTotal)}</span></>}.
               </span>
               {!readOnly && <span className="ml-2 inline-block align-middle"><EnvelopeSets /></span>}
             </p>
@@ -449,7 +455,7 @@ export function Settings() {
                 {' '}The lock on a row fixes its amount instead (rent, a SIP).</span>
             </div>
           )}
-          {plannedTotal > 0 && <GoalSplit parts={split} ofBudget={!!budgetBase} />}
+          {plannedTotal > 0 && <GoalSplit parts={split} base={budgetBase} />}
           {budgets.data && !budgetBase && (
             <p className="pt-1 text-sm text-muted-foreground">
               There's no monthly budget yet: it needs income in 3 of the last 6 months. Set goals as amounts for now;
@@ -647,6 +653,8 @@ export function Settings() {
       </Card>
 
       <CategoryGroupsCard />
+
+      <RenameRulesCard />
 
       <CustomKpisCard />
       </>}
@@ -867,36 +875,6 @@ export function Settings() {
       </>}
 
       {confirmDialog}
-    </div>
-  );
-}
-
-const KIND_LABEL: Record<GoalKind, string> = { essential: 'Essential', discretionary: 'Discretionary', kept: 'Saved & invested' };
-const KIND_TEXT: Record<GoalKind, string> = {
-  essential: 'text-emerald-700 dark:text-emerald-400', discretionary: 'text-amber-700 dark:text-amber-400', kept: 'text-sky-700 dark:text-sky-400',
-};
-const KIND_BAR: Record<GoalKind, string> = { essential: 'bg-emerald-600', discretionary: 'bg-amber-500', kept: 'bg-sky-600' };
-
-/** The goals added up: essential and discretionary spending, and money kept,
- *  each as a part of the monthly budget (or of what is planned, without one). */
-function GoalSplit({ parts, ofBudget }: { parts: { kind: GoalKind; amount: number; share: number }[]; ofBudget: boolean }) {
-  const shown = parts.filter((p) => p.amount > 0);
-  return (
-    <div className="space-y-1.5 pt-2" aria-label="Goals by kind">
-      <div className="flex h-2 w-full max-w-xl gap-0.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-        {shown.map((p) => <span key={p.kind} className={KIND_BAR[p.kind]} style={{ width: `${Math.min(p.share, 1) * 100}%` }} />)}
-      </div>
-      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-        {parts.map((p) => (
-          <li key={p.kind} className="flex items-center gap-1.5">
-            <span className={`inline-block size-2 rounded-full ${KIND_BAR[p.kind]}`} aria-hidden="true" />
-            <span>{KIND_LABEL[p.kind]}</span>
-            <span className="font-medium tabular-nums">{fmtPct(p.share)}</span>
-            <span className="text-muted-foreground tabular-nums">({fmtMoney(p.amount)})</span>
-          </li>
-        ))}
-        <li className="text-muted-foreground">{ofBudget ? 'of the monthly budget' : 'of what is planned'}</li>
-      </ul>
     </div>
   );
 }

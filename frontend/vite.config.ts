@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { execFileSync, execSync } from 'node:child_process'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
@@ -128,5 +129,17 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
+  },
+  test: {
+    // npm run test:coverage (CI does it on every pull request). The floor: a
+    // pull request that lowers it fails. Lines were 47% when it was set
+    // (2026-12-30); raise it as tests are added.
+    coverage: {
+      provider: 'v8',
+      include: ['src/**'],
+      exclude: ['src/test/**', 'src/**/*.d.ts'],
+      reporter: ['text-summary'],
+      thresholds: { lines: 45, statements: 41, functions: 33, branches: 31 },
+    },
   },
 })

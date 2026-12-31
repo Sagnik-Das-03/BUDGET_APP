@@ -149,6 +149,7 @@ From `budget-tracker`, with `backend\.venv` still active (ruff and Playwright ar
 |---|---|
 | `ruff check backend/app backend/tests backend/scripts scripts installer` | Lint: real mistakes only (`ruff.toml`). |
 | `cd frontend && npx tsc -b && npx oxlint && npx vitest run` | Frontend types, lint and tests. |
+| `cd frontend && npm run test:coverage` | The frontend tests with coverage. Below the floor in `vite.config.ts` it fails, as on GitHub. |
 | `python scripts/build_site.py site-out` | The website (landing page, demo, code explorer) into `site-out`, as GitHub Pages publishes it. |
 | `python scripts/record_video.py site-out` | The landing page's tour video (`demo.webm`), recorded from the demo in `site-out`. |
 | `python scripts/check_site.py site-out` | Checks the built website in a browser: the demo's pages, adding, editing, deleting and the video. |

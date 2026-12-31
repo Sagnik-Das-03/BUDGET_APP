@@ -659,6 +659,8 @@ export interface Envelopes {
   unassigned: number | null;
   safe_to_spend: number;
   safe_per_day: number;
+  /** What the spending envelopes have left together, overspent ones taken off: below 0, over in all. */
+  net_left?: number;
   unplanned_spent: number;
   /** The last 12 full months: what the spending envelopes had left, and how far the others went over. */
   unspent: { period_key: string; unspent: number; over: number }[];
@@ -1245,3 +1247,11 @@ export interface PhoneQueue {
 export type Feature =
   'transactions' | 'import' | 'conflicts' | 'compare' | 'trash' | 'settings' | 'sync_logs' | 'ai' | 'admin' | 'docs' |
   'account_view' | 'phone_inbox' | 'phone_queue' | 'recurring' | 'calendar' | 'transfers' | 'usage' | 'account_settings' | 'devices' | 'google_signin' | 'yearly';
+
+/** A name kept by bulk rename (backend/app/money/renames.py): later rows named
+ *  like `example` (other numbers, dates or months) get `description`. */
+export interface RenameRule {
+  id: number;
+  example: string;
+  description: string;
+}

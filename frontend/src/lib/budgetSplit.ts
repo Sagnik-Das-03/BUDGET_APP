@@ -10,6 +10,13 @@ export function goalKind(c: Pick<Category, 'counts_as_expense' | 'is_essential'>
   return c.is_essential ? 'essential' : 'discretionary';
 }
 
+// Each kind's name and colours, in the table, the bar and its labels.
+export const KIND_LABEL: Record<GoalKind, string> = { essential: 'Essential', discretionary: 'Discretionary', kept: 'Saved & invested' };
+export const KIND_TEXT: Record<GoalKind, string> = {
+  essential: 'text-emerald-700 dark:text-emerald-400', discretionary: 'text-amber-700 dark:text-amber-400', kept: 'text-sky-700 dark:text-sky-400',
+};
+export const KIND_BAR: Record<GoalKind, string> = { essential: 'bg-emerald-600', discretionary: 'bg-amber-500', kept: 'bg-sky-600' };
+
 export interface SplitPart { kind: GoalKind; amount: number; share: number }
 
 /** The saved monthly goals added up by kind. `share` is the part of the

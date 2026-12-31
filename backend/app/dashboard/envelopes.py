@@ -59,7 +59,8 @@ def view(session: Session, today: Optional[date] = None) -> dict:
     """Each envelope this month: its goal, what went out of it (refunds taken
     off), what's left, and for spending what's left shared over the days left,
     today included. Safe to spend is what the spending envelopes have left
-    together; spending in a category without a goal is counted apart. Last
+    together; `net_left` the same with the overspent ones taken off (below 0:
+    over in all). Spending in a category without a goal is counted apart. Last
     month's figures and the last 12 months' unspent use each month's own goals
     and budget."""
     today = today or date.today()
@@ -97,6 +98,8 @@ def view(session: Session, today: Optional[date] = None) -> dict:
     planned = {r["category"] for r in rows}
     unplanned = sum(v for name, v in spent.get(this, {}).items() if name in caps and name not in planned)
     safe = round(sum(max(r["left"], 0.0) for r in rows if r["kind"] == "cap"), 2)
+    # What the spending envelopes have left, the overspent ones taken off: under (+) or over (-) together.
+    net = round(sum(r["left"] for r in rows if r["kind"] == "cap"), 2)
     goals_total = round(sum(r["goal"] for r in rows), 2)
     unspent = []
     for k in history:
@@ -107,7 +110,7 @@ def view(session: Session, today: Optional[date] = None) -> dict:
         "period_key": this, "base": base, "days_left": days_left, "envelopes": rows,
         "goals_total": goals_total, "assigned_percent": round(goals_total / base["median"] * 100, 1) if base and base["median"] else None,
         "unassigned": round(base["median"] - goals_total, 2) if base else None,
-        "safe_to_spend": safe, "safe_per_day": round(safe / days_left, 2),
+        "safe_to_spend": safe, "safe_per_day": round(safe / days_left, 2), "net_left": net,
         "unplanned_spent": round(unplanned, 2),
         "unspent": unspent, "unspent_total": round(sum(u["unspent"] for u in unspent), 2),
     }

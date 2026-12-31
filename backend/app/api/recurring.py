@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.dashboard import recurring
+from app.money import renames
 from app.core.db import get_session
 from app.models import Transaction
 
@@ -87,7 +88,7 @@ def add_payment(payload: AddIn, session: Session = Depends(get_session)):
     if last is None or last.deleted_at is not None:
         raise HTTPException(404, "Its last payment is gone, so add this one by hand.")
     txn = TransactionRepository(session).create(
-        date=today, description=dated_today(last.description, today), amount=round(item.amount, 2), transaction_type=last.transaction_type,
+        date=today, description=renames.apply(session, dated_today(last.description, today)), amount=round(item.amount, 2), transaction_type=last.transaction_type,
         category=last.category, account=last.account, notes=None,
     )
     session.commit()
