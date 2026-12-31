@@ -146,7 +146,8 @@ def _wait(until, seconds: float) -> bool:
 
 
 def stop() -> int:
-    """As "Sync and close" does, so unsent changes go out first. 0 only once the
+    """As "Sync and close" does, so the open profile's unsent changes go out
+    first (the other profiles' after the next start). 0 only once the
     program itself has ended: until then the setup can't replace its files, and
     a busy computer may take a while to answer, so one silence means nothing."""
     pid = running()
@@ -163,7 +164,9 @@ def stop() -> int:
         try:
             # force: an update or removal closes it even if a Sheet didn't take the changes;
             # they stay waiting for the next start. It answers once they're sent.
-            close = urllib.request.Request(f"{URL}/api/sync/close", data=b'{"force": true}', method="POST",
+            # others: false: only the open profile now. All of them took up to
+            # five minutes, longer than this waits, and the update failed.
+            close = urllib.request.Request(f"{URL}/api/sync/close", data=b'{"force": true, "others": false}', method="POST",
                                            headers={"Content-Type": "application/json"})
             urllib.request.urlopen(close, timeout=CLOSE_WITHIN).close()
         except OSError as e:

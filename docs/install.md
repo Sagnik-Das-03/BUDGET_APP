@@ -59,7 +59,8 @@ all: make a backup first.
   set a backup drive on the admin page.
 - **Updating:** when there is a newer version, the app says so on the login screen and at the bottom of the
   menu. Press **Update**: it closes for a moment and comes back by itself. Your data
-  stays. Opening a newer setup file does the same. The app asks GitHub every few hours
+  stays. Before closing it sends the open profile's changes to its Sheet; the other
+  profiles' go out right after it comes back. Opening a newer setup file does the same. The app asks GitHub every few hours
   and sends nothing about you; `CHECK_FOR_UPDATES=false` in
   `%LOCALAPPDATA%\BudgetTracker\.env` stops it.
 - **Removing:** Windows Settings > Apps > Budget Tracker. It removes the program

@@ -152,7 +152,9 @@ def test_closing_waits_for_a_slow_app_and_for_its_process_to_end(tmp_path, monke
     try:
         assert launcher.stop() == 0
         assert asked and asked[0].full_url.endswith("/api/sync/close") and app.poll() is not None
-        assert asked[0].data == b'{"force": true}'  # closes even if a Sheet said no
+        # Closes even if a Sheet said no, and sends only the open profile's changes:
+        # all of them took longer than the setup waits.
+        assert json.loads(asked[0].data) == {"force": True, "others": False}
     finally:
         app.kill()
 
