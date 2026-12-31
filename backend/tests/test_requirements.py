@@ -39,15 +39,23 @@ def _pins(path):
     return pins
 
 
-def test_phone_runs_the_desktops_web_stack():
-    """The phone runs the same backend code, so it needs the same FastAPI and
-    Pydantic. Dependabot only bumps backend/requirements.txt: when it does,
-    android/app/requirements.txt has to follow, and pydantic-core rebuilt for
-    Android (android/app/wheels/README.md)."""
+# Held back on the phone, each for the reason next to it in android/app/requirements.txt:
+# PyYAML has C code, so pip there only takes Chaquopy's own Android build, which
+# lags PyPI; newer google-auth needs cryptography, whose Chaquopy build is old.
+PHONE_HELD = {"pyyaml", "google-auth"}
+
+
+def test_phone_has_the_desktops_versions():
+    """The phone runs the same backend code, so every package both lists have
+    must be at the same version. Dependabot only bumps backend/requirements.txt:
+    when it does, android/app/requirements.txt has to follow, and for pydantic,
+    pydantic-core rebuilt for Android (android/app/wheels/README.md)."""
     desktop = _pins(ROOT / "backend/requirements.txt")
     phone = _pins(ROOT / "android/app/requirements.txt")
-    for name in ("fastapi", "pydantic", "pydantic-settings"):
-        assert phone.get(name) == desktop[name], f"{name}: phone {phone.get(name)}, desktop {desktop[name]}"
+    assert {"fastapi", "pydantic", "sqlalchemy", "uvicorn"} <= phone.keys() & desktop.keys()
+    wrong = {name: (phone[name], desktop[name]) for name in phone.keys() & desktop.keys() - PHONE_HELD
+             if phone[name] != desktop[name]}
+    assert not wrong, f"phone, desktop: {wrong}"
 
 
 def test_phone_pydantic_core_is_the_one_pydantic_asks_for_and_was_built():

@@ -3,24 +3,30 @@
 # phone-packages job in tests.yml runs the simulated phone on exactly these.
 #
 # backend/requirements.txt, trimmed to what the phone needs:
-# - pydantic 2 and FastAPI as on the desktop. pydantic-core is a Rust
-#   extension nobody publishes for Android: it comes from wheels/, compiled by
-#   .github/workflows/android-wheels.yml (build.gradle.kts points pip there).
-#   Its version must match what this pydantic asks for.
+# - every package both lists have is at the desktop's version, so the phone
+#   runs the code on what it's tested with (test_requirements.py checks it).
+# - pydantic-core is a Rust extension nobody publishes for Android: it comes
+#   from wheels/, compiled by .github/workflows/android-wheels.yml
+#   (build.gradle.kts points pip there). Its version must match what this
+#   pydantic asks for.
 # - no typer, openpyxl (app/cli.py and
-#   scripts/ aren't copied), litert-lm-api (no local AI here), cryptography
-#   (only the desktop encrypts uploaded Google keys).
+#   scripts/ aren't copied), litert-lm-api (no local AI here).
 # - plain uvicorn, not uvicorn[standard]: the extras need C extensions.
 fastapi==0.168.5
-uvicorn==0.34.0
-sqlalchemy==2.0.41
+uvicorn==0.58.0
+sqlalchemy==2.1.10
 pydantic==2.14.4
 pydantic-core==2.50.5
 pydantic-settings==2.16.4
-google-api-python-client==2.158.0
-google-auth==2.38.0
-apscheduler==3.11.0
-python-dotenv==1.2.2
-python-multipart==0.0.31
+google-api-python-client==2.204.1
+# 2.47.0: newer ones need cryptography, and Chaquopy's newest Android build of
+# it (42.0.8) has known security holes. This one signs with pure-Python rsa.
+google-auth==2.47.0
+google-auth-httplib2==0.4.4
+httplib2==0.32.1
+apscheduler==3.11.4
+python-dotenv==1.2.5
+python-multipart==0.0.37
 # users_registry.yaml: without it the app stopped at startup ("No module named 'yaml'").
+# 6.0.3: the newest Chaquopy builds for Android (pip there won't take PyPI's).
 PyYAML==6.0.3
