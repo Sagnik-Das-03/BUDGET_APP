@@ -114,8 +114,8 @@ async def upload_model(name: str, request: Request):
         except models_store.ModelError:
             pass
         raise HTTPException(400, str(e)) from None
-    except Exception:
-        pass  # the browser went away: end_upload says so
+    except Exception:  # quiet: the browser went away, and end_upload says so
+        pass
     try:
         await run_in_threadpool(models_store.end_upload, writer, whole)
     except models_store.ModelError as e:
@@ -181,6 +181,7 @@ def autocomplete(payload: AutocompleteIn, session: Session = Depends(get_session
             max_output_tokens=24,
         )
     except Exception:
+        logger.warning("Autocomplete failed", exc_info=True)
         return AutocompleteOut(suggestion="")
 
     suggestion = suggestion.strip().strip('"')
@@ -236,6 +237,7 @@ def categorize(payload: CategorizeIn, session: Session = Depends(get_session)):
         )
         category = result.get("category", "")
     except Exception:
+        logger.warning("Categorizing failed", exc_info=True)
         category = ""
     # The enum constraint should guarantee this, but never trust it blindly.
     return CategorizeOut(category=category if category in categories else "")

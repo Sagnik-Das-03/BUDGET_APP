@@ -14,7 +14,7 @@ logger = logging.getLogger("budget_tracker.llm")
 _THINK_BLOCK = re.compile(r"<think>.*?</think>", re.DOTALL)
 
 try:
-    import litert_lm
+    import litert_lm  # pyright: ignore[reportMissingImports] - optional, and not installed on GitHub
     _IMPORT_ERROR: Optional[Exception] = None
 except Exception as exc:  # pragma: no cover - missing package, or Python < 3.10
     litert_lm = None
