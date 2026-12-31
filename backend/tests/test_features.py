@@ -9,7 +9,7 @@ from app.main import app
 
 TEXT = pkgutil.get_data("app.core", "features.yaml").decode("utf-8")
 PATHS = [path for path, _ in app_routes(app.routes)]
-TYPES = Path(__file__).resolve().parents[2] / "frontend/src/lib/types.ts"
+TYPES = Path(__file__).resolve().parents[2] / "frontend/src/lib/types/account.ts"
 
 
 def test_the_shipped_file_is_valid_for_both():
