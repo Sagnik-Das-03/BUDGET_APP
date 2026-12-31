@@ -13,8 +13,12 @@ build's lock-skip file and the "Share on Wi-Fi" switch. Never a real account:
 the phone's own pages are only opened, never logged in to.
 
 Checks the phone's own Python (on pydantic 1, a list field written for
-pydantic 2 stopped its server in v1.54-v1.66, which no test here saw), its
-read-only guard, Wi-Fi sharing from another device, and the lock."""
+pydantic 2 stopped its server in v1.54-v1.66, which no test here saw): the
+packages it really installed, that it checks what it's sent, its pages and
+their safety headers, what features.yaml switches off there, its read-only
+guard, Wi-Fi sharing from another device, the lock, and no Python errors
+over the whole run."""
+import io
 import os
 import re
 import subprocess
@@ -22,14 +26,17 @@ import time
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 
 import pytest
+import yaml
 
 MODEL = os.environ.get("TEST_PHONE_MODEL", "")
 PACKAGE = "com.sd.budgetdashboard.test"  # the test build only, never the signed app
 PHONE_PORT, FORWARD = 8000, 8412
 SKIP_LOCK = "files/test_skip_lock"
+ROOT = Path(__file__).resolve().parents[2]
 
 pytestmark = [
     pytest.mark.skipif(not MODEL, reason="no TEST_PHONE_MODEL: a real phone isn't asked for"),
@@ -96,8 +103,16 @@ class Phone:
         with urllib.request.urlopen(f"http://{host}:{port}{path}", timeout=timeout) as answer:
             return answer.status, answer.read().decode("utf-8", "replace")
 
-    def post(self, path: str) -> tuple[int, str]:
-        request = urllib.request.Request(f"http://127.0.0.1:{FORWARD}{path}", data=b"{}", method="POST",
+    def answer(self, path: str):
+        """Status, headers and body, also for a refusal."""
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{FORWARD}{path}", timeout=5) as answer:
+                return answer.status, answer.headers, answer.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers, e.read().decode("utf-8", "replace")
+
+    def post(self, path: str, body: bytes = b"{}") -> tuple[int, str]:
+        request = urllib.request.Request(f"http://127.0.0.1:{FORWARD}{path}", data=body, method="POST",
                                          headers={"Content-Type": "application/json"})
         try:
             with urllib.request.urlopen(request, timeout=10) as answer:
@@ -275,3 +290,80 @@ def test_another_device_reaches_it_only_while_shared_on_wifi(phone):
         assert not reachable(), "Not shared, yet reachable over the Wi-Fi"
     finally:
         set_shared(was_on)
+
+
+def _name(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def test_it_installed_exactly_the_pinned_packages(phone, tmp_path):
+    """What pip put in the installed test app, copied off the phone, against
+    android/app/requirements.txt. Chaquopy keeps the packages in the app file
+    (assets/chaquopy/requirements-*.imy) and unpacks them as they're imported."""
+    apk = re.search(r"package:(\S+)", phone.shell(f"pm path {PACKAGE}")).group(1)
+    phone.adb("pull", apk, str(tmp_path / "test.apk"), timeout=120)
+    found = {}
+    with zipfile.ZipFile(tmp_path / "test.apk") as app:
+        for bundle in (n for n in app.namelist() if n.startswith("assets/chaquopy/requirements-")):
+            with zipfile.ZipFile(io.BytesIO(app.read(bundle))) as packages:
+                for entry in packages.namelist():
+                    top = entry.split("/")[0]
+                    if top.endswith(".dist-info"):
+                        name, version = top.removesuffix(".dist-info").rsplit("-", 1)
+                        found[_name(name)] = version
+    pins = re.findall(r"^([\w.-]+)==([^\s#]+)", (ROOT / "android/app/requirements.txt").read_text(encoding="utf-8"), re.M)
+    assert pins and found
+    wrong = {name: (version, found.get(_name(name))) for name, version in pins if found.get(_name(name)) != version}
+    assert not wrong, f"pinned, on the phone: {wrong}"
+
+
+def test_pydantic_core_is_our_build_for_this_phone(phone):
+    """Unpacked when the server imported it: the arm64 build from android/app/wheels."""
+    if not phone.debuggable:
+        pytest.skip("needs a test build: the app's folder can't be read otherwise")
+    abi = phone.shell("getprop ro.product.cpu.abi").strip()
+    files = phone.run_as("ls files/chaquopy/AssetFinder/requirements/pydantic_core").stdout.split()
+    machine = {"arm64-v8a": "aarch64", "x86_64": "x86_64"}.get(abi, abi)
+    assert f"_pydantic_core.cpython-313-{machine}-linux-android.so" in files, (abi, files)
+
+
+def test_it_checks_what_it_is_sent(phone):
+    """Pydantic on the phone refuses a bad login before any account is looked up."""
+    status, body = phone.post("/api/account/login", b"{}")
+    assert status == 422 and "username" in body, (status, body)
+    status, body = phone.post("/api/account/login", b'{"username": 5}')
+    assert status == 422 and "string" in body.lower(), (status, body)
+
+
+def test_its_pages_carry_the_safety_headers(phone):
+    status, headers, body = phone.answer("/")
+    assert status == 200
+    assert headers.get("X-Frame-Options") == "DENY" and headers.get("X-Content-Type-Options") == "nosniff"
+    assert "default-src 'self'" in (headers.get("Content-Security-Policy") or "")
+    script = re.search(r'src="(/assets/[^"]+\.js)"', body)
+    assert script, "No script in the page"
+    status, headers, _ = phone.answer(script.group(1))
+    assert status == 200 and "javascript" in (headers.get("Content-Type") or ""), (script.group(1), status)
+
+
+def test_what_features_yaml_switches_off_is_refused(phone):
+    rows = yaml.safe_load((ROOT / "backend/app/core/features.yaml").read_text(encoding="utf-8"))
+    off = [(name, row["routes"][0]) for name, row in rows.items() if not row["android"] and row.get("routes")]
+    assert len(off) >= 5
+    said_off = []
+    for name, route in off:
+        # Not logged in, most stop at "Log in first" (401), checked before the
+        # feature; the ones open without a login reach the feature check (404).
+        status, _, body = phone.answer(route)
+        assert status in (401, 404), (route, status, body[:200])
+        if status == 404:
+            assert f"'{name}' is switched off" in body, (route, body[:200])
+            said_off.append(name)
+    assert said_off, "No switched-off route reached the feature check"
+
+
+def test_its_python_raised_nothing_during_the_run(phone):
+    """Last: everything above was asked of it, and it's still up."""
+    assert phone.get("/health")[0] == 200
+    log = phone.adb("logcat", "-d", "-s", "python.stderr:W", "ServerService:E")
+    assert "PyException" not in log and "Traceback" not in log, log[-3000:]

@@ -400,10 +400,19 @@ py scripts/phone_test.py --build --install  a test build of this checkout first
 py scripts/phone_test.py --model <model>    one of several plugged in (or TEST_PHONE_MODEL)
 ```
 
-It checks that the phone's server starts and its own Python raises nothing
-(on pydantic 1, a list field written for pydantic 2 stopped it from v1.54
-to v1.66), that its pages open, that it refuses every change, that
-the lock is skipped only on a test build, and that another device reaches it
-over the Wi-Fi only while *Share on Wi-Fi* is on. It never logs in to an
-account; the lock-skip file and the switch are put back as they were. Unlock
-the phone first. A plain `pytest` run skips these tests.
+It checks that:
+
+- the phone's server starts, and its own Python raises nothing, neither while
+  starting nor over the whole run (on pydantic 1, a list field written for
+  pydantic 2 stopped it from v1.54 to v1.66);
+- the installed app holds exactly the versions in `android/app/requirements.txt`
+  (read from the app file copied off the phone), and pydantic-core is the
+  build from `android/app/wheels/` for the phone's chip;
+- it refuses a malformed login (pydantic checks it on the phone);
+- its pages open, with their safety headers and scripts;
+- it refuses every change, and every route `features.yaml` switches off there;
+- the lock is skipped only on a test build;
+- another device reaches it over the Wi-Fi only while *Share on Wi-Fi* is on.
+
+It never logs in to an account; the lock-skip file and the switch are put back
+as they were. Unlock the phone first. A plain `pytest` run skips these tests.
