@@ -4,7 +4,7 @@
 
 Every endpoint of the backend, by the file it is in. Most need a login (the
 `budget_session` cookie); `app/core/features.yaml` turns some off on the phone.
-271 endpoints in 39 files.
+274 endpoints in 39 files.
 
 ## `backend/app/api/account_login.py`
 
@@ -463,6 +463,9 @@ Every endpoint of the backend, by the file it is in. Most need a login (the
 |---|---|---|
 | GET | `/api/yearly` | Each yearly payment as a fund: what to set aside a month, and the total a month. |
 | POST | `/api/yearly` | Adds a yearly payment by hand: its name, amount and the day it is due. |
+| GET | `/api/yearly/targets` | Save-up targets: each one's month share and how far along it should be by now. |
+| POST | `/api/yearly/targets` | Something to save up for by a month: a laptop by June. |
+| DELETE | `/api/yearly/targets/{item_id}` | Removes a save-up target. |
 | DELETE | `/api/yearly/{item_id}` | Removes a yearly payment added by hand. |
 
 ## `backend/app/main.py`

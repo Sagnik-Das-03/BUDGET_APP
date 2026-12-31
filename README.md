@@ -58,6 +58,8 @@ Made-up data from the demo account (taken with `scripts/screenshots.py`).
 - Yearly payments (insurance, a subscription paid once a year) as a fund: found
   in your payments or added by you, with what to set aside each month so the
   money is there when it's due.
+- Save-up targets on the Dashboard (a laptop by June): what to put aside each
+  month until then, and how far along you should be by now.
 - Unusual spending in *Needs attention*: "Blinkit cost ₹2,687 on December 21,
   about 4× its usual ₹678" ([how](docs/design.md#unusual-spending)).
 - Every day from green to red in a calendar that zooms from a year to a week.

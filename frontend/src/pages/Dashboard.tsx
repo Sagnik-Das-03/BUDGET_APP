@@ -14,6 +14,7 @@ import { CategoryTable } from '../components/CategoryTable';
 import { IncomeChart } from '../components/IncomeChart';
 import { IncomeFlowChart } from '../components/IncomeFlowChart';
 import { EnvelopesCard } from '../components/EnvelopesCard';
+import { SaveTargetsCard } from '../components/SaveTargetsCard';
 import { InsightButton, InsightPanel } from '../components/InsightCard';
 import { SpendingMapCard } from '../components/SpendingMapCard';
 import { periodFollowers } from '../lib/dashboardPeriod';
@@ -212,6 +213,7 @@ export function Dashboard() {
   const forecast = useQuery({ queryKey: ['forecast'], queryFn: api.forecast });
   // Only where a balance has been typed in: a profile can leave it off.
   const balances = useQuery({ queryKey: ['balances'], queryFn: api.balances });
+  const saveTargets = useQuery({ queryKey: ['saveTargets'], queryFn: api.saveTargets });
 
   const s = summary.data;
   const h = highlights.data;
@@ -441,6 +443,7 @@ export function Dashboard() {
             )),
           },
           ...(envelopes.data?.envelopes.length ? [{ id: 'envelopes', node: resizableChart('envelopes', <EnvelopesCard revealed={revealed} />), style: chartItemStyle('envelopes') }] : []),
+          ...(saveTargets.data && (!readOnly || saveTargets.data.targets.length) ? [{ id: 'save-targets', node: <SaveTargetsCard readOnly={readOnly} />, style: chartItemStyle('save-targets') }] : []),
           ...(balances.data?.accounts.length ? [{ id: 'balances', node: resizableChart('balances', <BalancesCard revealed={revealed} />), style: chartItemStyle('balances') }] : []),
           { id: 'trend', node: resizableChart('trend', <TrendChart data={trend.data} revealed={revealed} quarters={yearStart && !trendBounds ? { start: yearStart, fy } : undefined} title={trendBounds ? `Week by week, ${categoryLabel}` : undefined} months={monthlyBreakdown.data} />), style: chartItemStyle('trend') },
           { id: 'income-flow', node: resizableChart('income-flow', <IncomeFlowChart rows={monthlyBreakdown.data} revealed={revealed} />), style: chartItemStyle('income-flow') },

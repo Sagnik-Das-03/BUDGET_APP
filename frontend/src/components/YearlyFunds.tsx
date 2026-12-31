@@ -11,17 +11,20 @@ import { Label } from '@/components/ui/label';
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => new Date(2000, i, 1).toLocaleDateString(undefined, { month: 'long' }));
 const dueOn = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+// A target is by a month, not a day.
+const byMonth = (iso: string) => `by ${new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}`;
 
-function Row({ f, readOnly, onRemove, removing }: { f: YearlyFund; readOnly: boolean; onRemove: () => void; removing: boolean }) {
+/** One fund: its amount and date, how far along it should be by now, and a month's share. */
+export function FundRow({ f, readOnly, onRemove, removing }: { f: YearlyFund; readOnly: boolean; onRemove: () => void; removing: boolean }) {
   const share = f.amount ? Math.min(f.saved / f.amount, 1) : 0;
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-5 py-3 text-sm">
       <div className="min-w-0 flex-1 basis-52">
         <div className="truncate font-medium">
           {f.name}{' '}
-          <span className="font-normal text-muted-foreground">{f.source === 'found' ? 'found in your payments' : 'added by you'}</span>
+          <span className="font-normal text-muted-foreground">{f.source === 'found' ? 'found in your payments' : f.source === 'target' ? 'saving up' : 'added by you'}</span>
         </div>
-        <div className="text-xs text-muted-foreground">{fmtMoneyExact(f.amount)}, {dueIn(f.months_left)} ({dueOn(f.due)})</div>
+        <div className="text-xs text-muted-foreground">{fmtMoneyExact(f.amount)}, {dueIn(f.months_left)} ({f.source === 'target' ? byMonth(f.due) : dueOn(f.due)})</div>
       </div>
       <div className="w-full basis-72 sm:w-auto">
         <div className="mb-1 flex justify-between gap-3 whitespace-nowrap text-xs tabular-nums">
@@ -33,7 +36,7 @@ function Row({ f, readOnly, onRemove, removing }: { f: YearlyFund; readOnly: boo
           <div className="h-full rounded-full bg-primary" style={{ width: `${share * 100}%` }} />
         </div>
       </div>
-      {!readOnly && f.source === 'added' && (
+      {!readOnly && f.source !== 'found' && (
         <Button size="sm" variant="ghost" className="text-muted-foreground" disabled={removing}
           aria-label={`Remove ${f.name}`} onClick={onRemove}>Remove</Button>
       )}
@@ -78,7 +81,7 @@ export function YearlyFunds({ readOnly }: { readOnly: boolean }) {
       </div>
       <ul className="divide-y border-t">
         {rows.map((f) => (
-          <Row key={f.key} f={f} readOnly={readOnly} removing={remove.isPending}
+          <FundRow key={f.key} f={f} readOnly={readOnly} removing={remove.isPending}
             onRemove={() => remove.mutate(f.key.replace(/^added\|/, ''))} />
         ))}
         {funds.isSuccess && rows.length === 0 && (

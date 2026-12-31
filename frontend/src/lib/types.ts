@@ -131,11 +131,17 @@ export interface YearlyFund {
   due: string;
   saved: number;
   months_left: number;
-  source: 'found' | 'added';
+  /** target: a save-up target (app/money/yearly.py), once and not every year. */
+  source: 'found' | 'added' | 'target';
 }
 
 export interface YearlyFunds {
   funds: YearlyFund[];
+  monthly: number;
+}
+
+export interface SaveTargets {
+  targets: YearlyFund[];
   monthly: number;
 }
 

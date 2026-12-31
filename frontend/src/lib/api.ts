@@ -2,6 +2,7 @@ import type {
   GoogleSignIn,
   InboxSheet,
   YearlyFunds,
+  SaveTargets,
   SignedInDevice,
   BackupStatus,
   Debt,
@@ -176,6 +177,11 @@ export const api = {
   addYearly: (name: string, amount: number, month: number, day: number) =>
     request<YearlyFunds>('/api/yearly', { method: 'POST', body: JSON.stringify({ name, amount, month, day }) }),
   removeYearly: (id: string) => request<YearlyFunds>(`/api/yearly/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  saveTargets: () => request<SaveTargets>('/api/yearly/targets'),
+  /** `due`: YYYY-MM-01, the month it's needed by. */
+  addSaveTarget: (name: string, amount: number, due: string) =>
+    request<SaveTargets>('/api/yearly/targets', { method: 'POST', body: JSON.stringify({ name, amount, due }) }),
+  removeSaveTarget: (id: string) => request<SaveTargets>(`/api/yearly/targets/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   /** One tap for an expected payment: a copy of its last one, dated today. */
   addRecurring: (key: string) => request<Transaction>('/api/recurring/add', { method: 'POST', body: JSON.stringify({ key }) }),
   frequent: () => request<FrequentEntry[]>('/api/transactions/frequent'),
