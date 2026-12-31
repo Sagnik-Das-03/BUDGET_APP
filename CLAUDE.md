@@ -25,7 +25,7 @@
 - When it is tested, push the branch and open a pull request to `master` that
   says what changed and how it was tested. Merge it only when the user says yes,
   with a merge commit (not squash or rebase).
-  Keep the branch on GitHub; delete only the local one.
+  Then delete the branch, on GitHub and here: its commits are in `master`.
 - Tag each checkpoint: after a merge that adds or fixes something the user
   would notice, put the next annotated tag on `master`
   (`git tag -a v1.1 -m "..."`) and push it together with `master`.
