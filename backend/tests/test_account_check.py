@@ -68,7 +68,7 @@ def test_a_profile_with_nothing_new_lately_stands_out(session):
 def test_the_page_gets_each_profile_with_its_sync_and_the_phone_entries(tmp_path, monkeypatch):
     from app.api import account_view
     from app.core import db
-    from app.phone_link import desktop
+    from app.phone_link import inbox
     monkeypatch.setattr(db, "_db_path_for", lambda name: tmp_path / name)
     users = []
     for name in ("Asha-HDFC", "Asha-SBI"):
@@ -84,7 +84,7 @@ def test_the_page_gets_each_profile_with_its_sync_and_the_phone_entries(tmp_path
     monkeypatch.setattr(account_view.profiles, "status", lambda own: [
         {"name": "Asha-HDFC", "waiting": 2, "state": "idle", "error": "", "synced_at": "2026-12-29T10:00:00+00:00"},
         {"name": "Asha-SBI", "waiting": 0, "state": "error", "error": "Google said no", "synced_at": None}])
-    monkeypatch.setattr(desktop, "waiting_count", lambda account: 3)
+    monkeypatch.setattr(inbox, "waiting_count", lambda account: 3)
     found = account_view.attention(account="Asha")
     assert found["phone_waiting"] == 3 and found["stale_days"] == account_check.STALE_DAYS
     hdfc, sbi = found["profiles"]

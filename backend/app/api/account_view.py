@@ -180,7 +180,7 @@ def sync_status(account: str = fastapi.Depends(logged_in_account)):
 def attention(account: str = fastapi.Depends(logged_in_account)):
     """What needs a look, profile by profile (dashboard/account_check.py), with
     each one's sync and the phone entries waiting for the whole account."""
-    from app.phone_link import desktop
+    from app.phone_link import inbox
     today = date_type.today()
     synced = {s["name"]: s for s in profiles.status(_own(account))}
     rows = []
@@ -192,7 +192,7 @@ def attention(account: str = fastapi.Depends(logged_in_account)):
         sync = synced.get(user["username"], {})
         rows.append({"name": user["username"], **found, "waiting": sync.get("waiting", 0), "sync_state": sync.get("state"),
                      "sync_error": sync.get("error") or "", "synced_at": sync.get("synced_at")})
-    return {"profiles": rows, "phone_waiting": desktop.waiting_count(account),
+    return {"profiles": rows, "phone_waiting": inbox.waiting_count(account),
             "soon_days": account_check.SOON_DAYS, "stale_days": account_check.STALE_DAYS}
 
 

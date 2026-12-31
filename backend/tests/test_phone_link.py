@@ -21,7 +21,7 @@ from app.security import credentials_crypto, keys
 from app.api import account_view
 from app.llm.rules import key as rule_key
 from app.models import AiRule, SyncStatus, Transaction, TransactionType
-from app.phone_link import desktop, entry, host, queue, wire, words
+from app.phone_link import desktop, entry, host, inbox, queue, wire, words
 from app.phone_link.store import JsonFile
 from app.phone_link.wire import Refused
 from app.repositories.accounts import AccountRepository
@@ -106,7 +106,7 @@ def desk(tmp_path, monkeypatch):
         reg.set_tenant_account(name, account)
         reg.set_spreadsheet_id(name, sheet)
     reg.set_active("Ravi")
-    for module in (desktop, scheduler, account_view, profiles, keys):
+    for module in (desktop, inbox, scheduler, account_view, profiles, keys):
         monkeypatch.setattr(module, "registry", reg)
     monkeypatch.setattr(credentials_crypto, "CREDENTIALS_DIR", tmp_path / "credentials")
     for name in ("_phone_readers", "_phone_has", "_phone_words"):
@@ -115,8 +115,8 @@ def desk(tmp_path, monkeypatch):
     monkeypatch.setattr(credentials_crypto, "_KEY_PATH", tmp_path / "key")
     monkeypatch.setattr(credentials_crypto, "_fernet", None)
     monkeypatch.setattr(desktop, "_LINK_PATH", tmp_path / "link")
-    monkeypatch.setattr(desktop, "_inbox_file", JsonFile(tmp_path / "inbox.json", {"items": {}}))
-    monkeypatch.setattr(desktop, "sync_soon", list)
+    monkeypatch.setattr(inbox, "_inbox_file", JsonFile(tmp_path / "inbox.json", {"items": {}}))
+    monkeypatch.setattr(inbox, "sync_soon", list)
     monkeypatch.setattr(profiles, "_file", JsonFile(tmp_path / "due.json", {"due": []}))
     monkeypatch.setattr(profiles, "_state", {})
     monkeypatch.setattr(desktop, "CALL_EVERY", 0.1)
@@ -175,18 +175,18 @@ def test_from_the_phone_to_two_profiles(phone, desk, monkeypatch):
     link(phone, monkeypatch)
     wait_until(lambda: desktop.status()["nearby"])
     assert asha.get("/api/phone_queue")[1]["link"]["nearby"]
-    assert desktop.waiting_for("Asha")["items"] == []  # nothing leaves before Send
+    assert inbox.waiting_for("Asha")["items"] == []  # nothing leaves before Send
 
     asha.post("/api/phone_queue/send")
     ravi.post("/api/phone_queue/send")
-    wait_until(lambda: len(desktop.waiting_for("Asha")["items"]) == 3 and desktop.waiting_for("Ravi")["items"])
-    inbox = desktop.waiting_for("Asha")["items"]
-    assert {i["profile"] for i in inbox} == {"Asha-HDFC", "Asha-SBI-new"}
+    wait_until(lambda: len(inbox.waiting_for("Asha")["items"]) == 3 and inbox.waiting_for("Ravi")["items"])
+    waiting = inbox.waiting_for("Asha")["items"]
+    assert {i["profile"] for i in waiting} == {"Asha-HDFC", "Asha-SBI-new"}
     assert not transactions("Asha-HDFC")  # and nothing is added before a yes
     item = asha.get("/api/phone_queue")[1]["items"][0]
     assert item["state"] == "delivered" and asha.post(f"/api/phone_queue/{item['id']}/remove")[0] == 409
 
-    ids = {i["description"]: i["id"] for i in inbox}
+    ids = {i["description"]: i["id"] for i in waiting}
     # Ravi can't answer for Asha.
     assert desktop.decide("Ravi", [(ids["Coffee"], True, None)])["added"] == 0
     result = desktop.decide("Asha", [(ids["Coffee"], True, "Travel"), (ids["Bonus"], True, None), (ids["Mistake"], False, None)])
@@ -194,10 +194,10 @@ def test_from_the_phone_to_two_profiles(phone, desk, monkeypatch):
     (bought,), (bonus,) = transactions("Asha-HDFC"), transactions("Asha-SBI-new")
     assert bought.amount == 120.5 and bought.sync_status == SyncStatus.pending and bought.phone_queue_id == ids["Coffee"]
     assert bonus.description == "Bonus" and bonus.transaction_type.value == "Income"
-    assert not transactions("Ravi") and len(desktop.waiting_for("Ravi")["items"]) == 1
+    assert not transactions("Ravi") and len(inbox.waiting_for("Ravi")["items"]) == 1
 
     wait_until(lambda: {i["state"] for i in asha.get("/api/phone_queue")[1]["items"]} == {"added", "declined"})
-    wait_until(lambda: list(desktop._inbox_file.read()["items"]) == [desktop.waiting_for("Ravi")["items"][0]["id"]])
+    wait_until(lambda: list(inbox._inbox_file.read()["items"]) == [inbox.waiting_for("Ravi")["items"][0]["id"]])
     assert desktop.decide("Asha", [(ids["Coffee"], True, None)])["added"] == 0
     assert len(transactions("Asha-HDFC")) == 1
 
@@ -286,7 +286,7 @@ def test_nothing_readable_crosses_the_wifi(pair):
     queue.add("Asha", "Asha-HDFC", "s1", coffee(description="Secret gift"))
     queue.send("Asha")
     desktop._call(to)
-    assert desktop.waiting_for("Asha")["items"]
+    assert inbox.waiting_for("Asha")["items"]
     # Noise from the first message after hello and reveal: a handshake, then one message in it.
     assert all(set(m) in ({"step", "id", "m"}, {"step", "s", "c"}) for m in pair[2:])
     assert "Secret" not in json.dumps(pair) and to["keys"].root.hex() not in json.dumps(pair)
@@ -624,9 +624,9 @@ def test_only_home_addresses(address):
 def test_what_the_phone_sends_is_checked_again(pair):
     rows = [{"id": f"{n:032d}", "account": "Asha", "profile": "Asha-HDFC", "spreadsheet_id": "s1", "transaction": t}
             for n, t in enumerate([coffee(amount=-5), coffee(amount=float("inf")), coffee(category=" "), coffee(date="x"), None, coffee()])]
-    desktop._collect({"items": rows + [{"id": "../../x"}]})
-    assert [i["id"] for i in desktop.waiting_for("Asha")["items"]] == [f"{5:032d}"]
-    assert len(desktop._unsent_answers("any phone")) == 5
+    inbox.collect({"items": rows + [{"id": "../../x"}]})
+    assert [i["id"] for i in inbox.waiting_for("Asha")["items"]] == [f"{5:032d}"]
+    assert len(inbox.unsent_answers("any phone")) == 5
 
 
 def test_a_probable_duplicate_is_pointed_out(pair):
@@ -646,8 +646,8 @@ def test_a_probable_duplicate_is_pointed_out(pair):
         ("Asha-HDFC", "s1", coffee()), ("Asha-HDFC", "s1", coffee(amount=50)), ("Asha-HDFC", "s1", coffee(amount=60)),
         ("Asha-SBI-new", "s2", coffee()), ("Gone", "", coffee()),
     ]):
-        desktop._collect({"items": [{"id": f"{n:032d}", "account": "Asha", "profile": profile, "spreadsheet_id": sheet, "transaction": t}]})
-    items = desktop.waiting_for("Asha")["items"]
+        inbox.collect({"items": [{"id": f"{n:032d}", "account": "Asha", "profile": profile, "spreadsheet_id": sheet, "transaction": t}]})
+    items = inbox.waiting_for("Asha")["items"]
     assert [i["duplicate"] for i in items] == [{"date": "2026-12-03", "description": "UPI CAFE"}, None, None, None, None]
     assert desktop.decide("Asha", [(items[0]["id"], True, None)])["added"] == 1  # a warning, not a refusal
 
@@ -700,8 +700,8 @@ def test_an_accepted_transfer_makes_both_sides(desk, monkeypatch):
     move = coffee(description="To savings", category="Transfer", to_profile="Asha-SBI-new")
     for n, (t, profile) in enumerate([(move, "Asha-HDFC"), ({**move, "to_profile": "Ravi"}, "Asha-HDFC"),
                                       ({**move, "transaction_type": "Income"}, "Asha-HDFC")]):
-        desktop._collect({"items": [{"id": f"{n:032d}", "account": "Asha", "profile": profile, "spreadsheet_id": "s1", "transaction": t}]})
-    items = desktop.waiting_for("Asha")["items"]
+        inbox.collect({"items": [{"id": f"{n:032d}", "account": "Asha", "profile": profile, "spreadsheet_id": "s1", "transaction": t}]})
+    items = inbox.waiting_for("Asha")["items"]
     assert [i["to_profile"] for i in items] == ["Asha-SBI-new", "Ravi"]  # money in can't be a transfer out: refused
     done = desktop.decide("Asha", [(i["id"], True, "Food") for i in items])
     assert done["added"] == 1 and done["problems"] == ["To savings: Ravi isn't another profile of your account."]
@@ -795,10 +795,10 @@ def test_a_crash_after_saving_adds_nothing_twice(pair):
     queue.send("Asha")
     to = linked(pair)
     desktop._call(to)
-    before = desktop._inbox_file.read()
-    (item,) = desktop.waiting_for("Asha")["items"]
+    before = inbox._inbox_file.read()
+    (item,) = inbox.waiting_for("Asha")["items"]
     assert desktop.decide("Asha", [(item["id"], True, None)])["added"] == 1
-    desktop._inbox_file.write(before)  # as if it stopped before noting it down
+    inbox._inbox_file.write(before)  # as if it stopped before noting it down
     assert desktop.decide("Asha", [(item["id"], True, None)])["added"] == 1
     assert len(transactions("Asha-HDFC")) == 1
 
@@ -808,7 +808,7 @@ def test_a_lost_reply_is_asked_for_again(pair, monkeypatch):
     queue.send("Asha")
     to, honest = linked(pair), desktop._post
     desktop._call(to)
-    (item,) = desktop.waiting_for("Asha")["items"]
+    (item,) = inbox.waiting_for("Asha")["items"]
     desktop.decide("Asha", [(item["id"], False, None)])
 
     def lost(*a):
@@ -819,10 +819,10 @@ def test_a_lost_reply_is_asked_for_again(pair, monkeypatch):
     monkeypatch.setattr(desktop, "_post", lost)
     with pytest.raises(OSError):
         desktop._call(to)
-    assert desktop._unsent_answers(to["keys"].id)
+    assert inbox.unsent_answers(to["keys"].id)
     monkeypatch.setattr(desktop, "_post", honest)
     desktop._call(to)
-    assert not desktop._inbox_file.read()["items"] and queue.items_for("Asha")[0]["state"] == "declined"
+    assert not inbox._inbox_file.read()["items"] and queue.items_for("Asha")[0]["state"] == "declined"
 
 
 def test_a_queued_one_can_be_taken_back(pair):
@@ -840,7 +840,7 @@ def test_another_profile_is_synced_with_its_own_sheet(desk, monkeypatch, tmp_pat
         settings.set(SPREADSHEET_ID_KEY, "s1")
         settings.set(CREDENTIALS_PATH_KEY, str(tmp_path / "own.json"))
         s.commit()
-    desktop._add({"id": "a" * 32, "transaction": coffee()}, desk.get_user("Asha-HDFC"), None)
+    inbox._add({"id": "a" * 32, "transaction": coffee()}, desk.get_user("Asha-HDFC"), None)
     sheet, keys = FakeGoogleSheetsService(), []
     monkeypatch.setattr(scheduler, "GoogleSheetsService", lambda path: keys.append(path) or sheet)
     (before,) = profiles.status([desk.get_user("Asha-HDFC")])
@@ -966,7 +966,7 @@ def test_a_sheet_in_env_is_nobodys(monkeypatch):
 
 def add_dated(reg, *entries):
     for n, (name, day, fields) in enumerate(entries):
-        desktop._add({"id": f"{n:032d}", "transaction": coffee(date=day, **fields)}, reg.get_user(name), None)
+        inbox._add({"id": f"{n:032d}", "transaction": coffee(date=day, **fields)}, reg.get_user(name), None)
 
 
 def on(monkeypatch, year, month, day):
@@ -1066,9 +1066,9 @@ def test_the_queue_travels_as_a_sealed_file(pair):
 
     assert desktop.import_file(data) == {"new": 2, "already": 0}
     assert desktop.import_file(data) == {"new": 0, "already": 2}  # opened twice: nothing twice
-    items = {i["description"]: i for i in desktop.waiting_for("Asha")["items"]}
+    items = {i["description"]: i for i in inbox.waiting_for("Asha")["items"]}
     assert set(items) == {"Secret gift", "Bonus"} and items["Bonus"]["profile"] == "Asha-SBI-new"
-    assert not desktop.waiting_for("Ravi")["items"]
+    assert not inbox.waiting_for("Ravi")["items"]
     desktop.decide("Asha", [(items["Secret gift"]["id"], True, None), (items["Bonus"]["id"], False, None)])
     assert [t.description for t in transactions("Asha-HDFC")] == ["Secret gift"]
 
@@ -1078,9 +1078,9 @@ def test_the_queue_travels_as_a_sealed_file(pair):
     desktop._call(to)
     desktop._call(to)
     assert {i["transaction"]["description"]: i["state"] for i in queue.items_for("Asha")} == {"Secret gift": "added", "Bonus": "declined"}
-    assert not desktop._inbox_file.read()["items"]
+    assert not inbox._inbox_file.read()["items"]
     # ...but still won't take them from an old file again.
-    assert desktop.import_file(data) == {"new": 0, "already": 2} and not desktop.waiting_for("Asha")["items"]
+    assert desktop.import_file(data) == {"new": 0, "already": 2} and not inbox.waiting_for("Asha")["items"]
     assert len(transactions("Asha-HDFC")) == 1
     with pytest.raises(ValueError):
         host.queue_file("Asha")  # nothing left to send
@@ -1098,7 +1098,7 @@ def test_a_queue_file_is_opened_only_by_its_own_desktop(pair):
                 b"x" * (wire.FILE_LIMIT + 1)):
         with pytest.raises(Refused):
             desktop.import_file(bad)
-    assert not desktop._inbox_file.read()["items"]
+    assert not inbox._inbox_file.read()["items"]
     # Linked again: a file sealed with the old link is from someone else now.
     desktop.unlink()
     host.switch_on()
@@ -1123,7 +1123,7 @@ def test_a_filed_one_closes_when_it_arrives_in_its_profile(pair, desk, monkeypat
     queue.settle_filed("Asha", entry.already_there)
     assert queue.items_for("Asha")[0]["state"] == "filed"
     desktop.import_file(host.queue_file("Asha"))
-    (item,) = desktop.waiting_for("Asha")["items"]
+    (item,) = inbox.waiting_for("Asha")["items"]
     desktop.decide("Asha", [(item["id"], True, None)])  # the phone sees it on its next read of the Sheet
     queue.settle_filed("Asha", entry.already_there)
     assert queue.items_for("Asha")[0]["state"] == "added"
@@ -1163,7 +1163,7 @@ def test_a_qr_linked_phone_is_found_on_the_wifi_later(pair, monkeypatch):
     queue.add("Asha", "Asha-HDFC", "s1", coffee())
     queue.send("Asha")
     desktop._call(link)
-    assert desktop.waiting_for("Asha")["items"] and desktop._read_link()["host"] == LOCAL
+    assert inbox.waiting_for("Asha")["items"] and desktop._read_link()["host"] == LOCAL
 
 
 def test_qr_code_rules(pair, monkeypatch):
@@ -1290,10 +1290,10 @@ def test_an_account_unlinks_only_itself_from_a_shared_phone(desk):
 def test_answers_go_back_to_the_phone_they_came_from(desk):
     one, two = _fake_phone("Pixel", ["Asha"]), _fake_phone("Galaxy", ["Asha"])
     row = lambda n: {"id": f"{n:032d}", "account": "Asha", "profile": "Asha-HDFC", "spreadsheet_id": "", "transaction": coffee()}
-    desktop._collect({"items": [row(1)]}, phone=one)
-    desktop._collect({"items": [row(2)]}, phone=two)
+    inbox.collect({"items": [row(1)]}, phone=one)
+    inbox.collect({"items": [row(2)]}, phone=two)
     desktop.decide("Asha", [(f"{1:032d}", False, None), (f"{2:032d}", False, None)])
-    assert list(desktop._unsent_answers(one)) == [f"{1:032d}"] and list(desktop._unsent_answers(two)) == [f"{2:032d}"]
+    assert list(inbox.unsent_answers(one)) == [f"{1:032d}"] and list(inbox.unsent_answers(two)) == [f"{2:032d}"]
 
 
 def test_a_link_saved_before_several_phones_still_reads(desk):
