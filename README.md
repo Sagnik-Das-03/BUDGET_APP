@@ -50,7 +50,8 @@ Made-up data from the demo account (taken with `scripts/screenshots.py`).
   a day, and all of them together show one net, overspending taken off
   ("₹3,100 under" or "₹1,250 over"); what was left unspent is
   tracked month by month. A chart shows where each month's income went:
-  spending, savings, investments and what was left.
+  spending, savings, investments and what was left, as amounts, as each part's
+  share of income, as a trend line per part, or as a table with averages.
   *Envelope sets* fill in every goal at once: from what you actually spend
   (your usual month of the last 6), from another profile of your account, or
   from a set you saved. You see the goals before they replace yours.
