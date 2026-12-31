@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from app.core.config import settings
 from app.core.db import get_session
-from app.dashboard import calculations as calc
+from app.dashboard import goal_math
 from app.dashboard import envelope_sets, envelopes
 from app.dashboard.calculations import period_key_for
 from app.money.transfers import other_profiles
@@ -32,11 +32,11 @@ def list_budgets(session: Session = Depends(get_session)):
     """Each goal as saved, with what it comes to this month and the budget."""
     _adopt(session)
     this = period_key_for(date.today())
-    base = calc.income_base(session, this)
+    base = goal_math.income_base(session, this)
     median = base["median"] if base else None
     return {"base": base, "goals": [
         {"category": b.category.name, "period_key": b.period_key, "goal_percent": b.goal_percent, "fixed": b.fixed,
-         "goal_amount": calc.goal_amount(b, median if b.period_key in (None, this) else None)}
+         "goal_amount": goal_math.goal_amount(b, median if b.period_key in (None, this) else None)}
         for b in BudgetRepository(session).list()]}
 
 
@@ -125,7 +125,7 @@ def envelope_set_delete(name: str, session: Session = Depends(get_session)):
 @router.get("/suggestions")
 def budget_suggestions(session: Session = Depends(get_session)):
     """A monthly budget per spending category from its last 6 full months."""
-    return calc.budget_suggestions(session)
+    return goal_math.budget_suggestions(session)
 
 
 @router.post("")
@@ -138,14 +138,14 @@ def set_budget(payload: BudgetIn, session: Session = Depends(get_session)):
         raise HTTPException(422, "Give the goal as a percent or as an amount.")
     if payload.fixed and payload.goal_amount is None:
         raise HTTPException(422, "A fixed goal is an amount.")
-    base = calc.income_base(session, payload.period_key or period_key_for(date.today()))
+    base = goal_math.income_base(session, payload.period_key or period_key_for(date.today()))
     median = base["median"] if base else None
     if payload.goal_percent is not None:
         if not 0 < payload.goal_percent <= 100:
             raise HTTPException(422, "A goal is more than 0% and at most 100% of the monthly budget.")
         if not median:
-            raise HTTPException(409, f"There's no monthly budget yet: it needs income in {calc.BASE_MIN_MONTHS} of the "
-                                     f"last {calc.BASE_MONTHS} months. Set the goal as an amount for now.")
+            raise HTTPException(409, f"There's no monthly budget yet: it needs income in {goal_math.BASE_MIN_MONTHS} of the "
+                                     f"last {goal_math.BASE_MONTHS} months. Set the goal as an amount for now.")
         percent, amount = payload.goal_percent, round(median * payload.goal_percent / 100, 2)
     else:
         if payload.goal_amount <= 0:

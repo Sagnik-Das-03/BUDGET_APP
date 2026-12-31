@@ -1,7 +1,7 @@
 """A monthly budget per category from its last 6 full months."""
 from datetime import date
 
-from app.dashboard.calculations import _tidy_up, budget_suggestions
+from app.dashboard.goal_math import _tidy_up, budget_suggestions
 from app.models import TransactionType
 from app.repositories.accounts import AccountRepository
 from app.repositories.budgets import BudgetRepository

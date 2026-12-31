@@ -9,7 +9,7 @@ from typing import Iterable, Optional
 
 from sqlalchemy.orm import Session
 
-from app.dashboard import calculations as calc
+from app.dashboard import goal_math
 from app.dashboard import recurring
 from app.dashboard.recurring import Entry, Series
 from app.core.utils import period_key_for, shift_period_key
@@ -143,7 +143,7 @@ def _budgets(session: Session, p: dict) -> list[dict]:
     heading = spent so far + the category's expected everyday spending + its
     bills still due, warned about when heading > OVER_BY x the budget."""
     out = []
-    for row in calc.budget_vs_actual(session, p["month"]):
+    for row in goal_math.budget_vs_actual(session, p["month"]):
         if row["kind"] != "cap" or row["goal"] <= 0 or row["actual"] > row["goal"]:
             continue
         heading = (row["actual"] + p["everyday"].get(row["category"], 0.0)

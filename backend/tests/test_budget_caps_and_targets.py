@@ -1,6 +1,6 @@
 from datetime import date
 
-from app.dashboard import calculations as calc
+from app.dashboard import goal_math
 from app.models import TransactionType
 from app.repositories.accounts import AccountRepository
 from app.repositories.budgets import BudgetRepository
@@ -26,7 +26,7 @@ def test_budgets_are_caps_for_spending_and_targets_for_set_aside(session):
     _goal(session, "SIP", 10000.0)
     _goal(session, "Savings", 20000.0)
     session.commit()
-    kinds = {r["category"]: r["kind"] for r in calc.budget_vs_actual(session, PERIOD)}
+    kinds = {r["category"]: r["kind"] for r in goal_math.budget_vs_actual(session, PERIOD)}
     assert kinds["Shopping"] == "cap"
     assert kinds["SIP"] == "target" and kinds["Savings"] == "target"
 
@@ -40,7 +40,7 @@ def test_going_over_a_target_is_met_not_over_budget(session):
     _spend(session, "Savings", 12000.0)   # short of a target mid-month -> no banner
     session.commit()
 
-    alerts = {a["category"]: a for a in calc.budget_alerts(session, PERIOD)}
+    alerts = {a["category"]: a for a in goal_math.budget_alerts(session, PERIOD)}
     assert alerts["Shopping"]["status"] == "critical" and alerts["Shopping"]["kind"] == "cap"
     assert alerts["SIP"]["status"] == "met" and alerts["SIP"]["kind"] == "target"
     assert "Savings" not in alerts
@@ -50,4 +50,4 @@ def test_a_capped_category_close_to_its_limit_still_warns(session):
     _goal(session, "Food-Order", 1000.0)
     _spend(session, "Food-Order", 950.0)
     session.commit()
-    assert calc.budget_alerts(session, PERIOD)[0]["status"] == "warning"
+    assert goal_math.budget_alerts(session, PERIOD)[0]["status"] == "warning"

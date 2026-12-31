@@ -2,7 +2,7 @@
 from datetime import date, timedelta
 from typing import Optional
 
-from app.dashboard import calculations as calc
+from app.dashboard import ranges
 from app.security.user_registry import registry
 
 RANGE_LABELS = {
@@ -21,8 +21,8 @@ def resolve_named_range(range_key: str, date_from: Optional[date] = None,
                         date_to: Optional[date] = None) -> tuple[Optional[date], Optional[date]]:
     """The dashboard's ranges, plus two it doesn't have but questions do."""
     if range_key == "last_month":
-        return calc._range_previous_month(calc.range_this_month()[0])
+        return ranges.previous_month(ranges.range_this_month()[0])
     if range_key == "last_3_months":
         today = date.today()
         return today - timedelta(days=90), today
-    return calc.resolve_range(range_key, date_from, date_to)
+    return ranges.resolve_range(range_key, date_from, date_to)

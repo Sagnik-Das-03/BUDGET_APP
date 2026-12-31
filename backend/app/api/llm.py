@@ -9,7 +9,7 @@ from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from app.money import currency
-from app.dashboard import calculations as calc
+from app.dashboard import calculations as calc, insights
 from app.core.db import get_session
 from app.llm import ask as asking
 from app.llm import quick_add as quick_add_rules
@@ -330,7 +330,7 @@ def insight(range: str = "this_month", date_from: Optional[date_type] = None, da
     short recap + a one-line anomaly summary) with one longer explanation
     that covers both: the overall income/spending/savings picture AND a
     call-out of anything unusual detected in the period (see
-    calc.detect_anomalies), including a guess at whether an unusual
+    insights.detect_anomalies), including a guess at whether an unusual
     transaction is a real spending spike or just a miscategorized one-off.
     range is one of RANGE_LABELS' keys, or "custom" with date_from/date_to
     (e.g. a drilled-into month on the Dashboard). `label` is an optional
@@ -343,7 +343,7 @@ def insight(range: str = "this_month", date_from: Optional[date_type] = None, da
     cur = currency.get(session).in_text
     totals = calc.totals(session, d_from, d_to)
     top_categories = calc.by_category(session, d_from, d_to, transaction_type="Expense")[:8]
-    anomalies = calc.detect_anomalies(session, d_from, d_to)
+    anomalies = insights.detect_anomalies(session, d_from, d_to)
 
     if not top_categories and not totals["income"]:
         return InsightOut(insight="Not enough data yet to generate an explanation for this period.", range=range)

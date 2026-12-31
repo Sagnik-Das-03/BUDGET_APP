@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.core.db import get_session
-from app.dashboard import calculations as calc
+from app.dashboard import goal_math
 from app.repositories.savings_goal import SavingsGoalRepository
 from app.schemas import SavingsGoalIn
 from app.core.utils import period_key_for
@@ -36,4 +36,4 @@ def clear_goal(period_key: Optional[str] = None, session: Session = Depends(get_
 @router.get("/progress")
 def progress(period_key: Optional[str] = None, session: Session = Depends(get_session)):
     pk = period_key or period_key_for(date_type.today())
-    return calc.savings_goal_progress(session, pk) or {"goal": None}
+    return goal_math.savings_goal_progress(session, pk) or {"goal": None}

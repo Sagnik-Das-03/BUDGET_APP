@@ -5,7 +5,7 @@ from datetime import date
 
 import pytest
 
-from app.dashboard import calculations as calc
+from app.dashboard import calculations as calc, insights
 from app.dashboard import days, recurring
 from app.models import TransactionType
 from app.repositories.accounts import AccountRepository
@@ -64,7 +64,7 @@ def test_each_month_week_and_year(session, rows):
 def test_highlights_and_concentration(session, rows):
     inside = within(rows, YEAR)
     assert calc.highlights(session, *YEAR)["transaction_count"] == len(inside)
-    c = calc.spend_concentration(session, *YEAR)
+    c = insights.spend_concentration(session, *YEAR)
     amounts = sorted((t.amount for t in spending(inside)), reverse=True)
     assert (c["top_sum"], c["transaction_count"]) == (pytest.approx(sum(amounts[:3])), len(amounts))
 

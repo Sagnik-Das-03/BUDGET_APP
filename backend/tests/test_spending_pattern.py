@@ -1,6 +1,6 @@
 from datetime import date
 
-from app.dashboard import calculations as calc
+from app.dashboard import insights
 from app.models import TransactionType
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
@@ -22,7 +22,7 @@ def test_buckets_by_day_of_week(session):
     _txn(tx_repo, category, account, d=date(2026, 9, 12), amount=300.0)  # Saturday
     session.commit()
 
-    result = calc.spending_pattern(session, date(2026, 9, 1), date(2026, 9, 30))
+    result = insights.spending_pattern(session, date(2026, 9, 1), date(2026, 9, 30))
 
     by_day = {row["day"]: row for row in result["by_day_of_week"]}
     assert by_day["Monday"]["total"] == 100.0
@@ -41,7 +41,7 @@ def test_buckets_by_third_of_the_month(session):
     _txn(tx_repo, category, account, d=date(2026, 9, 28), amount=200.0)  # 3rd third
     session.commit()
 
-    result = calc.spending_pattern(session, date(2026, 9, 1), date(2026, 9, 30))
+    result = insights.spending_pattern(session, date(2026, 9, 1), date(2026, 9, 30))
 
     by_third = {row["label"]: row for row in result["by_month_third"]}
     assert by_third["1st (days 1-10)"]["total"] == 100.0
@@ -58,13 +58,13 @@ def test_ignores_income_transactions(session):
     _txn(tx_repo, category, account, d=date(2026, 9, 1), amount=100.0)
     session.commit()
 
-    result = calc.spending_pattern(session, date(2026, 9, 1), date(2026, 9, 30))
+    result = insights.spending_pattern(session, date(2026, 9, 1), date(2026, 9, 30))
 
     total = sum(row["total"] for row in result["by_day_of_week"])
     assert total == 100.0
 
 
 def test_empty_range_returns_zeroed_percentages_without_dividing_by_zero(session):
-    result = calc.spending_pattern(session, date(2026, 9, 1), date(2026, 9, 30))
+    result = insights.spending_pattern(session, date(2026, 9, 1), date(2026, 9, 30))
     assert all(row["pct"] == 0.0 for row in result["by_day_of_week"])
     assert all(row["pct"] == 0.0 for row in result["by_month_third"])
