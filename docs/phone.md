@@ -288,10 +288,11 @@ branch inside the application code itself:
 - **One frontend, capability-gated at runtime.** `frontend/src/lib/
   useCapabilities.ts` reads a `read_only` flag off `/api/sync/config` (now
   literally `settings.read_only_mode`). The phone has the desktop's login
-  screen, profile switcher, Dashboard, Transactions, Recurring, Compare, Trash,
-  Settings, Admin, Docs and Sync Logs; what it leaves out is only what can't
-  work there: anything that writes (Import, Conflicts, every edit control)
-  and the local-AI features. No second build, no duplicated components.
+  screen, profile switcher, Dashboard, Transactions, All profiles, Recurring,
+  Compare, Trash, Settings and Sync Logs, plus its own Queue page. It leaves
+  out anything that writes (Import, Conflicts, Transfers, Account, every edit
+  control), the local-AI features, and Admin and Docs, which stay on the
+  desktop. No second build, no duplicated components.
 - **One file says what each version shows.** `backend/app/core/features.yaml` has a
   desktop and an android switch per feature (Compare, Trash, AI, Admin...),
   plus the server routes that belong to it. The app won't start if a listed
@@ -306,8 +307,8 @@ branch inside the application code itself:
   difference is *who is active*: on the desktop that's one setting for the
   whole install, on the phone `server.py` reads it from a signed cookie on
   each request (`UserRegistry.set_active_resolver`), so two devices can look
-  at two profiles at once. Admin and Docs need the admin password, which
-  must be set on the desktop first.
+  at two profiles at once. Admin can't log in on the phone: Admin and Docs
+  are desktop only.
 - **One backend, on the same Pydantic.** Pydantic 2 is mostly
   `pydantic-core`, a Rust extension nobody publishes for Android, so the
   phone ran pydantic 1 (and FastAPI 0.125) for a long time.

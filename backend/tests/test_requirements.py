@@ -27,3 +27,36 @@ def test_pdfplumber_is_only_in_the_no_deps_file():
     assert "pdfminer.six" in names("requirements.txt")
     assert not names("requirements.txt") & {"pdfplumber", "pillow", "pypdfium2"}
     assert "pillow" not in names("requirements-dev.txt")  # the screenshots use the browser instead
+
+
+def _pins(path):
+    """name -> version for each `name==version` line (extras like [standard] dropped)."""
+    pins = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if "==" in line and not line.startswith("#"):
+            name, version = line.split("#")[0].split("==")
+            pins[re.sub(r"\[.*\]", "", name).strip().lower()] = version.strip()
+    return pins
+
+
+def test_phone_runs_the_desktops_web_stack():
+    """The phone runs the same backend code, so it needs the same FastAPI and
+    Pydantic. Dependabot only bumps backend/requirements.txt: when it does,
+    android/app/requirements.txt has to follow, and pydantic-core rebuilt for
+    Android (android/app/wheels/README.md)."""
+    desktop = _pins(ROOT / "backend/requirements.txt")
+    phone = _pins(ROOT / "android/app/requirements.txt")
+    for name in ("fastapi", "pydantic", "pydantic-settings"):
+        assert phone.get(name) == desktop[name], f"{name}: phone {phone.get(name)}, desktop {desktop[name]}"
+
+
+def test_phone_pydantic_core_is_the_one_pydantic_asks_for_and_was_built():
+    import importlib.metadata as metadata
+
+    phone = _pins(ROOT / "android/app/requirements.txt")
+    core = phone["pydantic-core"]
+    if metadata.version("pydantic") == phone["pydantic"]:  # what the backend tests installed
+        assert f"pydantic-core=={core}" in metadata.requires("pydantic")
+    wheels = [p.name for p in (ROOT / "android/app/wheels").glob("pydantic_core-*.whl")]
+    # One per phone chip the app is built for: real phones and the emulator.
+    assert sorted(wheels) == [f"pydantic_core-{core}-cp313-cp313-android_24_{abi}.whl" for abi in ("arm64_v8a", "x86_64")]
