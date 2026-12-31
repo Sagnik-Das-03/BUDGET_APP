@@ -11,7 +11,7 @@ import { SETTINGS_TABS } from '../lib/settingsTabs';
 
 // jsdom has no ResizeObserver; the colour pickers' popovers ask for one.
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as never;
-vi.mock('echarts-for-react', () => ({ default: () => null }));
+vi.mock('@/lib/echarts', () => ({ default: () => null }));
 vi.mock('@/components/ui/select', () => import('./nativeSelect'));
 vi.mock('../lib/api', async () => {
   const { EMPTY } = await import('./emptyServer');

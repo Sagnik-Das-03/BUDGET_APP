@@ -1,5 +1,5 @@
 import { leftOver, safeToSpend } from '../lib/safeToSpend';
-import ReactECharts from 'echarts-for-react';
+import ReactECharts from '@/lib/echarts';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import { useMemo, type ReactNode } from 'react';
