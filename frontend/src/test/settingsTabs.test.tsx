@@ -33,8 +33,9 @@ vi.mock('../lib/api', async () => {
 });
 const { Settings } = await import('../pages/Settings');
 
-function show(tab: string) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+function show(tab: string, cached: [string, unknown][] = []) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } } });
+  for (const [key, data] of cached) client.setQueryData([key], data);
   render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/settings?tab=${tab}`]}><Settings /></MemoryRouter></QueryClientProvider>);
 }
 const confirmIt = async () => fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
@@ -42,6 +43,18 @@ const confirmIt = async () => fireEvent.click(await screen.findByRole('button', 
 afterEach(() => { cleanup(); server.calls = []; });
 
 describe('Settings', () => {
+  // Each tab is its own component, mounted when it's opened: by then what it
+  // shows may already be loaded (another page asked first), and the boxes
+  // must still start from it, not empty.
+  it('a tab opened with its data already loaded fills its boxes from it', async () => {
+    show('budgets', [['savingsGoal', { goal_amount: 25000 }]]);
+    expect((await screen.findByPlaceholderText('e.g. 30000') as HTMLInputElement).value).toBe('25000');
+    cleanup();
+    show('sync', [['syncConfig', { sync_interval_seconds: 90, google_spreadsheet_id: 'sheet-1' }]]);
+    expect((await screen.findByLabelText('Change to') as HTMLInputElement).value).toBe('90');
+    expect((screen.getByLabelText('Spreadsheet ID') as HTMLInputElement).value).toBe('sheet-1');
+  });
+
   it('categories: add one, mark Food essential, move it to a group, deactivate it after asking', async () => {
     show('categories');
     fireEvent.change(await screen.findByPlaceholderText('New category name'), { target: { value: 'Pets' } });
