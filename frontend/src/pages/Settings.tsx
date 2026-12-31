@@ -632,6 +632,7 @@ export function Settings() {
                   </select>
                 )}
                 {!c.is_transfer && <button
+                  type="button" aria-label={`Deactivate ${c.name}`} title={`Deactivate ${c.name}`}
                   className="ml-0.5 text-muted-foreground hover:text-destructive"
                   onClick={async () => {
                     if (await confirm("Deactivate this category? Historical transactions keep it, but it won't be selectable for new ones.")) {
@@ -723,6 +724,7 @@ export function Settings() {
               <Badge key={a.id} variant="outline" className="gap-1.5 py-1 pl-2.5 pr-2 text-xs">
                 {a.name}
                 <button
+                  type="button" aria-label={`Deactivate ${a.name}`} title={`Deactivate ${a.name}`}
                   className="ml-0.5 text-muted-foreground hover:text-destructive"
                   onClick={async () => { if (await confirm('Deactivate this account?')) deactivateAccount.mutate(a.id); }}
                 >
