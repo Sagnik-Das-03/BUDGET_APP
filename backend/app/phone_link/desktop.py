@@ -542,6 +542,7 @@ def _checked(transaction) -> Optional[dict]:
             out["to_profile"] = to
         return out
     except Exception:
+        logger.warning("Something from the phone was left out: it didn't pass the checks", exc_info=True)
         return None
 
 

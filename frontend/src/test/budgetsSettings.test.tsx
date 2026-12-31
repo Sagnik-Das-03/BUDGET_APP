@@ -10,7 +10,7 @@ import { setNumbersShown } from '../lib/numbers';
 
 const server = vi.hoisted(() => ({ budgets: null as unknown, saved: [] as unknown[], cleared: [] as string[] }));
 vi.mock('@/components/ui/select', () => import('./nativeSelect'));
-vi.mock('echarts-for-react', () => ({ default: () => null }));
+vi.mock('@/lib/echarts', () => ({ default: () => null }));
 vi.mock('../lib/api', () => {
   const known: Record<string, unknown> = {
     capabilities: async () => ({ read_only: false, features: {} }),

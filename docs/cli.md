@@ -148,6 +148,7 @@ From `budget-tracker`, with `backend\.venv` still active (ruff and Playwright ar
 | Command | What it does |
 |---|---|
 | `ruff check backend/app backend/tests backend/scripts scripts installer` | Lint: real mistakes only (`ruff.toml`). |
+| `python scripts/type_check.py` (from `backend`, with its venv) | Types with pyright: errors already known are listed in `type-check-known.txt`, a new one fails. `--write` after fixing known ones. |
 | `cd frontend && npx tsc -b && npx oxlint && npx vitest run` | Frontend types, lint and tests. |
 | `cd frontend && npm run test:coverage` | The frontend tests with coverage. Below the floor in `vite.config.ts` it fails, as on GitHub. |
 | `python scripts/build_site.py site-out` | The website (landing page, demo, code explorer) into `site-out`, as GitHub Pages publishes it. |
