@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calendarMonth, nameInMonth } from '../lib/billsCalendar';
+import { calendarMonth, nameInMonth, namedForThisMonth } from '../lib/billsCalendar';
 import type { RecurringPayment } from '../lib/types';
 
 describe("a payment's name in a later month", () => {
@@ -35,3 +35,20 @@ describe('the calendar', () => {
     expect(calendarMonth([pay], [], 2026, 11, '2026-12-30').get(1)![0].name).toBe('Paycheck November');
   });
 });
+
+describe('a missing paycheck offered on Transactions', () => {
+  const pay = { amount: 90000, description: 'Paycheck November', last_date: '2026-12-01', category: 'Salary', account: 'SBI', occurrences: 6 };
+  it('is named for this month, not copied from the last one', () => {
+    expect(namedForThisMonth(pay, '2027-01-05').description).toBe('Paycheck December');
+  });
+  it('keeps the name in the month it was last paid, and a name with no month', () => {
+    expect(namedForThisMonth(pay, '2026-12-20')).toBe(pay);
+    const plain = { ...pay, description: 'Salary' };
+    expect(namedForThisMonth(plain, '2027-01-05')).toBe(plain);
+  });
+  it('moves a year written with it', () => {
+    expect(namedForThisMonth({ ...pay, description: 'Salary Nov 2026' }, '2027-01-05').description).toBe('Salary Dec 2026');
+    expect(namedForThisMonth({ ...pay, description: 'Salary Dec 2026', last_date: '2026-12-31' }, '2027-01-05').description).toBe('Salary Jan 2027');
+  });
+});
+
