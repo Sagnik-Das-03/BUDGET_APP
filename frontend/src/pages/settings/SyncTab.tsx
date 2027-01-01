@@ -147,7 +147,7 @@ export function SyncTab({ profile }: { profile?: string }) {
           <ToggleGroupItem value="asc" className="px-2.5 text-xs">Oldest first</ToggleGroupItem>
         </ToggleGroup>
         <Button size="sm" variant="outline" disabled={compactSheet.isPending} onClick={() => compactSheet.mutate()}>
-          {compactSheet.isPending ? 'Cleaning up…' : 'Clean up & sort the Sheet now'}
+          {compactSheet.isPending ? 'Cleaning up…' : 'Clean up and sort the Sheet now'}
         </Button>
         <span className="w-full text-xs text-muted-foreground">
           Removes blank rows (left behind by a permanent delete) and re-sorts the Transactions tab by date in the
