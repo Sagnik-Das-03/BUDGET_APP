@@ -237,7 +237,7 @@ export function AskDrawer({ trigger }: { trigger: React.ReactNode }) {
         <ResizeHandle onMouseDown={onDragStart} />
         <SheetHeader>
           <SheetTitle className="flex items-center gap-2">
-            Ask Your Budget
+            Ask your budget
             <ModelBadge task="query_parse" />
           </SheetTitle>
           <SheetDescription>

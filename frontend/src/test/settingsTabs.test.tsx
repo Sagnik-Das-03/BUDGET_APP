@@ -58,7 +58,7 @@ describe('Settings', () => {
   it('categories: add one, mark Food essential, move it to a group, deactivate it after asking', async () => {
     show('categories');
     fireEvent.change(await screen.findByPlaceholderText('New category name'), { target: { value: 'Pets' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add Category' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add category' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Discretionary' }));
     fireEvent.change(screen.getByLabelText('Food group'), { target: { value: 'investment' } });
     // Income has no kind or group to pick.

@@ -3,11 +3,11 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 
 // `short`: on a phone, so all of them fit on one line.
 const RANGES: { key: RangeKey; label: string; short: string; title?: string }[] = [
-  { key: 'this_week', label: 'This Week', short: 'Week' },
-  { key: 'this_month', label: 'This Month', short: 'Month' },
-  { key: 'this_year', label: 'This Year', short: 'Year', title: 'This year, January to December. Its quarters start in January.' },
+  { key: 'this_week', label: 'This week', short: 'Week' },
+  { key: 'this_month', label: 'This month', short: 'Month' },
+  { key: 'this_year', label: 'This year', short: 'Year', title: 'This year, January to December. Its quarters start in January.' },
   { key: 'this_fy', label: 'FY', short: 'FY', title: 'This financial year, April to March. Its quarters start in April.' },
-  { key: 'all_time', label: 'All Time', short: 'All' },
+  { key: 'all_time', label: 'All time', short: 'All' },
 ];
 
 export function RangeToggle({ value, onChange }: { value: RangeKey; onChange: (r: RangeKey) => void }) {

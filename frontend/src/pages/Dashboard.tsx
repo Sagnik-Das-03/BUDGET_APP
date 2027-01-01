@@ -25,14 +25,15 @@ import { SavingsRateTrendChart } from '../components/SavingsRateTrendChart';
 import { SortableGrid } from '../components/SortableGrid';
 import { ResizableChartCard } from '../components/ResizableChartCard';
 import { Button } from '@/components/ui/button';
-import { Eye, EyeOff } from 'lucide-react';
+import { X } from 'lucide-react';
+import { tooEarly } from '../lib/tooEarly';
 import { useCapabilities } from '../lib/useCapabilities';
 import { useLocalStorage } from '../lib/useLocalStorage';
 import { useToday } from '../lib/useNow';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cloneElement, isValidElement, type ReactNode } from 'react';
-import { setNumbersShown, useNumbersShown } from '../lib/numbers';
+import { useNumbersShown } from '../lib/numbers';
 
 const LISTED = 50; // transactions per category
 
@@ -41,8 +42,8 @@ const WHEN: Record<RangeKey, string> = {
 };
 
 const RANGE_LABEL: Record<RangeKey, string> = {
-  this_week: 'This Week', this_month: 'This Month', this_year: 'This Year',
-  this_fy: fyLabel(fySpan(thisMonthValue()).date_from), all_time: 'All Time',
+  this_week: 'This week', this_month: 'This month', this_year: 'This year',
+  this_fy: fyLabel(fySpan(thisMonthValue()).date_from), all_time: 'All time',
 };
 
 // Cards with a chart that takes a `height`: maximizing clones the element with
@@ -68,9 +69,10 @@ export function Dashboard() {
   const [range, setRangeRaw] = useState<RangeKey>('this_month');
   const [selectedMonth, setSelectedMonthRaw] = useState<string | null>(null);
   const [selectedYear, setSelectedYearRaw] = useState<string | null>(null);
-  // The first month of a quarter picked in This Year or FY.
+  // The first month of a quarter picked in This year or FY.
   const [selectedQuarter, setSelectedQuarterRaw] = useState<string | null>(null);
   const [chartWidths, setChartWidths] = useLocalStorage<Record<string, number>>('dashboard.chartWidths', {});
+  const [sheetsNoteHidden, setSheetsNoteHidden] = useLocalStorage('dashboard.sheetsNote.hidden', false);
   const [maximizedChart, setMaximizedChart] = useState<{ id: string; node: ReactNode } | null>(null);
 
   // `style` goes on the SortableGrid item itself (the actual flex child) -
@@ -125,7 +127,7 @@ export function Dashboard() {
     if (y && selectedMonth && !selectedMonth.startsWith(y)) setSelectedMonthRaw(null);
   }
 
-  // Drilling into one month of "This Year"/"All Time", or one whole year of "All
+  // Drilling into one month of "This year"/"All time", or one whole year of "All
   // Time", narrows the KPI/metrics/category queries accordingly, via the same
   // range=custom&date_from=&date_to= the backend already supports - the Trend
   // chart itself stays un-narrowed, still showing the whole range's shape for
@@ -145,6 +147,8 @@ export function Dashboard() {
     : drillKind === 'quarter' ? quarterSpan(selectedQuarter!)
     : drillKind === 'year' ? yearBounds(selectedYear!)
     : undefined;
+  // On a period's first days a comparison, or a share of a goal, says little.
+  const early = !drillKind && tooEarly(range);
 
   // The charts that keep their own navigation (the day map, the month bars) go
   // to the picked period; the figures that only exist per month (budgets, the
@@ -187,7 +191,7 @@ export function Dashboard() {
     queryKey: ['budgetVsActual', selectedMonth], queryFn: () => api.budgetVsActual(selectedMonth!), enabled: drillKind === 'month',
   });
   // Not gated to range === 'all_time' - the month/year dropdowns below only
-  // read it in that view, but the "Monthly Savings Rate" trend chart wants
+  // read it in that view, but the "Monthly savings rate" trend chart wants
   // this all-time history regardless of whichever range is currently picked.
   const monthlyBreakdown = useQuery({ queryKey: ['monthlyBreakdown'], queryFn: api.monthlyBreakdown });
   const envelopes = useQuery({ queryKey: ['envelopes'], queryFn: api.envelopes });
@@ -202,7 +206,7 @@ export function Dashboard() {
     queryFn: () => api.spendConcentration(effectiveRange, 3, effectiveBounds),
   });
   // The goal is inherently monthly, so it only makes sense to compare against a
-  // specific month - when one's drilled into (from This Year or All Time), compare
+  // specific month - when one's drilled into (from This year or All time), compare
   // against that month instead of always defaulting to the real current month.
   const goalPeriodKey = drillKind === 'month' ? selectedMonth! : undefined;
   const savingsGoal = useQuery({
@@ -216,7 +220,7 @@ export function Dashboard() {
   const saveTargets = useQuery({ queryKey: ['saveTargets'], queryFn: api.saveTargets });
 
   const s = summary.data;
-  // Money moved in from the account's other profiles counts in Net Savings and the rate.
+  // Money moved in from the account's other profiles counts in Net savings and the rate.
   const movedIn = s?.moved_in ?? 0;
   const cameIn = (s?.income ?? 0) + movedIn;
   const h = highlights.data;
@@ -249,7 +253,8 @@ export function Dashboard() {
   const tiles: KpiTileData[] = [
     // Income, Expenses and the set-aside groups are in the card above. A group
     // that counts as spending (EMI, Insurance, your own) keeps its own figure.
-    ...(s?.groups ?? []).filter((grp) => grp.counts_as_expense && grp.key !== 'expense').map((grp): KpiTileData => ({
+    // Nothing spent in it this period (EMI ₹0): no tile, it would only dilute the rest.
+    ...(s?.groups ?? []).filter((grp) => grp.counts_as_expense && grp.key !== 'expense' && grp.total > 0).map((grp): KpiTileData => ({
       id: `group-${grp.key}`,
       label: grp.name,
       value: fmtMoney(grp.total),
@@ -272,17 +277,17 @@ export function Dashboard() {
           : undefined,
     })),
     {
-      id: 'net', label: 'Net Savings', value: fmtMoney(s?.net),
+      id: 'net', label: 'Net savings', value: fmtMoney(s?.net),
       description: 'Income minus Expenses, plus money moved in from your other profiles and minus money moved out to them. Investments and Savings aren’t subtracted here since they’re not real spending — this is what’s actually left over this period.',
       sub: movedIn ? { text: `with ${fmtMoney(movedIn)} moved in` } : undefined,
     },
     {
-      id: 'rate', label: 'Savings Rate', value: s && !cameIn ? '—' : fmtPct(s?.savings_rate),
-      description: 'Net Savings as a share of Income and money moved in from your other profiles — how much of what came in this period you kept.',
+      id: 'rate', label: 'Savings rate', value: s && !cameIn ? '—' : fmtPct(s?.savings_rate),
+      description: 'Net savings as a share of Income and money moved in from your other profiles — how much of what came in this period you kept.',
       sub: s && !cameIn ? { text: 'Nothing came in this period' } : movedIn ? { text: 'of what came in' } : undefined,
     },
     {
-      id: 'budget-utilization', label: 'Budget Utilization',
+      id: 'budget-utilization', label: 'Budget used',
       value: budgetUtilization ? fmtPct(budgetUtilization.pct) : '—',
       description: 'Total actual spend vs. total budget, across spending categories that have a budget. Savings and investment targets aren’t included — reaching those is good, not budget used.',
       sub: budgetUtilization ? {
@@ -291,13 +296,13 @@ export function Dashboard() {
       } : undefined,
     },
     {
-      id: 'largest-expense', label: 'Largest Expense',
+      id: 'largest-expense', label: 'Largest expense',
       value: largestExpense ? fmtMoney(largestExpense.value) : '—',
       description: 'The single biggest transaction this period, and the category it fell under.',
       sub: largestExpense ? { text: `${largestExpense.name} · ${largestExpense.category}` } : undefined,
     },
     {
-      id: 'essential-split', label: 'Essential Spend',
+      id: 'essential-split', label: 'Essential spend',
       value: essentialSplit.data ? fmtPct(essentialSplit.data.essential_pct) : '—',
       description: 'Share of real spending on categories marked "Essential" in Settings (Rent, Utilities, etc. by default) vs. flexible/discretionary spending.',
       sub: essentialSplit.data ? {
@@ -305,14 +310,14 @@ export function Dashboard() {
       } : undefined,
     },
     {
-      id: 'savings-streak', label: 'Savings Streak',
+      id: 'savings-streak', label: 'Savings streak',
       value: savingsStreak.data ? `${savingsStreak.data.current_streak_months} mo` : '—',
-      description: 'Consecutive fully-completed months with a positive Net Savings, counting back from the most recent closed month.',
+      description: 'Consecutive fully-completed months with a positive Net savings, counting back from the most recent closed month.',
       sub: savingsStreak.data?.best_streak_months
         ? { text: `Best: ${savingsStreak.data.best_streak_months} mo` } : undefined,
     },
     {
-      id: 'spend-concentration', label: 'Top 3 Concentration',
+      id: 'spend-concentration', label: 'Top 3 categories',
       value: spendConcentration.data ? fmtPct(spendConcentration.data.pct) : '—',
       description: 'Share of this period\'s real spending that came from just the 3 largest single transactions - a high share means a few big-ticket purchases, not everyday habits, drove the total.',
       sub: spendConcentration.data
@@ -320,21 +325,22 @@ export function Dashboard() {
         : undefined,
     },
     {
-      id: 'avg-daily-spend', label: 'Average per Day', value: h ? fmtMoney(h.avg_daily_spend) : '—',
+      id: 'avg-daily-spend', label: 'Average per day', value: h ? fmtMoney(h.avg_daily_spend) : '—',
       description: 'Expenses divided by the days of this period so far.',
       sub: h ? { text: `over ${h.days} day${h.days === 1 ? '' : 's'}` } : undefined,
     },
     {
-      id: 'top-category', label: 'Top Category', value: h?.top_category ? h.top_category.category : '—',
+      id: 'top-category', label: 'Top category', value: h?.top_category ? h.top_category.category : '—',
       description: 'The category most was spent on this period.',
       sub: h?.top_category ? { text: fmtMoney(h.top_category.total) } : undefined,
     },
     // An amount, not a percentage: net can be zero or negative, and a change
     // from a near-zero or negative number has no sensible percentage.
     ...(h?.comparison ? [{
-      id: 'vs-previous-period', label: 'Net vs Before', value: fmtMoneySigned(h.comparison.net_delta_abs),
-      className: h.comparison.net_delta_abs >= 0 ? 'met' : 'behind',
-      description: 'How Net Savings compares with the same number of days in the period before.',
+      id: 'vs-previous-period', label: 'Net vs before', value: early ? '—' : fmtMoneySigned(h.comparison.net_delta_abs),
+      className: early ? undefined : h.comparison.net_delta_abs >= 0 ? 'met' : 'behind',
+      sub: early ? { text: 'Too early to compare' } : undefined,
+      description: 'How Net savings compares with the same number of days in the period before.',
     }] : []),
     { id: 'transactions', label: 'Transactions', value: h ? String(h.transaction_count) : '—' },
   ];
@@ -406,21 +412,21 @@ export function Dashboard() {
           </Select>
         )}
         <InsightButton range={effectiveRange} dateBounds={effectiveBounds} label={categoryLabel} />
-        <Button variant="outline" size="sm" className="gap-1.5 text-xs" onClick={() => setNumbersShown(!revealed)}>
-          {revealed ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-          {revealed ? 'Hide numbers' : 'Show numbers'}
-        </Button>
       </div>
       {readOnly ? (
         <p className="-mt-2 mb-4 text-sm text-muted-foreground">Read-only, live from Google Sheets — editing happens in the main app.</p>
-      ) : config.data && !config.data.credentials_configured && (
-        <p className="-mt-2 mb-4 text-sm text-muted-foreground">
-          Google Sheets sync isn't configured yet — see <Link to="/settings?tab=sync" className="underline underline-offset-2">Settings</Link>. The dashboard still works from local data.
+      ) : config.data && !config.data.credentials_configured && !sheetsNoteHidden && (
+        <p className="-mt-2 mb-4 flex items-center gap-1 text-sm text-muted-foreground">
+          <span>No Google Sheet yet: everything works from this computer. <Link to="/settings?tab=sync" className="underline underline-offset-2">Set one up</Link></span>
+          <Button variant="ghost" size="icon" className="size-6" aria-label="Hide this note" title="Hide this note" onClick={() => setSheetsNoteHidden(true)}>
+            <X className="size-3.5" />
+          </Button>
         </p>
       )}
 
       <InsightPanel range={effectiveRange} dateBounds={effectiveBounds} label={categoryLabel} />
       <OverviewCard
+        early={early}
         summary={s}
         forecast={range === 'this_month' ? forecast.data : undefined}
         when={drillKind ? `in ${categoryLabel}` : WHEN[range]}

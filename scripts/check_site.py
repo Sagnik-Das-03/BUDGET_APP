@@ -123,7 +123,7 @@ def run(folder: Path) -> list[str]:
             check.that(page.get_by_text("Left this month, after savings").count() > 0, "Dashboard shows")
             check.that("₹" in page.locator("main").inner_text() and "••••" not in page.locator("main").inner_text(),
                        "amounts are shown, not hidden")
-            for period in ("This Year", "All Time"):
+            for period in ("This year", "All time"):
                 page.get_by_role("radio", name=period, exact=True).first.click()
                 settle(800)
 
@@ -146,7 +146,7 @@ def run(folder: Path) -> list[str]:
             page.get_by_placeholder("Amount").first.fill("40")
             page.get_by_text("Category…").first.click()
             page.get_by_role("option").nth(1).click()  # the first is the empty choice
-            page.get_by_role("button", name="Save 1 Transaction").click()
+            page.get_by_role("button", name="Save 1 transaction").click()
             settle()
             check.that(rows.count() == before + 1 and "Tea stall near office" in rows.first.inner_text(), "adding a transaction")
 

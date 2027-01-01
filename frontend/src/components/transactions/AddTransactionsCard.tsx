@@ -74,7 +74,7 @@ export function AddTransactionsCard({ rows, categories, defaultAccountName, ai, 
           <Plus className="size-4" /> Add row
         </Button>
         <Button size="sm" disabled={count === 0 || save.isPending} onClick={() => save.mutate()}>
-          {save.isPending ? 'Saving…' : `Save ${count} Transaction${count === 1 ? '' : 's'}`}
+          {save.isPending ? 'Saving…' : `Save ${count} transaction${count === 1 ? '' : 's'}`}
         </Button>
         <Button size="sm" variant="outline" onClick={close}>Cancel</Button>
         <span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">

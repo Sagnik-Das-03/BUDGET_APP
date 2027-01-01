@@ -12,7 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { GoalSplit } from '@/components/GoalSplit';
 import { EnvelopeSets } from '@/components/EnvelopeSets';
 
-/** The monthly Net Savings goal, and a goal per category (its envelope). */
+/** The monthly Net savings goal, and a goal per category (its envelope). */
 export function BudgetsTab({ readOnly }: { readOnly: boolean }) {
   const queryClient = useQueryClient();
   const invalidate = (key: string) => queryClient.invalidateQueries({ queryKey: [key] });
@@ -93,8 +93,8 @@ export function BudgetsTab({ readOnly }: { readOnly: boolean }) {
   return <>
     <Card>
       <CardHeader>
-        <CardTitle>Net Savings Goal</CardTitle>
-        <CardDescription>A monthly target on overall Net Savings (Income minus true Expenses) - separate from per-category budgets.</CardDescription>
+        <CardTitle>Net savings goal</CardTitle>
+        <CardDescription>A monthly target on overall Net savings (Income minus true Expenses) - separate from per-category budgets.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-wrap items-center gap-2.5">
         <Input type="number" step="0.01" min="0" placeholder="e.g. 30000" className="w-36"
@@ -171,7 +171,7 @@ export function BudgetsTab({ readOnly }: { readOnly: boolean }) {
               <TableHead className="pl-6">Category</TableHead>
               <TableHead title="Essential or discretionary spending (also on Categories & KPIs), or money kept">Kind</TableHead>
               {suggestedFor.size > 0 && <TableHead className="text-right">From your history</TableHead>}
-              <TableHead className="text-right">{!budgetBase ? 'Monthly Goal' : goalUnit === 'money' ? 'Monthly Goal (amount)' : 'Monthly Goal (% of budget)'}</TableHead><TableHead className="pr-6"><span className="sr-only">Actions</span></TableHead>
+              <TableHead className="text-right">{!budgetBase ? 'Monthly goal' : goalUnit === 'money' ? 'Monthly goal (amount)' : 'Monthly goal (% of budget)'}</TableHead><TableHead className="pr-6"><span className="sr-only">Actions</span></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

@@ -81,7 +81,7 @@ def test_a_transaction_added_with_the_keyboard(tab):
         page.keyboard.press("ArrowDown")
     page.keyboard.press("Enter")
     expect(page.get_by_role("combobox", name="Category")).to_contain_text("Food-Order")
-    tab_to(page, r"^Save 1 Transaction$")
+    tab_to(page, r"^Save 1 transaction$")
     page.keyboard.press("Enter")
 
     search = page.get_by_role("searchbox", name="Search transactions")

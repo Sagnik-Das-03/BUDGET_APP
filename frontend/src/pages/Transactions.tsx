@@ -465,7 +465,7 @@ export function Transactions() {
             }}
           >
             <Trash2 className="size-4" />
-            {bulkDelete.isPending ? 'Deleting…' : 'Delete Selected'}
+            {bulkDelete.isPending ? 'Deleting…' : 'Delete selected'}
           </Button>
           <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>Clear selection</Button>
         </div>

@@ -149,11 +149,11 @@ export function SyncTab({ profile }: { profile?: string }) {
           value={config.data?.sheet_sort_descending === false ? 'asc' : 'desc'}
           onValueChange={(v) => v && setSortDirection.mutate(v === 'desc')}
         >
-          <ToggleGroupItem value="desc" className="px-2.5 text-xs">Newest First</ToggleGroupItem>
-          <ToggleGroupItem value="asc" className="px-2.5 text-xs">Oldest First</ToggleGroupItem>
+          <ToggleGroupItem value="desc" className="px-2.5 text-xs">Newest first</ToggleGroupItem>
+          <ToggleGroupItem value="asc" className="px-2.5 text-xs">Oldest first</ToggleGroupItem>
         </ToggleGroup>
         <Button size="sm" variant="outline" disabled={compactSheet.isPending} onClick={() => compactSheet.mutate()}>
-          {compactSheet.isPending ? 'Cleaning up…' : 'Clean Up & Sort Sheet Now'}
+          {compactSheet.isPending ? 'Cleaning up…' : 'Clean up and sort the Sheet now'}
         </Button>
         <span className="w-full text-xs text-muted-foreground">
           Removes blank rows (left behind by a permanent delete) and re-sorts the Transactions tab by date in the
@@ -170,11 +170,11 @@ export function SyncTab({ profile }: { profile?: string }) {
           value={config.data?.period_tab_sort_descending === false ? 'asc' : 'desc'}
           onValueChange={(v) => v && setTabOrderDirection.mutate(v === 'desc')}
         >
-          <ToggleGroupItem value="desc" className="px-2.5 text-xs">Newest First</ToggleGroupItem>
-          <ToggleGroupItem value="asc" className="px-2.5 text-xs">Oldest First</ToggleGroupItem>
+          <ToggleGroupItem value="desc" className="px-2.5 text-xs">Newest first</ToggleGroupItem>
+          <ToggleGroupItem value="asc" className="px-2.5 text-xs">Oldest first</ToggleGroupItem>
         </ToggleGroup>
         <Button size="sm" variant="outline" disabled={reorderTabs.isPending} onClick={() => reorderTabs.mutate()}>
-          {reorderTabs.isPending ? 'Reordering…' : 'Reorder Tabs Now'}
+          {reorderTabs.isPending ? 'Reordering…' : 'Reorder tabs now'}
         </Button>
         <span className="w-full text-xs text-muted-foreground">
           Keeps the tab bar as Transactions, Dashboard, Yearly Summary, Monthly Breakdown, Weekly Summary, then
