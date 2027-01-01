@@ -13,7 +13,7 @@ import logging
 import time
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from typing import Optional
+from typing import Any, Iterator, Optional
 
 from sqlalchemy.orm import Session
 
@@ -84,33 +84,40 @@ class Result:
 
 
 def answer(session: Session, question: str, thread_id: Optional[int]) -> AskOut:
+    """The whole answer at once (the last of steps())."""
+    *_, done = steps(session, question, thread_id, stream=False)
+    return AskOut(**{k: v for k, v in done.items() if k not in ("step", "plain")})
+
+
+def steps(session: Session, question: str, thread_id: Optional[int], *, stream: bool) -> Iterator[dict[str, Any]]:
+    """An answer as it comes, so the wait shows progress (Ask's drawer):
+    understanding -> found (the figure, the rows and a plain sentence, before
+    any wording) -> writing -> text pieces as the model writes them (stream) ->
+    done, with the answer kept: the model's wording only if it kept the figure."""
     started_at = time.monotonic()
     chat = ChatRepository(session)
     thread = (chat.get_thread(thread_id) if thread_id else None) or chat.create_thread()
 
-    def save(text: str, query_json: Optional[str] = None) -> tuple[ChatMessage, float]:
+    def done(text: str, query_json: Optional[str] = None, **found) -> dict[str, Any]:
         duration_sec = time.monotonic() - started_at
         message = chat.add_message(thread.id, question, text, duration_sec, query_json)
         session.commit()
-        return message, duration_sec
+        return {"range": "this_month", **found, "step": "done", "answer": text, "thread_id": thread.id,
+                "duration_sec": duration_sec, "message_id": message.id}
 
-    def no_answer(text: str) -> AskOut:
-        message, duration_sec = save(text)
-        return AskOut(answer=text, range="this_month", thread_id=thread.id, duration_sec=duration_sec, message_id=message.id)
-
+    yield {"step": "understanding"}
     if not llm_router.ready("query_parse"):
-        return no_answer(llm_router.reason("query_parse"))
+        yield done(llm_router.reason("query_parse") or "")
+        return
     corrections = chat.recent_corrections(limit=5)
     try:
         query = understand(session, question, chat.list_messages(thread.id)[-5:], corrections)
     except Exception as e:  # quiet: the answer says what went wrong
-        return no_answer(f"Couldn't understand that question ({e}).")
+        yield done(f"Couldn't understand that question ({e}).")
+        return
 
     result = compute(session, query)
-    text = phrase(session, question, query, result)
-    message, duration_sec = save(text, query.as_json())
     confidence, confidence_reasons = judge(question, query, result, corrections)
-
     by_category = query.aggregation == "breakdown"
     counting = query.aggregation == "count"
     if by_category:
@@ -121,15 +128,32 @@ def answer(session: Session, question: str, thread_id: Optional[int]) -> AskOut:
         amount = None if counting else round(result.value, 2)
         count = len(result.rows)
         category = query.categories[0] if len(query.categories) == 1 else None
-    return AskOut(
-        answer=text, amount=amount, count=count, category=category,
-        transaction_type=query.transaction_type, range=query.range_type,
-        thread_id=thread.id, duration_sec=duration_sec, message_id=message.id,
+    plain = _plain_sentence(query, result, currency.get(session).in_text)
+    found = dict(
+        amount=amount, count=count, category=category, transaction_type=query.transaction_type, range=query.range_type,
         confidence=confidence, confidence_reasons=confidence_reasons,
         # Every matching transaction, never cut short: this is the evidence.
         rows=[AskRowOut(date=r.date, description=r.description, amount=r.amount,
                         transaction_type=r.transaction_type.value, category=r.category.name) for r in result.rows],
     )
+    yield {"step": "found", "plain": plain, **found}
+
+    yield {"step": "writing"}
+    if stream:
+        prompt, system_message = _phrase_prompt(session, question, query, result)
+        written = ""
+        try:
+            for piece in llm_router.complete_stream("summarize", prompt, system_message=system_message, max_output_tokens=130):
+                written += piece
+                yield {"step": "text", "text": piece}
+        except Exception:
+            logger.warning("Phrasing the answer failed: a plain sentence instead", exc_info=True)
+            written = ""
+        written = written.strip()
+        text = written if written and _keeps_the_figure(written, query, result) else plain
+    else:
+        text = phrase(session, question, query, result)
+    yield done(text, query.as_json(), **found)
 
 
 # ---------- understand ----------
@@ -266,6 +290,18 @@ def _s(n: float) -> str:
 
 def phrase(session: Session, question: str, query: Query, result: Result) -> str:
     """The model's wording if it kept the figure, else a plain sentence."""
+    prompt, system_message = _phrase_prompt(session, question, query, result)
+    try:
+        text = llm_router.complete("summarize", prompt, system_message=system_message, max_output_tokens=130).strip()
+    except Exception:
+        logger.warning("Phrasing the answer failed: a plain sentence instead", exc_info=True)
+        text = ""
+    cur = currency.get(session).in_text
+    return text if text and _keeps_the_figure(text, query, result) else _plain_sentence(query, result, cur)
+
+
+def _phrase_prompt(session: Session, question: str, query: Query, result: Result) -> tuple[str, str]:
+    """What the model is asked to word the answer from, and how."""
     cur = currency.get(session).in_text
     prompt = (
         f'User question: "{question}"\n'
@@ -282,17 +318,8 @@ def phrase(session: Session, question: str, query: Query, result: Result) -> str
     # No earlier exchanges in there, on purpose: the model once copied "last
     # month" from one into an answer about this year, and an earlier answer
     # may itself have been wrong.
-    try:
-        text = llm_router.complete(
-            "summarize", prompt,
-            system_message=f"The user's name is {active_username()}. You are a precise personal-finance "
-            "assistant. Never invent figures - only use the ones given.",
-            max_output_tokens=130,
-        ).strip()
-    except Exception:
-        logger.warning("Phrasing the answer failed: a plain sentence instead", exc_info=True)
-        text = ""
-    return text if text and _keeps_the_figure(text, query, result) else _plain_sentence(query, result, cur)
+    return prompt, (f"The user's name is {active_username()}. You are a precise personal-finance "
+                    "assistant. Never invent figures - only use the ones given.")
 
 
 def _plain_sentence(query: Query, result: Result, cur: str) -> str:

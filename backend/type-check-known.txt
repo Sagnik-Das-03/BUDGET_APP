@@ -52,7 +52,6 @@ app/imports/statements/excel.py: [reportOptionalMemberAccess] "lstrip" is not a 
 app/imports/statements/general_pdf.py: [reportOptionalMemberAccess] "start" is not a known attribute of "None"
 app/imports/statements/generic_csv.py: [reportArgumentType] Argument of type "Literal['Expense', 'Income'] | None" cannot be assigned to parameter "txn_type" of type "str" in function "make_row"
 app/imports/statements/phonepe.py: [reportAssignmentType] Type "tuple[date | None, str | Any, float]" is not assignable to declared type "tuple[date, str, float] | None"
-app/llm/ask.py: [reportArgumentType] Argument of type "str | None" cannot be assigned to parameter "text" of type "str" in function "no_answer"
 app/llm/router.py: [reportInvalidTypeForm] Variable not allowed in type expression
 app/llm/router.py: [reportOptionalMemberAccess] "Backend" is not a known attribute of "None"
 app/llm/router.py: [reportOptionalMemberAccess] "Backend" is not a known attribute of "None"

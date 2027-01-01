@@ -27,6 +27,18 @@ export interface AskResponse {
   confidence_reasons: string[];
 }
 
+/** What was found, before the answer is written: the figures and rows show
+ * straight away. `plain` is the answer in one plain sentence. */
+export type AskFound = Omit<AskResponse, 'answer' | 'thread_id' | 'duration_sec' | 'message_id'> & { plain: string };
+
+/** One line of /api/llm/ask/stream, in the order they come. */
+export type AskStep =
+  | { step: 'understanding' }
+  | ({ step: 'found' } & AskFound)
+  | { step: 'writing' }
+  | { step: 'text'; text: string }
+  | ({ step: 'done' } & AskResponse);
+
 export interface ChatThread {
   id: number;
   title: string;

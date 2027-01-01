@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Loader2, Plus, Send, ThumbsDown, ThumbsUp, X } from 'lucide-react';
 import { api } from '../lib/api';
-import type { AskRow, ChatMessage } from '../lib/types';
+import type { AskFound, AskRow, AskStep, ChatMessage } from '../lib/types';
 import { fmtMoney } from '../lib/format';
 import { useElapsedSeconds } from '../lib/useElapsedSeconds';
 import { useResizableWidth } from '../lib/useResizableWidth';
@@ -95,6 +95,24 @@ const CONFIDENCE_STYLE: Record<'high' | 'medium' | 'low', string> = {
 
 type StoredMessage = ChatMessage & { rows?: AskRow[]; confidence?: 'high' | 'medium' | 'low'; confidence_reasons?: string[] };
 
+/** The question in flight, as far as it has got: what it's doing now, what
+ * was found (shown at once) and the words written so far. */
+type Live = { step: 'understanding' | 'found' | 'writing' | 'text'; found?: AskFound; text: string };
+
+function advance(live: Live, step: AskStep): Live {
+  if (step.step === 'found') return { ...live, step: 'found', found: step };
+  if (step.step === 'text') return { ...live, step: 'text', text: live.text + step.text };
+  if (step.step === 'done') return live;
+  return { ...live, step: step.step };
+}
+
+const STEP_LABEL: Record<Live['step'], string> = {
+  understanding: 'Understanding your question…',
+  found: 'Looking it up…',
+  writing: 'Writing the answer…',
+  text: 'Writing the answer…',
+};
+
 function toExchange(m: StoredMessage): Exchange {
   return {
     id: m.id, question: m.question, answer: m.answer,
@@ -114,15 +132,19 @@ export function AskDrawer({ trigger }: { trigger: React.ReactNode }) {
   const queryClient = useQueryClient();
   const threads = useQuery({ queryKey: ['chatThreads'], queryFn: () => api.chatThreads() });
 
-  // query_parse and summarize (the two tasks Ask uses) share the same
-  // underlying model, so loading either one loads what Ask needs. Triggered
-  // as soon as this app loads - rather than waiting for the first question -
-  // so the "please wait" state is up front and explicit instead of the first
-  // real answer silently taking up to a minute.
+  // Ask understands the question with the query_parse model, which has to
+  // be loaded first: loaded as soon as this app loads - rather than waiting
+  // for the first question - so the "please wait" state is up front instead
+  // of the first real answer silently taking up to a minute. The summarize
+  // model (which writes the answer, and may be another one) loads after it,
+  // without holding the question back: the figures don't need it.
   const modelStatus = useQuery({ queryKey: ['llmModelStatus', 'query_parse'], queryFn: () => api.llmModelStatus('query_parse') });
   const warmup = useMutation({
     mutationFn: () => api.warmupModel('query_parse'),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['llmModelStatus', 'query_parse'] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['llmModelStatus', 'query_parse'] });
+      api.warmupModel('summarize').catch(() => undefined);  // the plain sentence stands in
+    },
   });
   const warmupTriggered = useRef(false);
   useEffect(() => {
@@ -151,8 +173,13 @@ export function AskDrawer({ trigger }: { trigger: React.ReactNode }) {
   const history: Exchange[] = activeId === null ? draftHistory : (messages.data ?? []).map(toExchange);
 
   const startRef = useRef(0);
+  const [live, setLive] = useState<Live | null>(null);
   const ask = useMutation({
-    mutationFn: (q: string) => api.ask(q, activeId),
+    mutationFn: (q: string) => {
+      setLive({ step: 'understanding', text: '' });
+      return api.askStream(q, activeId, (step) => setLive((l) => l && advance(l, step)));
+    },
+    onSettled: () => setLive(null),
     onSuccess: (res, q) => {
       const durationSec = res.duration_sec ?? (Date.now() - startRef.current) / 1000;
       const newMessage: StoredMessage = {
@@ -385,8 +412,13 @@ export function AskDrawer({ trigger }: { trigger: React.ReactNode }) {
                 <div className="self-end max-w-[85%] rounded-lg bg-primary px-3.5 py-2 text-sm text-primary-foreground">
                   {ask.variables}
                 </div>
-                <div className="self-start rounded-lg bg-muted px-3.5 py-2 text-sm text-muted-foreground">
-                  Thinking… {elapsed}s elapsed.
+                <div className="self-start max-w-[90%] rounded-lg bg-muted px-3.5 py-2 text-sm" aria-live="polite">
+                  {live?.text ? live.text : live?.found && <span className="text-muted-foreground">{live.found.plain}</span>}
+                  <div className={`flex items-center gap-1.5 text-xs text-muted-foreground ${live?.found ? 'mt-1' : ''}`}>
+                    <Loader2 className="size-3 animate-spin" />
+                    {STEP_LABEL[live?.step ?? 'understanding']} {elapsed}s
+                  </div>
+                  {!!live?.found?.rows.length && <AskRowsPanel rows={live.found.rows} />}
                 </div>
               </div>
             )}

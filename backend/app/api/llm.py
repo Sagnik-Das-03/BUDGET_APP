@@ -1,9 +1,13 @@
+import contextvars
+import json
 import logging
 import re
 from datetime import date as date_type, timedelta
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
@@ -483,3 +487,31 @@ def chat_feedback(message_id: int, payload: ChatFeedbackIn, session: Session = D
 def ask(payload: AskIn, session: Session = Depends(get_session)):
     """See app/llm/ask.py."""
     return asking.answer(session, payload.question.strip(), payload.thread_id)
+
+
+@router.post("/ask/stream")
+def ask_stream(payload: AskIn, session: Session = Depends(get_session)):
+    """Ask as it goes, one JSON object a line (app/llm/ask.py steps): the
+    figures show as soon as they're found and the words as they're written,
+    instead of nothing until the end. A plain generator, so Starlette runs it
+    in its threadpool; each step in this request's context (its profile)."""
+    steps = asking.steps(session, payload.question.strip(), payload.thread_id, stream=True)
+    return StreamingResponse(ndjson(steps, contextvars.copy_context()), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-store"})
+
+
+def ndjson(steps, context: contextvars.Context):
+    """Each step as a line of JSON, run in the request's context; a failure
+    ends it with a done line saying so, not a cut-off answer."""
+    try:
+        while True:
+            try:
+                event = context.run(next, steps)
+            except StopIteration:
+                return
+            yield json.dumps(jsonable_encoder(event)) + "\n"
+    except Exception as e:
+        logger.exception("Ask stopped")
+        yield json.dumps({"step": "done", "answer": f"Something went wrong: {e}", "range": "this_month"}) + "\n"
+    finally:
+        context.run(steps.close)

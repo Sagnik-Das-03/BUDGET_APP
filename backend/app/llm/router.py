@@ -2,7 +2,7 @@ import json
 import logging
 import re
 import threading
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
 
 from app.core import timings
 from app.llm import models_store
@@ -11,6 +11,13 @@ from app.llm.config import EAGER_TASKS, TASKS, ModelCantLoad, model_path
 logger = logging.getLogger("budget_tracker.llm")
 
 _THINK_BLOCK = re.compile(r"<think>.*?</think>", re.DOTALL)
+
+
+def _text_of(message) -> str:
+    """The words in one streamed piece: a Message with Text contents, or a dict."""
+    if isinstance(message, dict):
+        return "".join(b.get("text") or "" for b in message.get("content", []) if isinstance(b, dict))
+    return "".join(getattr(c, "text", "") or "" for c in getattr(message, "contents", None) or [])
 
 try:
     import litert_lm  # pyright: ignore[reportMissingImports] - optional, and not installed on GitHub
@@ -265,6 +272,69 @@ class LLMRouter:
                 # a token boundary) - never surface that mangled glyph to a user.
                 return text.replace("�", "-")
         return ""
+
+    def complete_stream(self, task: str, prompt: str, *, system_message: Optional[str] = None,
+                        max_output_tokens: int = 64) -> Iterator[str]:
+        """Like complete(), a piece at a time as the model writes it, so the words
+        show as they come (Ask). Only the answer: an empty thinking block first
+        is left out. The model answers nothing else meanwhile (its own lock)."""
+        if not self.ready(task):
+            raise RuntimeError(f"LLM features unavailable: {self.reason(task)}")
+        model_key = self.model_for(task)
+        if not model_key:
+            raise ValueError(f"No model configured for task {task!r}")
+        # As in _raw_complete: without it Qwen3 thinks its whole budget away.
+        system_message = f"{system_message}\n/no_think" if system_message else "/no_think"
+        with timings.timed("ai", f"{task} · {model_key}"):
+            engine = self._engine_for_model(model_key)
+            folded = model_key in self._no_system
+            for attempt in range(2):
+                sent = False
+                try:
+                    for piece in self._stream(engine, prompt, None if folded else system_message, max_output_tokens,
+                                              folded_system=system_message if folded else None):
+                        sent = True
+                        yield piece
+                    return
+                except Exception as e:
+                    # A template that refuses the system message, found out before a word
+                    # was sent: the same words in the question, as _send does.
+                    if attempt or sent or folded or "apply template" not in str(e):
+                        raise
+                    logger.warning("Model %r can't take a system message (%s): its instructions go in the question", model_key, e)
+                    self._no_system.add(model_key)
+                    folded = True
+
+    def _stream(self, engine, prompt: str, system_message: Optional[str], max_output_tokens: int, *,
+                folded_system: Optional[str]) -> Iterator[str]:
+        if folded_system:
+            prompt = f"{folded_system}\n\n{prompt}"
+        with self._lock:
+            lock = self._locks.setdefault(id(engine), threading.Lock())
+        assert litert_lm is not None  # ready() said so
+        with lock:
+            conversation = engine.create_conversation(
+                system_message=system_message, max_output_tokens=max_output_tokens,
+                thinking_config=litert_lm.ThinkingConfig(enable_thinking=False),
+            )
+            try:
+                shown, held = False, ""
+                for message in conversation.send_message_stream(prompt):
+                    held += _text_of(message)
+                    if not shown:
+                        # Hold back until past an empty <think></think> (or there is none),
+                        # then start at the first word.
+                        if "<think>" in held and "</think>" not in held:
+                            continue
+                        held = _THINK_BLOCK.sub("", held).lstrip()
+                        if not held:
+                            continue
+                        shown = True
+                    if held:
+                        yield held.replace("\ufffd", "-")
+                        held = ""
+            finally:
+                conversation.close()
 
     def complete(
         self, task: str, prompt: str, *, system_message: Optional[str] = None, max_output_tokens: int = 64,
