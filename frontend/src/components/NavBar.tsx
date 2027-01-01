@@ -123,10 +123,11 @@ function NavContent({ onNavigate }: { onNavigate?: () => void }) {
         <UserSwitcher />
         {!isAdmin && !readOnly && <SyncStatusWidget />}
         {isAdmin && !readOnly && <BackupNudge />}
-        <div className="-mb-1 flex items-center justify-end gap-1 empty:hidden">
-          {/* On a phone the theme button leaves the crowded top bar for here. */}
-          <span className="mr-auto md:hidden"><ModeToggle /></span>
+        {/* Lined up with the sync line above: -ml-2 takes back the button's padding. */}
+        <div className="-mb-1 -ml-2 flex items-center gap-1 empty:hidden">
           {canClose && closeApp}
+          {/* On a phone the theme button leaves the crowded top bar for here. */}
+          <span className="ml-auto md:hidden"><ModeToggle /></span>
         </div>
       </div>
       {closeDialog}

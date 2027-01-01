@@ -136,7 +136,10 @@ export function SyncStatusWidget() {
   const elapsed = syncing && status.started_at ? Math.max(0, Math.round((now - Date.parse(status.started_at)) / 1000)) : 0;
 
   return (
-    <div className={cn('flex flex-wrap items-center gap-x-1.5 text-xs font-medium', TONE[tone])}>
+    // The status on its own line, its buttons on the next: -ml-2 takes back the
+    // buttons' own padding, so their icons start where the status icon does.
+    <div className="flex flex-col gap-1 text-xs font-medium">
+      <div className={cn('flex items-center', TONE[tone])}>
       <Popover>
         <PopoverTrigger asChild>
           <button type="button" className="flex min-w-0 items-center gap-1.5 rounded-sm text-left hover:underline" title="Show sync details">
@@ -186,12 +189,14 @@ export function SyncStatusWidget() {
           </div>
         </PopoverContent>
       </Popover>
+      </div>
+      <div className="-ml-2 flex items-center gap-0.5 text-muted-foreground empty:hidden">
       {status.state !== 'not_configured' && !status.off && (
         <Button
-          variant="ghost" size="sm" className="h-6 px-2 text-xs"
+          variant="ghost" size="sm" className="h-6 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
           onClick={() => syncNow.mutate()} disabled={syncNow.isPending || syncing}
         >
-          <RefreshCw className="size-3" /> Sync now
+          <RefreshCw className="size-3.5" /> Sync now
         </Button>
       )}
       {syncNow.data?.queued && !syncing && (
@@ -199,13 +204,14 @@ export function SyncStatusWidget() {
       )}
       {status.state !== 'not_configured' && (
         <Button
-          variant="ghost" size="sm" className="h-6 px-2 text-xs"
+          variant="ghost" size="sm" className="h-6 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
           title={status.off ? 'Turn Google Sheets sync back on for this profile' : 'Stop syncing this profile with its Sheet. A round already running finishes first.'}
           onClick={() => switchOff.mutate(!status.off)} disabled={switchOff.isPending}
         >
-          {status.off ? <><Play className="size-3" /> Turn on</> : <><PauseCircle className="size-3" /> Sync off</>}
+          {status.off ? <><Play className="size-3.5" /> Turn on</> : <><PauseCircle className="size-3.5" /> Sync off</>}
         </Button>
       )}
+      </div>
     </div>
   );
 }
