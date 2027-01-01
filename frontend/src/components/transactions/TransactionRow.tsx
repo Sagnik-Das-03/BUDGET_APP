@@ -1,18 +1,31 @@
-import { ArrowLeftRight, Pencil, Scissors } from 'lucide-react';
+import { useRef } from 'react';
+import { ArrowLeftRight, Ellipsis, Pencil, Scissors, Trash2, Undo2 } from 'lucide-react';
 import { fmtMoneyExact } from '@/lib/format';
+import { dayLabel } from '@/lib/dates';
 import { ANY, SYNC_VARIANT, type EditDraft } from '@/lib/transactionRows';
 import type { Category, Transaction } from '@/lib/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { TableCell, TableRow } from '@/components/ui/table';
 import { ShortDescription } from '../ShortDescription';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { cn } from '@/lib/utils';
 
-/** One row of the table as it is shown. The buttons only appear where editing is possible. */
+/** Money in is green with a "+"; money out is plain, as most of the rows are. */
+export function Amount({ t }: { t: Transaction }) {
+  return t.transaction_type === 'Income'
+    ? <span className="text-emerald-700 dark:text-emerald-400">+{fmtMoneyExact(t.amount)}</span>
+    : <>{fmtMoneyExact(t.amount)}</>;
+}
+
+/** One row of the table as it is shown. The buttons only appear where editing is possible:
+ * Edit, and the rest (split, transfer, delete) in a menu, so the table isn't a column of buttons. */
 export function TransactionRow({
   t, readOnly, selected, onSelect, locked, onEdit, onDelete, canPair, onPair, onUnpair, unpairing, onSplit, onUnsplit, unsplitting, onAsk,
+  showSync = true, underDay = false,
 }: {
   t: Transaction;
   readOnly: boolean;
@@ -30,8 +43,21 @@ export function TransactionRow({
   unsplitting: boolean;
   /** On the phone: ask the desktop to change or delete it. Not for splits or transfers. */
   onAsk?: () => void;
+  /** Without a Google Sheet nothing syncs: no Sync column. */
+  showSync?: boolean;
+  /** Under its day's heading: the date is there already. */
+  underDay?: boolean;
 }) {
   const isPart = !!t.split_of;
+  // A dialog opened from the menu gives focus back to what had it as it
+  // opened (lib/useReturnFocus.ts): the row's More button, not the menu item
+  // that is gone by then. The closing menu then leaves focus where it is.
+  const more = useRef<HTMLButtonElement>(null);
+  const dialogFromMenu = useRef(false);
+  const afterMenu = (open: () => void) => () => {
+    dialogFromMenu.current = true;
+    setTimeout(() => { more.current?.focus(); open(); }, 0);
+  };
   return (
     <TableRow data-state={selected ? 'selected' : undefined}>
       {!readOnly && (
@@ -39,7 +65,9 @@ export function TransactionRow({
           <Checkbox checked={selected} onCheckedChange={(v) => onSelect(v === true)} aria-label={`Select ${t.description}`} />
         </TableCell>
       )}
-      <TableCell className={`whitespace-nowrap ${readOnly ? 'pl-6' : ''}`}>{t.date}</TableCell>
+      <TableCell className={cn('whitespace-nowrap text-muted-foreground', readOnly && 'pl-6', underDay && 'hidden md:table-cell')} title={t.date}>
+        {underDay ? <span className="sr-only">{dayLabel(t.date)}</span> : dayLabel(t.date)}
+      </TableCell>
       <TableCell className="max-w-[380px] whitespace-normal break-words">
         <ShortDescription full={t.description} short={t.short_description} />
         {/* A phone has no Category, Bank account and Type columns: room for the amount. The category stays. */}
@@ -59,9 +87,8 @@ export function TransactionRow({
         )}
       </TableCell>
       <TableCell className="hidden md:table-cell">{t.account}</TableCell>
-      <TableCell className="hidden md:table-cell">{t.transaction_type}</TableCell>
-      <TableCell className="text-right tabular-nums">
-        {fmtMoneyExact(t.amount)}
+      <TableCell className="text-right whitespace-nowrap tabular-nums">
+        <Amount t={t} />
         {readOnly && onAsk && !isPart && !t.transfer_profile && (
           <Button variant="ghost" size="sm" className="ml-1" onClick={onAsk} aria-label={`Change ${t.description}`} title="Ask the desktop to change or delete it">
             <Pencil className="size-4" />
@@ -70,32 +97,44 @@ export function TransactionRow({
       </TableCell>
       {!readOnly && (
         <>
-          <TableCell className="hidden md:table-cell"><Badge variant={SYNC_VARIANT[t.sync_status] ?? 'secondary'}>{t.sync_status}</Badge></TableCell>
-          <TableCell className="whitespace-nowrap">
-            <Button variant="outline" size="sm" disabled={locked} onClick={onEdit} aria-label={`Edit ${t.description}`}>
+          {showSync && (
+            <TableCell className="hidden md:table-cell">
+              {t.sync_status !== 'synced' && <Badge variant={SYNC_VARIANT[t.sync_status] ?? 'secondary'}>{t.sync_status}</Badge>}
+            </TableCell>
+          )}
+          <TableCell className="whitespace-nowrap pr-4 text-right">
+            <Button variant="ghost" size="sm" disabled={locked} onClick={onEdit} aria-label={`Edit ${t.description}`} title="Edit">
               <Pencil className="size-4" />
             </Button>
-            {isPart ? (
-              <Button variant="outline" size="sm" className="ml-1.5" disabled={locked || unsplitting}
-                title="Unsplit: one row again, with its first category; the other parts go to the Trash"
-                onClick={onUnsplit}>Unsplit</Button>
-            ) : !t.transfer_profile && (
-              <Button variant="outline" size="sm" className="ml-1.5" disabled={locked}
-                title="Split into parts with their own categories" aria-label={`Split ${t.description}`} onClick={onSplit}>
-                <Scissors className="size-4" />
-              </Button>
-            )}
-            {canPair && !isPart && (t.transfer_profile ? (
-              <Button variant="outline" size="sm" className="ml-1.5" disabled={locked || unpairing}
-                title={`Not a transfer: puts both sides back as they were, here and in ${t.transfer_profile}`}
-                onClick={onUnpair}>Not a transfer</Button>
-            ) : (
-              <Button variant="outline" size="sm" className="ml-1.5" disabled={locked}
-                title="Mark as transfer" aria-label={`Mark ${t.description} as a transfer`} onClick={onPair}>
-                <ArrowLeftRight className="size-4" />
-              </Button>
-            ))}
-            <Button variant="destructive" size="sm" className="ml-1.5" disabled={locked} onClick={onDelete}>Delete</Button>
+            <DropdownMenu modal={false} onOpenChange={(open) => { if (open) dialogFromMenu.current = false; }}>
+              <DropdownMenuTrigger asChild>
+                <Button ref={more} variant="ghost" size="sm" className="ml-0.5" disabled={locked} aria-label={`More for ${t.description}`} title="More">
+                  <Ellipsis className="size-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" onCloseAutoFocus={(e) => { if (dialogFromMenu.current) e.preventDefault(); }}>
+                {isPart ? (
+                  <DropdownMenuItem disabled={unsplitting} onSelect={onUnsplit}
+                    title="One row again, with its first category; the other parts go to the Trash">
+                    <Undo2 /> Unsplit
+                  </DropdownMenuItem>
+                ) : !t.transfer_profile && (
+                  <DropdownMenuItem onSelect={afterMenu(onSplit)} title="Split into parts with their own categories">
+                    <Scissors /> Split
+                  </DropdownMenuItem>
+                )}
+                {canPair && !isPart && (t.transfer_profile ? (
+                  <DropdownMenuItem disabled={unpairing} onSelect={onUnpair}
+                    title={`Puts both sides back as they were, here and in ${t.transfer_profile}`}>
+                    <ArrowLeftRight /> Not a transfer
+                  </DropdownMenuItem>
+                ) : (
+                  <DropdownMenuItem onSelect={afterMenu(onPair)}><ArrowLeftRight /> Mark as transfer</DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" onSelect={onDelete}><Trash2 /> Delete</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </TableCell>
         </>
       )}
@@ -104,8 +143,9 @@ export function TransactionRow({
 }
 
 /** The same row while it is being changed. */
-export function EditTransactionRow({ t, draft, onChange, categories, valid, saving, error, onSave, onCancel }: {
+export function EditTransactionRow({ t, draft, onChange, categories, valid, saving, error, onSave, onCancel, showSync = true }: {
   t: Transaction;
+  showSync?: boolean;
   draft: EditDraft;
   onChange: (draft: EditDraft) => void;
   categories: Category[];
@@ -157,12 +197,13 @@ export function EditTransactionRow({ t, draft, onChange, categories, valid, savi
       </TableCell>
       <TableCell className="hidden md:table-cell">{category}</TableCell>
       <TableCell className="hidden md:table-cell">{account}</TableCell>
-      <TableCell className="hidden md:table-cell">{type}</TableCell>
       <TableCell>
         <Input type="number" aria-label="Amount" step="0.01" value={draft.amount}
-          onChange={(e) => onChange({ ...draft, amount: e.target.value })} className="w-28 text-right" />
+          onChange={(e) => onChange({ ...draft, amount: e.target.value })} className="ml-auto w-28 text-right" />
+        {/* Money in or out: with the amount, as the table has no Type column. */}
+        <div className="mt-1.5 hidden justify-end md:flex">{type}</div>
       </TableCell>
-      <TableCell className="hidden md:table-cell"><Badge variant={SYNC_VARIANT[t.sync_status] ?? 'secondary'}>{t.sync_status}</Badge></TableCell>
+      {showSync && <TableCell className="hidden md:table-cell"><Badge variant={SYNC_VARIANT[t.sync_status] ?? 'secondary'}>{t.sync_status}</Badge></TableCell>}
       <TableCell className="whitespace-nowrap">
         <Button size="sm" disabled={!valid || saving} onClick={onSave}>
           {saving ? 'Saving…' : 'Save'}

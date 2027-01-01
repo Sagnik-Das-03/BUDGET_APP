@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { CloudOff, Lock, PenLine, Plus, Search, Sparkles, Trash2, Unlock, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { useLocalStorage } from '../lib/useLocalStorage';
@@ -16,6 +16,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { dayLabel } from '@/lib/dates';
+import { cn } from '@/lib/utils';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { SortButton } from '@/components/transactions/SortButton';
 import { RecurringIncomeNotice } from '@/components/transactions/RecurringIncomeNotice';
@@ -243,6 +245,13 @@ export function Transactions() {
   const totalPages = Math.max(1, Math.ceil((sortedTransactions.length) / pageSize));
   const currentPage = Math.min(page, totalPages);
   const pagedRows = sortedTransactions.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  // Without a Google Sheet nothing syncs: no Sync column, no "Not synced" filter.
+  const syncStatus = useQuery({ queryKey: ['syncStatus'], queryFn: api.syncStatus, enabled: !readOnly });
+  const showSync = syncStatus.data?.state !== 'not_configured';
+  // In date order the rows sit under their day; in amount order each row says its own.
+  const byDay = !amountSortDir;
+  // Date, description, category, bank account, amount; then the checkbox, Sync and the buttons.
+  const columns = 5 + (readOnly ? 0 : 2 + (showSync ? 1 : 0));
   const allVisibleSelected = !!pagedRows.length && pagedRows.every((t) => selected.has(t.transaction_id));
 
   const dismissRecurringIncome = useMutation({
@@ -415,14 +424,14 @@ export function Transactions() {
             </SelectContent>
           </Select>
           <AmountFilter amount={f.amount} onChange={f.setAmount} />
-          <Button
+          {(showSync || f.notSynced) && <Button
             variant="outline" size="sm" aria-pressed={f.notSynced}
             title="Transactions not in the Google Sheet as they are here: waiting to be sent, failed, or in conflict"
             className={f.notSynced ? 'bg-accent font-medium text-accent-foreground dark:bg-accent' : 'font-medium'}
             onClick={f.toggleNotSynced}
           >
             <CloudOff className="size-3.5" /> Not synced
-          </Button>
+          </Button>}
           {f.changed && (
             <Button variant="ghost" size="sm" onClick={resetFilters}>
               <X className="size-4" /> Reset
@@ -491,7 +500,8 @@ export function Transactions() {
                   />
                 </TableHead>
               )}
-              <TableHead className={readOnly ? 'pl-6' : undefined} aria-sort={amountSortDir ? 'none' : dateSortDir === 'asc' ? 'ascending' : 'descending'}>
+              {/* Under day headings the date column only holds the sort: narrow, and not on a phone. */}
+              <TableHead className={cn(readOnly && 'pl-6', byDay && 'hidden w-20 md:table-cell')} aria-sort={amountSortDir ? 'none' : dateSortDir === 'asc' ? 'ascending' : 'descending'}>
                 <SortButton
                   label="Date" dir={amountSortDir ? null : dateSortDir}
                   onClick={() => {
@@ -502,31 +512,39 @@ export function Transactions() {
                 />
               </TableHead><TableHead>Description</TableHead><TableHead className="hidden md:table-cell">Category</TableHead>
               {/* On a phone these go under the description (TransactionRow): room for the amount. */}
-              <TableHead className="hidden md:table-cell">Bank account</TableHead><TableHead className="hidden md:table-cell">Type</TableHead>
+              <TableHead className="hidden md:table-cell">Bank account</TableHead>
               <TableHead className="text-right" aria-sort={!amountSortDir ? 'none' : amountSortDir === 'asc' ? 'ascending' : 'descending'}>
                 <SortButton
                   label="Amount" dir={amountSortDir}
                   onClick={() => { setPage(1); setAmountSortDir(amountSortDir === 'desc' ? 'asc' : 'desc'); }}
                 />
               </TableHead>
-              {!readOnly && <><TableHead className="hidden md:table-cell">Sync</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></>}
+              {!readOnly && <>{showSync && <TableHead className="hidden md:table-cell">Sync</TableHead>}<TableHead><span className="sr-only">Actions</span></TableHead></>}
             </TableRow>
           </TableHeader>
           <TableBody>
             {!pagedRows.length ? (
-              <TableRow><TableCell colSpan={readOnly ? 6 : 9}>
+              <TableRow><TableCell colSpan={columns}>
                 <div className="flex flex-col items-center gap-3 py-8 text-sm text-muted-foreground">
                   {transactions.isPending ? 'Loading…' : describeWhen(f.when) === 'All time' ? 'No transactions match these filters.' : `Nothing found in this time: ${describeWhen(f.when)}.`}
                   {!transactions.isPending && describeWhen(f.when) !== 'All time' && <Button variant="outline" size="sm" onClick={f.showAllTime}>Look in all time</Button>}
                 </div>
               </TableCell></TableRow>
-            ) : pagedRows.map((t) => (
-              !readOnly && editingId === t.transaction_id && editDraft ? (
+            ) : pagedRows.map((t, i) => (
+              <Fragment key={t.transaction_id}>
+              {byDay && t.date !== pagedRows[i - 1]?.date && (
+                <TableRow className="hover:bg-transparent">
+                  <TableCell colSpan={columns} className="bg-muted/40 py-1.5 pl-6 text-xs font-medium text-muted-foreground">
+                    {dayLabel(t.date)}
+                  </TableCell>
+                </TableRow>
+              )}
+              {!readOnly && editingId === t.transaction_id && editDraft ? (
                 <EditTransactionRow
                   key={t.transaction_id} t={t} draft={editDraft} onChange={setEditDraft}
                   categories={categories.data ?? []} valid={!!editValid}
                   saving={updateTxn.isPending} error={updateTxn.isError ? (updateTxn.error as Error) : null}
-                  onSave={saveEdit} onCancel={cancelEdit}
+                  onSave={saveEdit} onCancel={cancelEdit} showSync={showSync}
                 />
               ) : (
                 <TransactionRow
@@ -537,8 +555,10 @@ export function Transactions() {
                   onUnpair={() => unpair.mutate(t.transaction_id)} unpairing={unpair.isPending}
                   onSplit={() => setSplitting(t)} onUnsplit={() => unsplit.mutate(t)} unsplitting={unsplit.isPending}
                   onAsk={canAsk && openProfile ? () => setAsking(t) : undefined}
+                  showSync={showSync} underDay={byDay}
                 />
-              )
+              )}
+              </Fragment>
             ))}
           </TableBody>
         </Table>
