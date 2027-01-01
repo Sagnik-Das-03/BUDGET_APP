@@ -49,7 +49,7 @@ def write_words(category: str, examples: list[str], known: list[str]) -> list[st
     # Plain text on purpose: forced into JSON, this model wrote "bytes" for rent.
     avoid = f"\nNot these: {', '.join(known[-12:])}" if known else ""
     answer = llm_router.complete(
-        "query_parse", f"Category: {category} ({', '.join(examples)}){avoid}\nWords:",
+        "train", f"Category: {category} ({', '.join(examples)}){avoid}\nWords:",
         system_message=(
             "You list search words. Someone searches their own spending and types an everyday word. For a category, list "
             "words that mean it or are things bought in it. One or two plain English words each. No shop names, no "
@@ -79,8 +79,8 @@ def get_training(p: Profile = Depends(open_profile)):
 
 @router.post("/start")
 def start(payload: StartIn, p: Profile = Depends(open_profile)):
-    if not llm_router.ready("query_parse"):
-        raise HTTPException(503, llm_router.reason("query_parse"))
+    if not llm_router.ready("train"):
+        raise HTTPException(503, llm_router.reason("train"))
     if not trainer.start(p.db_file, payload.rounds, write_words, category_for):
         raise HTTPException(409, "A training is already running")
     return overview(p.session, p.db_file)

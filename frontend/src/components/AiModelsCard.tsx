@@ -27,6 +27,7 @@ export function AiModelsCard() {
   const [link, setLink] = useState('');
   const download = useMutation({ mutationFn: api.downloadModel, onSuccess: (d) => { setLink(''); show(d); } });
   const remove = useMutation({ mutationFn: api.removeModel, onSuccess: show });
+  const runsOn = useMutation({ mutationFn: ({ key, where }: { key: string; where: 'cpu' | 'gpu' }) => api.modelRunsOn(key, where), onSuccess: show });
   const choose = useMutation({ mutationFn: ({ task, model }: { task: string; model: string | null }) => api.chooseTaskModel(task, model), onSuccess: show });
   const [uploading, setUploading] = useState<{ name: string; share: number } | null>(null);
   const upload = useMutation({
@@ -41,7 +42,7 @@ export function AiModelsCard() {
   if (!data) return null;
   const here = data.models.filter((m) => m.here);
   const taskName = (task: string) => data.tasks.find((t) => t.task === task)?.name ?? task;
-  const failed = download.error ?? remove.error ?? choose.error ?? upload.error;
+  const failed = download.error ?? remove.error ?? choose.error ?? runsOn.error ?? upload.error;
   const adding = !!uploading || download.isPending || data.models.some((m) => m.busy);
 
   return (
@@ -118,10 +119,27 @@ export function AiModelsCard() {
                     {m.busy === 'download' ? 'Downloading' : 'Uploading'} {m.size ? `${Math.round((m.done / m.size) * 100)}%` : gb(m.done)}
                   </span>
                 ) : (
+                  <>
+                  {m.here && m.runs_on && (
+                    <div className="flex items-center gap-2 text-xs">
+                      {runsOn.isPending && runsOn.variables?.key === m.key && (
+                        <span role="status" className="text-muted-foreground">Checking it starts there…</span>
+                      )}
+                      <Select value={m.runs_on} disabled={runsOn.isPending && runsOn.variables?.key === m.key}
+                        onValueChange={(v) => runsOn.mutate({ key: m.key, where: v as 'cpu' | 'gpu' })}>
+                        <SelectTrigger className="h-8 w-44 text-xs" aria-label={`Where ${m.name} runs`}><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="cpu">Processor (CPU)</SelectItem>
+                          <SelectItem value="gpu">Graphics chip (GPU)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
                   <Button size="sm" variant="ghost" className="text-muted-foreground" disabled={remove.isPending}
                     onClick={() => { if (!m.here || window.confirm(`Remove ${m.name}? It can be added again later.`)) remove.mutate(m.key); }}>
                     <Trash2 className="size-3.5" /> {m.here ? 'Remove' : 'Dismiss'}
                   </Button>
+                  </>
                 )}
               </li>
             ))}
@@ -148,7 +166,7 @@ export function AiModelsCard() {
                 >
                   <SelectTrigger className="h-8 w-56 text-xs" aria-label={`Model for ${t.name}`}><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={OFF}>No model (feature off)</SelectItem>
+                    <SelectItem value={OFF}>{t.same_as ? `Same as ${t.same_as}` : 'No model (feature off)'}</SelectItem>
                     {here.map((m) => <SelectItem key={m.key} value={m.key}>{m.name}</SelectItem>)}
                   </SelectContent>
                 </Select>

@@ -9,6 +9,8 @@ export interface AiModel {
   /** The tasks it is set for on the Admin page. */
   tasks: string[];
   size: number;
+  /** Where it runs: the processor or the graphics chip. Null while it is being added. */
+  runs_on: 'cpu' | 'gpu' | null;
   here: boolean;
   file: string;
   busy: 'download' | 'upload' | null;
@@ -21,7 +23,8 @@ export interface AiModels {
   runtime: boolean;
   models: AiModel[];
   /** chosen null: no model set, so the task's features are off. */
-  tasks: { task: string; name: string; chosen: string | null }[];
+  /** same_as: a task that uses that one's model until it has its own (AI training uses Ask's). */
+  tasks: { task: string; name: string; chosen: string | null; same_as?: string }[];
 }
 
 export interface UpdateStatus {
