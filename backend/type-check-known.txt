@@ -1,5 +1,4 @@
 app/api/account_login.py: [reportArgumentType] Argument of type "str" cannot be assigned to parameter "value" of type "bool" in function "__setitem__"
-app/api/account_view.py: [reportArgumentType] Argument of type "date | None" cannot be assigned to parameter "d" of type "date" in function "period_key_for"
 app/api/budgets.py: [reportArgumentType] Argument of type "Unknown | float | None" cannot be assigned to parameter "amount" of type "float" in function "_within_budget"
 app/api/budgets.py: [reportArgumentType] Argument of type "Unknown | float | None" cannot be assigned to parameter "goal_amount" of type "float" in function "set_goal"
 app/api/budgets.py: [reportOptionalOperand] Operator "<=" not supported for "None"

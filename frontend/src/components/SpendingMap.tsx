@@ -185,7 +185,8 @@ export function SpendingMap({ revealed, onDay, title, focus }: {
       <>
         <span className="flex min-w-0 max-w-full items-center gap-1.5 text-xs">
           <span className={cn(d === today && 'font-bold underline underline-offset-2')}>{number(d)}</span>
-          {bill && <span className="hidden truncate opacity-90 @2xl:inline">{bill}</span>}
+          {/* Faded only on a coloured day: on a day still to come the grey is as light as it can be. */}
+          {bill && <span className={cn('hidden truncate @2xl:inline', known(d) && 'opacity-90')}>{bill}</span>}
           {bill && <span className="size-1.5 shrink-0 rounded-full bg-current opacity-70 @2xl:hidden" />}
         </span>
         {(known(d) || it) && (
