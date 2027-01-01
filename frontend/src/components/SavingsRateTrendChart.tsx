@@ -7,11 +7,15 @@ import { useLocalStorage } from '../lib/useLocalStorage';
 import { ChartTypeToggle } from './ChartTypeToggle';
 import { MonthsChart } from './MonthsChart';
 
-const sum = (months: MonthlyBreakdownRow[], key: 'net' | 'income') => months.reduce((total, r) => total + r[key], 0);
+const sum = (months: MonthlyBreakdownRow[], key: 'net' | 'income' | 'moved_in') => months.reduce((total, r) => total + (r[key] ?? 0), 0);
 const amount = (months: MonthlyBreakdownRow[]) => sum(months, 'net');
 /** Of all of it together: in an average of rates, a month with hardly any
- * income would count as much as a full one. */
-const rate = (months: MonthlyBreakdownRow[]) => (sum(months, 'income') > 0 ? sum(months, 'net') / sum(months, 'income') : null);
+ * income would count as much as a full one. What came in is income plus money
+ * moved in from the account's other profiles, as net counts both. */
+const rate = (months: MonthlyBreakdownRow[]) => {
+  const cameIn = sum(months, 'income') + sum(months, 'moved_in');
+  return cameIn > 0 ? sum(months, 'net') / cameIn : null;
+};
 const axisPct = (v: number) => `${Math.round(v * 100)}%`;
 
 /** Net savings month by month or year by year, as a share of income or as an

@@ -8,7 +8,8 @@ the formula. The backend tests write this file again and fail when it changed.
 
 ### Income, spending, net savings and savings rate
 
-net = income - expenses; savings rate = net / income (0 with no income).
+net = income - expenses + moved in - moved out; savings rate = net over
+income plus money moved in (0 when nothing came in), see kept().
 
 'expenses' is everything in a group that counts as spending. Every other
 group is money that's still yours, so it is left out of 'expenses' and
@@ -19,7 +20,7 @@ period, largest first - e.g. Investments: SIP, FD. 'sip' and
 'cash_savings' repeat the Investments and Savings groups under their older
 names.
 
-<sub>backend/app/dashboard/calculations.py, `totals` · code 84d5733750</sub>
+<sub>backend/app/dashboard/calculations.py, `totals` · code 66d117d340</sub>
 
 ### Left and likely left
 

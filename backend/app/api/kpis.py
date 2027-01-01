@@ -25,7 +25,7 @@ def _variable_names(session: Session) -> list[dict]:
         {"name": "expenses", "label": "All spending", "kind": "total",
          "hint": "Every group that counts as spending - the Expenses tile"},
         {"name": "net", "label": "Net Savings", "kind": "total",
-         "hint": "Income minus all spending"},
+         "hint": "Income minus all spending, plus money moved in from your other profiles, minus money moved out"},
     ]
     groups = [
         {"name": g.key, "kind": "group",

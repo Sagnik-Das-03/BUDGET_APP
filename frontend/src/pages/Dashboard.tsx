@@ -216,6 +216,9 @@ export function Dashboard() {
   const saveTargets = useQuery({ queryKey: ['saveTargets'], queryFn: api.saveTargets });
 
   const s = summary.data;
+  // Money moved in from the account's other profiles counts in Net Savings and the rate.
+  const movedIn = s?.moved_in ?? 0;
+  const cameIn = (s?.income ?? 0) + movedIn;
   const h = highlights.data;
   const g = savingsGoal.data;
 
@@ -270,11 +273,13 @@ export function Dashboard() {
     })),
     {
       id: 'net', label: 'Net Savings', value: fmtMoney(s?.net),
-      description: 'Income minus Expenses. Investments and Savings aren’t subtracted here since they’re not real spending — this is what’s actually left over this period.',
+      description: 'Income minus Expenses, plus money moved in from your other profiles and minus money moved out to them. Investments and Savings aren’t subtracted here since they’re not real spending — this is what’s actually left over this period.',
+      sub: movedIn ? { text: `with ${fmtMoney(movedIn)} moved in` } : undefined,
     },
     {
-      id: 'rate', label: 'Savings Rate', value: fmtPct(s?.savings_rate),
-      description: 'Net Savings as a share of Income — how much of what you earned this period you kept.',
+      id: 'rate', label: 'Savings Rate', value: s && !cameIn ? '—' : fmtPct(s?.savings_rate),
+      description: 'Net Savings as a share of Income and money moved in from your other profiles — how much of what came in this period you kept.',
+      sub: s && !cameIn ? { text: 'Nothing came in this period' } : movedIn ? { text: 'of what came in' } : undefined,
     },
     {
       id: 'budget-utilization', label: 'Budget Utilization',

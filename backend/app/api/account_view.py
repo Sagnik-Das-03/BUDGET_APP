@@ -42,9 +42,8 @@ def _counted(f: dict) -> dict:
     """Money moved from and to the account's other profiles is neither income
     nor spending, but it did arrive or leave (as "Left" on the Dashboard):
     net is what this profile kept, and the share saved is of all that came in."""
-    came_in = f["income"] + f["moved_in"]
-    net = round(f["income"] - f["expenses"] + f["moved_in"] - f["moved_out"], 2)
-    return {**f, "net": net, "savings_rate": round(net / came_in, 4) if came_in else None}
+    k = calc.kept(f["income"], f["expenses"], f["moved_in"], f["moved_out"])
+    return {**f, "net": k["net"], "savings_rate": k["savings_rate"] if f["income"] + f["moved_in"] else None}
 
 
 def _figures(session: Session, start: Optional[date_type], end: Optional[date_type]) -> dict:
@@ -78,8 +77,8 @@ def _trend(by_profile: dict[str, dict[str, dict]], range_: str, today: date_type
     started = {name: min(rows) for name, rows in by_profile.items() if rows}
     first = min([now, *started.values()])
     if range_ != "all_time":
-        since = (period_key_for(ranges.resolve_range(range_)[0]) if range_ in ("this_year", "this_fy")
-                 else f"{today.year - 1}-{today.month:02d}")
+        year_start = {"this_year": ranges.range_this_year, "this_fy": ranges.range_this_fy}.get(range_)
+        since = period_key_for(year_start(today)[0]) if year_start else f"{today.year - 1}-{today.month:02d}"
         first = max(first, since)
     months = _months(first, now)
     if range_ != "all_time":

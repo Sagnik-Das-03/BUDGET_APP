@@ -322,7 +322,8 @@ def regenerate_year_tab(session: Session, sheets: _ReportTabs, spreadsheet_id: s
         grid.append([month_label_for(r["period_key"]).split()[0], r["income"], r["expenses"], r["sip"], r["cash_savings"], r["net"], r["savings_rate"]])
     chart_end0 = len(grid)
     total = {k: round(sum(r[k] for r in rows), 2) for k in ("income", "expenses", "sip", "cash_savings", "net")}
-    grid.append(["Total", *total.values(), round(total["net"] / total["income"], 4) if total["income"] else 0.0])
+    came_in = round(sum(r["income"] + r["moved_in"] for r in rows), 2)
+    grid.append(["Total", *total.values(), round(total["net"] / came_in, 4) if came_in else 0.0])
     currency_ranges = [(4, len(grid), 1, 6)]
     chart_specs = [dict(
         chart_type="COLUMN", title=f"{year}: Income, Expenses, Net Savings", domain_col0=0, series_cols0=[1, 2, 5],

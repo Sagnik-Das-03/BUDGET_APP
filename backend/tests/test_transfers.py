@@ -86,8 +86,9 @@ def test_a_transfer_is_in_no_total(session):
     session.commit()
 
     t = calc.totals(session)
-    assert (t["income"], t["expenses"], t["net"]) == (1000, 200, 800)
+    assert (t["income"], t["expenses"]) == (1000, 200)
     assert (t["moved_in"], t["moved_out"]) == (20000, 2800)  # on a line of their own
+    assert t["net"] == 1000 - 200 + 20000 - 2800  # but what was kept counts them
     assert calc.moved(session, date(2026, 12, 1), date(2026, 12, 31)) == {"moved_in": 5000, "moved_out": 700}
     assert all(g["total"] == 0 for g in t["groups"] if not g["counts_as_expense"])
     assert "Transfer" not in {c["category"] for c in calc.by_category(session) + calc.by_category(session, transaction_type="Income")}
@@ -97,6 +98,27 @@ def test_a_transfer_is_in_no_total(session):
     # Only ever marked on purpose: not offered for a new row, nor remembered for one.
     assert "Transfer" not in {c.name for c in cats.choosable()}
     assert repo.category_for_description("From HDFC") is None and repo.remembered_category("To HDFC", "Expense") is None
+
+
+def test_a_profile_that_lives_on_money_moved_in_shows_what_it_kept(session):
+    """No income of its own, only money moved in from another profile: net
+    savings and the rate are of what came in, not minus the spending and 0%."""
+    cats = CategoryRepository(session)
+    acct = AccountRepository(session).resolve(None)
+    repo = TransactionRepository(session)
+    repo.create(date=date(2026, 11, 1), description="From HDFC", amount=20000, transaction_type=IN, category=cats.transfer_category(), account=acct)
+    repo.create(date=date(2026, 11, 5), description="Rent", amount=15000, transaction_type=OUT, category=cats.add("Rent"), account=acct)
+    repo.create(date=date(2026, 12, 1), description="To HDFC", amount=1000, transaction_type=OUT, category=cats.transfer_category(), account=acct)
+    session.commit()
+
+    nov = calc.totals(session, date(2026, 11, 1), date(2026, 11, 30))
+    assert (nov["income"], nov["moved_in"], nov["net"], nov["savings_rate"]) == (0, 20000, 5000, 0.25)
+    dec = calc.totals(session, date(2026, 12, 1), date(2026, 12, 31))
+    assert (dec["net"], dec["savings_rate"]) == (-1000, 0.0)  # nothing came in: no rate to give
+    months = {m["period_key"]: m for m in calc.monthly_breakdown(session)}
+    assert (months["2026-11"]["net"], months["2026-11"]["savings_rate"], months["2026-11"]["moved_in"]) == (5000, 0.25, 20000)
+    assert (months["2026-12"]["net"], months["2026-12"]["moved_out"]) == (-1000, 1000)  # a month with only a move in it
+    assert calc.kept(0, 0, 0, 0) == {"net": 0, "savings_rate": 0.0}
 
 
 def test_the_category_is_built_in(session):
@@ -420,7 +442,7 @@ def test_money_set_aside_before_it_was_a_transfer_still_counts_as_saved(two):
 
     with db.session_for("Asha-HDFC.db") as s:
         t = calc.totals(s)
-        assert (t["income"], t["expenses"], t["net"]) == (10000, 0, 10000)
+        assert (t["income"], t["expenses"], t["net"]) == (10000, 0, 9600)  # the 400 moved out left
         # In Savings, so not in Moved out as well: each amount once in what's left.
         assert t["cash_savings"] == 3000 and t["moved_out"] == 400
         assert calc.moved_by_month(s)["2026-12"]["moved_out"] == 400
