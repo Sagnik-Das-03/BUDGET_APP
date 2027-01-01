@@ -7,6 +7,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Transaction } from '../lib/types';
 import { setNumbersShown } from '../lib/numbers';
+import { dayLabel } from '../lib/dates';
 
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as never;
 vi.mock('echarts-for-react', () => ({ default: () => null }));
@@ -114,10 +115,10 @@ describe('the Transactions page', () => {
     show();
     await screen.findByText('Groceries');
     const heads = () => screen.getAllByRole('row').filter((r) => r.querySelectorAll('td').length === 1).map((r) => r.textContent);
-    expect(heads()).toEqual(['Thu 24 Dec', 'Tue 22 Dec', 'Sun 20 Dec'].map((d) => expect.stringContaining(d.split(' ').slice(1).join(' '))));
+    expect(heads()).toEqual(['2026-12-24', '2026-12-22', '2026-12-20'].map((d) => dayLabel(d)));  // in the browser's own date style
     fireEvent.click(within(screen.getByRole('columnheader', { name: /Amount/ })).getByRole('button'));
     expect(heads()).toEqual([]);
-    expect(within(await rowOf('Groceries')).getByText(/24 Dec/)).toBeTruthy();
+    expect(within(await rowOf('Groceries')).getByText(dayLabel('2026-12-24'))).toBeTruthy();
   });
 
   it('shows money in green with a plus, and amounts to the paisa', async () => {
