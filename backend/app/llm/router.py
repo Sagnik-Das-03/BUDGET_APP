@@ -5,7 +5,6 @@ import threading
 from typing import Any, Optional
 
 from app.core import timings
-from app.core.config import settings
 from app.llm import models_store
 from app.llm.config import EAGER_TASKS, TASKS, ModelCantLoad, model_path
 
@@ -45,7 +44,10 @@ class LLMRouter:
         # Qwen3 4B build fails with "Failed to apply template" on every call
         # that has one): their instructions go at the start of the question.
         self._no_system: set[str] = set()
-        self._lock = threading.Lock()
+        self._lock = threading.Lock()  # guards _locks
+        # One model answers one question at a time, but two models don't wait
+        # for each other: a training round on a big model doesn't hold up Ask.
+        self._locks: dict[int, threading.Lock] = {}
 
     def ready(self, task: str) -> bool:
         """The features needing this task are on: the runtime, and a model set for it."""
@@ -90,7 +92,8 @@ class LLMRouter:
         """Returns the cached engine for this model, (re)creating it if
         there's none yet or the requested backend differs from whichever one
         is currently cached (the GPU-failed-so-fall-back-to-CPU path)."""
-        backend = backend or settings.llm_backend
+        # Each model's own choice on the Admin page (models_store.runs_on), else LLM_BACKEND.
+        backend = backend or models_store.runs_on(model_key)
         if model_key in self._engines and self._engine_backend.get(model_key) == backend:
             return self._engines[model_key]
 
@@ -171,10 +174,12 @@ class LLMRouter:
 
     def _send_message(self, engine, prompt: str, *, system_message, max_output_tokens: int,
                        enable_thinking: bool, constrained_decoding_config, response_format):
-        # Serialize calls per-process - keeps this simple and safe for a
-        # single-user local app rather than relying on the native lib's
-        # internal concurrency guarantees across conversations.
+        # Serialize calls per model (engine) - safe without relying on the native
+        # lib's concurrency across conversations of one engine - while different
+        # models run side by side.
         with self._lock:
+            lock = self._locks.setdefault(id(engine), threading.Lock())
+        with lock:
             conversation = engine.create_conversation(
                 system_message=system_message,
                 max_output_tokens=max_output_tokens,

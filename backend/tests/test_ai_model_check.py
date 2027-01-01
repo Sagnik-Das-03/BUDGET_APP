@@ -51,7 +51,7 @@ def test_in_use_it_fails_with_the_same_words(runtime, monkeypatch):
 
 
 def test_gpu_falls_back_to_cpu_and_says_so_only_if_neither_starts(runtime, monkeypatch):
-    monkeypatch.setattr(router_module.settings, "llm_backend", "gpu")
+    monkeypatch.setattr(models_store.settings, "llm_backend", "gpu")
     r = LLMRouter()
     starts_only(monkeypatch, r, {"cpu"})
     assert r.check_loads("cpu_only") is None and r.backend_for("cpu_only") == "cpu"

@@ -264,6 +264,9 @@ export const api = {
   /** A Hugging Face download link to a .litertlm file. */
   downloadModel: (url: string) => request<AiModels>('/api/llm/models/download', { method: 'POST', body: JSON.stringify({ url }) }),
   removeModel: (key: string) => request<AiModels>(`/api/llm/models/${key}`, { method: 'DELETE' }),
+  // Processor or graphics chip for one model: it starts there first, or the choice goes back with why.
+  modelRunsOn: (key: string, where: 'cpu' | 'gpu') =>
+    request<AiModels>(`/api/llm/models/${key}/runs_on`, { method: 'PUT', body: JSON.stringify({ where }) }),
   chooseTaskModel: (task: string, model: string | null) =>
     request<AiModels>(`/api/llm/tasks/${task}`, { method: 'PUT', body: JSON.stringify({ model }) }),
   /** The file itself as the body, with progress (fetch can't report an upload's). */

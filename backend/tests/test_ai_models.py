@@ -72,7 +72,8 @@ def models():
 
 def test_no_models_and_no_suggestions_until_one_is_added(store):
     assert models_store.listing() == []
-    assert all(set(t) == {"task", "name", "chosen"} and t["chosen"] is None for t in models_store.tasks())
+    # same_as names another feature (AI training uses Ask's model), never a model.
+    assert all(set(t) <= {"task", "name", "chosen", "same_as"} and t["chosen"] is None for t in models_store.tasks())
     assert not hasattr(config, "RECOMMENDED") and not hasattr(config, "MODEL_FILES")
 
 

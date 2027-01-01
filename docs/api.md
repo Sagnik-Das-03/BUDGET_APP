@@ -4,7 +4,7 @@
 
 Every endpoint of the backend, by the file it is in. Most need a login (the
 `budget_session` cookie); `app/core/features.yaml` turns some off on the phone.
-274 endpoints in 39 files.
+275 endpoints in 39 files.
 
 ## `backend/app/api/account_login.py`
 
@@ -237,6 +237,7 @@ Every endpoint of the backend, by the file it is in. Most need a login (the
 | POST | `/api/llm/models/download` | Download model |
 | POST | `/api/llm/models/upload` | The file itself is the body (no form), sent from the browser as it is read; `name` is its file name, which names the model. |
 | DELETE | `/api/llm/models/{key}` | Remove model |
+| PUT | `/api/llm/models/{key}/runs_on` | Processor or graphics chip, for one model: it starts there first, and if it can't, the choice goes back and the words say why. |
 | POST | `/api/llm/quick_add` | Parses a one-line description like 'Zomato 250 today' into a draft for the user to review - never creates anything itself, and never waits for the model. |
 | POST | `/api/llm/quick_add/category` | The model's category for words quick add doesn't know. |
 | POST | `/api/llm/search_parse` | Turns a search like "zomato last month" or "food over 500 since june" into the Transactions page's filters. |

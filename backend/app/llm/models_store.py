@@ -21,7 +21,7 @@ from urllib.parse import unquote, urlsplit
 
 from app.core import paths
 from app.core.config import settings
-from app.llm.config import TASKS, model_path
+from app.llm.config import SAME_AS, TASKS, WHERE, model_path
 
 logger = logging.getLogger("budget_tracker.models")
 
@@ -34,11 +34,13 @@ FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._ ()+-]{0,118}\.litertlm")
 
 # Which model does which task: only what the admin set. A task with none is off.
 CHOICES = paths.AI_TASKS
+RUNS_ON = "runs-on.txt"  # in the model's folder: cpu or gpu (runs_on)
 TASK_NAMES = {
     "autocomplete": "Suggestions while you type",
     "categorize": "Choosing categories",
-    "query_parse": "Ask, AI search, Quick add and AI training",
+    "query_parse": "Ask, AI search and Quick add",
     "summarize": "Ask's answers and AI Explain",
+    "train": "AI training",
 }
 
 
@@ -117,11 +119,11 @@ def listing() -> list[dict]:
         path = model_path(key)
         out.append({"key": key, "name": name_for(path.name), "file": path.name, "size": path.stat().st_size,
                     "sha256": _fingerprint(key), "tasks": sorted(t for t, k in chosen.items() if k == key),
-                    "here": True, "busy": None, "done": 0, "error": None})
+                    "runs_on": runs_on(key), "here": True, "busy": None, "done": 0, "error": None})
     for key, b in list(_busy.items()):  # being added, or adding it failed
         if b.get("how") or key not in added_keys():
             out.append({"key": key, "name": name_for(b["file"]), "file": b["file"], "size": b.get("size") or 0,
-                        "sha256": None, "tasks": [], "here": False, "busy": b.get("how"), "done": b.get("done", 0),
+                        "sha256": None, "tasks": [], "runs_on": None, "here": False, "busy": b.get("how"), "done": b.get("done", 0),
                         "error": b.get("error")})
     return out
 
@@ -287,13 +289,34 @@ def _chosen() -> dict[str, str]:
 
 
 def task_model(task: str) -> Optional[str]:
-    """The model set for this task on the Admin page; None: its features are off."""
-    return _chosen().get(task)
+    """The model set for this task on the Admin page, or the one it's the same
+    as (SAME_AS) until it has its own; None: its features are off."""
+    chosen = _chosen()
+    return chosen.get(task) or (chosen.get(SAME_AS[task]) if task in SAME_AS else None)
 
 
 def tasks() -> list[dict]:
     chosen = _chosen()
-    return [{"task": task, "name": TASK_NAMES.get(task, task), "chosen": chosen.get(task)} for task in TASKS]
+    return [{"task": task, "name": TASK_NAMES.get(task, task), "chosen": chosen.get(task),
+             **({"same_as": TASK_NAMES[SAME_AS[task]]} if task in SAME_AS else {})} for task in TASKS]
+
+
+def runs_on(key: str) -> str:
+    """Where this model runs: its own choice on the Admin page, else LLM_BACKEND.
+    Kept beside its file, so it goes when the model does."""
+    try:
+        where = (settings.lite_llm_dir / key / RUNS_ON).read_text(encoding="utf-8").strip()
+    except OSError:
+        where = ""
+    return where if where in WHERE else (settings.llm_backend if settings.llm_backend in WHERE else "cpu")
+
+
+def set_runs_on(key: str, where: str) -> None:
+    if where not in WHERE:
+        raise ModelError("A model runs on the processor or the graphics chip.")
+    if key not in added_keys():
+        raise ModelError("The app has no such model.")
+    (settings.lite_llm_dir / key / RUNS_ON).write_text(where, encoding="utf-8")
 
 
 def choose(task: str, key: Optional[str]) -> None:

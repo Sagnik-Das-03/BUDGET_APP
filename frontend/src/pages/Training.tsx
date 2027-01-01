@@ -208,7 +208,7 @@ export function Training() {
   const isAdmin = users.data?.some((u) => u.is_active && u.is_admin) ?? false;
   const profiles = users.data?.filter((u) => !u.is_admin) ?? [];
   const [chosen, setChosen] = useState('');
-  const ai = useCapabilities().aiFor('query_parse');
+  const ai = useCapabilities().aiFor('train');
   if (!users.data) return null;
 
   return (
@@ -240,7 +240,7 @@ export function Training() {
 
 function ProfileTraining({ profile }: { profile?: string }) {
   // Without a model there's nothing to train with: the button says so, rather than failing.
-  const noModel = useCapabilities().aiFor('query_parse') === 'off';
+  const noModel = useCapabilities().aiFor('train') === 'off';
   const queryClient = useQueryClient();
   const [rounds, setRounds] = useState('1');
   const training = useQuery({ queryKey: ['training', profile], queryFn: () => api.training(profile), refetchInterval: (q) => (q.state.data?.state.running ? 1500 : 15_000) });

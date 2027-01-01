@@ -133,6 +133,29 @@ def remove_model(key: str):
     return _models_out()
 
 
+class RunsOnIn(BaseModel):
+    where: str  # cpu or gpu
+
+
+@router.put("/models/{key}/runs_on")
+def model_runs_on(key: str, payload: RunsOnIn):
+    """Processor or graphics chip, for one model: it starts there first, and
+    if it can't, the choice goes back and the words say why."""
+    _admin_here()
+    try:
+        before = models_store.runs_on(key)
+        models_store.set_runs_on(key, payload.where)
+    except models_store.ModelError as e:
+        raise HTTPException(400, str(e)) from None
+    llm_router.unload(key)
+    problem = llm_router.check_loads(key)
+    if problem:
+        models_store.set_runs_on(key, before)
+        llm_router.unload(key)
+        raise HTTPException(400, problem)
+    return _models_out()
+
+
 class TaskModelIn(BaseModel):
     model: Optional[str] = None  # None: the usual one
 
