@@ -99,3 +99,11 @@ export function yearlyCosts(monthly: RecurringPayment[], occasional: OccasionalP
   const total = rows.reduce((t, r) => t + r.yearly, 0);
   return rows.map((r) => ({ ...r, share: total ? r.yearly / total : 0 })).sort((a, b) => b.yearly - a.yearly);
 }
+
+/** A missing paycheck offered this month (Transactions), named for this month the
+ *  way the calendar names it: "Paycheck November", last paid in December, is
+ *  offered in January as "Paycheck December", not under last month's name. */
+export function namedForThisMonth<T extends { description: string; last_date: string }>(item: T, today: string): T {
+  const description = nameInMonth(item.description, item.last_date, Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1);
+  return description === item.description ? item : { ...item, description };
+}

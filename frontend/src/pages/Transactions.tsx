@@ -17,6 +17,8 @@ import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { dayLabel } from '@/lib/dates';
+import { namedForThisMonth } from '@/lib/billsCalendar';
+import { useToday } from '@/lib/useNow';
 import { cn } from '@/lib/utils';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { SortButton } from '@/components/transactions/SortButton';
@@ -119,6 +121,8 @@ export function Transactions() {
     queryFn: () => api.recurringIncome(),
     enabled: !readOnly,
   });
+  const today = useToday();
+  const incomeDue = useMemo(() => recurringIncome.data?.map((s) => namedForThisMonth(s, today)), [recurringIncome.data, today]);
   const [recurringOpen, setRecurringOpen] = useLocalStorage('transactions.recurringIncomeOpen', true);
 
   // Pairing two sides of one transfer; "Not a transfer" undoes both.
@@ -350,9 +354,9 @@ export function Transactions() {
           : 'Every transaction across every month and year, in one place.'}
       </p>
 
-      {!readOnly && !!recurringIncome.data?.length && (
+      {!readOnly && !!incomeDue?.length && (
         <RecurringIncomeNotice
-          items={recurringIncome.data} open={recurringOpen} onOpenChange={setRecurringOpen}
+          items={incomeDue} open={recurringOpen} onOpenChange={setRecurringOpen}
           onAdd={(s) => { setShowAddForm(true); newRows.addRecurringIncome(s); }} onDiscard={(a) => dismissRecurringIncome.mutate(a)}
           discarding={dismissRecurringIncome.isPending}
         />
