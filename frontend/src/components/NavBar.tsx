@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { NavLink } from 'react-router-dom';
-import { BookOpen, Menu } from 'lucide-react';
+import { NavLink, useLocation } from 'react-router-dom';
+import { BookOpen, Menu, Power } from 'lucide-react';
+import { startClosing } from '@/lib/closing';
+import { useConfirmDialog } from '@/lib/useConfirmDialog';
+import { ModeToggle } from './ModeToggle';
 import { ADMIN_LINKS, LINKS, type NavItem } from '@/lib/navLinks';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -20,7 +23,19 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from 
 // Ask and Logs live in TopRightDrawers (rendered from App.tsx) instead of
 // here - they're drawers reachable from every page, not routed tabs.
 function NavContent({ onNavigate }: { onNavigate?: () => void }) {
-  const { readOnly, has } = useCapabilities();
+  const { readOnly, has, canClose } = useCapabilities();
+  const { confirm, dialog: closeDialog } = useConfirmDialog();
+  // Stops the app on this computer, after sending what Google Sheets hasn't got yet (components/ClosingScreen.tsx).
+  const closeApp = (
+    <Button variant="ghost" size="sm" className="h-7 shrink-0 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
+      title="Close Budget Tracker on this computer"
+      onClick={async () => {
+        if (await confirm('What your Google Sheets haven\'t got yet is sent first, then the app stops on this computer.',
+          { title: 'Close Budget Tracker?', confirmLabel: 'Close app', destructive: false })) startClosing();
+      }}>
+      <Power className="size-3.5" /> Close app
+    </Button>
+  );
   // Same query UserSwitcher already runs, so this is a cache hit, not an
   // extra request - just used here to decide the nav's whole shape.
   const users = useQuery({ queryKey: ['users'], queryFn: () => api.listUsers() });
@@ -28,7 +43,13 @@ function NavContent({ onNavigate }: { onNavigate?: () => void }) {
   const isAdmin = users.data?.some((u) => u.is_active && u.is_admin) ?? false;
   // admin isn't a financial profile - it never has transactions of its own,
   // so it gets only user management, not the rest of the app's nav.
-  const links = (isAdmin ? ADMIN_LINKS : LINKS).filter((l) => !l.feature || has(l.feature));
+  // Conflicts and Trash are listed only while they hold something (or are open).
+  const here = useLocation().pathname;
+  const syncStatus = useQuery({ queryKey: ['syncStatus'], queryFn: api.syncStatus, enabled: !isAdmin && !readOnly && has('conflicts') });
+  const trash = useQuery({ queryKey: ['trash'], queryFn: api.listTrash, enabled: !isAdmin && !readOnly && has('trash') });
+  const counts = { conflicts: syncStatus.data?.conflicts ?? 0, trash: trash.data?.length ?? 0 };
+  const links = (isAdmin ? ADMIN_LINKS : LINKS).filter((l) => (!l.feature || has(l.feature))
+    && (!l.onlyWhenAny || counts[l.onlyWhenAny] > 0 || here === l.to));
   const active = users.data?.find((u) => u.is_active);
   const profileColor = useProfileColors().active;
   const link = (l: NavItem) => (
@@ -51,10 +72,15 @@ function NavContent({ onNavigate }: { onNavigate?: () => void }) {
       {l.to === '/phone' && fromPhone > 0 && (
         <span className="ml-auto rounded-full bg-primary px-1.5 text-xs text-primary-foreground tabular-nums">{fromPhone}</span>
       )}
+      {l.onlyWhenAny && counts[l.onlyWhenAny] > 0 && (
+        <span className={cn('ml-auto rounded-full px-1.5 text-xs tabular-nums',
+          l.onlyWhenAny === 'conflicts' ? 'bg-destructive text-white' : 'bg-muted text-muted-foreground')}>{counts[l.onlyWhenAny]}</span>
+      )}
     </NavLink>
   );
   const heading = 'flex items-center gap-1.5 px-3 pb-1 pt-3 text-[10px] font-medium uppercase tracking-wider text-muted-foreground';
-  const ofProfile = links.filter((l) => !l.account);
+  const ofProfile = links.filter((l) => !l.account && !l.tool);
+  const tools = links.filter((l) => !l.account && l.tool);
   const ofAccount = links.filter((l) => l.account);
 
   return (
@@ -65,7 +91,14 @@ function NavContent({ onNavigate }: { onNavigate?: () => void }) {
             {profileColor && <span className="size-2 rounded-full" style={{ background: profileColor }} />}
             <span className="truncate">{active.username}</span>
           </div>
-          {ofProfile.map(link)}
+          {ofProfile.filter((l) => l.to !== '/settings').map(link)}
+          {tools.length > 0 && <>
+            <div className={heading}>Tools</div>
+            {tools.map(link)}
+          </>}
+          {/* Settings after the tools, set apart: it isn't one. */}
+          {tools.length > 0 && <div className="mx-3 my-1.5 border-t" />}
+          {ofProfile.filter((l) => l.to === '/settings').map(link)}
           {ofAccount.length > 0 && <>
             <div className={heading}><span className="truncate">{active.account ? `${active.account} · account` : 'Across profiles'}</span></div>
             {ofAccount.map(link)}
@@ -90,7 +123,13 @@ function NavContent({ onNavigate }: { onNavigate?: () => void }) {
         <UserSwitcher />
         {!isAdmin && !readOnly && <SyncStatusWidget />}
         {isAdmin && !readOnly && <BackupNudge />}
+        <div className="-mb-1 flex items-center justify-end gap-1 empty:hidden">
+          {/* On a phone the theme button leaves the crowded top bar for here. */}
+          <span className="mr-auto md:hidden"><ModeToggle /></span>
+          {canClose && closeApp}
+        </div>
       </div>
+      {closeDialog}
     </>
   );
 }
