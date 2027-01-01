@@ -4,7 +4,13 @@ import {
 import type { Feature } from './types';
 
 /** The sidebar's pages (components/NavBar.tsx). */
-export type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean; feature?: Feature; account?: boolean };
+export type NavItem = {
+  to: string; label: string; icon: LucideIcon; end?: boolean; feature?: Feature; account?: boolean;
+  /** Listed under "Tools": used now and then, not every day. */
+  tool?: boolean;
+  /** Only listed while it has something in it, with how many. */
+  onlyWhenAny?: 'conflicts' | 'trash';
+};
 // `feature`: shown only where backend/app/core/features.yaml has it on.
 // `account`: about the whole account, listed under it; the rest is the open profile's.
 export const LINKS: NavItem[] = [
@@ -12,11 +18,11 @@ export const LINKS: NavItem[] = [
   { to: '/transactions', label: 'Transactions', icon: ArrowLeftRight },
   { to: '/recurring', label: 'Recurring', icon: Repeat, feature: 'recurring' },
   { to: '/queue', label: 'Queue', icon: ListPlus, feature: 'phone_queue' },
-  { to: '/import', label: 'Import', icon: Upload, feature: 'import' },
-  { to: '/compare', label: 'Compare', icon: GitCompare, feature: 'compare' },
-  { to: '/training', label: 'AI training', icon: GraduationCap, feature: 'ai' },
-  { to: '/conflicts', label: 'Conflicts', icon: AlertTriangle, feature: 'conflicts' },
-  { to: '/trash', label: 'Trash', icon: Trash2, feature: 'trash' },
+  { to: '/import', label: 'Import', icon: Upload, feature: 'import', tool: true },
+  { to: '/compare', label: 'Compare', icon: GitCompare, feature: 'compare', tool: true },
+  { to: '/training', label: 'AI training', icon: GraduationCap, feature: 'ai', tool: true },
+  { to: '/conflicts', label: 'Conflicts', icon: AlertTriangle, feature: 'conflicts', tool: true, onlyWhenAny: 'conflicts' },
+  { to: '/trash', label: 'Trash', icon: Trash2, feature: 'trash', tool: true, onlyWhenAny: 'trash' },
   { to: '/settings', label: 'Settings', icon: Settings, feature: 'settings' },
   { to: '/account', label: 'All profiles', icon: Layers, feature: 'account_view', account: true },
   { to: '/phone', label: 'Phone queue', icon: Smartphone, feature: 'phone_inbox', account: true },
