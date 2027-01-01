@@ -289,7 +289,7 @@ branch inside the application code itself:
   useCapabilities.ts` reads a `read_only` flag off `/api/sync/config` (now
   literally `settings.read_only_mode`). The phone has the desktop's login
   screen, profile switcher, Dashboard, Transactions, All profiles, Recurring,
-  Compare, Trash, Settings and Sync Logs, plus its own Queue page. It leaves
+  Compare, Trash, Settings and Sync logs, plus its own Queue page. It leaves
   out anything that writes (Import, Conflicts, Transfers, Account, every edit
   control), the local-AI features, and Admin and Docs, which stay on the
   desktop. No second build, no duplicated components.

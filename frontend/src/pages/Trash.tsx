@@ -88,7 +88,7 @@ export function Trash() {
             onClick={() => bulkRestore.mutate(Array.from(selected))}
           >
             <RotateCcw className="size-4" />
-            {bulkRestore.isPending ? 'Restoring…' : 'Restore Selected'}
+            {bulkRestore.isPending ? 'Restoring…' : 'Restore selected'}
           </Button>
           <Button
             variant="destructive"
@@ -101,7 +101,7 @@ export function Trash() {
             }}
           >
             <Trash2 className="size-4" />
-            {bulkPermanentDelete.isPending ? 'Deleting…' : 'Delete Permanently'}
+            {bulkPermanentDelete.isPending ? 'Deleting…' : 'Delete permanently'}
           </Button>
           <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>Clear selection</Button>
         </div>
@@ -169,7 +169,7 @@ export function Trash() {
                       }
                     }}
                   >
-                    Delete Permanently
+                    Delete permanently
                   </Button>
                 </TableCell>}
               </TableRow>

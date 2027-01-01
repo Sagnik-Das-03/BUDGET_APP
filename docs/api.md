@@ -138,7 +138,7 @@ Every endpoint of the backend, by the file it is in. Most need a login (the
 | GET | `/api/dashboard/spending_pattern` | Spending pattern |
 | GET | `/api/dashboard/summary` | Summary |
 | GET | `/api/dashboard/trend` | Trend |
-| GET | `/api/dashboard/trend_for_range` | Auto-picks the breakdown granularity for the given range - This Week -> daily, This Month -> weekly, This Year -> monthly, All Time -> yearly. |
+| GET | `/api/dashboard/trend_for_range` | Auto-picks the breakdown granularity for the given range - This week -> daily, This month -> weekly, This Year -> monthly, All Time -> yearly. |
 | GET | `/api/dashboard/unusual` | This month's spending far above what that merchant (or category) usually costs. |
 | POST | `/api/dashboard/unusual/dismiss` | "Fine": that one isn't shown again. |
 

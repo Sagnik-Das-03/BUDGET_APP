@@ -21,7 +21,9 @@ function Row({ label, now, before, p, upIsBad = false, net = false }: {
   const diff = before === undefined ? 0 : now - before;
   // A percentage of nothing means nothing, nor does one of net savings, which
   // can be near zero or a loss: say the amount.
-  const by = before && !net ? `${Math.round(Math.abs(diff / before) * 100)}%` : fmtMoney(Math.abs(diff), p.currency);
+  // Ten times as much or more reads better as "12×" than as "1,100%".
+  const times = before && !net && before > 0 && now / before >= 10 ? `${Math.round(now / before)}×` : null;
+  const by = times ?? (before && !net ? `${Math.round(Math.abs(diff / before) * 100)}%` : fmtMoney(Math.abs(diff), p.currency));
   return (
     <div className={cn('flex items-baseline justify-between gap-3', net && 'border-t pt-2 font-semibold')}>
       <dt className={cn('min-w-0 truncate', !net && 'text-muted-foreground')}>{label}</dt>
@@ -39,13 +41,15 @@ function ColorDot({ color }: { color?: string }) {
 }
 
 /** One profile's own figures. `groups`: the rows every card has, so that they line up. */
-export function ProfileCard({ p, color, best, groups, moves }: {
+export function ProfileCard({ p, color, best, groups, moves, compare = true }: {
   p: ProfileOverview; color?: string; best: boolean; groups: { key: string; name: string }[];
   /** Whether any card has money moved in or out, so that the rows line up. */
   moves: { in: boolean; out: boolean };
+  /** False on a period's first days: no changes shown yet (lib/tooEarly.ts). */
+  compare?: boolean;
 }) {
   // Nothing at all back then is no comparison.
-  const before = p.before && (p.before.income || p.before.expenses || p.before.moved_in || p.before.moved_out
+  const before = compare && p.before && (p.before.income || p.before.expenses || p.before.moved_in || p.before.moved_out
     || p.before.groups.some((g) => g.total)) ? p.before : null;
   const points = p.savings_rate !== null && before && before.savings_rate !== null
     ? Math.round((p.savings_rate - before.savings_rate) * 100) : 0;

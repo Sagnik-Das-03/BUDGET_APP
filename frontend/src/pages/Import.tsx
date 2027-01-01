@@ -140,7 +140,7 @@ export function Import() {
 
   return (
     <>
-      <h1 className="text-2xl font-bold tracking-tight">Import</h1>
+      <h1 className="text-2xl font-bold tracking-tight">Import transactions</h1>
       <p className="mb-5 mt-1 text-sm text-muted-foreground">
         Upload a bank statement: CSV, PDF or TXT. It's kept here while you review it, a page at a time: nothing is added
         until you press Add.

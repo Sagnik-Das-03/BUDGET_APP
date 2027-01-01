@@ -43,7 +43,7 @@ rewriting them all took minutes.
   back, and only if it still is one of the app's own. The Transactions tab, where
   your data is, is never part of this.
 - If you have a tab of your own called, say, `2025`, it is left alone and the
-  months of 2025 keep their tabs. The Sync Logs say so.
+  months of 2025 keep their tabs. The Sync logs say so.
 - What was last written to each tab is remembered in the profile, so a restart
   doesn't rewrite them. To get a fresh copy of a report tab, delete it: the next
   change brings it back.
@@ -461,7 +461,7 @@ The scheduler wakes up every `SYNC_INTERVAL_SECONDS` rather than reacting to
 a push/webhook from Sheets, so a manual edit there can take up to that long
 to show up (or "Sync Now" to force it). Requests to Google are held to
 `SHEETS_CALLS_PER_MINUTE` (60 by default, for all profiles together). Conflicts are surfaced for a human
-to resolve (Keep App / Keep Sheets), not auto-merged - correct for a
+to resolve (Keep app / Keep Sheets), not auto-merged - correct for a
 personal ledger where a wrong automatic merge is worse than a manual click,
 but real latency and manual effort compared to a proper OT/CRDT sync engine.
 

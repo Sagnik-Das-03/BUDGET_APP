@@ -108,7 +108,7 @@ export function CategoriesTab() {
         <div data-add-form className="flex flex-wrap items-center gap-2.5">
           <Input type="text" placeholder="New category name" value={newCatName} onChange={(e) => setNewCatName(e.target.value)} className="w-48" />
           <ColorSwatchInput value={newCatColor} onChange={setNewCatColor} title="New category color" />
-          <Button size="sm" disabled={!newCatName.trim()} onClick={() => addCategory.mutate()}>Add Category</Button>
+          <Button size="sm" disabled={!newCatName.trim()} onClick={() => addCategory.mutate()}>Add category</Button>
         </div>
       </CardContent>
     </Card>

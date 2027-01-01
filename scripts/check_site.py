@@ -13,6 +13,7 @@ the menu. The guides open from the landing page and pass the same checks.
 import functools
 import http.server
 import os
+import re
 import sys
 import threading
 from pathlib import Path
@@ -96,7 +97,7 @@ def run(folder: Path) -> list[str]:
             page.on("pageerror", lambda e: errors.append(f"{page.url}: {e}"))
             page.on("request", lambda r: r.url.startswith(("http", "ws")) and not r.url.startswith(site.split(BASE_PATH)[0])
                     and outside.append(r.url))
-            rows = page.locator("tbody tr")
+            rows = page.locator("tbody tr:not([data-day-heading])")  # transactions, not the day headings
 
             def settle(ms: int = 1200):
                 page.wait_for_load_state("networkidle")
@@ -123,7 +124,7 @@ def run(folder: Path) -> list[str]:
             check.that(page.get_by_text("Left this month, after savings").count() > 0, "Dashboard shows")
             check.that("₹" in page.locator("main").inner_text() and "••••" not in page.locator("main").inner_text(),
                        "amounts are shown, not hidden")
-            for period in ("This Year", "All Time"):
+            for period in ("This year", "All time"):
                 page.get_by_role("radio", name=period, exact=True).first.click()
                 settle(800)
 
@@ -146,7 +147,7 @@ def run(folder: Path) -> list[str]:
             page.get_by_placeholder("Amount").first.fill("40")
             page.get_by_text("Category…").first.click()
             page.get_by_role("option").nth(1).click()  # the first is the empty choice
-            page.get_by_role("button", name="Save 1 Transaction").click()
+            page.get_by_role("button", name="Save 1 transaction").click()
             settle()
             check.that(rows.count() == before + 1 and "Tea stall near office" in rows.first.inner_text(), "adding a transaction")
 
@@ -166,13 +167,15 @@ def run(folder: Path) -> list[str]:
             settle()
 
             # Delete it, undo, delete again: it's in the Trash.
-            rows.first.get_by_role("button", name="Delete").click()
+            rows.first.get_by_role("button", name=re.compile("^More for")).click()
+            page.get_by_role("menuitem", name="Delete").click()
             settle()
             check.that("Tea stall" not in rows.first.inner_text(), "deleting a transaction")
             page.get_by_role("button", name="Undo").first.click()
             settle()
             check.that("Tea stall" in rows.first.inner_text(), "undoing the delete")
-            rows.first.get_by_role("button", name="Delete").click()
+            rows.first.get_by_role("button", name=re.compile("^More for")).click()
+            page.get_by_role("menuitem", name="Delete").click()
             settle(600)
             page.get_by_role("link", name="Trash").first.click()
             settle()

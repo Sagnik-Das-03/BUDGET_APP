@@ -31,7 +31,7 @@ const fill = (p: Part) => (p.hatched
 
 /** The period at a glance: what is left after savings, and where the income
  * went. With a forecast (the running month) also what is still expected. */
-export function OverviewCard({ summary: s, forecast, when, goal, goalWhen, revealed }: {
+export function OverviewCard({ summary: s, forecast, when, goal, goalWhen, revealed, early = false }: {
   summary: Totals | undefined;
   /** Only for the running month. */
   forecast: Forecast | undefined;
@@ -40,6 +40,8 @@ export function OverviewCard({ summary: s, forecast, when, goal, goalWhen, revea
   goal: SavingsGoalProgress | undefined;
   goalWhen: string;
   revealed: boolean;
+  /** The period's first days: no share of the goal yet (lib/tooEarly.ts). */
+  early?: boolean;
 }) {
   const { has } = useCapabilities();
   const yearly = useQuery({ queryKey: ['yearly'], queryFn: api.yearly, enabled: has('yearly') });
@@ -122,7 +124,10 @@ export function OverviewCard({ summary: s, forecast, when, goal, goalWhen, revea
               for <Link to="/recurring" className="underline underline-offset-2">yearly costs</Link>
             </p>
           )}
-          {!!goal?.goal && (
+          {!!goal?.goal && early && (
+            <p className="mt-1 text-sm text-muted-foreground">Too early to tell how your {money(goal.goal)} goal {goalWhen} is going</p>
+          )}
+          {!!goal?.goal && !early && (
             <p className="mt-1 text-sm text-muted-foreground">
               Net savings are{' '}
               <span className={cn(
