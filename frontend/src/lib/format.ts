@@ -60,8 +60,10 @@ export function fmtMoneyShort(v: number): string {
 // transaction entered as 49.50) instead of always rounding to whole numbers -
 // for per-transaction amounts, not aggregate totals, where rounding away a
 // real entered value would misrepresent it rather than just tidy a sum.
+/** To the paisa: ₹5,000 stays whole, ₹406.5 shows as ₹406.50, so a column of amounts lines up. */
 export function fmtMoneyExact(v: number | null | undefined, currency?: Currency | null): string {
-  return money(v, { minimumFractionDigits: 0, maximumFractionDigits: 2 }, currency);
+  const whole = Number.isInteger(Math.round(Number(v || 0) * 100) / 100);
+  return money(v, { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 }, currency);
 }
 
 /** A time, with its day unless that is today. */

@@ -95,8 +95,10 @@ def test_a_transaction_added_with_the_keyboard(tab):
 
 def test_escape_closes_a_dialog_and_focus_goes_back(tab):
     page = tab.open("/transactions")
-    tab_to(page, r"^Split ")
+    tab_to(page, r"^More for ")
     opener = page.evaluate(FOCUSED)["name"]
+    page.keyboard.press("Enter")  # the row's menu; Split is its first item
+    expect(page.get_by_role("menuitem", name="Split")).to_be_focused()
     page.keyboard.press("Enter")
     dialog = page.get_by_role("dialog")
     expect(dialog).to_be_visible()
