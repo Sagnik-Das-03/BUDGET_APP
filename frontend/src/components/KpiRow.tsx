@@ -29,11 +29,16 @@ export interface KpiTileData {
 
 const TONE: Record<string, string> = { met: 'text-emerald-700 dark:text-emerald-400', behind: 'text-destructive' };
 
+// The first row reads larger: the grid has 2, 3, 4 or 6 columns by screen width,
+// so which places make the first row follows the same breakpoints.
+const FIRST_ROW = ['text-xl', 'text-xl', 'sm:text-xl', 'lg:text-xl', 'xl:text-xl', 'xl:text-xl'];
+
 function SortableTile({
-  tile, revealed, onHide,
+  tile, revealed, onHide, place,
 }: {
   tile: KpiTileData;
   revealed: boolean;
+  place: number;
   onHide: (id: string) => void;
 }) {
   // It holds its own info button, so it can't be a button itself: a group,
@@ -90,7 +95,7 @@ function SortableTile({
           <EyeOff className="size-3" />
         </button>
       </div>
-      <div className={cn('truncate text-base font-semibold tabular-nums', revealed && TONE[tile.className ?? ''])}>{revealed ? tile.value : MASK}</div>
+      <div className={cn('truncate text-base font-semibold tabular-nums', FIRST_ROW[place], revealed && TONE[tile.className ?? ''])}>{revealed ? tile.value : MASK}</div>
       {tile.sub && (
         <div
           className={cn('truncate text-xs', TONE[tile.sub.className ?? ''] ?? 'text-muted-foreground')}
@@ -135,8 +140,8 @@ export function KpiRow({ tiles, revealed }: { tiles: KpiTileData[]; revealed: bo
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext items={visibleIds} strategy={rectSortingStrategy}>
           <div className="grid grid-cols-2 gap-x-5 gap-y-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-            {ordered.map((tile) => (
-              <SortableTile key={tile.id} tile={tile} revealed={revealed} onHide={hideTile} />
+            {ordered.map((tile, place) => (
+              <SortableTile key={tile.id} tile={tile} revealed={revealed} onHide={hideTile} place={place} />
             ))}
           </div>
         </SortableContext>
