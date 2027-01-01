@@ -533,7 +533,7 @@ export function Transactions() {
             ) : pagedRows.map((t, i) => (
               <Fragment key={t.transaction_id}>
               {byDay && t.date !== pagedRows[i - 1]?.date && (
-                <TableRow className="hover:bg-transparent">
+                <TableRow data-day-heading className="hover:bg-transparent">
                   <TableCell colSpan={columns} className="bg-muted/40 py-1.5 pl-6 text-xs font-medium text-muted-foreground">
                     {dayLabel(t.date)}
                   </TableCell>

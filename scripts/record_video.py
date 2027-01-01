@@ -7,6 +7,7 @@ it after each build, so the video always shows the app being published.
 
 The browser shows a dot where the mouse is, since recordings leave it out.
 """
+import re
 import shutil
 import sys
 import tempfile
@@ -70,8 +71,9 @@ def tour(page, demo: str) -> None:
     go(search, 300)
     search.type("tea", delay=150)
     pause(2000)
-    rows = page.locator("tbody tr")
-    go(rows.first.get_by_role("button", name="Delete"), 1500)
+    rows = page.locator("tbody tr:not([data-day-heading])")  # transactions, not the day headings
+    go(rows.first.get_by_role("button", name=re.compile("^More for")), 600)
+    go(page.get_by_role("menuitem", name="Delete"), 1500)
     go(page.get_by_role("button", name="Undo").first, 2000)
     search.fill("")
     pause(800)
