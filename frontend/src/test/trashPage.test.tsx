@@ -80,6 +80,6 @@ describe('the Trash page', () => {
   it('says when it is empty', async () => {
     server.rows = [];
     show();
-    expect(await screen.findByText('Trash is empty.')).toBeTruthy();
+    expect(await screen.findByText('The Trash is empty')).toBeTruthy();
   });
 });

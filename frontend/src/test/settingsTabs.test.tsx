@@ -51,7 +51,7 @@ describe('Settings', () => {
     expect((await screen.findByPlaceholderText('e.g. 30000') as HTMLInputElement).value).toBe('25000');
     cleanup();
     show('sync', [['syncConfig', { sync_interval_seconds: 90, google_spreadsheet_id: 'sheet-1' }]]);
-    expect((await screen.findByLabelText('Change to') as HTMLInputElement).value).toBe('90');
+    expect((await screen.findByLabelText('Sync every') as HTMLInputElement).value).toBe('90');
     expect((screen.getByLabelText('Spreadsheet ID') as HTMLInputElement).value).toBe('sheet-1');
   });
 

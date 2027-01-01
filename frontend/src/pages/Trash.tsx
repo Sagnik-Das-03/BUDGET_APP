@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { EmptyState } from '@/components/EmptyState';
 import { useState } from 'react';
 import { RotateCcw, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
@@ -106,7 +107,11 @@ export function Trash() {
         </div>
       )}
 
-      <Card className="py-0">
+      {trash.isSuccess && !trash.data.length ? (
+        <EmptyState icon={Trash2} title="The Trash is empty">
+          Deleted transactions wait here until you restore them or delete them for good.
+        </EmptyState>
+      ) : <Card className="py-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -125,7 +130,7 @@ export function Trash() {
           <TableBody>
             {!trash.data?.length ? (
               <TableRow><TableCell colSpan={9}>
-                <div className="py-8 text-center text-sm text-muted-foreground">Trash is empty.</div>
+                <div className="py-8 text-center text-sm text-muted-foreground">{trash.isError ? "Couldn't load the Trash." : 'Loading…'}</div>
               </TableCell></TableRow>
             ) : trash.data.map((t) => (
               <TableRow key={t.transaction_id} data-state={selected.has(t.transaction_id) ? 'selected' : undefined}>
@@ -171,7 +176,7 @@ export function Trash() {
             ))}
           </TableBody>
         </Table>
-      </Card>
+      </Card>}
 
       {confirmDialog}
     </>

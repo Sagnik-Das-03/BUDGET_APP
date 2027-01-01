@@ -239,6 +239,8 @@ export function Training() {
 }
 
 function ProfileTraining({ profile }: { profile?: string }) {
+  // Without a model there's nothing to train with: the button says so, rather than failing.
+  const noModel = useCapabilities().aiFor('query_parse') === 'off';
   const queryClient = useQueryClient();
   const [rounds, setRounds] = useState('1');
   const training = useQuery({ queryKey: ['training', profile], queryFn: () => api.training(profile), refetchInterval: (q) => (q.state.data?.state.running ? 1500 : 15_000) });
@@ -277,7 +279,8 @@ function ProfileTraining({ profile }: { profile?: string }) {
                 <ToggleGroup type="single" variant="outline" value={rounds} onValueChange={(v) => v && setRounds(v)} aria-label="How many rounds">
                   {['1', '3', '5'].map((n) => <ToggleGroupItem key={n} value={n} className="px-3 text-sm">{n} {n === '1' ? 'round' : 'rounds'}</ToggleGroupItem>)}
                 </ToggleGroup>
-                <Button disabled={start.isPending || state.elsewhere} onClick={() => start.mutate()}>Start training</Button>
+                <Button disabled={start.isPending || state.elsewhere || noModel}
+                  onClick={() => start.mutate()}>Start training</Button>
               </>
             )}
           </div>

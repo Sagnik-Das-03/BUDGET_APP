@@ -1,4 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { EmptyState } from '@/components/EmptyState';
+import { CircleCheck } from 'lucide-react';
 import { api } from '../lib/api';
 import { fmtMoney } from '../lib/format';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -20,7 +22,9 @@ export function Conflicts() {
         A transaction changed on both sides between syncs. Pick which value to keep — nothing is overwritten silently.
       </p>
       {!conflicts.data?.length ? (
-        <div className="py-8 text-center text-sm text-muted-foreground">No conflicts. Everything in sync.</div>
+        <EmptyState icon={CircleCheck} title="No conflicts">
+          When a transaction is changed both here and in the Google Sheet before they sync, you pick which to keep here.
+        </EmptyState>
       ) : (
         <div className="flex flex-col gap-4">
           {conflicts.data.map((r) => (

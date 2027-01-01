@@ -75,13 +75,9 @@ export function SyncTab({ profile }: { profile?: string }) {
           <div>
             Credentials: {config.data?.credentials_configured
               ? (config.data.account_keys?.writer ? `✓ ${config.data.account}'s writer key` : '✓ this profile\'s own writer key')
-              : '✗ no writer key: this profile doesn\'t sync — see backend/docs/service_account_setup.md'}
+              : '✗ no writer key yet, so this profile doesn\'t sync: add one below, or once for the whole account in Account settings'}
           </div>
-          <div>Sync interval: every {config.data?.sync_interval_seconds}s</div>
-          <div>
-            Every profile needs its own spreadsheet ID. Keys can be set once for the whole account
-            on the Account page, or per profile below. There is no default key.
-          </div>
+          <div>Syncs every {config.data?.sync_interval_seconds} seconds, each profile with its own Sheet.</div>
         </CardDescription>
       </CardHeader>
       <KeyRow
@@ -119,13 +115,12 @@ export function SyncTab({ profile }: { profile?: string }) {
           </a>
         )}
         <span className="w-full text-xs text-muted-foreground">
-          Paste the sheet's full URL or just the ID (the long value between /d/ and /edit) - either works, a
-          pasted URL is trimmed down automatically. Leave blank to turn sync off for this profile. See
-          backend/docs/service_account_setup.md for sharing a sheet with the service account first.
+          Paste the Sheet's link or just its ID. Share the Sheet with the writer key's email as Editor first.
+          Leave it empty to stop syncing this profile.
         </span>
       </CardContent>
       <CardContent className="flex flex-wrap items-center gap-2.5">
-        <Label htmlFor="interval-input" className="text-sm">Change to</Label>
+        <Label htmlFor="interval-input" className="text-sm">Sync every</Label>
         <Input id="interval-input" type="number" min={config.data?.sync_interval_min ?? 15} step="5"
           className="w-24" value={intervalInput} onChange={(e) => setIntervalInput(e.target.value)} />
         <span className="text-sm text-muted-foreground">seconds</span>
@@ -136,8 +131,7 @@ export function SyncTab({ profile }: { profile?: string }) {
           saveInterval.mutate(v);
         }}>Save</Button>
         <span className="text-xs text-muted-foreground">
-          Takes effect immediately, no restart — overrides SYNC_INTERVAL_SECONDS in .env
-          (default: {config.data?.sync_interval_default}s) until changed again here.
+          Applies at once. The usual is {config.data?.sync_interval_default} seconds.
         </span>
       </CardContent>
       <CardContent className="flex flex-wrap items-center gap-2.5 border-t pt-4">

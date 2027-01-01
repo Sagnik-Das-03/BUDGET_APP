@@ -32,14 +32,15 @@ export function Settings() {
 
   return (
     <div className="flex flex-col gap-8">
-      <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
-        Settings
-        {activeUser && !activeUser.is_admin && <>
-          <span className="font-normal text-muted-foreground">—</span>
-          {profileTint && <span className="size-3 rounded-full" style={{ background: profileTint }} />}
-          <span>{activeUser.username}</span>
-        </>}
-      </h1>
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
+        {activeUser && !activeUser.is_admin && (
+          <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
+            {profileTint && <span className="size-2.5 rounded-full" style={{ background: profileTint }} />}
+            {activeUser.username}
+          </p>
+        )}
+      </div>
       {readOnly && (
         <p className="-mt-6 text-sm text-muted-foreground">
           How this profile is set up, live from Google Sheets. Changing it happens in the main app.
