@@ -73,4 +73,16 @@ describe('Close app', () => {
     await sidebar().findByText('Tools');
     expect(sidebar().queryByRole('button', { name: /Close app/ })).toBeNull();
   });
+
+  it('lines the sync buttons and Close app up under the sync line, not indented or pushed right', async () => {
+    show();
+    const syncNow = await sidebar().findByRole('button', { name: /Sync now/ });
+    const close = sidebar().getByRole('button', { name: /Close app/ });
+    const status = sidebar().getByTitle('Show sync details');
+    // Their own row, which takes back the buttons' padding (-ml-2) so each icon starts at the status icon's edge.
+    expect(syncNow.parentElement!.className).toContain('-ml-2');
+    expect(syncNow.parentElement!.contains(status)).toBe(false);
+    expect(close.parentElement!.className).toContain('-ml-2');
+    expect(close.parentElement!.className).not.toContain('justify-end');
+  });
 });
