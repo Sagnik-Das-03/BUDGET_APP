@@ -41,6 +41,10 @@ class LLMRouter:
         # process (see _raw_complete's fallback). Exposed via backend_for()
         # so callers (e.g. the benchmark script) can see when that happened.
         self._engine_backend: dict[str, str] = {}
+        # Models whose own chat template can't take a system message (one
+        # Qwen3 4B build fails with "Failed to apply template" on every call
+        # that has one): their instructions go at the start of the question.
+        self._no_system: set[str] = set()
         self._lock = threading.Lock()
 
     def ready(self, task: str) -> bool:
@@ -68,6 +72,7 @@ class LLMRouter:
         """Before its file is removed: Windows can't delete a file in use."""
         engine = self._engines.pop(model_key, None)
         self._engine_backend.pop(model_key, None)
+        self._no_system.discard(model_key)  # a new file may take one
         if engine is not None:
             try:
                 engine.close()
@@ -166,6 +171,21 @@ class LLMRouter:
             finally:
                 conversation.close()
 
+    def _send(self, model_key: str, engine, prompt: str, *, system_message, **rest):
+        """One message, with the instructions as a system message, or at the
+        start of the question for a model whose template refuses one. Found out
+        on its first refusal, then remembered, so it costs one failed try."""
+        if system_message and model_key in self._no_system:
+            prompt, system_message = f"{system_message}\n\n{prompt}", None
+        try:
+            return self._send_message(engine, prompt, system_message=system_message, **rest)
+        except Exception as e:
+            if not system_message or "apply template" not in str(e):
+                raise
+            logger.warning("Model %r can't take a system message (%s): its instructions go in the question", model_key, e)
+            self._no_system.add(model_key)
+            return self._send_message(engine, f"{system_message}\n\n{prompt}", system_message=None, **rest)
+
     def _raw_complete(
         self, task: str, prompt: str, *, system_message: Optional[str], max_output_tokens: int,
         enable_thinking: bool, response_format=None,
@@ -195,8 +215,8 @@ class LLMRouter:
         with timings.timed("ai", f"{task} · {model_key}"):
             engine = self._engine_for_model(model_key)
             try:
-                response = self._send_message(
-                    engine, prompt, system_message=system_message, max_output_tokens=max_output_tokens,
+                response = self._send(
+                    model_key, engine, prompt, system_message=system_message, max_output_tokens=max_output_tokens,
                     enable_thinking=enable_thinking, constrained_decoding_config=constrained_decoding_config,
                     response_format=response_format,
                 )
@@ -210,8 +230,8 @@ class LLMRouter:
                 # model skips GPU entirely instead of paying this failure again.
                 logger.exception("GPU inference failed for model %r - falling back to CPU", model_key)
                 engine = self._engine_for_model(model_key, backend="cpu")
-                response = self._send_message(
-                    engine, prompt, system_message=system_message, max_output_tokens=max_output_tokens,
+                response = self._send(
+                    model_key, engine, prompt, system_message=system_message, max_output_tokens=max_output_tokens,
                     enable_thinking=enable_thinking, constrained_decoding_config=constrained_decoding_config,
                     response_format=response_format,
                 )
