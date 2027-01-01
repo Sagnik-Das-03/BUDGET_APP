@@ -22,10 +22,10 @@ import screenshots as s  # noqa: E402  the guarded throwaway copy
 
 # Each page, and the periods picked on it to record their answers too.
 PAGES = {
-    "/": ["This Week", "This Year", "FY", "All Time", "This Month"],
+    "/": ["This week", "This year", "FY", "All time", "This month"],
     "/transactions": [],
     "/recurring": [],
-    "/account": ["This Year", "All Time", "This Month"],
+    "/account": ["This year", "All time", "This month"],
     "/compare": [],
     "/import": [],
     "/trash": [],

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ShieldCheck, User as UserIcon } from 'lucide-react';
+import { ChevronRight, ShieldCheck, User as UserIcon } from 'lucide-react';
 import { api } from '../lib/api';
 import { useCapabilities } from '../lib/useCapabilities';
 import { markLoginGatePassed } from '../lib/loginGate';
@@ -134,6 +134,8 @@ function AccountSection() {
   if (!account) {
     return (
       <div className="flex flex-col gap-1.5">
+        <h1 className="text-base font-semibold">Welcome back</h1>
+        <p className="mb-2 text-sm text-muted-foreground">Choose your account to continue.</p>
         {(loginAccounts.data?.length ?? 0) > 8 && (
           <Input autoFocus placeholder="Find your account" aria-label="Find your account" value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -141,11 +143,15 @@ function AccountSection() {
         )}
         {accounts.map((a) => (
           <button
-            key={a.username} type="button"
-            className="rounded-md border px-3 py-2 text-left text-sm hover:bg-accent/50"
+            key={a.username} type="button" aria-label={a.username}
+            className="group flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left text-sm font-medium transition-colors hover:bg-accent/50"
             onClick={() => pickAccount(a.username)}
           >
-            {a.username}
+            <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary uppercase">
+              {a.username.slice(0, 1)}
+            </span>
+            <span className="min-w-0 flex-1 truncate">{a.username}</span>
+            <ChevronRight aria-hidden className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
           </button>
         ))}
         {loginAccounts.isSuccess && loginAccounts.data.length === 0 && (
@@ -214,9 +220,7 @@ function AccountSection() {
 
   return (
     <div className="flex flex-col gap-2.5">
-      <p className="text-sm">
-        Log in to <strong>{account}</strong>
-      </p>
+      <h1 className="text-base font-semibold">Log in to {account}</h1>
       {note && <p className="text-xs text-emerald-700 dark:text-emerald-400" role="status">{note}</p>}
       <Input
         type="password" autoFocus={!needCode} placeholder="Password (empty if you never set one)" value={password}
@@ -301,7 +305,7 @@ export function Login() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background p-6">
-      <Card className="w-full max-w-sm p-6">
+      <Card className="w-full max-w-sm gap-0 p-7 shadow-lg">
         <div className="mb-5 flex items-center gap-2 text-lg font-semibold">
           <img src={`${import.meta.env.BASE_URL}favicon.svg?v=2`} alt="" className="size-6 rounded-md" />
           Budget Tracker

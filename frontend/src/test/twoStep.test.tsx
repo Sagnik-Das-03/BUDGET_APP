@@ -35,6 +35,14 @@ beforeEach(() => { Object.assign(server, { calls: [], here: true }); });
 afterEach(cleanup);
 
 describe('two-step login on the login screen', () => {
+  it('greets, lists the accounts to pick from, then says which one it logs in to', async () => {
+    show();
+    expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeTruthy();
+    expect(screen.getByText('Choose your account to continue.')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Asha' }));
+    expect(screen.getByRole('heading', { name: 'Log in to Asha' })).toBeTruthy();
+  });
+
   it('asks for the code after a right password, then logs in with both', async () => {
     show();
     fireEvent.click(await screen.findByRole('button', { name: 'Asha' }));

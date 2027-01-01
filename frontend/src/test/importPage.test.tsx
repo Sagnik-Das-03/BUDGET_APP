@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ImportDraft } from '../lib/types';
 
 // Stands in for the server: the draft, and what the page sends.
-const server = vi.hoisted(() => ({ draft: null as ImportDraft | null, commits: [] as unknown[], undos: 0 }));
+const server = vi.hoisted(() => ({ draft: null as ImportDraft | null, commits: [] as unknown[], undos: 0, read: [] as string[] }));
 // 50 rows of the app's Select is slow under coverage: plain <select>s stand in.
 vi.mock('@/components/ui/select', () => import('./nativeSelect'));
 vi.mock('../lib/api', () => ({
@@ -20,6 +20,7 @@ vi.mock('../lib/api', () => ({
       server.commits.push({ add, drop });
       return { created_count: (add as unknown[]).length, transaction_ids: [] };
     },
+    importPreview: async (file: File) => { server.read.push(file.name); return {}; },
     importDraftUndo: async () => { server.undos += 1; return { removed: 1, restored: 2 }; },
   },
 }));
@@ -42,7 +43,7 @@ function show() {
   render(<QueryClientProvider client={client}><MemoryRouter><Import /></MemoryRouter></QueryClientProvider>);
 }
 
-beforeEach(() => { server.commits = []; server.undos = 0; });
+beforeEach(() => { server.commits = []; server.undos = 0; server.read = []; });
 afterEach(cleanup);
 
 describe('the Import page', () => {
@@ -81,5 +82,15 @@ describe('the Import page', () => {
     show();
     await screen.findByText('Shop 0');
     expect(screen.queryByRole('button', { name: /Undo last page/ })).toBeNull();
+  });
+
+  it('reads a statement dropped on the box', async () => {
+    server.draft = null;
+    show();
+    const box = (await screen.findByText(/Drop a statement here/)).closest('label')!;
+    const file = new File(['a,b'], 'june.csv', { type: 'text/csv' });
+    fireEvent.dragOver(box, { dataTransfer: { files: [file] } });
+    fireEvent.drop(box, { dataTransfer: { files: [file] } });
+    await waitFor(() => expect(server.read).toEqual(['june.csv']));
   });
 });

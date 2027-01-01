@@ -54,7 +54,7 @@ export function AccountSettings() {
   if (!account) {
     return (
       <div className="space-y-6">
-        <h1 className="text-2xl font-semibold tracking-tight">Account</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Account settings</h1>
         <p className="text-sm text-muted-foreground">
           This profile isn't in an account.
         </p>
@@ -62,17 +62,23 @@ export function AccountSettings() {
     );
   }
 
+  // A long page: on a wide screen a menu beside it goes straight to each part.
+  const parts = [
+    ['password', 'Password'], ['two-step', 'Two-step login'], ...(has('devices') ? [['devices', 'Signed-in devices']] : []),
+    ['profiles', 'Profiles'], ['google', 'Google'], ...(has('phone_inbox') && phone.data ? [['phone', 'Phone']] : []),
+  ];
   return (
-    <div className="space-y-6">
+    <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_11rem] xl:gap-8">
+    <div className="min-w-0 space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Account — {account}</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Account settings</h1>
         <ScopeNote kind="account" name={account} />
         <p className="mt-1 text-sm text-muted-foreground">
           What only the open profile has is in <Link className="underline" to="/settings">Settings</Link>.
         </p>
       </div>
 
-      <Card>
+      <Card id="password" className="scroll-mt-6">
         <CardHeader>
           <CardTitle>Password</CardTitle>
           <CardDescription>
@@ -101,16 +107,17 @@ export function AccountSettings() {
           {setPassword.isError && <span className="text-sm text-destructive">{(setPassword.error as Error).message}</span>}
         </CardContent>
       </Card>
-      {account && <TwoStepCard who={{ account }} hasPassword={!!accountMe.data?.has_password} />}
+      <div id="two-step" className="scroll-mt-6">{account && <TwoStepCard who={{ account }} hasPassword={!!accountMe.data?.has_password} />}</div>
 
-      {has('devices') && <SignedInDevices />}
+      {has('devices') && <div id="devices" className="scroll-mt-6"><SignedInDevices /></div>}
 
-      <ProfilesHealth
+      <div id="profiles" className="scroll-mt-6"><ProfilesHealth
         account={account} tenants={accountMe.data?.tenants ?? []} colorOf={profileColor} tagsOf={tagsOf}
         phone={has('phone_inbox') ? phone.data : undefined}
         keyEmails={{ writer: config.data?.account_keys?.writer ?? null, reader: config.data?.account_keys?.reader ?? null }}
-      />
+      /></div>
 
+      <div id="google" className="scroll-mt-6 space-y-6">
       {accountMe.data?.google === 'signin' && has('google_signin') ? (
       <>
       <GoogleSignInCard account={account} />
@@ -156,9 +163,10 @@ export function AccountSettings() {
       </Card>
       )}
       {has('google_signin') && !readOnly && thisComputer && <GoogleSwitchCard />}
+      </div>
 
       {has('phone_inbox') && phone.data && (
-        <section className="space-y-2">
+        <section id="phone" className="scroll-mt-6 space-y-2">
           <h2 className="flex items-center gap-2 text-base font-semibold"><Smartphone className="size-4" />Phone</h2>
           <p className="text-sm text-muted-foreground">
             The phone linked to this computer, and whether {account}'s profiles are on it. What it sends waits in
@@ -168,6 +176,15 @@ export function AccountSettings() {
           <InboxSheetCard account={account} />
         </section>
       )}
+    </div>
+      <nav aria-label="On this page" className="hidden xl:block">
+        <div className="sticky top-20 flex flex-col gap-0.5 border-l pl-3 text-sm">
+          <span className="mb-1 text-xs font-medium text-muted-foreground">On this page</span>
+          {parts.map(([id, label]) => (
+            <a key={id} href={`#${id}`} className="rounded px-2 py-1 text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground">{label}</a>
+          ))}
+        </div>
+      </nav>
     </div>
   );
 }

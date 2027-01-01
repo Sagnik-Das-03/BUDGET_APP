@@ -51,14 +51,14 @@ describe('Settings', () => {
     expect((await screen.findByPlaceholderText('e.g. 30000') as HTMLInputElement).value).toBe('25000');
     cleanup();
     show('sync', [['syncConfig', { sync_interval_seconds: 90, google_spreadsheet_id: 'sheet-1' }]]);
-    expect((await screen.findByLabelText('Change to') as HTMLInputElement).value).toBe('90');
+    expect((await screen.findByLabelText('Sync every') as HTMLInputElement).value).toBe('90');
     expect((screen.getByLabelText('Spreadsheet ID') as HTMLInputElement).value).toBe('sheet-1');
   });
 
   it('categories: add one, mark Food essential, move it to a group, deactivate it after asking', async () => {
     show('categories');
     fireEvent.change(await screen.findByPlaceholderText('New category name'), { target: { value: 'Pets' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add Category' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add category' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Discretionary' }));
     fireEvent.change(screen.getByLabelText('Food group'), { target: { value: 'investment' } });
     // Income has no kind or group to pick.

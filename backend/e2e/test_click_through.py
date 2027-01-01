@@ -36,7 +36,7 @@ def test_a_transaction_is_added_changed_and_deleted(tab):
     page.get_by_role("spinbutton", name="Amount").fill("42")
     page.get_by_role("combobox", name="Category").click()
     page.get_by_role("option", name="Food-Order").click()
-    page.get_by_role("button", name="Save 1 Transaction").click()
+    page.get_by_role("button", name="Save 1 transaction").click()
 
     _search(page, "Clicked-in chai")
     row = page.get_by_role("row", name=re.compile("Clicked-in chai"))
@@ -49,7 +49,8 @@ def test_a_transaction_is_added_changed_and_deleted(tab):
     page.get_by_role("button", name="Save", exact=True).click()
     expect(page.get_by_role("row", name=re.compile("Clicked-in chai"))).to_contain_text("₹55")
 
-    page.get_by_role("row", name=re.compile("Clicked-in chai")).get_by_role("button", name="Delete").click()
+    page.get_by_role("row", name=re.compile("Clicked-in chai")).get_by_role("button", name="More for Clicked-in chai").click()
+    page.get_by_role("menuitem", name="Delete").click()
     expect(page.get_by_role("row", name=re.compile("Clicked-in chai"))).to_have_count(0)
     trash = tab.open("/trash")
     expect(trash.get_by_text("Clicked-in chai")).to_be_visible()
