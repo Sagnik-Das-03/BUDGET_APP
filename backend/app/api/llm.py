@@ -140,6 +140,12 @@ class TaskModelIn(BaseModel):
 @router.put("/tasks/{task}")
 def choose_task_model(task: str, payload: TaskModelIn):
     _admin_here()
+    # A file this computer can't start is refused here, not found out later
+    # in the middle of training or an answer.
+    if payload.model and payload.model in models_store.added_keys():
+        problem = llm_router.check_loads(payload.model)
+        if problem:
+            raise HTTPException(400, problem)
     try:
         models_store.choose(task, payload.model)
     except models_store.ModelError as e:

@@ -7,7 +7,7 @@ from typing import Any, Optional
 from app.core import timings
 from app.core.config import settings
 from app.llm import models_store
-from app.llm.config import EAGER_TASKS, TASKS, model_path
+from app.llm.config import EAGER_TASKS, TASKS, ModelCantLoad, model_path
 
 logger = logging.getLogger("budget_tracker.llm")
 
@@ -95,17 +95,19 @@ class LLMRouter:
         logger.info("Loading LLM model %r from %s (backend=%s)", model_key, path, backend)
         try:
             engine = self._create_engine(path, backend)
-        except Exception:
+        except Exception as e:
             # GPU engine CREATION failing outright is the easy case to catch
             # here - the harder one (creation succeeds, later send_message()
             # calls fail) is handled per-call in _raw_complete instead, since
             # construction alone can't detect it.
-            if backend == "gpu":
-                logger.exception("GPU engine creation failed for %r - falling back to CPU", model_key)
+            if backend != "gpu":
+                raise ModelCantLoad(model_key, backend, e) from e
+            logger.exception("GPU engine creation failed for %r - falling back to CPU", model_key)
+            try:
                 engine = self._create_engine(path, "cpu")
-                backend = "cpu"
-            else:
-                raise
+            except Exception as cpu_error:
+                raise ModelCantLoad(model_key, "gpu", cpu_error) from cpu_error
+            backend = "cpu"
 
         old = self._engines.get(model_key)
         if old is not None and old is not engine:
@@ -116,6 +118,19 @@ class LLMRouter:
         self._engines[model_key] = engine
         self._engine_backend[model_key] = backend
         return engine
+
+    def check_loads(self, model_key: str) -> Optional[str]:
+        """Before a model is chosen for a task: start it as the app will run it.
+        None when it starts (it stays loaded, so its first use is quick), else
+        why not, for the screen. Nothing to check without the runtime."""
+        if litert_lm is None:
+            return None
+        try:
+            self._engine_for_model(model_key)
+        except ModelCantLoad as e:
+            logger.warning("Model %r can't be started: %s", model_key, e.cause)
+            return str(e)
+        return None
 
     def warm_up(self) -> None:
         if not self.available:

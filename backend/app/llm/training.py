@@ -21,6 +21,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.db import session_for
+from app.llm.config import ModelCantLoad
 from app.llm import search
 from app.llm.rules import USED_FROM, Rules, key, weight, words
 from app.models import AiRound, AiRule, Category, Transaction
@@ -106,7 +107,7 @@ class Trainer:
                     self._ask()
         except Exception as e:
             logger.exception("training stopped")
-            self.state["error"] = str(e)[:200]
+            self.state["error"] = str(e)[:300]
         finally:
             self.state.update(running=False, step=None, answer_by=None)
 
@@ -132,6 +133,8 @@ class Trainer:
             self._log(f"Writing words for {category.name}, like {', '.join(examples[:3])}")
             try:
                 written = write(category.name, examples, known)
+            except ModelCantLoad:
+                raise  # no category will do better: the round stops with the reason
             except Exception:  # one bad answer isn't worth the round
                 logger.exception("no words for %s", category.name)
                 self._log(f"The model's words for {category.name} couldn't be read, so it is skipped", False)

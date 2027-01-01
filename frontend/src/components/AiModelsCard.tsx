@@ -137,9 +137,13 @@ export function AiModelsCard() {
             {data.tasks.map((t) => (
               <li key={t.task} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm">
                 <div>{t.name}</div>
+                {/* Choosing starts the model first: a file this computer can't run is refused, with why. */}
+                {choose.isPending && choose.variables?.task === t.task && choose.variables.model && (
+                  <span role="status" className="ml-auto text-xs text-muted-foreground">Checking it starts on this computer…</span>
+                )}
                 <Select
                   value={t.chosen && here.some((m) => m.key === t.chosen) ? t.chosen : OFF}
-                  disabled={here.length === 0}
+                  disabled={here.length === 0 || (choose.isPending && choose.variables?.task === t.task)}
                   onValueChange={(v) => choose.mutate({ task: t.task, model: v === OFF ? null : v })}
                 >
                   <SelectTrigger className="h-8 w-56 text-xs" aria-label={`Model for ${t.name}`}><SelectValue /></SelectTrigger>

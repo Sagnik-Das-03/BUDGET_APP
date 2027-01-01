@@ -163,3 +163,17 @@ def test_words_it_was_shown_are_not_new(profile, trainer, monkeypatch):
 def test_no_words_at_all_says_so(profile, trainer):
     trainer._run(1, lambda *_: [], check)
     assert "no usable words" in trainer.state["error"] and profile.scalar(select(AiRound)) is None
+
+
+def test_a_model_that_cant_start_stops_the_round_with_why(profile, trainer):
+    from app.llm.config import ModelCantLoad
+    asked = []
+
+    def write(name, *_):
+        asked.append(name)
+        raise ModelCantLoad("some_web_build", "cpu", RuntimeError("litert_lm_engine_create failed with status NOT_FOUND"))
+    trainer._run(1, write, check)
+    # Stopped at the first category, saying what to do, not "couldn't be read" for each.
+    assert len(asked) == 1
+    assert "can't be started on this computer's processor" in trainer.state["error"] and "Admin page" in trainer.state["error"]
+    assert not any("couldn't be read" in line["text"] for line in trainer.state.get("log", []))
