@@ -323,6 +323,9 @@ export interface MonthlyBreakdownRow {
   cash_savings: number;
   /** Set aside in a group of your own (Insurance, Gold...). */
   other: number;
+  /** From and to the account's other profiles; net and the rate count them. */
+  moved_in?: number;
+  moved_out?: number;
   net: number;
   savings_rate: number;
 }

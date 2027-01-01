@@ -51,6 +51,17 @@ def moved(session: Session, date_from: Optional[date_type] = None, date_to: Opti
             "moved_out": round((sums.get(TransactionType.expense) or 0.0) - saved, 2)}
 
 
+def kept(income: float, expenses: float, moved_in: float, moved_out: float) -> dict:
+    """Net savings and the savings rate. Money moved from and to the account's
+    other profiles is neither income nor spending, but it did arrive or leave:
+    net is what the profile kept, and the rate is of all that came in (0 when
+    nothing did). A profile that lives on money moved in still shows what it
+    kept, as "Left" on the Dashboard and All profiles do."""
+    net = income - expenses + moved_in - moved_out
+    came_in = income + moved_in
+    return {"net": round(net, 2), "savings_rate": round(net / came_in, 4) if came_in else 0.0}
+
+
 def moved_by_month(session: Session) -> dict[str, dict]:
     """moved() for every month that has any: {"2026-06": {"moved_in": .., "moved_out": ..}}."""
     stmt = select(MONTH, Transaction.transaction_type, func.sum(Transaction.amount)).where(
@@ -160,7 +171,8 @@ def _bucket(category: Category) -> str:
 
 
 def totals(session: Session, date_from: Optional[date_type] = None, date_to: Optional[date_type] = None) -> dict:
-    """net = income - expenses; savings rate = net / income (0 with no income).
+    """net = income - expenses + moved in - moved out; savings rate = net over
+    income plus money moved in (0 when nothing came in), see kept().
 
     'expenses' is everything in a group that counts as spending. Every other
     group is money that's still yours, so it is left out of 'expenses' and
@@ -187,13 +199,13 @@ def totals(session: Session, date_from: Optional[date_type] = None, date_to: Opt
         for g in session.scalars(select(CategoryGroup).order_by(CategoryGroup.built_in.desc(), CategoryGroup.id))
     ]
     by_key = {g["key"]: g["total"] for g in groups}
-    net = income - expenses
+    m = moved(session, date_from, date_to)
     return {
         "income": round(income, 2), "expenses": round(expenses, 2),
         "sip": by_key.get("investment", 0.0), "cash_savings": by_key.get("savings", 0.0),
-        "net": round(net, 2), "savings_rate": round(net / income, 4) if income else 0.0,
+        **kept(income, expenses, m["moved_in"], m["moved_out"]),
         "groups": groups,
-        **moved(session, date_from, date_to),
+        **m,
     }
 
 
@@ -282,16 +294,18 @@ def trend_for_range(session: Session, range_: str, date_from: Optional[date_type
 def monthly_breakdown(session: Session) -> list[dict]:
     """Like monthly_trend(), but with SIP and cash_savings (family/household
     transfers) broken out as their own columns instead of folded into Net Savings -
-    both still count toward the savings rate, they're just shown separately."""
+    both still count toward the savings rate, they're just shown separately.
+    Net and the rate count money moved in and out, as totals() does."""
     buckets = _period_buckets(session, period_key_for, None, None)
+    moves = moved_by_month(session)
     out = []
-    for k in sorted(buckets.keys()):
-        b = buckets[k]
-        net = b["income"] - b["expenses"]
+    for k in sorted(buckets.keys() | moves.keys()):
+        b = buckets.get(k, {"income": 0.0, "expenses": 0.0, "sip": 0.0, "cash_savings": 0.0, "other": 0.0})
+        m = moves.get(k, {"moved_in": 0.0, "moved_out": 0.0})
         out.append({
             "period_key": k, "income": round(b["income"], 2), "expenses": round(b["expenses"], 2),
             "sip": round(b["sip"], 2), "cash_savings": round(b["cash_savings"], 2), "other": round(b["other"], 2),
-            "net": round(net, 2), "savings_rate": round(net / b["income"], 4) if b["income"] else 0.0,
+            **m, **kept(b["income"], b["expenses"], m["moved_in"], m["moved_out"]),
         })
     return out
 

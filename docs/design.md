@@ -224,7 +224,8 @@ it in Investments.
 **Custom KPIs.** **Settings → Custom KPIs** turns a formula into a Dashboard
 tile, worked out for whatever period the Dashboard shows. A formula may use
 numbers, `+ - * /`, brackets, and these names: `income`, `expenses` (every
-spending group), `net` (income − expenses) and every group key. Show it as a
+spending group), `net` (income − expenses, plus money moved in from your other profiles and
+minus money moved out) and every group key. Show it as a
 money amount, as a % of income (an amount, divided by income for you) or as a %
 (a formula that is a share already, such as `savings / expenses`). While you
 build it, the editor shows what it gives for this month and last month; click
