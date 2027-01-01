@@ -278,7 +278,7 @@ QUARTER_DAYS = 92  # the longest quarter, July to September
 def trend_for_range(session: Session, range_: str, date_from: Optional[date_type],
                      date_to: Optional[date_type]) -> dict:
     """One call that picks the natural breakdown granularity for whatever range is
-    selected - This Week -> daily, This Month -> weekly, This Year -> monthly,
+    selected - This week -> daily, This month -> weekly, This Year -> monthly,
     All Time/custom -> yearly, a custom quarter or shorter -> weekly. Powers the
     Dashboard's trend chart and stats."""
     short = range_ == "custom" and date_from and date_to and (date_to - date_from).days < QUARTER_DAYS

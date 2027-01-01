@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // A profile with no income of its own, living on money moved in from the
-// account's other profiles: the Net Savings and Savings Rate tiles show what
+// account's other profiles: the Net savings and Savings rate tiles show what
 // it kept of what came in, not minus its spending and 0%.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, within } from '@testing-library/react';
@@ -41,13 +41,13 @@ function open() {
 
 afterEach(cleanup);
 
-describe('Net Savings and Savings Rate with money moved in', () => {
+describe('Net savings and Savings rate with money moved in', () => {
   it('count the money moved in when nothing else came in', async () => {
     server.summary = totals({ expenses: 15000, moved_in: 20000, net: 5000, savings_rate: 0.25 });
     open();
-    const net = await tile('Net Savings');
+    const net = await tile('Net savings');
     expect(await net.findByText(/20,000 moved in/)).toBeTruthy();
-    const rate = await tile('Savings Rate');
+    const rate = await tile('Savings rate');
     expect(await rate.findByText('25.0%')).toBeTruthy();
     expect(rate.getByText('of what came in')).toBeTruthy();
   });
@@ -55,7 +55,7 @@ describe('Net Savings and Savings Rate with money moved in', () => {
   it('give no rate when nothing came in at all', async () => {
     server.summary = totals({ expenses: 300, net: -300 });
     open();
-    const rate = await tile('Savings Rate');
+    const rate = await tile('Savings rate');
     expect(await rate.findByText('—')).toBeTruthy();
     expect(rate.getByText('Nothing came in this period')).toBeTruthy();
   });
@@ -63,7 +63,7 @@ describe('Net Savings and Savings Rate with money moved in', () => {
   it('say nothing extra for a profile without moves', async () => {
     server.summary = totals({ income: 1000, expenses: 250, net: 750, savings_rate: 0.75 });
     open();
-    const rate = await tile('Savings Rate');
+    const rate = await tile('Savings rate');
     expect(await rate.findByText('75.0%')).toBeTruthy();
     expect(screen.queryByText(/moved in/)).toBeNull();
   });

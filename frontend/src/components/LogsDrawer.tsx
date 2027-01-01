@@ -31,7 +31,7 @@ export function LogsDrawer({ trigger }: { trigger: React.ReactNode }) {
         <ResizeHandle onMouseDown={onDragStart} />
         <SheetHeader>
           <SheetTitle className="flex items-center gap-2">
-            <ScrollText className="size-4" /> Sync Logs
+            <ScrollText className="size-4" /> Sync logs
           </SheetTitle>
           <SheetDescription>Recent sync activity, most recent first.</SheetDescription>
         </SheetHeader>

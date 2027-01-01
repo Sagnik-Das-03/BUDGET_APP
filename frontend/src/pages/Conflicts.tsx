@@ -31,12 +31,12 @@ export function Conflicts() {
               <CardContent>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="rounded-lg bg-muted p-3 text-sm">
-                    <h4 className="mb-2 text-xs font-semibold uppercase text-muted-foreground">App value</h4>
+                    <h4 className="mb-2 text-xs font-semibold text-muted-foreground">App value</h4>
                     {r.app_value.date} — {r.app_value.description}<br />
                     {fmtMoney(r.app_value.amount)} · {r.app_value.transaction_type} · {r.app_value.category} · {r.app_value.account}
                   </div>
                   <div className="rounded-lg bg-muted p-3 text-sm">
-                    <h4 className="mb-2 text-xs font-semibold uppercase text-muted-foreground">Google Sheets value</h4>
+                    <h4 className="mb-2 text-xs font-semibold text-muted-foreground">Google Sheets value</h4>
                     {r.sheet_value ? (
                       <>{r.sheet_value.date} — {r.sheet_value.description}<br />
                         {fmtMoney(r.sheet_value.amount)} · {r.sheet_value.transaction_type} · {r.sheet_value.category} · {r.sheet_value.account}</>
@@ -44,9 +44,9 @@ export function Conflicts() {
                   </div>
                 </div>
                 <div className="mt-3.5 flex gap-2">
-                  <Button size="sm" onClick={() => resolve.mutate({ id: r.transaction_id, keep: 'app' })}>Keep App</Button>
+                  <Button size="sm" onClick={() => resolve.mutate({ id: r.transaction_id, keep: 'app' })}>Keep app</Button>
                   <Button size="sm" variant="outline" onClick={() => resolve.mutate({ id: r.transaction_id, keep: 'sheets' })}>Keep Sheets</Button>
-                  <Button size="sm" variant="outline" onClick={() => resolve.mutate({ id: r.transaction_id, keep: 'both' })}>Keep Both</Button>
+                  <Button size="sm" variant="outline" onClick={() => resolve.mutate({ id: r.transaction_id, keep: 'both' })}>Keep both</Button>
                 </div>
               </CardContent>
             </Card>

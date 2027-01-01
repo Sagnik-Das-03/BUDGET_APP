@@ -42,8 +42,8 @@ def trend(granularity: str = Query("monthly", pattern="^(weekly|monthly|yearly)$
 @router.get("/trend_for_range")
 def trend_for_range(range: str = "this_year", date_from: Optional[date_type] = None,
                      date_to: Optional[date_type] = None, session: Session = Depends(get_session)):
-    """Auto-picks the breakdown granularity for the given range - This Week -> daily,
-    This Month -> weekly, This Year -> monthly, All Time -> yearly."""
+    """Auto-picks the breakdown granularity for the given range - This week -> daily,
+    This month -> weekly, This Year -> monthly, All Time -> yearly."""
     d_from, d_to = ranges.resolve_range(range, date_from, date_to)
     return calc.trend_for_range(session, range, d_from, d_to)
 

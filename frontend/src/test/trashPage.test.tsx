@@ -45,7 +45,7 @@ describe('the Trash page', () => {
   it('deletes for good only after a yes, and not before the Sheet knows', async () => {
     show();
     await screen.findByText('Chai');
-    const [chai, taxi] = screen.getAllByRole('button', { name: 'Delete Permanently' }) as HTMLButtonElement[];
+    const [chai, taxi] = screen.getAllByRole('button', { name: 'Delete permanently' }) as HTMLButtonElement[];
     expect(taxi.disabled).toBe(true);
     expect(screen.getByText('awaiting sync')).toBeTruthy();
     fireEvent.click(chai);
@@ -63,7 +63,7 @@ describe('the Trash page', () => {
     await screen.findByText('Chai');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select all trashed transactions' }));
     expect(screen.getByText('2 selected')).toBeTruthy();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Delete Permanently' })[0]);  // the bar's, above the rows
+    fireEvent.click(screen.getAllByRole('button', { name: 'Delete permanently' })[0]);  // the bar's, above the rows
     fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
     await waitFor(() => expect(server.bulk).toEqual([{ delete: ['T1', 'T2'] }]));
     await waitFor(() => expect(alert).toHaveBeenCalledWith(expect.stringContaining('1 skipped')));
