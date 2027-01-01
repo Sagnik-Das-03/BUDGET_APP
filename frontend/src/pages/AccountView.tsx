@@ -8,6 +8,9 @@ import { AccountAttention } from '../components/AccountAttention';
 import { AccountSync } from '../components/AccountSync';
 import { AccountTotals } from '../components/AccountTotals';
 import { ProfileCard } from '../components/ProfileCard';
+import { tooEarly } from '../lib/tooEarly';
+import { Link } from 'react-router-dom';
+import { Plus } from 'lucide-react';
 import { ProfileTrendChart } from '../components/ProfileTrendChart';
 import { TransferFlowChart } from '../components/TransferFlowChart';
 import { RangeToggle } from '../components/RangeToggle';
@@ -61,7 +64,7 @@ export function AccountView() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">All profiles</h1>
           <p className="text-sm text-muted-foreground">
-            Each profile on its own, side by side.{COMPARED_WITH[range] && ` Changes are from ${COMPARED_WITH[range]}.`}
+            Each profile on its own, side by side.{COMPARED_WITH[range] && (tooEarly(range) ? ' Changes show after the first few days.' : ` Changes are from ${COMPARED_WITH[range]}.`)}
           </p>
         </div>
         <RangeToggle value={range} onChange={setRange} />
@@ -76,9 +79,17 @@ export function AccountView() {
             <AccountAttention data={attention.data} currencyOf={(name) => profiles.find((p) => p.name === name)?.currency} />
           )}
           <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))] gap-4">
-            {profiles.map((p) => <ProfileCard key={p.name} p={p} color={colorOf(p.name)} best={p.name === best} groups={groups} moves={moves} />)}
+            {profiles.map((p) => <ProfileCard key={p.name} p={p} color={colorOf(p.name)} best={p.name === best} groups={groups} moves={moves} compare={!tooEarly(range)} />)}
+            {/* One profile alone leaves the row empty: say what a second one gives. */}
+            {profiles.length === 1 && !readOnly && (
+              <Link to="/account-settings"
+                className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground">
+                <Plus className="size-5" aria-hidden />
+                <span className="font-medium text-foreground">Add a profile</span>
+                <span>A second profile, for a household or a business, is compared here side by side.</span>
+              </Link>
+            )}
           </div>
-          {profiles.length === 1 && <p className="text-sm text-muted-foreground">With a second profile in this account, the two are compared here.</p>}
           {profiles.length > 0 && <ProfileTrendChart trend={view.data.trend} profiles={profiles} />}
           {profiles.length > 1 && (has('transfers') || !!view.data.transfers?.length) && (
             <TransferFlowChart flows={view.data.transfers ?? []} profiles={profiles} />

@@ -86,12 +86,12 @@ describe('the Transactions page', () => {
     await vi.waitFor(() => expect(server.calls[1]).toMatchObject(['update', 'T1', { amount: 450, description: 'Swiggy dinner' }]));
   });
 
-  it('select all, Delete Selected asks first, then Undo restores them all', async () => {
+  it('select all, Delete selected asks first, then Undo restores them all', async () => {
     show();
     await screen.findByText('Groceries');
     fireEvent.click(screen.getByLabelText('Select all visible transactions'));
     expect(screen.getByText('3 selected')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Delete Selected/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Delete selected/ }));
     expect(await screen.findByText(/Delete 3 selected transactions\? They go to the Trash\./)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     await vi.waitFor(() => expect(server.calls).toEqual([['bulkDelete', ['T3', 'T2', 'T1']]]));

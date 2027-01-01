@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { ColorSwatchInput } from '@/components/ColorSwatchInput';
 
 const PALETTE_KEYS: [keyof ChartPalette, string][] = [
-  ['income', 'Income'], ['expenses', 'Expenses'], ['net', 'Net Savings'],
+  ['income', 'Income'], ['expenses', 'Expenses'], ['net', 'Net savings'],
   ['goal', 'Goal'], ['sip', 'Investments'], ['cash_savings', 'Savings'],
 ];
 
@@ -53,8 +53,8 @@ export function AppearanceTab({ profile }: { profile?: string }) {
 
     <Card>
       <CardHeader>
-        <CardTitle>Chart Colors</CardTitle>
-        <CardDescription>Colors used for Income/Expenses/Net Savings/Goal/Investments/Savings across the Dashboard and Compare charts.</CardDescription>
+        <CardTitle>Chart colours</CardTitle>
+        <CardDescription>Colors used for Income/Expenses/Net savings/Goal/Investments/Savings across the Dashboard and Compare charts.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="flex flex-wrap gap-4">

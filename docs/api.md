@@ -138,7 +138,7 @@ Every endpoint of the backend, by the file it is in. Most need a login (the
 | GET | `/api/dashboard/spending_pattern` | Spending pattern |
 | GET | `/api/dashboard/summary` | Summary |
 | GET | `/api/dashboard/trend` | Trend |
-| GET | `/api/dashboard/trend_for_range` | Auto-picks the breakdown granularity for the given range - This Week -> daily, This Month -> weekly, This Year -> monthly, All Time -> yearly. |
+| GET | `/api/dashboard/trend_for_range` | Auto-picks the breakdown granularity for the given range - This week -> daily, This month -> weekly, This Year -> monthly, All Time -> yearly. |
 | GET | `/api/dashboard/unusual` | This month's spending far above what that merchant (or category) usually costs. |
 | POST | `/api/dashboard/unusual/dismiss` | "Fine": that one isn't shown again. |
 
@@ -340,7 +340,7 @@ Every endpoint of the backend, by the file it is in. Most need a login (the
 | DELETE | `/api/sync/reader_credentials` | Clear reader credentials |
 | POST | `/api/sync/reader_credentials` | The active profile's reader key: the linked phone reads this profile's Sheet with it (app/security/keys.py). |
 | POST | `/api/sync/reorder_tabs` | Re-sorts the dated tabs' left-to-right order immediately, without waiting for the next scheduled sync - this normally already happens as part of every sync cycle. |
-| POST | `/api/sync/sort_direction` | Sets which direction the Transactions tab is kept sorted in on every sync (and by the "Clean Up & Sort Sheet Now" button) - newest first (descending, the default) or oldest first (ascending). |
+| POST | `/api/sync/sort_direction` | Sets which direction the Transactions tab is kept sorted in on every sync (and by the "Clean up and sort the Sheet now" button) - newest first (descending, the default) or oldest first (ascending). |
 | POST | `/api/sync/spreadsheet_id` | Sets (or, given an empty string, clears) the Google Sheet this user syncs to. |
 | GET | `/api/sync/status` | Status |
 | POST | `/api/sync/tab_order_direction` | Sets which direction the dated (monthly period) tabs are kept ordered in, left to right, on every sync - newest first (descending, the default) or oldest first (ascending). |

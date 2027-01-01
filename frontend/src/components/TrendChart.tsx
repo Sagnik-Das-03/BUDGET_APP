@@ -94,7 +94,7 @@ export function TrendChart({ data, revealed, height = 320, quarters, title, mont
       series: [
         mk('Income', points.map((p) => p.income), palette.income),
         mk('Expenses', points.map((p) => p.expenses), palette.expenses),
-        mk('Net Savings', points.map((p) => p.net), palette.net),
+        mk('Net savings', points.map((p) => p.net), palette.net),
       ],
     };
   }, [data, type, t, palette, written, quarterly, quarters, byFy, months]);

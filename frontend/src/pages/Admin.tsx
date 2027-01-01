@@ -239,19 +239,19 @@ export function Admin() {
       {stats.data && (
         <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Card className="p-4">
-            <div className="text-xs font-medium uppercase text-muted-foreground">Total users</div>
+            <div className="text-xs font-medium text-muted-foreground">Total users</div>
             <div className="mt-1 text-2xl font-bold">{stats.data.total_users}</div>
           </Card>
           <Card className="p-4">
-            <div className="text-xs font-medium uppercase text-muted-foreground">Total disk usage</div>
+            <div className="text-xs font-medium text-muted-foreground">Total disk usage</div>
             <div className="mt-1 text-2xl font-bold">{fmtBytes(stats.data.total_size_bytes)}</div>
           </Card>
           <Card className="p-4">
-            <div className="text-xs font-medium uppercase text-muted-foreground">Total transactions</div>
+            <div className="text-xs font-medium text-muted-foreground">Total transactions</div>
             <div className="mt-1 text-2xl font-bold">{stats.data.total_transactions}</div>
           </Card>
           <Card className="p-4">
-            <div className="text-xs font-medium uppercase text-muted-foreground">Password-protected</div>
+            <div className="text-xs font-medium text-muted-foreground">Password-protected</div>
             <div className="mt-1 text-2xl font-bold">{stats.data.users_with_password}/{stats.data.total_users}</div>
           </Card>
         </div>

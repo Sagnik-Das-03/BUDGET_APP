@@ -10,7 +10,7 @@ edit too. An Android app shows the same dashboard on your phone.
 - **Never loses data**: every write lands in SQLite first; Sheets sync retries.
 - **Never depends on row numbers**: each transaction has a permanent
   `TXN-YYYY-NNNNNN` ID, and sync finds rows by it.
-- **Conflicts are shown, never silently overwritten**: you pick "Keep App" or
+- **Conflicts are shown, never silently overwritten**: you pick "Keep app" or
   "Keep Sheets".
 - **One process, one port**: FastAPI serves the API and the built React app at
   `http://127.0.0.1:8000`.
@@ -268,7 +268,7 @@ Python changes restart the backend, page changes show in the browser at once.
 ## Everyday use
 
 - **In the browser**: the pages are in the menu on the left, with the profile
-  switcher at its bottom. Ask and Sync Logs open from the top right and stay open
+  switcher at its bottom. Ask and Sync logs open from the top right and stay open
   while you change pages. Figures and cards on the Dashboard can be dragged into
   another order.
 - **CLI** (needs `backend/.venv`, which `run.bat` creates - run these from a

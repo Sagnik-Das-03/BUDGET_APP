@@ -28,21 +28,21 @@ export function TopRightDrawers() {
       <NumbersToggle />
       <ModeToggle />
       {ai === 'off' && (
-        <Button variant="outline" size="icon" aria-label={`Ask Your Budget. ${AI_OFF_NOTE}`} title={AI_OFF_NOTE}
+        <Button variant="outline" size="icon" aria-label={`Ask your budget. ${AI_OFF_NOTE}`} title={AI_OFF_NOTE}
           aria-disabled className="opacity-50" onClick={() => window.alert(AI_OFF_NOTE)}>
           <Sparkles className="size-4" />
         </Button>
       )}
       {ai === 'ready' && <AskDrawer
         trigger={
-          <Button variant="outline" size="icon" aria-label="Ask Your Budget" title="Ask Your Budget">
+          <Button variant="outline" size="icon" aria-label="Ask your budget" title="Ask your budget">
             <Sparkles className="size-4" />
           </Button>
         }
       />}
       {has('sync_logs') && <LogsDrawer
         trigger={
-          <Button variant="outline" size="icon" aria-label="Sync Logs" title="Sync Logs">
+          <Button variant="outline" size="icon" aria-label="Sync logs" title="Sync logs">
             <ScrollText className="size-4" />
           </Button>
         }
