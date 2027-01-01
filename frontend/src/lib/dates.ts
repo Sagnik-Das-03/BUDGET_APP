@@ -147,3 +147,16 @@ export function todayValue(): string {
   const now = new Date();
   return `${thisMonthValue()}-${String(now.getDate()).padStart(2, '0')}`;
 }
+
+/** A day as people say it: "Today", "Yesterday", "Wed 30 Dec", with the year
+ * only when it isn't this year ("Tue 3 Dec 2024"). */
+export function dayLabel(day: string, today: string = todayValue()): string {
+  if (day === today) return 'Today';
+  if (day === addDays(today, -1)) return 'Yesterday';
+  if (day === addDays(today, 1)) return 'Tomorrow';
+  const d = new Date(`${day}T00:00:00Z`);
+  return d.toLocaleDateString(undefined, {
+    weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC',
+    ...(day.slice(0, 4) !== today.slice(0, 4) && { year: 'numeric' }),
+  });
+}
