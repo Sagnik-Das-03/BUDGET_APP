@@ -75,13 +75,9 @@ export function SyncTab({ profile }: { profile?: string }) {
           <div>
             Credentials: {config.data?.credentials_configured
               ? (config.data.account_keys?.writer ? `✓ ${config.data.account}'s writer key` : '✓ this profile\'s own writer key')
-              : '✗ no writer key: this profile doesn\'t sync — see backend/docs/service_account_setup.md'}
+              : '✗ no writer key yet, so this profile doesn\'t sync: add one below, or once for the whole account in Account settings'}
           </div>
-          <div>Sync interval: every {config.data?.sync_interval_seconds}s</div>
-          <div>
-            Every profile needs its own spreadsheet ID. Keys can be set once for the whole account
-            on the Account page, or per profile below. There is no default key.
-          </div>
+          <div>Syncs every {config.data?.sync_interval_seconds} seconds, each profile with its own Sheet.</div>
         </CardDescription>
       </CardHeader>
       <KeyRow
@@ -119,13 +115,12 @@ export function SyncTab({ profile }: { profile?: string }) {
           </a>
         )}
         <span className="w-full text-xs text-muted-foreground">
-          Paste the sheet's full URL or just the ID (the long value between /d/ and /edit) - either works, a
-          pasted URL is trimmed down automatically. Leave blank to turn sync off for this profile. See
-          backend/docs/service_account_setup.md for sharing a sheet with the service account first.
+          Paste the Sheet's link or just its ID. Share the Sheet with the writer key's email as Editor first.
+          Leave it empty to stop syncing this profile.
         </span>
       </CardContent>
       <CardContent className="flex flex-wrap items-center gap-2.5">
-        <Label htmlFor="interval-input" className="text-sm">Change to</Label>
+        <Label htmlFor="interval-input" className="text-sm">Sync every</Label>
         <Input id="interval-input" type="number" min={config.data?.sync_interval_min ?? 15} step="5"
           className="w-24" value={intervalInput} onChange={(e) => setIntervalInput(e.target.value)} />
         <span className="text-sm text-muted-foreground">seconds</span>
@@ -136,8 +131,7 @@ export function SyncTab({ profile }: { profile?: string }) {
           saveInterval.mutate(v);
         }}>Save</Button>
         <span className="text-xs text-muted-foreground">
-          Takes effect immediately, no restart — overrides SYNC_INTERVAL_SECONDS in .env
-          (default: {config.data?.sync_interval_default}s) until changed again here.
+          Applies at once. The usual is {config.data?.sync_interval_default} seconds.
         </span>
       </CardContent>
       <CardContent className="flex flex-wrap items-center gap-2.5 border-t pt-4">
@@ -149,11 +143,11 @@ export function SyncTab({ profile }: { profile?: string }) {
           value={config.data?.sheet_sort_descending === false ? 'asc' : 'desc'}
           onValueChange={(v) => v && setSortDirection.mutate(v === 'desc')}
         >
-          <ToggleGroupItem value="desc" className="px-2.5 text-xs">Newest First</ToggleGroupItem>
-          <ToggleGroupItem value="asc" className="px-2.5 text-xs">Oldest First</ToggleGroupItem>
+          <ToggleGroupItem value="desc" className="px-2.5 text-xs">Newest first</ToggleGroupItem>
+          <ToggleGroupItem value="asc" className="px-2.5 text-xs">Oldest first</ToggleGroupItem>
         </ToggleGroup>
         <Button size="sm" variant="outline" disabled={compactSheet.isPending} onClick={() => compactSheet.mutate()}>
-          {compactSheet.isPending ? 'Cleaning up…' : 'Clean Up & Sort Sheet Now'}
+          {compactSheet.isPending ? 'Cleaning up…' : 'Clean up & sort the Sheet now'}
         </Button>
         <span className="w-full text-xs text-muted-foreground">
           Removes blank rows (left behind by a permanent delete) and re-sorts the Transactions tab by date in the
@@ -170,11 +164,11 @@ export function SyncTab({ profile }: { profile?: string }) {
           value={config.data?.period_tab_sort_descending === false ? 'asc' : 'desc'}
           onValueChange={(v) => v && setTabOrderDirection.mutate(v === 'desc')}
         >
-          <ToggleGroupItem value="desc" className="px-2.5 text-xs">Newest First</ToggleGroupItem>
-          <ToggleGroupItem value="asc" className="px-2.5 text-xs">Oldest First</ToggleGroupItem>
+          <ToggleGroupItem value="desc" className="px-2.5 text-xs">Newest first</ToggleGroupItem>
+          <ToggleGroupItem value="asc" className="px-2.5 text-xs">Oldest first</ToggleGroupItem>
         </ToggleGroup>
         <Button size="sm" variant="outline" disabled={reorderTabs.isPending} onClick={() => reorderTabs.mutate()}>
-          {reorderTabs.isPending ? 'Reordering…' : 'Reorder Tabs Now'}
+          {reorderTabs.isPending ? 'Reordering…' : 'Reorder tabs now'}
         </Button>
         <span className="w-full text-xs text-muted-foreground">
           Keeps the tab bar as Transactions, Dashboard, Yearly Summary, Monthly Breakdown, Weekly Summary, then

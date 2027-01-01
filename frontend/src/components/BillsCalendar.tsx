@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { calendarMonth, type DayEntry } from '../lib/billsCalendar';
 import { fmtMoney, fmtMoneyExact } from '../lib/format';
 import type { OccasionalPayment, RecurringPayment } from '../lib/types';
@@ -22,7 +22,9 @@ function Entry({ e }: { e: DayEntry }) {
   const { word, tone } = STATE[e.state];
   return (
     <li className={cn('truncate text-xs', tone)} title={`${e.name}, ${fmtMoneyExact(e.amount)}, ${word}`}>
-      <span className={cn(e.state === 'paid' && 'line-through decoration-1')}>{e.name}</span>{' '}
+      {/* Paid: a tick, not struck through, which reads as cancelled. */}
+      {e.state === 'paid' && <Check aria-hidden className="mr-0.5 inline size-3 -translate-y-px" />}
+      <span>{e.name}</span>{' '}
       <span className="tabular-nums">{fmtMoney(e.amount)}</span>
       <span className="sr-only">, {word}{e.kind === 'income' ? ', income' : ''}</span>
     </li>

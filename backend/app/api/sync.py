@@ -271,7 +271,7 @@ def sync_now():
 @router.post("/sort_direction")
 def set_sort_direction(payload: SortDirectionIn):
     """Sets which direction the Transactions tab is kept sorted in on every
-    sync (and by the "Clean Up & Sort Sheet Now" button) - newest first
+    sync (and by the "Clean up & sort the Sheet now" button) - newest first
     (descending, the default) or oldest first (ascending)."""
     effective = scheduler.set_sort_descending(payload.descending)
     return {"sheet_sort_descending": effective}

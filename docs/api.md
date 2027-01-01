@@ -340,7 +340,7 @@ Every endpoint of the backend, by the file it is in. Most need a login (the
 | DELETE | `/api/sync/reader_credentials` | Clear reader credentials |
 | POST | `/api/sync/reader_credentials` | The active profile's reader key: the linked phone reads this profile's Sheet with it (app/security/keys.py). |
 | POST | `/api/sync/reorder_tabs` | Re-sorts the dated tabs' left-to-right order immediately, without waiting for the next scheduled sync - this normally already happens as part of every sync cycle. |
-| POST | `/api/sync/sort_direction` | Sets which direction the Transactions tab is kept sorted in on every sync (and by the "Clean Up & Sort Sheet Now" button) - newest first (descending, the default) or oldest first (ascending). |
+| POST | `/api/sync/sort_direction` | Sets which direction the Transactions tab is kept sorted in on every sync (and by the "Clean up & sort the Sheet now" button) - newest first (descending, the default) or oldest first (ascending). |
 | POST | `/api/sync/spreadsheet_id` | Sets (or, given an empty string, clears) the Google Sheet this user syncs to. |
 | GET | `/api/sync/status` | Status |
 | POST | `/api/sync/tab_order_direction` | Sets which direction the dated (monthly period) tabs are kept ordered in, left to right, on every sync - newest first (descending, the default) or oldest first (ascending). |

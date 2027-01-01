@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Square, Trash2, Undo2, Upload } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api';
@@ -15,6 +15,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Progress } from '@/components/ui/progress';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { cn } from '@/lib/utils';
 import { ShortDescription } from '../components/ShortDescription';
 import { ImportTransfers } from '../components/ImportTransfers';
 
@@ -107,19 +108,20 @@ export function Import() {
       .catch((e: Error) => { setProblem(e.message); refresh(); });
   }
 
-  async function onFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
+  async function readFile(file: File | undefined) {
     if (!file) return;
     if (rows.length > 0 && !await confirm(
       `${rows.length} row${rows.length === 1 ? '' : 's'} of ${d!.file_name || 'the last file'} haven't been added yet. Reading ${file.name} replaces them.`,
       { title: 'Replace the saved import?', confirmLabel: 'Replace' },
-    )) {
-      e.target.value = '';
-      return;
-    }
+    )) return;
     preview.mutate(file);
-    e.target.value = '';
   }
+  async function onFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';  // the same file again reads again
+    await readFile(file);
+  }
+  const [dragging, setDragging] = useState(false);
 
   async function discard() {
     if (rows.length > 0 && !await confirm('Nothing from it is added. What you already added stays.', {
@@ -138,7 +140,7 @@ export function Import() {
 
   return (
     <>
-      <h1 className="text-2xl font-bold tracking-tight">Import Transactions</h1>
+      <h1 className="text-2xl font-bold tracking-tight">Import</h1>
       <p className="mb-5 mt-1 text-sm text-muted-foreground">
         Upload a bank statement: CSV, PDF or TXT. It's kept here while you review it, a page at a time: nothing is added
         until you press Add.
@@ -148,18 +150,42 @@ export function Import() {
       <Card className="mb-5">
         <CardHeader>
           <CardTitle className="text-sm font-semibold">1. Choose a file</CardTitle>
-          <CardDescription>CSV or Excel (.xlsx): split Debit/Credit columns or one Amount column, most bank exports and PhonePe's CSV. PDF: Indian Bank, India Post and PhonePe by their own layouts, and most other banks by their columns, checked against the balance column (a statement that doesn't add up is refused). A scanned PDF has no text to read. TXT: Indian Bank's text download.</CardDescription>
+          <CardDescription>
+            <details>
+              <summary className="cursor-pointer text-xs underline-offset-2 hover:underline">Which files work?</summary>
+              <p className="mt-1 text-xs">
+                CSV or Excel (.xlsx): split Debit/Credit columns or one Amount column, most bank exports and PhonePe's CSV.
+                PDF: Indian Bank, India Post and PhonePe by their own layouts, and most other banks by their columns, checked
+                against the balance column (a statement that doesn't add up is refused). A scanned PDF has no text to read.
+                TXT: Indian Bank's text download.
+              </p>
+            </details>
+          </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap items-center gap-3">
-          <input
-            ref={fileInputRef}
-            type="file"
-            aria-label="Statement file"
-            accept=".csv,text/csv,.pdf,application/pdf,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.txt,text/plain"
-            onChange={onFileChange}
-            disabled={reading}
-            className="text-sm file:mr-3 file:rounded-md file:border file:border-input file:bg-transparent file:px-3 file:py-1.5 file:text-sm file:font-medium file:hover:bg-accent"
-          />
+          {/* A box to drop the statement on, or click to pick it: the browser's own
+              "Choose File / No file chosen" looked out of place. */}
+          <label
+            className={cn('flex w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed px-6 py-8 text-center transition-colors',
+              'hover:border-primary/50 hover:bg-accent/40 has-[:focus-visible]:border-ring has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50',
+              dragging && 'border-primary bg-primary/5', reading && 'pointer-events-none opacity-60')}
+            onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => { e.preventDefault(); setDragging(false); if (!reading) void readFile(e.dataTransfer.files[0]); }}
+          >
+            <Upload aria-hidden className="size-6 text-muted-foreground" />
+            <span className="text-sm font-medium">Drop a statement here, or click to choose one</span>
+            <span className="text-xs text-muted-foreground">CSV, Excel, PDF or TXT</span>
+            <input
+              ref={fileInputRef}
+              type="file"
+              aria-label="Statement file"
+              accept=".csv,text/csv,.pdf,application/pdf,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.txt,text/plain"
+              onChange={onFileChange}
+              disabled={reading}
+              className="sr-only"
+            />
+          </label>
           {reading && (
             <div className="flex min-w-55 flex-1 items-center gap-2.5">
               {progress && progress.total > 0 ? (
