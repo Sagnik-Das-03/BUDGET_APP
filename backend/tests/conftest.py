@@ -7,7 +7,10 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from app.core import concurrency
 from app.core.db import Base
+
+concurrency.STRICT = True  # a model asked while a write is held fails the test
 from app.repositories.accounts import AccountRepository
 from app.repositories.categories import CategoryRepository
 
