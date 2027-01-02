@@ -25,6 +25,8 @@ const EXAMPLES = [
   'My 5 biggest purchases this year',
   'Did I spend more this month than last month?',
   'What % of my spending went on food this year?',
+  'Am I within my budgets this month?',
+  'What bills are due this week?',
 ];
 
 /** A few next questions that the last answer makes natural. */

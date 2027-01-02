@@ -29,6 +29,9 @@ themselves and overrides it: exact days, amounts, how to group, and two kinds
 the model is never offered - comparing two periods ("this month vs last
 month"; with one named, the other is the one just before it) and a part of the
 whole ("what % of my spending is food", "how much of my income goes to rent").
+It also answers from the app's own figures, worked out as the dashboard does
+(`goal_math`, `upcoming`): a month's budgets, the savings goal, and the bills
+due in the days ahead.
 Each
 question and its answer are saved as a `ChatMessage` under a `ChatThread` (the
 Ask page's tabs), so history survives a reload; a thread also includes its

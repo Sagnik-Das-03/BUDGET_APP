@@ -21,7 +21,9 @@ from sqlalchemy.orm import Session
 
 from app.money import currency
 from app.dashboard import calculations as calc
+from app.dashboard.goal_math import budget_vs_actual, savings_goal_progress
 from app.dashboard.merchants import merchant_key, merchant_name
+from app.dashboard.upcoming import bills_due
 from app.llm.common import RANGE_LABELS, active_username, resolve_named_range
 from app.llm.router import llm_router
 from app.llm.rules import Rules
@@ -42,7 +44,10 @@ AGGREGATIONS = ["sum", "count", "avg", "breakdown", "by_month", "by_shop", "bigg
 GROUPED = ("breakdown", "by_month", "by_shop")
 # Read from the words only, never offered to the model: each needs something a
 # small model can't be trusted with (a second period, the whole to divide by).
-WORDS_ONLY = ("compare", "share")
+WORDS_ONLY = ("compare", "share", "budget", "goal", "bills")
+# The app's own figures, from what the dashboard shows: no Query of rows.
+FIGURES = ("budget", "goal", "bills")
+BILL_DAYS = 7  # "what bills are due?": the week ahead, as the dashboard shows
 GROUPS_SHOWN = 8
 BIGGEST_SHOWN = 5
 
@@ -67,6 +72,11 @@ _BEFORE = re.compile(r"^\W*(?:the\s+)?(?:(?:period|month|week|year|one|time)\s+)
 # A part of the whole: "what % of my spending is food", "how much of my income goes to rent".
 _SHARE = re.compile(r"%|\bper\s?cent(?:age)?\b|\b(?:share|portion|proportion|fraction)\s+of\b|\bhow\s+much\s+of\s+(?:my|the)\b",
                     re.IGNORECASE)
+_BUDGET = re.compile(r"\bbudget(?:s|ed)?\b|\bover\s+(?:my\s+)?limits?\b|\bleft\s+to\s+spend\b", re.IGNORECASE)
+_GOAL = re.compile(r"\bsavings?\s+(?:goal|target)s?\b|\b(?:on\s+track|reach|hit|meet|make)\b[^.?!]*\bgoals?\b", re.IGNORECASE)
+_BILL = r"(?:bills?|payments?|subscriptions?|emis?|dues)"
+_BILLS = re.compile(rf"\b{_BILL}\b[^.?!]*\b(?:due|coming\s+up|upcoming|next)\b|\b(?:due|upcoming|next)\b[^.?!]*\b{_BILL}\b"
+                    r"|\bwhat(?:'s|\s+is)\s+due\b", re.IGNORECASE)
 _HOW_MANY_SHOWN = re.compile(r"\b(?:top|biggest|largest|highest|first)\s+(\d{1,2})\b|\b(\d{1,2})\s+(?:biggest|largest|highest|most expensive|costliest)\b",
                              re.IGNORECASE)
 
@@ -218,7 +228,7 @@ def steps(session: Session, question: str, thread_id: Optional[int], *, stream: 
         category = top["name"] if top and query.aggregation == "breakdown" else None
     else:
         amount = None if counting else round(result.value, 2)
-        count = len(result.rows)
+        count = len(result.breakdown) if query.aggregation == "bills" else len(result.rows)
         category = query.categories[0] if len(query.categories) == 1 else None
     plain = _plain_sentence(query, result, cur)
     found = dict(
@@ -331,6 +341,12 @@ def _read_words(session: Session, question: str, earlier: list[ChatMessage], que
     if periods:
         query.aggregation, query.range_defaulted = "compare", False
         (query.date_from, query.date_to), (query.compare_from, query.compare_to) = periods
+    elif _BILLS.search(question):
+        _read_figure(query, "bills", today, said_days, named)
+    elif _GOAL.search(question):
+        _read_figure(query, "goal", today, said_days, named)
+    elif _BUDGET.search(question):
+        _read_figure(query, "budget", today, said_days, named)
     elif _SHARE.search(question) and something_named:
         _read_share(session, query)
     elif _SHARE.search(question):  # a share of nothing named: how it all splits
@@ -410,6 +426,27 @@ def _month_end(d: date) -> date:
     return _add_months(d, 1) - timedelta(days=1)
 
 
+def _read_figure(query: Query, figure: str, today: date, said_days: bool, named: list[str]) -> None:
+    """A budget or the savings goal is a month's, the one named ("last month")
+    or this one; bills are the days ahead, a week or up to the day named ("due
+    this month"). The goal and bills are about everything; a budget is every
+    one, or those of the categories the words themselves name."""
+    query.aggregation, query.aggregation_defaulted, query.range_defaulted = figure, False, False
+    if figure == "bills":
+        end = query.date_to if said_days and query.date_to and query.date_to > today else today + timedelta(days=BILL_DAYS)
+        query.date_from, query.date_to = today, min(end, today + timedelta(days=62))
+    else:
+        start = query.date_from if said_days and query.date_from else today
+        query.date_from, query.date_to = start.replace(day=1), _month_end(start)
+    if figure == "budget":
+        query.transaction_type, query.keyword = "Expense", ""
+        if not named:
+            query.categories, query.exclude_categories = [], []
+    else:
+        query.categories, query.exclude_categories, query.keyword, query.transaction_type = [], [], "", None
+    query.amount_min = query.amount_max = None
+
+
 def _read_share(session: Session, query: Query) -> None:
     """A part of all spending, or of all income. "How much of my income goes to
     rent" divides spending on rent by income, so the part and the whole can be
@@ -481,6 +518,23 @@ def compute(session: Session, query: Query) -> Result:
                                                                            query.compare_from, before))]
         value = breakdown[0]["total"]
         rows = sorted([*rows, *before], key=lambda r: r.date, reverse=True)
+    elif query.aggregation == "budget" and date_from:
+        wanted = set(query.categories)
+        goals = [g for g in budget_vs_actual(session, f"{date_from.year:04d}-{date_from.month:02d}")
+                 if g["goal"] > 0 and (not wanted or g["category"] in wanted) and g["category"] not in query.exclude_categories]
+        breakdown = [{"name": g["category"], "total": g["actual"], "goal": g["goal"], "kind": g["kind"], "count": 0} for g in goals]
+        value, whole = round(sum(g["total"] for g in breakdown), 2), round(sum(g["goal"] for g in breakdown), 2)
+        names = {g["name"] for g in breakdown}
+        rows = [r for r in rows if r.category.name in names]
+        for g in breakdown:
+            g["count"] = sum(1 for r in rows if r.category.name == g["name"])
+    elif query.aggregation == "goal" and date_from:
+        progress = savings_goal_progress(session, f"{date_from.year:04d}-{date_from.month:02d}")
+        value, whole, rows = (progress["actual"], progress["goal"], []) if progress else (0.0, 0.0, [])
+    elif query.aggregation == "bills" and date_from and date_to:
+        breakdown = [{"name": b["name"], "total": b["amount"], "due": b["due"], "late": b["late"], "count": 1}
+                     for b in bills_due(session, date_from, (date_to - date_from).days)]
+        value, rows = round(sum(b["total"] for b in breakdown), 2), []
     elif query.aggregation == "share":
         value = sum(r.amount for r in rows)
         whole = sum(r.amount for r in TransactionRepository(session).filter(
@@ -554,6 +608,9 @@ def _named(start: Optional[date], end: Optional[date]) -> str:
 
 def _period(query: Query) -> tuple[Optional[date], Optional[date], str]:
     today, n = date.today(), query.range_n
+    if query.aggregation == "bills" and query.date_from and query.date_to:
+        days = (query.date_to - query.date_from).days
+        return query.date_from, query.date_to, f"in the next {days} day{_s(days)}"
     if query.date_from or query.date_to:
         return query.date_from, query.date_to, _named(query.date_from, query.date_to)
     if query.range_type in ("last_n_days", "last_n_months"):
@@ -564,7 +621,7 @@ def _period(query: Query) -> tuple[Optional[date], Optional[date], str]:
 
 AGGREGATION_CHIPS = {"sum": "total", "count": "how many", "avg": "average", "breakdown": "by category",
                      "by_month": "by month", "by_shop": "by shop", "biggest": "biggest", "compare": "compared",
-                     "share": "share"}
+                     "share": "share", "budget": "budget", "goal": "savings goal", "bills": "bills due"}
 
 
 def _chips(query: Query, cur: str = "") -> list[str]:
@@ -578,6 +635,9 @@ def _chips(query: Query, cur: str = "") -> list[str]:
     period = _period(query)[2]
     chips.append(f"{_bare(period)} vs {_bare(_named(query.compare_from, query.compare_to))}" if query.aggregation == "compare" else period)
     label = AGGREGATION_CHIPS[query.aggregation]
+    if query.aggregation in FIGURES:
+        chips = chips[:2] if query.aggregation == "budget" else []  # the goal and bills are about everything
+        return [*chips, period, label]
     if query.aggregation == "share":
         label = f"share of {'income' if query.share_of == 'Income' else 'spending'}"
     chips.append(f"{label} {query.top_n}" if query.top_n and query.aggregation == "biggest" else
@@ -599,6 +659,19 @@ def _lead(query: Query, result: Result) -> Optional[str]:
         way = "up" if change > 0 else "down"
         return f"{name}, the same as {_bare(then['name'])}" if not round(change, 1) else \
             f"{name}, {way} {_pct(abs(change))}% on {_bare(then['name'])}"
+    if query.aggregation == "budget":
+        if not result.whole:
+            return None
+        over = [g for g in result.breakdown if g["kind"] == "cap" and g["total"] > g["goal"]]
+        what = f"the {result.breakdown[0]['name']} budget" if len(result.breakdown) == 1 else "your budgets"
+        return f"{_pct(result.share)}% of {what} {result.period}" + (f", {len(over)} over" if over and len(result.breakdown) > 1 else "")
+    if query.aggregation == "goal":
+        return f"{_pct(result.share)}% of your savings goal {result.period}" if result.whole else None
+    if query.aggregation == "bills":
+        if not result.breakdown:
+            return None
+        first = result.breakdown[0]
+        return f"{first['name']} next, {_day(first['due'])}" + (" (late)" if first["late"] else "")
     if query.aggregation == "share":
         return f"{_pct(result.share)}% of your {_whole_word(query)} {result.period}" if result.whole else None
     if query.aggregation in GROUPED:
@@ -617,7 +690,10 @@ def _chart(query: Query, result: Result) -> Optional[dict]:
     if query.aggregation == "compare":  # the two periods, the earlier first
         points = [{"key": _bare(g["name"]), "value": g["total"]} for g in sorted(result.breakdown, key=lambda g: g["from"])]
         return {"by": "period", "points": points} if len(points) > 1 else None
-    if query.aggregation == "share":  # one figure of one whole: the sentence says it
+    if query.aggregation == "bills":  # each bill, soonest first
+        points = [{"key": b["name"], "value": b["total"]} for b in result.breakdown]
+        return {"by": "shop", "points": points} if len(points) > 1 else None
+    if query.aggregation in ("share", "budget", "goal"):  # a part of one whole: the sentence says it
         return None
     if query.aggregation in ("breakdown", "by_shop"):
         points = [{"key": b["name"], "value": b["total"]} for b in result.breakdown]
@@ -654,9 +730,11 @@ def _chart(query: Query, result: Result) -> Optional[dict]:
     return {"by": "day" if by_day else "month", "points": [{"key": k, "value": value(v)} for k, v in amounts.items()]}
 
 
-def _search(query: Query, result: Result) -> dict:
+def _search(query: Query, result: Result) -> Optional[dict]:
     """The exact search, with real dates: opens the same rows on the Transactions page later
     (for a comparison, the days from the first period's start to the last one's end)."""
+    if query.aggregation in ("goal", "bills"):  # no rows behind the figure
+        return None
     start, end = result.date_from, result.date_to
     if query.aggregation == "compare" and start and end and query.compare_from and query.compare_to:
         start, end = min(start, query.compare_from), max(end, query.compare_to)
@@ -674,6 +752,11 @@ def _s(n: float) -> str:
 def _pct(n: float) -> str:
     """34, 4.5, 0.3: one place after the point only while it matters."""
     return f"{n:.0f}" if n >= 10 or n == round(n) else f"{n:.1f}"
+
+
+def _day(iso: str) -> str:
+    d = date.fromisoformat(iso)
+    return f"{d.day} {d.strftime('%b')}"
 
 
 def _bare(period: str) -> str:
@@ -723,6 +806,8 @@ def _plain_sentence(query: Query, result: Result, cur: str) -> str:
             f"{cur}{abs(diff):,.0f} {'more' if diff > 0 else 'less'} than {then['name']} ({cur}{then['total']:,.0f})"
         verb = "received" if query.transaction_type == "Income" else "spent"
         return f"You {verb} {cur}{now['total']:,.0f} {scope}{kind} {now['name']}, {change}."
+    if query.aggregation in FIGURES:
+        return _figure_sentence(query, result, cur)
     if query.aggregation == "share":
         if not result.whole:
             return f"No {_whole_word(query)} found {period}."
@@ -747,6 +832,32 @@ def _plain_sentence(query: Query, result: Result, cur: str) -> str:
     return f"You spent {cur}{value:,.0f} {scope}{kind} {period}."
 
 
+def _figure_sentence(query: Query, result: Result, cur: str) -> str:
+    """A budget, the savings goal or the bills due, said plainly."""
+    period, value, whole = result.period, result.value, result.whole
+    if query.aggregation == "bills":
+        bills = result.breakdown
+        if not bills:
+            return f"No bills are due {period}."
+        named = ", ".join(f"{b['name']} {'was due' if b['late'] else 'on'} {_day(b['due'])} ({cur}{b['total']:,.0f})" for b in bills[:5])
+        more = f" and {len(bills) - 5} more" if len(bills) > 5 else ""
+        return f"{len(bills)} bill{_s(len(bills))} due {period}, {cur}{value:,.0f} in all: {named}{more}."
+    if query.aggregation == "goal":
+        if not whole:
+            return f"No savings goal is set for {period}."
+        return f"You saved {cur}{value:,.0f} of your {cur}{whole:,.0f} goal {period} ({_pct(result.share)}%)."
+    if not whole:
+        return f"No budget is set {query.scope} {period}." if query.categories else f"No budgets are set {period}."
+    left = whole - value
+    what = f"your {cur}{whole:,.0f} {result.breakdown[0]['name']} budget" if len(result.breakdown) == 1 else f"{cur}{whole:,.0f} budgeted"
+    text = f"You spent {cur}{value:,.0f} of {what} {period}: " + \
+        (f"{cur}{left:,.0f} left." if left >= 0 else f"{cur}{-left:,.0f} over.")
+    over = [g for g in result.breakdown if g["kind"] == "cap" and g["total"] > g["goal"]]
+    if over and len(result.breakdown) > 1:
+        text += " Over: " + ", ".join(f"{g['name']} by {cur}{g['total'] - g['goal']:,.0f}" for g in over[:5]) + "."
+    return text
+
+
 def _category_lines(breakdown: list[dict], cur: str) -> str:
     return "\n".join(f"- {r.get('name', r.get('category'))}: {cur}{r['total']:,.0f}" for r in breakdown)
 
@@ -759,6 +870,8 @@ def _computed_line(query: Query, result: Result, cur: str) -> str:
         lines = "\n".join(f"- {g['name']}: {cur}{g['total']:,.0f} from {g['count']} transaction{_s(g['count'])}" for g in result.breakdown)
         return (f"Computed comparison ({query.scope}{query.amounts(cur)}{query.type_label}):\n{lines}\n"
                 f"- Difference: {cur}{abs(diff):,.0f} {'more' if diff >= 0 else 'less'} in {now['name']}\n")
+    if query.aggregation in FIGURES:
+        return f"Computed answer: {_figure_sentence(query, result, cur)}\n"
     if query.aggregation == "share":
         return (f"Computed answer: {cur}{result.value:,.0f} {about} is {_pct(result.share)}% of all "
                 f"{_whole_word(query)} in that period ({cur}{result.whole:,.0f}).\n")
@@ -813,15 +926,17 @@ def judge(question: str, query: Query, result: Result, corrections: list[AskCorr
     gives a good-looking number that means nothing."""
     similar = next((c for c in corrections if _word_overlap(question, c.question) > 0.5), None)
     reasons = []
-    if not result.rows:
-        reasons.append("No matching transactions were found for this query")
+    found_nothing = not (result.rows or result.breakdown or result.whole)
+    if found_nothing:
+        reasons.append("Nothing was found for this question" if query.aggregation in FIGURES
+                       else "No matching transactions were found for this query")
     if query.range_defaulted:
         reasons.append('Could not identify a specific time period, defaulted to "this month"')
     if query.aggregation_defaulted:
         reasons.append('Could not identify how to aggregate, defaulted to "sum"')
     if similar:
         reasons.append(f'A similar question was corrected before: "{similar.note}"')
-    if not result.rows or similar:
+    if found_nothing or similar:
         return "low", reasons
     return ("medium" if reasons else "high"), reasons
 
