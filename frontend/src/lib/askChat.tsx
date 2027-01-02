@@ -11,7 +11,7 @@ function cardOf(res: AskResponse): AskCard | null {
   return {
     amount: f.amount, count: f.count, category: f.category, transaction_type: f.transaction_type, range: f.range,
     confidence: f.confidence, confidence_reasons: f.confidence_reasons,
-    plain: f.plain, aggregation: f.aggregation, chips: f.chips, chart: f.chart, search: f.search,
+    plain: f.plain, aggregation: f.aggregation, lead: f.lead, chips: f.chips, chart: f.chart, search: f.search,
   };
 }
 

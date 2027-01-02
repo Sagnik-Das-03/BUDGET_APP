@@ -10,7 +10,7 @@ import type { AskCard } from '@/lib/types';
 
 const DAY = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
 
-function label(by: 'day' | 'month' | 'category' | 'shop', key: string): string {
+function label(by: 'day' | 'month' | 'category' | 'shop' | 'period', key: string): string {
   if (by === 'day') return DAY.format(new Date(`${key}T00:00:00`));
   if (by === 'month') return `${monthLabel(key).slice(0, 3)} ${key.slice(0, 4)}`;
   return key;

@@ -204,4 +204,21 @@ describe('a grouped answer', () => {
     expect(screen.queryByRole('button', { name: 'Which shops?' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Month by month' })).toBeTruthy();
   });
+
+  it('compares two periods: the change under the figure, the periods side by side', async () => {
+    open('/chat/1');
+    await ask('this month vs last month');
+    const compared = {
+      ...found, aggregation: 'compare' as const, amount: 950, lead: 'this month, up 27% on last month',
+      chips: ['Spending', 'All categories', 'this month vs last month', 'compared'],
+      chart: { by: 'period' as const, points: [{ key: 'last month', value: 750 }, { key: 'this month', value: 950 }] },
+    };
+    act(() => server.step({ step: 'found', seconds: 0.1, ...compared }));
+    expect(await screen.findByText('this month, up 27% on last month')).toBeTruthy();
+    expect((server.chart!.xAxis as { data: string[] }).data).toEqual(['last month', 'this month']);  // bars up
+    await act(async () => server.finish({ ...compared, answer: 'You spent ₹950, ₹200 more.', thread_id: 1, duration_sec: 2, message_id: 13 }));
+    expect(screen.getByText('this month, up 27% on last month')).toBeTruthy();  // still there once answered
+    expect(screen.queryByRole('button', { name: 'Compared with the period before' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'By category' })).toBeTruthy();
+  });
 });

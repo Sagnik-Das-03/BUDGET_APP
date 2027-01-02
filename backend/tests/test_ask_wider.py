@@ -169,7 +169,7 @@ def test_the_words_name_the_category_and_the_shop(spends):
     q = read("food last month", session=spends, categories=["Rent"])
     assert q.categories == ["Food"]
     q = read("everything except rent", session=spends, categories=["Rent"])
-    assert q.categories == [] and [c.lower() for c in q.exclude_categories] == ["rent"]
+    assert (q.categories, q.exclude_categories) == ([], ["Rent"])
     q = read("how much at zomato", session=spends, keyword="zomato", categories=["Food"])
     assert (q.keyword, q.categories) == ("zomato", ["Food"])  # a shop named: the model's category can stay
     q = read("by category", earlier=["zomato last month"], session=spends, keyword="zomato", aggregation="breakdown")

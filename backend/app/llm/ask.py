@@ -40,6 +40,9 @@ logger = logging.getLogger(__name__)
 RANGE_TYPES = ["this_week", "this_month", "last_month", "last_n_days", "last_n_months", "this_year", "all_time"]
 AGGREGATIONS = ["sum", "count", "avg", "breakdown", "by_month", "by_shop", "biggest"]
 GROUPED = ("breakdown", "by_month", "by_shop")
+# Read from the words only, never offered to the model: each needs something a
+# small model can't be trusted with (a second period, the whole to divide by).
+WORDS_ONLY = ("compare", "share")
 GROUPS_SHOWN = 8
 BIGGEST_SHOWN = 5
 
@@ -52,6 +55,18 @@ _BY_SHOP = re.compile(rf"\b(?:which|what|top|by|per|each|most|favourite|favorite
                       r"|\bwhere\s+(?:did|do|have)\s+i\s+(?:spend|spent|shop|shopped|buy|bought|order|ordered)\b", re.IGNORECASE)
 _BIGGEST = re.compile(r"\b(?:biggest|largest|highest|most expensive|costliest|priciest)\b(?!\s+(?:\w+\s+)?(?:categor|month|shop|store|merchant))"
                       r"|\btop\s+\d{1,2}\s+(?:transactions?|purchases?|expenses?|payments?|spends?|orders?|bills?)\b", re.IGNORECASE)
+# Two periods side by side: "this month vs last month", "compare November and
+# December", "more than last year". "than" only with a period on both sides:
+# "more on food than on rent" compares categories, which this doesn't.
+_VERSUS = re.compile(r"\b(?:vs|versus|compared?\s+(?:to|with)|against|than)\b\.?", re.IGNORECASE)
+_COMPARE = re.compile(r"\bcompare\b", re.IGNORECASE)
+_COMPARING = re.compile(r"\b(?:more|less|fewer)\b", re.IGNORECASE)
+_AND = re.compile(r"\band\b", re.IGNORECASE)
+_BEFORE = re.compile(r"^\W*(?:the\s+)?(?:(?:period|month|week|year|one|time)\s+)?(?:before|previous|prior|last)"
+                     r"(?:\s+(?:period|month|week|year|one|time))?\W*$", re.IGNORECASE)
+# A part of the whole: "what % of my spending is food", "how much of my income goes to rent".
+_SHARE = re.compile(r"%|\bper\s?cent(?:age)?\b|\b(?:share|portion|proportion|fraction)\s+of\b|\bhow\s+much\s+of\s+(?:my|the)\b",
+                    re.IGNORECASE)
 _HOW_MANY_SHOWN = re.compile(r"\b(?:top|biggest|largest|highest|first)\s+(\d{1,2})\b|\b(\d{1,2})\s+(?:biggest|largest|highest|most expensive|costliest)\b",
                              re.IGNORECASE)
 
@@ -77,6 +92,11 @@ class Query:
     amount_min: Optional[float] = None
     amount_max: Optional[float] = None
     top_n: Optional[int] = None
+    # compare: the second period (the first is date_from..date_to).
+    compare_from: Optional[date] = None
+    compare_to: Optional[date] = None
+    # share: of all "Income" or "Expense" in the period.
+    share_of: Optional[str] = None
 
     def as_json(self) -> str:
         """Kept with the answer, so a thumbs-down has something to correct."""
@@ -86,6 +106,9 @@ class Query:
             "date_from": self.date_from.isoformat() if self.date_from else None,
             "date_to": self.date_to.isoformat() if self.date_to else None,
             "amount_min": self.amount_min, "amount_max": self.amount_max, "top_n": self.top_n,
+            "compare_from": self.compare_from.isoformat() if self.compare_from else None,
+            "compare_to": self.compare_to.isoformat() if self.compare_to else None,
+            "share_of": self.share_of,
         })
 
     @property
@@ -128,6 +151,12 @@ class Result:
     # Grouped answers: [{"name", "total", "count"}], the biggest first (by
     # month: in order of the months). Its top one is the headline.
     breakdown: list[dict] = field(default_factory=list)
+    # share: the whole the matching rows are a part of.
+    whole: float = 0.0
+
+    @property
+    def share(self) -> float:
+        return self.value / self.whole * 100 if self.whole else 0.0
 
     @property
     def top(self) -> Optional[dict]:
@@ -265,20 +294,27 @@ def _read_words(session: Session, question: str, earlier: list[ChatMessage], que
     the last question's."""
     today = date.today()
     texts = [question, *[m.question for m in earlier[-1:]]]
-    words = [search.parse(session, t, today, lambda phrase: None) for t in texts]
+    words = [search.parse(session, _without_days(t, today), today, lambda phrase: None) for t in texts]
     said = words[0]
     if said.type:
         query.transaction_type = said.type
-    if said.category:
-        query.categories, query.exclude_categories = ([], said.category) if said.category_exclude else (said.category, [])
+    # A word rule may name a category as it's spelled elsewhere ("RENT" for
+    # Rent), or one this profile doesn't have.
+    real = {c.name.lower(): c.name for c in CategoryRepository(session).list()}
+    named = list(dict.fromkeys(real[c.lower()] for c in said.category if c.lower() in real))
+    if named:
+        query.categories, query.exclude_categories = ([], named) if said.category_exclude else (named, [])
     elif not any(w.category or w.search or w.account for w in words):  # nothing named: everything
         query.categories, query.exclude_categories, query.keyword = [], [], ""
     if query.keyword and not any(query.keyword.lower().split()[0] in t.lower() for t in texts):
         query.keyword = ""  # a word from nowhere ("any")
+    if query.keyword and any(c.lower().startswith(query.keyword.lower()) for c in named):
+        query.keyword = ""  # "food" is the category the words named, not also a word to find in descriptions
     if query.transaction_type == "Expense":
         income = {c.name for c in CategoryRepository(session).list() if c.is_income}
         query.categories = [c for c in query.categories if c not in income]
     said_days = said_amounts = False
+    rest_of_question = read_amounts(question)[0]  # "more than 500" is no comparison
     for text in texts:
         rest, low, high = read_amounts(text)
         if not said_amounts and (low is not None or high is not None):
@@ -289,7 +325,17 @@ def _read_words(session: Session, question: str, earlier: list[ChatMessage], que
             query.date_from, query.date_to = start, end
             if not (start or end):
                 query.range_type = "all_time"
-    if _BY_MONTH.search(question):
+    start, end, _ = _period(query)
+    periods = _two_periods(rest_of_question, today, (start, end) if start and end else None)
+    something_named = query.categories or query.exclude_categories or query.keyword
+    if periods:
+        query.aggregation, query.range_defaulted = "compare", False
+        (query.date_from, query.date_to), (query.compare_from, query.compare_to) = periods
+    elif _SHARE.search(question) and something_named:
+        _read_share(session, query)
+    elif _SHARE.search(question):  # a share of nothing named: how it all splits
+        query.aggregation = "breakdown"
+    elif _BY_MONTH.search(question):
         query.aggregation = "by_month"
     elif _BY_SHOP.search(question):
         query.aggregation = "by_shop"
@@ -301,6 +347,78 @@ def _read_words(session: Session, question: str, earlier: list[ChatMessage], que
     if many and query.aggregation in (*GROUPED, "biggest"):
         query.top_n = max(1, min(int(many[1] or many[2]), 20))
     return query
+
+
+def _without_days(text: str, today: date) -> str:
+    """The words for naming categories and shops: without its days (up to two,
+    for a comparison, whose second one would be read as a shop's name), nor
+    "more" or "less" when it compares (a shop may be called More)."""
+    if _VERSUS.search(text):
+        text = _COMPARING.sub(" ", text)
+    return read_time(read_time(text, today)[0], today)[0]
+
+
+def _two_periods(text: str, today: date, earlier: Optional[tuple[date, date]]) -> Optional[tuple[tuple[date, date], tuple[date, date]]]:
+    """The two periods a question sets side by side, the one it is about
+    first. Only one named: the other is the one just before it ("this month vs
+    the month before"), or after it ("compared to last month" is about this
+    month). None named, "vs the period before": the earlier question's days."""
+    versus = _VERSUS.search(text)
+    compare = _COMPARE.search(text)
+    m = versus or (_AND.search(text, compare.end()) if compare else None)
+    if not m:
+        return None
+    left, right = text[:m.start()], text[m.end():]
+    than = m[0].lower().startswith("than")
+    a, b = _named_days(left, today), _named_days(right, today)
+    if a and b:
+        return a, b
+    if a and (not than or _BEFORE.match(right)):
+        return a, _shift(*a, back=True)
+    if b and not than:
+        return _shift(*b, back=False), b
+    if not (a or b) and earlier and _BEFORE.match(right):
+        return earlier, _shift(*earlier, back=True)
+    return None
+
+
+def _named_days(text: str, today: date) -> Optional[tuple[date, date]]:
+    """The first and last day the text names, up to today for "since"."""
+    after, start, end = read_time(text, today)
+    if after == text or not start:
+        return None
+    return start, end or today
+
+
+def _shift(start: date, end: date, *, back: bool) -> tuple[date, date]:
+    """The period of the same length just before or after: whole months stay
+    whole months (December before January), any other span moves by its days."""
+    if start.day == 1 and end == _month_end(end):
+        months = (end.year - start.year) * 12 + end.month - start.month + 1
+        first = _add_months(start, -months if back else months)
+        return first, _month_end(_add_months(first, months - 1))
+    days = timedelta(days=(end - start).days + 1)
+    return (start - days, end - days) if back else (start + days, end + days)
+
+
+def _add_months(d: date, n: int) -> date:
+    y, m = divmod(d.year * 12 + d.month - 1 + n, 12)
+    return date(y, m + 1, 1)
+
+
+def _month_end(d: date) -> date:
+    return _add_months(d, 1) - timedelta(days=1)
+
+
+def _read_share(session: Session, query: Query) -> None:
+    """A part of all spending, or of all income. "How much of my income goes to
+    rent" divides spending on rent by income, so the part and the whole can be
+    of different kinds: the part is income only if everything it names is."""
+    income = {c.name for c in CategoryRepository(session).list() if c.is_income}
+    whole = query.transaction_type or "Expense"
+    named_income = bool(query.categories) and all(c in income for c in query.categories)
+    query.aggregation, query.aggregation_defaulted, query.share_of = "share", False, whole
+    query.transaction_type = "Income" if named_income or (whole == "Income" and not query.categories) else "Expense"
 
 
 def _question_schema(categories: list[str]) -> dict:
@@ -344,15 +462,30 @@ def compute(session: Session, query: Query) -> Result:
     """Every kind of answer comes from the same matching transactions."""
     date_from, date_to, period = _period(query)
     ids = {c.name: c.id for c in CategoryRepository(session).list()}
-    rows = TransactionRepository(session).filter(
-        category_ids=[ids[n] for n in query.categories or query.exclude_categories] or None,
-        category_exclude=bool(query.exclude_categories and not query.categories),
-        transaction_type=query.transaction_type, date_from=date_from, date_to=date_to, search=query.keyword or None,
-        amount_min=query.amount_min, amount_max=query.amount_max,
-    )
+
+    def matching(start: Optional[date], end: Optional[date]) -> list[Transaction]:
+        return TransactionRepository(session).filter(
+            category_ids=[ids[n] for n in query.categories or query.exclude_categories] or None,
+            category_exclude=bool(query.exclude_categories and not query.categories),
+            transaction_type=query.transaction_type, date_from=start, date_to=end, search=query.keyword or None,
+            amount_min=query.amount_min, amount_max=query.amount_max,
+        )
+    rows = matching(date_from, date_to)
 
     breakdown: list[dict] = []
-    if query.aggregation in GROUPED:
+    whole = 0.0
+    if query.aggregation == "compare" and query.compare_from and query.compare_to:
+        before = matching(query.compare_from, query.compare_to)
+        breakdown = [{"name": name, "from": str(start), "total": round(sum(r.amount for r in got), 2), "count": len(got)}
+                     for name, start, got in ((period, date_from, rows), (_named(query.compare_from, query.compare_to),
+                                                                           query.compare_from, before))]
+        value = breakdown[0]["total"]
+        rows = sorted([*rows, *before], key=lambda r: r.date, reverse=True)
+    elif query.aggregation == "share":
+        value = sum(r.amount for r in rows)
+        whole = sum(r.amount for r in TransactionRepository(session).filter(
+            transaction_type=query.share_of, date_from=date_from, date_to=date_to))
+    elif query.aggregation in GROUPED:
         breakdown = _groups(query, rows)
         top = max(breakdown, key=lambda g: g["total"]) if breakdown else None
         value = top["total"] if top else 0.0
@@ -365,7 +498,7 @@ def compute(session: Session, query: Query) -> Result:
         value = sum(r.amount for r in rows)
         if query.aggregation == "avg":
             value = value / len(rows) if rows else 0.0
-    return Result(date_from, date_to, period, rows, value, breakdown)
+    return Result(date_from, date_to, period, rows, value, breakdown, whole)
 
 
 def _groups(query: Query, rows: list[Transaction]) -> list[dict]:
@@ -412,12 +545,17 @@ def _days(start: Optional[date], end: Optional[date]) -> str:
     return f"since {day(start)}" if start else f"until {day(end)}" if end else "all time"
 
 
+def _named(start: Optional[date], end: Optional[date]) -> str:
+    """"last month" when the days are exactly that, else the days in words."""
+    named = next((RANGE_LABELS[r] for r in ("this_week", "this_month", "last_month", "this_year")
+                  if resolve_named_range(r) == (start, end)), None)
+    return named or _days(start, end)
+
+
 def _period(query: Query) -> tuple[Optional[date], Optional[date], str]:
     today, n = date.today(), query.range_n
     if query.date_from or query.date_to:
-        named = next((RANGE_LABELS[r] for r in ("this_week", "this_month", "last_month", "this_year")
-                      if resolve_named_range(r) == (query.date_from, query.date_to)), None)
-        return query.date_from, query.date_to, named or _days(query.date_from, query.date_to)
+        return query.date_from, query.date_to, _named(query.date_from, query.date_to)
     if query.range_type in ("last_n_days", "last_n_months"):
         unit, days = ("day", 1) if query.range_type == "last_n_days" else ("month", 30)
         return today - timedelta(days=days * n), today, f"the last {n} {unit}{_s(n)}"
@@ -425,7 +563,8 @@ def _period(query: Query) -> tuple[Optional[date], Optional[date], str]:
 
 
 AGGREGATION_CHIPS = {"sum": "total", "count": "how many", "avg": "average", "breakdown": "by category",
-                     "by_month": "by month", "by_shop": "by shop", "biggest": "biggest"}
+                     "by_month": "by month", "by_shop": "by shop", "biggest": "biggest", "compare": "compared",
+                     "share": "share"}
 
 
 def _chips(query: Query, cur: str = "") -> list[str]:
@@ -436,8 +575,11 @@ def _chips(query: Query, cur: str = "") -> list[str]:
         chips.append(f'"{query.keyword}"')
     if query.amount_min is not None or query.amount_max is not None:
         chips.append(query.amounts(cur).strip())
-    chips.append(_period(query)[2])
+    period = _period(query)[2]
+    chips.append(f"{_bare(period)} vs {_bare(_named(query.compare_from, query.compare_to))}" if query.aggregation == "compare" else period)
     label = AGGREGATION_CHIPS[query.aggregation]
+    if query.aggregation == "share":
+        label = f"share of {'income' if query.share_of == 'Income' else 'spending'}"
     chips.append(f"{label} {query.top_n}" if query.top_n and query.aggregation == "biggest" else
                  f"top {query.top_n} {label}" if query.top_n else label)
     return chips
@@ -446,6 +588,19 @@ def _chips(query: Query, cur: str = "") -> list[str]:
 def _lead(query: Query, result: Result) -> Optional[str]:
     """What the headline figure is, under it on the card."""
     top = result.top
+    if query.aggregation == "compare" and result.breakdown:
+        now, then = result.breakdown
+        name = _bare(now["name"])
+        if result.date_from and result.date_to and result.date_from <= date.today() < result.date_to:
+            name += " so far"  # 2 days of January against all of December
+        if not then["total"]:
+            return f"{name}: nothing in {_bare(then['name'])} to compare"
+        change = (now["total"] - then["total"]) / then["total"] * 100
+        way = "up" if change > 0 else "down"
+        return f"{name}, the same as {_bare(then['name'])}" if not round(change, 1) else \
+            f"{name}, {way} {_pct(abs(change))}% on {_bare(then['name'])}"
+    if query.aggregation == "share":
+        return f"{_pct(result.share)}% of your {_whole_word(query)} {result.period}" if result.whole else None
     if query.aggregation in GROUPED:
         kind = {"breakdown": "the top category", "by_month": "the highest month", "by_shop": "the top shop"}[query.aggregation]
         return f"{top['name']}, {kind}" if top else None
@@ -459,6 +614,11 @@ def _chart(query: Query, result: Result) -> Optional[dict]:
     """The found figure spread out: by category for a breakdown, else by day
     (a month or less) or by month, every day or month in the range up to
     today, empty ones too. None when there'd be one bar or none."""
+    if query.aggregation == "compare":  # the two periods, the earlier first
+        points = [{"key": _bare(g["name"]), "value": g["total"]} for g in sorted(result.breakdown, key=lambda g: g["from"])]
+        return {"by": "period", "points": points} if len(points) > 1 else None
+    if query.aggregation == "share":  # one figure of one whole: the sentence says it
+        return None
     if query.aggregation in ("breakdown", "by_shop"):
         points = [{"key": b["name"], "value": b["total"]} for b in result.breakdown]
         by = "category" if query.aggregation == "breakdown" else "shop"
@@ -495,9 +655,13 @@ def _chart(query: Query, result: Result) -> Optional[dict]:
 
 
 def _search(query: Query, result: Result) -> dict:
-    """The exact search, with real dates: opens the same rows on the Transactions page later."""
-    return {"from": result.date_from.isoformat() if result.date_from else None,
-            "to": result.date_to.isoformat() if result.date_to else None,
+    """The exact search, with real dates: opens the same rows on the Transactions page later
+    (for a comparison, the days from the first period's start to the last one's end)."""
+    start, end = result.date_from, result.date_to
+    if query.aggregation == "compare" and start and end and query.compare_from and query.compare_to:
+        start, end = min(start, query.compare_from), max(end, query.compare_to)
+    return {"from": start.isoformat() if start else None,
+            "to": end.isoformat() if end else None,
             "categories": query.categories, "exclude_categories": query.exclude_categories,
             "transaction_type": query.transaction_type, "keyword": query.keyword,
             "amount_min": query.amount_min, "amount_max": query.amount_max}
@@ -505,6 +669,20 @@ def _search(query: Query, result: Result) -> dict:
 
 def _s(n: float) -> str:
     return "" if n == 1 else "s"
+
+
+def _pct(n: float) -> str:
+    """34, 4.5, 0.3: one place after the point only while it matters."""
+    return f"{n:.0f}" if n >= 10 or n == round(n) else f"{n:.1f}"
+
+
+def _bare(period: str) -> str:
+    """"in December 2026" as "December 2026", for where a sentence doesn't go on."""
+    return re.sub(r"^(?:in|on) ", "", period)
+
+
+def _whole_word(query: Query) -> str:
+    return "income" if query.share_of == "Income" else "spending"
 
 
 # ---------- phrase ----------
@@ -538,6 +716,18 @@ def _phrase_prompt(session: Session, question: str, query: Query, result: Result
 
 def _plain_sentence(query: Query, result: Result, cur: str) -> str:
     scope, kind, period, value = query.scope + query.amounts(cur), query.type_label, result.period, result.value
+    if query.aggregation == "compare" and result.breakdown:
+        now, then = result.breakdown
+        diff = now["total"] - then["total"]
+        change = f"the same as {then['name']}" if not round(diff) else \
+            f"{cur}{abs(diff):,.0f} {'more' if diff > 0 else 'less'} than {then['name']} ({cur}{then['total']:,.0f})"
+        verb = "received" if query.transaction_type == "Income" else "spent"
+        return f"You {verb} {cur}{now['total']:,.0f} {scope}{kind} {now['name']}, {change}."
+    if query.aggregation == "share":
+        if not result.whole:
+            return f"No {_whole_word(query)} found {period}."
+        return (f"{cur}{value:,.0f} {scope}{kind} {period} was {_pct(result.share)}% of your "
+                f"{_whole_word(query)} ({cur}{result.whole:,.0f}).")
     if query.aggregation in (*GROUPED, "biggest") and not (result.breakdown or result.rows):
         return f"No transactions found {scope}{kind} {period}."
     if query.aggregation in GROUPED:
@@ -563,6 +753,15 @@ def _category_lines(breakdown: list[dict], cur: str) -> str:
 
 def _computed_line(query: Query, result: Result, cur: str) -> str:
     about, n = f"{query.scope}{query.amounts(cur)}{query.type_label}, {result.period}", len(result.rows)
+    if query.aggregation == "compare" and result.breakdown:
+        now, then = result.breakdown
+        diff = now["total"] - then["total"]
+        lines = "\n".join(f"- {g['name']}: {cur}{g['total']:,.0f} from {g['count']} transaction{_s(g['count'])}" for g in result.breakdown)
+        return (f"Computed comparison ({query.scope}{query.amounts(cur)}{query.type_label}):\n{lines}\n"
+                f"- Difference: {cur}{abs(diff):,.0f} {'more' if diff >= 0 else 'less'} in {now['name']}\n")
+    if query.aggregation == "share":
+        return (f"Computed answer: {cur}{result.value:,.0f} {about} is {_pct(result.share)}% of all "
+                f"{_whole_word(query)} in that period ({cur}{result.whole:,.0f}).\n")
     if query.aggregation in GROUPED:
         by = {"breakdown": "by category", "by_month": "by month", "by_shop": "by shop"}[query.aggregation]
         return (f"Computed breakdown {by} ({about}):\n"
@@ -597,6 +796,10 @@ def _context_line(session: Session, query: Query, result: Result, cur: str) -> s
 def _keeps_the_figure(text: str, query: Query, result: Result) -> bool:
     """A small model changes numbers while "just" wording them: it once made
     692,075 into 672,312."""
+    if query.aggregation == "compare":
+        return all(f"{g['total']:,.0f}" in text for g in result.breakdown)
+    if query.aggregation == "share":
+        return f"{_pct(result.share)}%" in text or f"{_pct(result.share)} per" in text
     if query.aggregation in GROUPED:
         top = result.top
         return top is None or (top["name"] in text and f"{top['total']:,.0f}" in text)
