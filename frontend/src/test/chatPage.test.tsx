@@ -221,4 +221,20 @@ describe('a grouped answer', () => {
     expect(screen.queryByRole('button', { name: 'Compared with the period before' })).toBeNull();
     expect(screen.getByRole('button', { name: 'By category' })).toBeTruthy();
   });
+
+  it('gives the bills due with the next one under the total, and no rows to open', async () => {
+    open('/chat/1');
+    await ask('what bills are due');
+    const bills = {
+      ...found, aggregation: 'bills' as const, amount: 1048, count: 2, rows: [], lead: 'Netflix next, 1 Jan (late)',
+      chips: ['in the next 7 days', 'bills due'], search: null,
+      chart: { by: 'shop' as const, points: [{ key: 'Netflix', value: 649 }, { key: 'Airtel', value: 399 }] },
+    };
+    act(() => server.step({ step: 'found', seconds: 0.1, ...bills }));
+    expect(await screen.findByText('Netflix next, 1 Jan (late)')).toBeTruthy();
+    await act(async () => server.finish({ ...bills, answer: '2 bills due, ₹1,048 in all.', thread_id: 1, duration_sec: 2, message_id: 14 }));
+    expect(screen.getByText('Netflix next, 1 Jan (late)')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Open these in Transactions/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'By category' })).toBeNull();  // no follow-ups that don't fit
+  });
 });

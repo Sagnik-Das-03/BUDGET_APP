@@ -31,7 +31,7 @@ export interface AskResponse {
  * straight away. `plain` is the answer in one plain sentence. */
 export type AskFound = Omit<AskResponse, 'answer' | 'thread_id' | 'duration_sec' | 'message_id'> & {
   plain: string;
-  aggregation?: 'sum' | 'count' | 'avg' | 'breakdown' | 'by_month' | 'by_shop' | 'biggest' | 'compare' | 'share';
+  aggregation?: 'sum' | 'count' | 'avg' | 'breakdown' | 'by_month' | 'by_shop' | 'biggest' | 'compare' | 'share' | 'budget' | 'goal' | 'bills';
   /** What the headline figure is ("Zomato, the top shop", "December 2026, up 12% on November 2026"). */
   lead?: string | null;
   /** What the question was read as, in a few words ("Spending", "Food", "last month", "total"). */
@@ -39,7 +39,7 @@ export type AskFound = Omit<AskResponse, 'answer' | 'thread_id' | 'duration_sec'
   /** The figure spread out: by day or month over the range, by category or shop, or the two periods compared. */
   chart?: { by: 'day' | 'month' | 'category' | 'shop' | 'period'; points: { key: string; value: number }[] } | null;
   /** The exact search, with real dates: opens the same rows on the Transactions page. */
-  search?: { from: string | null; to: string | null; categories: string[]; exclude_categories: string[];
+  search?: null | { from: string | null; to: string | null; categories: string[]; exclude_categories: string[];
     transaction_type: string | null; keyword: string; amount_min?: number | null; amount_max?: number | null };
 };
 
