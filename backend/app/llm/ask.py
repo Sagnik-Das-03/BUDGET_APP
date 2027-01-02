@@ -96,13 +96,17 @@ def steps(session: Session, question: str, thread_id: Optional[int], *, stream: 
     done, with the answer kept: the model's wording only if it kept the figure."""
     started_at = time.monotonic()
     chat = ChatRepository(session)
-    thread = (chat.get_thread(thread_id) if thread_id else None) or chat.create_thread()
+    # Nothing is written until the answer is ready: a write here would hold the
+    # database for every other writer (Sheets sync, deleting a chat) while the
+    # model takes its seconds, and for good if the answer is left unfinished.
+    thread = chat.get_thread(thread_id) if thread_id else None
 
     def done(text: str, query_json: Optional[str] = None, **found) -> dict[str, Any]:
         duration_sec = time.monotonic() - started_at
-        message = chat.add_message(thread.id, question, text, duration_sec, query_json)
+        chat_thread = thread or chat.create_thread()
+        message = chat.add_message(chat_thread.id, question, text, duration_sec, query_json)
         session.commit()
-        return {"range": "this_month", **found, "step": "done", "answer": text, "thread_id": thread.id,
+        return {"range": "this_month", **found, "step": "done", "answer": text, "thread_id": chat_thread.id,
                 "duration_sec": duration_sec, "message_id": message.id}
 
     yield {"step": "understanding"}
@@ -111,7 +115,7 @@ def steps(session: Session, question: str, thread_id: Optional[int], *, stream: 
         return
     corrections = chat.recent_corrections(limit=5)
     try:
-        query = understand(session, question, chat.list_messages(thread.id)[-5:], corrections)
+        query = understand(session, question, chat.list_messages(thread.id)[-5:] if thread else [], corrections)
     except Exception as e:  # quiet: the answer says what went wrong
         yield done(f"Couldn't understand that question ({e}).")
         return
@@ -167,7 +171,10 @@ def understand(session: Session, question: str, earlier: list[ChatMessage], corr
         "query_parse", _question_prompt(session, question, earlier, corrections),
         system_message=_question_system_message(
             names, [c.name for c in all_categories if c.is_essential], [c.name for c in all_categories if not c.is_essential]),
-        schema=_question_schema(names), max_output_tokens=120,
+        # Room for the whole reply: written over lines, with every other category
+        # listed to leave out, it passes 120 tokens for someone with many
+        # categories. It stops at the end of the JSON: the room costs nothing unused.
+        schema=_question_schema(names), max_output_tokens=600,
     )
 
     # The schema guarantees valid values, but never trust it blindly.
