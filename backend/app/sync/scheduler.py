@@ -8,7 +8,7 @@ from pathlib import Path
 
 from apscheduler.schedulers.background import BackgroundScheduler
 
-from app.core.errors import ShownError, describe
+from app.core.errors import ShownError, db_busy, describe
 from app.core import db, timings
 from app.core.config import settings
 from app.core.db import session_for, session_scope
@@ -32,6 +32,7 @@ OTHERS_EVERY_SECONDS = 3600
 # After a change in the open profile, its next sync comes this soon, so a
 # few changes in a row go together and none waits for the interval.
 CHANGE_DELAY_SECONDS = 30
+BUSY_RETRY_SECONDS = 20  # the database was busy with another write: the next try
 # Where a change reaches the Sheet: the Transactions tab, or the Config tab
 # the phone reads (categories, budgets, colours, accounts...). Logging in,
 # syncing, backups, the AI and saved views don't.
@@ -268,7 +269,7 @@ def run_once(wait: float = 0, asked: bool = False) -> dict:
     _open_profile_waiting.clear()
     _asked.clear()
     generation = _generation
-    paused = False
+    paused = busy = False
     try:
         _set_status(
             generation, state="syncing", started_at=_now(), last_error=None,
@@ -294,17 +295,23 @@ def run_once(wait: float = 0, asked: bool = False) -> dict:
                 if summary.get("errors"):
                     watch.fail("; ".join(summary["errors"]))
         paused = summary.get("reports") == REPORTS_PAUSED
+        busy = bool(summary.get("busy"))
         ok = not summary.get("errors")
         error_text = None if ok else "; ".join(summary["errors"])
         _set_status(
             generation,
             state="idle" if ok else ("rate_limited" if _is_rate_limited(error_text) else "error"),
-            last_synced_at=_now(),
             last_summary=dict(summary),
             last_error=error_text,
+            **({} if busy else {"last_synced_at": _now()}),  # skipped: not synced yet
         )
         return dict(summary)
     except Exception as e:
+        if db_busy(e):
+            logger.warning("Sync skipped this turn: the database is busy with another write")
+            busy = True
+            _set_status(generation, state="idle", last_error=None)
+            return {"busy": True}
         logger.exception("sync cycle crashed")
         error_text = describe(e)
         _set_status(generation, state="rate_limited" if _is_rate_limited(error_text) else "error", last_error=error_text)
@@ -316,6 +323,8 @@ def run_once(wait: float = 0, asked: bool = False) -> dict:
             # Send what interrupted the report tabs - or, after a profile
             # switch, run the new one's first sync, turned away meanwhile.
             _scheduler.modify_job("sync_cycle", next_run_time=datetime.now(timezone.utc) + timedelta(seconds=1))
+        elif busy and _scheduler is not None and not _closing.is_set():
+            _scheduler.modify_job("sync_cycle", next_run_time=datetime.now(timezone.utc) + timedelta(seconds=BUSY_RETRY_SECONDS))
 
 
 def sync_after_change() -> None:
@@ -364,6 +373,10 @@ class SheetTaken(ShownError):
     pass
 
 
+class SyncBusy(Exception):
+    """A profile's sync skipped its turn: the database was busy with another write."""
+
+
 def sync_profile(username: str) -> Optional[str]:
     """Syncs a profile that isn't the open one, with its own Sheet, key and
     settings (see app/sync/profiles.py). None when there is nothing left to
@@ -396,7 +409,13 @@ def sync_profile(username: str) -> Optional[str]:
                 session.commit()
                 if summary["errors"]:
                     return "; ".join(summary["errors"])
+                if summary.get("busy"):
+                    raise SyncBusy(username)
                 return "" if summary.get("reports") == REPORTS_PAUSED else None
+        except Exception as e:
+            if db_busy(e):
+                raise SyncBusy(username) from e
+            raise
         finally:
             if _open_profile_waiting.is_set() and _scheduler is not None:
                 _scheduler.modify_job("sync_cycle", next_run_time=datetime.now(timezone.utc) + timedelta(seconds=1))
