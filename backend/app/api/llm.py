@@ -211,7 +211,7 @@ def autocomplete(payload: AutocompleteIn, session: Session = Depends(get_session
         suggestion = llm_router.complete(
             "autocomplete", prompt,
             system_message="You autocomplete short transaction descriptions for a personal budget tracker app. Be concise.",
-            max_output_tokens=24,
+            max_output_tokens=40,
         )
     except Exception:
         logger.warning("Autocomplete failed", exc_info=True)
@@ -266,7 +266,7 @@ def categorize(payload: CategorizeIn, session: Session = Depends(get_session)):
             f'Transaction description: "{description}"\nPick the single best matching category for it.',
             system_message="You categorize personal-finance transactions into one of a fixed set of categories.",
             schema=schema,
-            max_output_tokens=40,
+            max_output_tokens=64,  # room for a long name written over lines; it stops at the end of the JSON
         )
         category = result.get("category", "")
     except Exception:
@@ -347,7 +347,7 @@ def category_for(session: Session, words: str) -> Optional[str]:
             ),
             schema={"type": "object", "properties": {"category": {"type": "string", "enum": [*names, "none"]}},
                     "required": ["category"], "additionalProperties": False},
-            max_output_tokens=24,
+            max_output_tokens=64,  # room for a long name written over lines; it stops at the end of the JSON
         )
     except Exception:
         logger.exception("The model couldn't place a search's words")

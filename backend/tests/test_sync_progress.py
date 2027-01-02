@@ -1,9 +1,11 @@
 """What the sync reports while it runs, and what it must never get wrong when
 something happens at the same time."""
-from datetime import date, datetime
+import sqlite3
+from datetime import date, datetime, timezone
 
 import pytest
 from sqlalchemy import create_engine
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import sessionmaker
 
 from app.api import sync as sync_api
@@ -256,3 +258,42 @@ def test_the_last_sync_is_still_known_after_a_restart(live, Session, monkeypatch
     assert datetime.fromisoformat(shown()).tzinfo
     monkeypatch.setattr(scheduler, "_current_spreadsheet_id", "another sheet")
     assert shown() is None
+
+
+# ---------- the database busy with another write ----------
+
+def _locked(*_a, **_k):
+    # As in the installed app: the sync's UPDATE sync_meta waited out another held write.
+    raise OperationalError("UPDATE sync_meta SET last_synced_at=?", {}, sqlite3.OperationalError("database is locked"))
+
+
+def test_a_busy_database_skips_the_turn_quietly_and_tries_again_soon(live, Session, monkeypatch):
+    from app.repositories.sync import SyncRepository
+    monkeypatch.setattr(SyncRepository, "touch_meta", _locked)
+    moved = []
+    monkeypatch.setattr(scheduler, "_scheduler", type("S", (), {"modify_job": lambda self, job, next_run_time: moved.append(next_run_time)})())
+    scheduler.run_once()
+    status = scheduler.get_status()
+    steps = {s["key"]: s["state"] for s in status["steps"]}
+    assert status["state"] == "idle" and not status["last_error"] and not status["last_synced_at"]  # not "Something went wrong"
+    assert steps["push"] == "skipped"
+    with Session() as s:
+        assert not [log for log in SyncRepository(s).recent_logs() if log.level.value == "error"]
+    assert moved and (moved[0] - datetime.now(timezone.utc)).total_seconds() <= scheduler.BUSY_RETRY_SECONDS
+
+
+def test_another_profile_busy_stays_in_line_without_an_error(monkeypatch):
+    from app.sync import profiles
+    monkeypatch.setattr(profiles, "_file", type("F", (), {"read": lambda self: {"due": due}})())
+    due = ["Asha"]
+    notes, wanted = [], []
+    monkeypatch.setattr(profiles, "_set_due", lambda name, on: (due.remove(name) if not on and name in due else None, wanted.append(on)))
+    monkeypatch.setattr(profiles, "_note", lambda name, state, *a, **k: notes.append(state))
+    monkeypatch.setattr(scheduler, "is_off", lambda name: False)
+    monkeypatch.setattr(profiles._wanted, "wait", lambda seconds: due.clear())  # the retry wait: stop the loop here
+
+    def busy(name):
+        raise scheduler.SyncBusy(name)
+    monkeypatch.setattr(scheduler, "sync_profile", busy)
+    profiles._work()
+    assert notes == ["syncing", "queued"] and wanted == [False, True]  # back in line, never "error"

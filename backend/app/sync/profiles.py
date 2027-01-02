@@ -77,6 +77,13 @@ def _work() -> None:
             _note(name, "syncing")
             try:
                 error = scheduler.sync_profile(name)
+            except scheduler.SyncBusy:
+                # Busy with another write: it stays in line, no error shown.
+                logger.warning("Sync of %s skipped this turn: the database is busy", name)
+                _set_due(name, True)
+                _note(name, "queued")
+                failed = True
+                continue
             except Exception as e:
                 logger.exception("Couldn't sync %s", name)
                 error = describe(e)

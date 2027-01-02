@@ -6,6 +6,8 @@ exposure through an exception). It goes to the log, which Sync Logs shows on
 this computer; the screen gets one of these sentences instead. An error whose
 words were written for the person (ShownError) keeps them."""
 import socket
+import sqlite3
+from typing import Optional
 
 
 class ShownError(ValueError):
@@ -29,6 +31,18 @@ GOOGLE_DOWN = "Google had a problem ({status}). It tries again by itself."
 OFFLINE = "Couldn't reach Google: check the internet connection. It tries again by itself."
 REFUSED_KEY = "Google didn't accept the key or the sign-in: upload the key again, or sign in again."
 SOMETHING = "Something went wrong. The details are in Sync Logs."
+
+
+def db_busy(e: BaseException) -> bool:
+    """SQLite's "database is locked": another write held the file longer than
+    the wait (app/core/concurrency.py). Not a fault: the same work goes
+    through a moment later."""
+    seen: Optional[BaseException] = e
+    while seen is not None:
+        if isinstance(seen, sqlite3.OperationalError) and ("database is locked" in str(seen) or "database is busy" in str(seen)):
+            return True
+        seen = seen.__cause__ or getattr(seen, "orig", None)
+    return False
 
 
 def describe(e: BaseException) -> str:

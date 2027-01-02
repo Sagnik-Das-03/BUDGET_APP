@@ -8,7 +8,7 @@ from typing import Callable, Optional
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.errors import describe
+from app.core.errors import db_busy, describe
 from app.money import currency
 from app.models import LogLevel, SavedView, SyncStatus
 from app.repositories.accounts import AccountRepository
@@ -309,7 +309,17 @@ class _Cycle:
                                    reports=None, tab_order=None, errors=[])
 
     def failed(self, e: Exception, *, log: str, key: str, step: str = "", rollback: bool = False) -> None:
-        """`log`: what the Logs page says, before the error; `key`: in the summary."""
+        """`log`: what the Logs page says, before the error; `key`: in the summary.
+        The database busy with another write is no fault: the step is skipped,
+        nothing is written (it would wait on the same lock), and the sync goes
+        again shortly (summary "busy")."""
+        if db_busy(e):
+            logger.warning("%s: the database is busy with another write; this turn is skipped", log)
+            self.session.rollback()
+            self.summary["busy"] = True
+            if step:
+                self.progress(step, "skipped", {"busy": True})
+            return
         logger.exception(log)
         if rollback:
             self.session.rollback()  # nothing half-read is kept: the log below is saved on its own

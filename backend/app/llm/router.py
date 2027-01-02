@@ -4,7 +4,7 @@ import re
 import threading
 from typing import Any, Iterator, Optional
 
-from app.core import timings
+from app.core import concurrency, timings
 from app.llm import models_store
 from app.llm.config import EAGER_TASKS, TASKS, ModelCantLoad, model_path
 
@@ -219,6 +219,7 @@ class LLMRouter:
     ) -> str:
         if not self.ready(task):
             raise RuntimeError(f"LLM features unavailable: {self.reason(task)}")
+        concurrency.before_model(task)
         model_key = self.model_for(task)
         if not model_key:
             raise ValueError(f"No model configured for task {task!r}")
@@ -280,6 +281,7 @@ class LLMRouter:
         is left out. The model answers nothing else meanwhile (its own lock)."""
         if not self.ready(task):
             raise RuntimeError(f"LLM features unavailable: {self.reason(task)}")
+        concurrency.before_model(task)
         model_key = self.model_for(task)
         if not model_key:
             raise ValueError(f"No model configured for task {task!r}")
@@ -357,7 +359,17 @@ class LLMRouter:
             task, prompt, system_message=system_message, max_output_tokens=max_output_tokens,
             enable_thinking=False, response_format=litert_lm.ResponseFormat.json(schema),
         )
-        return json.loads(text)
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError:
+            # Some builds end the reply early despite the grammar (a Gemma web build
+            # left off its last field and the closing brace): what was written is
+            # kept, the callers check every value and default what's missing.
+            closed = _close_json(text)
+            if closed is None:
+                raise
+            logger.info("Model %r ended its JSON early: read what it wrote", self.model_for(task))
+            return json.loads(closed)
 
     def shutdown(self) -> None:
         for engine in self._engines.values():
@@ -367,5 +379,35 @@ class LLMRouter:
                 logger.exception("Error closing LLM engine")
         self._engines.clear()
 
+
+
+def _close_json(text: str) -> Optional[str]:
+    """JSON cut off after a whole value, closed: its open lists and objects,
+    a dangling comma dropped. None when it stops inside a string, mid-key or
+    after a colon, where there's nothing whole to keep."""
+    closers, in_string, escaped = [], False, False
+    for ch in text:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+        elif ch == '"':
+            in_string = True
+        elif ch in "{[":
+            closers.append("}" if ch == "{" else "]")
+        elif ch in "}]" and closers:
+            closers.pop()
+    if in_string or not closers:
+        return None
+    body = text.rstrip().removesuffix(",")
+    closed = body + "".join(reversed(closers))
+    try:
+        json.loads(closed)
+    except json.JSONDecodeError:
+        return None
+    return closed
 
 llm_router = LLMRouter()
