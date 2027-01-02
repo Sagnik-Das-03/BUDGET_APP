@@ -4,11 +4,13 @@ throwaway copy with made-up data, never from the app you use.
     python scripts/screenshots.py <out folder> [page ...]
     python scripts/screenshots.py <out folder> --compare <git ref>
     add --phone for a phone's width (390 px), --dark for dark mode,
-    --a11y to also check each page for accessibility problems (axe-core)
+    --a11y to also check each page for accessibility problems (axe-core),
+    --ai-model=<a .litertlm file> to give the copy that model for Ask: the chat
+    page then shows a real answer (none is built in: you name the file)
 
 Needs Playwright (backend/requirements-dev.txt) and Chrome. Pages: dashboard,
-transactions, recurring, import, settings, account, training and admin (all of
-them if none are named).
+transactions, recurring, chat, import, settings, account, training and admin
+(all of them if none are named).
 
 --compare is what a pull request's check runs. It takes the pages the change
 can show on (pages_for below), first from this checkout, then from <ref> (its
@@ -62,6 +64,7 @@ PAGES = {
     "dashboard": ("/", PROFILE, "Dashboard.tsx"),
     "transactions": ("/transactions", PROFILE, "Transactions.tsx"),
     "recurring": ("/recurring", PROFILE, "Recurring.tsx"),
+    "chat": ("/chat", PROFILE, "Chat.tsx"),
     "import": ("/import", PROFILE, "Import.tsx"),
     "settings": ("/settings", PROFILE, "Settings.tsx"),
     "account": ("/account", PROFILE, "AccountView.tsx"),
@@ -69,7 +72,8 @@ PAGES = {
     "training": ("/training", PROFILE, "Training.tsx"),
     "admin": ("/admin", ADMIN, "Admin.tsx"),
 }
-FULL_PAGE = {"account", "account_settings", "admin"}  # their lower cards matter too
+FULL_PAGE = {"account", "account_settings", "admin", "chat"}  # their lower cards matter too
+CHAT_QUESTION = "How much did I spend in the last 3 months?"  # asked when the copy has an AI model
 LEFT_OUT = ("GOOGLE", "SHEET", "SPREADSHEET", "BUDGET_TRACKER_HOME", "APP_PORT", "AUTH_", "FEATURES_")
 
 
@@ -399,16 +403,32 @@ WIDER_THAN_THE_SCREEN = """() => {
 DESKTOP = {"width": 1400, "height": 900}
 
 
+def _model_key(file_name: str) -> str:
+    """As backend/app/llm/models_store.py key_for names a model's folder."""
+    return re.sub(r"[^a-z0-9]+", "_", Path(file_name).stem.lower()).strip("_")[:60] or "model"
+
+
 @contextmanager
-def throwaway(server_python: Path, app: Path = ROOT, platform: str | None = None):
+def throwaway(server_python: Path, app: Path = ROOT, platform: str | None = None, ai_model: Path | None = None):
     """A copy of the app with its own new temp folder, its own port, no Google
     settings and made-up data in the demo account only; gone afterwards.
     Gives its Api and the two passwords, made now and never stored.
-    `platform`: which column of features.yaml it follows (the desktop's if None)."""
+    `platform`: which column of features.yaml it follows (the desktop's if None).
+    `ai_model`: a model file, copied into the copy's own models folder and
+    chosen for Ask; the file itself is only read."""
     home = Path(tempfile.mkdtemp(prefix="budget-screenshots-"))
     check_home(home)
     check_port(PORT)
     env = clean_env(home, PORT) | ({"FEATURES_PLATFORM": platform} if platform else {})
+    key = None
+    if ai_model is not None:
+        if not ai_model.is_file() or ai_model.suffix != ".litertlm":
+            raise Refused(f"Not a .litertlm model file: {ai_model}")
+        key = _model_key(ai_model.name)
+        folder = home / "models" / key
+        folder.mkdir(parents=True)
+        shutil.copy2(ai_model, folder / ai_model.name)  # a copy: nothing here can touch the file named
+        env["LITE_LLM_MODELS_DIR"] = str(home / "models")
     server = subprocess.Popen([str(server_python), "-m", "app"], cwd=app / "backend", env=env,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
@@ -421,6 +441,10 @@ def throwaway(server_python: Path, app: Path = ROOT, platform: str | None = None
         api.call("POST", f"/api/account/{ACCOUNT}/tenants", {"username": PROFILE, "seed_demo_data": True})
         admin_password = secrets.token_urlsafe(16)  # the same: made now, used once
         api.call("POST", f"/api/users/{ADMIN}/set_password", {"new_password": admin_password})
+        if key:  # models are chosen by the admin profile (backend/app/api/llm.py)
+            api.call("POST", f"/api/users/{ADMIN}/activate", {"password": admin_password})
+            for task in ("query_parse", "summarize"):
+                api.call("PUT", f"/api/llm/tasks/{task}", {"model": key})
         api.call("POST", f"/api/users/{PROFILE}/activate", {})
         api.check()
         yield api, password, admin_password
@@ -442,14 +466,15 @@ def accessibility(page) -> list[str]:
 
 
 def run(out: Path, pages: list[str], server_python: Path, app: Path = ROOT, label: str | None = None,
-        phone: bool = False, dark: bool = False, problems: list[str] | None = None) -> list[Path]:
+        phone: bool = False, dark: bool = False, problems: list[str] | None = None,
+        ai_model: Path | None = None) -> list[Path]:
     """Pictures of `pages` from the app in `app` (this checkout, or the one
     --compare builds); `label` replaces the version label so both match.
     With `problems`, each page's accessibility problems are added to it."""
     from playwright.sync_api import sync_playwright  # only needed here
 
     saved = []
-    with throwaway(server_python, app) as (api, password, admin_password):
+    with throwaway(server_python, app, ai_model=ai_model) as (api, password, admin_password):
         out.mkdir(parents=True, exist_ok=True)
         with sync_playwright() as p:
             browser = p.chromium.launch(channel="chrome", headless=True)
@@ -481,6 +506,11 @@ def run(out: Path, pages: list[str], server_python: Path, app: Path = ROOT, labe
                 api.check()  # before every picture
                 page.goto(api.base + address, wait_until="networkidle")
                 page.wait_for_timeout(1500)  # charts animate in
+                if name == "chat" and ai_model is not None:
+                    page.get_by_label("Your question").fill(CHAT_QUESTION)
+                    page.get_by_role("button", name="Ask", exact=True).click(timeout=120_000)  # once the model is loaded
+                    page.get_by_text("Answered in").first.wait_for(timeout=180_000)
+                    page.wait_for_timeout(1000)
                 if label is not None:  # "v1.62" on master, "v1.62+3" here: not a change to show
                     page.evaluate("""label => { for (const el of document.querySelectorAll('body *'))
                         if (!el.children.length && /^v\\d+\\.\\d+(\\+\\d+)?$/.test(el.textContent.trim())) el.textContent = label; }""", label)
@@ -556,7 +586,8 @@ def main() -> int:
             return 1
         return 0
     flags = {"--phone", "--dark", "--a11y"}
-    pages = [a for a in sys.argv[2:] if a not in flags] or list(PAGES)
+    model = next((a.split("=", 1)[1] for a in sys.argv[2:] if a.startswith("--ai-model=")), None)
+    pages = [a for a in sys.argv[2:] if a not in flags and not a.startswith("--ai-model=")] or list(PAGES)
     unknown = [p for p in pages if p not in PAGES]
     if unknown:
         print(f"Unknown page(s): {', '.join(unknown)}. Known: {', '.join(PAGES)}")
@@ -564,7 +595,7 @@ def main() -> int:
     problems = [] if "--a11y" in sys.argv else None
     try:
         for path in run(Path(sys.argv[1]), pages, venv, phone="--phone" in sys.argv, dark="--dark" in sys.argv,
-                        problems=problems):
+                        problems=problems, ai_model=Path(model) if model else None):
             print(path)
     except Refused as e:
         print(f"Refused: {e}")

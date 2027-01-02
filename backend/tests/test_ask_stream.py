@@ -36,8 +36,8 @@ def stream(session, monkeypatch):
 def test_the_figures_come_before_the_words_and_the_words_in_pieces(stream):
     n = len(TransactionRepository(stream.session).filter(search="zomato"))
     events = stream(["That was ", f"{n} ", "orders!"], keyword="zomato", aggregation="count")
-    assert [e["step"] for e in events] == ["understanding", "found", "writing", "text", "text", "text", "done"]
-    found = events[1]
+    assert [e["step"] for e in events] == ["understanding", "understood", "found", "writing", "text", "text", "text", "done"]
+    found = events[2]
     assert found["count"] == n and len(found["rows"]) == n
     assert found["plain"] == f'You had {n} transactions matching "zomato" all time.'
     assert "".join(e["text"] for e in events if e["step"] == "text") == f"That was {n} orders!"
@@ -58,7 +58,7 @@ def test_a_model_that_fails_while_writing_leaves_the_plain_sentence(stream, monk
     events = stream([], keyword="zomato", aggregation="count")
     monkeypatch.setattr(asking.llm_router, "complete_stream", broken)
     events = list(asking.steps(stream.session, "how many zomato orders?", None, stream=True))
-    assert events[-1]["step"] == "done" and events[-1]["answer"] == events[1]["plain"]
+    assert events[-1]["step"] == "done" and events[-1]["answer"] == events[2]["plain"]
 
 
 def test_the_endpoint_sends_one_json_object_a_line(stream):
@@ -67,7 +67,7 @@ def test_the_endpoint_sends_one_json_object_a_line(stream):
     steps = asking.steps(stream.session, "zomato total", None, stream=True)
     lines = [json.loads(line) for line in llm.ndjson(steps, contextvars.copy_context())]
     assert lines[0] == {"step": "understanding"} and lines[-1]["step"] == "done"
-    assert isinstance(lines[1]["rows"][0]["amount"], float)  # rows made plain JSON
+    assert isinstance(lines[2]["rows"][0]["amount"], float)  # rows made plain JSON
 
 
 def test_a_failure_ends_the_stream_with_a_done_line(stream):

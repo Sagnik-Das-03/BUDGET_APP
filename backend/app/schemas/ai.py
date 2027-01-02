@@ -113,6 +113,9 @@ class ChatMessageOut(FromAttributes):
     answer: str
     duration_sec: Optional[float] = None
     feedback: Optional[str] = None
+    # The answer's card: figures, chart points and the search (app/llm/ask.py
+    # steps, "found" without its rows). None for answers from before it was kept.
+    found: Optional[dict] = None
     created_at: datetime
 
 

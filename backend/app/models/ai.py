@@ -1,4 +1,5 @@
 """Chats with Ask, and what the local AI has learned."""
+import json
 from datetime import datetime
 from typing import Optional
 
@@ -36,11 +37,19 @@ class ChatMessage(Base):
     # so a later thumbs-down has something concrete to correct, instead of
     # only the free-text question and answer.
     query_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # What was found, for the answer's card when the chat is opened again: the
+    # figures, the chart's points and the exact search (JSON; no rows - the
+    # card opens them on the Transactions page). Null for older answers.
+    found_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     feedback: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)  # "up" / "down" / null
     feedback_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     thread: Mapped["ChatThread"] = relationship(back_populates="messages")
+
+    @property
+    def found(self) -> Optional[dict]:
+        return json.loads(self.found_json) if self.found_json else None
 
 
 class AskCorrection(Base):

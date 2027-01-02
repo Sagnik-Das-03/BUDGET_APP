@@ -6,6 +6,7 @@ import { ClosingScreen } from './components/ClosingScreen';
 import { RestartScreen } from './components/RestartScreen';
 import { useClosing } from './lib/closing';
 import { TopRightDrawers } from './components/TopRightDrawers';
+import { AskChatProvider } from './lib/askChat';
 import { Login } from './pages/Login';
 import { UndoProvider } from './lib/undo';
 import { PhoneRequestDialog } from './components/PhoneRequestDialog';
@@ -37,6 +38,7 @@ const Import = page(() => import('./pages/Import'), (m) => m.Import);
 const Compare = page(() => import('./pages/Compare'), (m) => m.Compare);
 const Recurring = page(() => import('./pages/Recurring'), (m) => m.Recurring);
 const Training = page(() => import('./pages/Training'), (m) => m.Training);
+const Chat = page(() => import('./pages/Chat'), (m) => m.Chat);
 const Conflicts = page(() => import('./pages/Conflicts'), (m) => m.Conflicts);
 const Trash = page(() => import('./pages/Trash'), (m) => m.Trash);
 const Settings = page(() => import('./pages/Settings'), (m) => m.Settings);
@@ -83,7 +85,7 @@ function AppShell() {
   // One frontend build, served as-is by both the desktop app and the
   // phone's read-only host (android/app/src/main/python/server.py). Which
   // pages exist comes from backend/app/core/features.yaml, not from a second build.
-  const { has } = useCapabilities();
+  const { has, aiFor } = useCapabilities();
   // Same query NavBar/UserSwitcher already run, so this is a cache hit -
   // just used here to decide whether Ask/Logs show at all.
   const users = useQuery({ queryKey: ['users'], queryFn: () => api.listUsers() });
@@ -93,7 +95,8 @@ function AppShell() {
   // Settings > Most used pages. A page counts once each time it's opened.
   const countPages = has('usage');
   useEffect(() => {
-    if (countPages && location.pathname !== '/login') api.pageVisited(location.pathname).catch(() => {});
+    // The page, not the item in it: /chat/12 counts as /chat.
+    if (countPages && location.pathname !== '/login') api.pageVisited(`/${location.pathname.split('/')[1]}`).catch(() => {});
   }, [countPages, location.pathname]);
   // Amounts are written as they render (lib/format.ts): showing or hiding
   // them redraws the page, as a new currency does.
@@ -115,6 +118,7 @@ function AppShell() {
   }
 
   return (
+    <AskChatProvider enabled={!isAdmin && aiFor('query_parse') === 'ready'}>
     <div className="min-h-screen bg-background md:flex">
       {/* For the keyboard: the first Tab offers to jump past the menu. */}
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:text-sm focus:shadow-md focus:ring-2 focus:ring-ring">
@@ -150,6 +154,8 @@ function AppShell() {
             {has('phone_queue') && <Route path="/queue" element={<RequireLoginGate><RequireNonAdmin><Queue /></RequireNonAdmin></RequireLoginGate>} />}
             {has('recurring') && <Route path="/recurring" element={<RequireLoginGate><RequireNonAdmin><Recurring /></RequireNonAdmin></RequireLoginGate>} />}
             {has('ai') && <Route path="/training" element={<RequireLoginGate><Training /></RequireLoginGate>} />}
+            {has('ai') && <Route path="/chat" element={<RequireLoginGate><RequireNonAdmin><Chat /></RequireNonAdmin></RequireLoginGate>} />}
+            {has('ai') && <Route path="/chat/:threadId" element={<RequireLoginGate><RequireNonAdmin><Chat /></RequireNonAdmin></RequireLoginGate>} />}
             {has('compare') && <Route path="/compare" element={<RequireLoginGate><RequireNonAdmin><Compare /></RequireNonAdmin></RequireLoginGate>} />}
             {has('trash') && <Route path="/trash" element={<RequireLoginGate><RequireNonAdmin><Trash /></RequireNonAdmin></RequireLoginGate>} />}
             {has('account_settings') && <Route path="/account-settings" element={<RequireLoginGate><RequireNonAdmin><AccountSettings /></RequireNonAdmin></RequireLoginGate>} />}
@@ -162,6 +168,7 @@ function AppShell() {
         </div>
       </main>
     </div>
+    </AskChatProvider>
   );
 }
 
