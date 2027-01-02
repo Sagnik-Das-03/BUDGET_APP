@@ -10,7 +10,7 @@ import type { AskCard } from '@/lib/types';
 
 const DAY = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
 
-function label(by: 'day' | 'month' | 'category', key: string): string {
+function label(by: 'day' | 'month' | 'category' | 'shop', key: string): string {
   if (by === 'day') return DAY.format(new Date(`${key}T00:00:00`));
   if (by === 'month') return `${monthLabel(key).slice(0, 3)} ${key.slice(0, 4)}`;
   return key;
@@ -30,7 +30,7 @@ export function FoundChart({ card }: { card: AskCard }) {
   const color = card.transaction_type === 'Income' ? palette.income
     : card.transaction_type === 'Expense' ? palette.expenses : palette.net;
   const show = (v: number) => (counting ? String(v) : money.money(v));
-  const byCategory = chart.by === 'category';
+  const byCategory = chart.by === 'category' || chart.by === 'shop';  // names: bars across
   const names = chart.points.map((p) => label(chart.by, p.key));
   const values = chart.points.map((p) => p.value);
   const valueAxis = {

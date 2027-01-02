@@ -38,6 +38,12 @@ describe('the Transactions filters', () => {
     expect(f.current.narrowed).toBe(true);
   });
 
+  it('open the amounts an Ask answer was about', () => {
+    const f = start('/transactions?from=2026-11-01&to=2026-11-30&type=Expense&min=500');
+    expect(f.current.amount).toEqual({ min: '500', max: '' });
+    expect(f.current.narrowed).toBe(true);
+  });
+
   it('look at not-synced rows over all time, and reset back to this month', () => {
     const f = start();
     act(() => { f.current.setSearch('swiggy'); f.current.toggleNotSynced(); });

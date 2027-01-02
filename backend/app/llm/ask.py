@@ -10,7 +10,9 @@
 answer() runs them in this order and saves the exchange in the chat."""
 import json
 import logging
+import re
 import time
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any, Iterator, Optional
@@ -19,9 +21,13 @@ from sqlalchemy.orm import Session
 
 from app.money import currency
 from app.dashboard import calculations as calc
+from app.dashboard.merchants import merchant_key, merchant_name
 from app.llm.common import RANGE_LABELS, active_username, resolve_named_range
 from app.llm.router import llm_router
 from app.llm.rules import Rules
+from app.llm import search
+from app.llm.search import read_time
+from app.money.amounts import read_amounts
 from app.models import AskCorrection, ChatMessage, Transaction
 from app.repositories.categories import CategoryRepository
 from app.repositories.chat import ChatRepository
@@ -31,7 +37,22 @@ from app.schemas import AskOut, AskRowOut
 logger = logging.getLogger(__name__)
 
 RANGE_TYPES = ["this_week", "this_month", "last_month", "last_n_days", "last_n_months", "this_year", "all_time"]
-AGGREGATIONS = ["sum", "count", "avg", "breakdown"]
+AGGREGATIONS = ["sum", "count", "avg", "breakdown", "by_month", "by_shop", "biggest"]
+GROUPED = ("breakdown", "by_month", "by_shop")
+GROUPS_SHOWN = 8
+BIGGEST_SHOWN = 5
+
+# Read from the words by plain code, which a small model gets wrong: how to
+# group, and how many. Dates and amounts too (search.read_time, read_amounts).
+_BY_MONTH = re.compile(r"\b(?:per|each|every|by|which|what)\s+month\b|\bmonthly\b|\bmonth[- ](?:by[- ]month|wise|on[- ]month)\b"
+                       r"|\b(?:highest|biggest|most expensive|costliest|worst|best)\s+(?:\w+\s+)?month\b", re.IGNORECASE)
+_SHOPS = r"(?:shops?|stores?|merchants?|places?|restaurants?|apps?|vendors?|brands?|sellers?)"
+_BY_SHOP = re.compile(rf"\b(?:which|what|top|by|per|each|most|favourite|favorite)\s+(?:\d{{1,2}}\s+)?{_SHOPS}\b"
+                      r"|\bwhere\s+(?:did|do|have)\s+i\s+(?:spend|spent|shop|shopped|buy|bought|order|ordered)\b", re.IGNORECASE)
+_BIGGEST = re.compile(r"\b(?:biggest|largest|highest|most expensive|costliest|priciest)\b(?!\s+(?:\w+\s+)?(?:categor|month|shop|store|merchant))"
+                      r"|\btop\s+\d{1,2}\s+(?:transactions?|purchases?|expenses?|payments?|spends?|orders?|bills?)\b", re.IGNORECASE)
+_HOW_MANY_SHOWN = re.compile(r"\b(?:top|biggest|largest|highest|first)\s+(\d{1,2})\b|\b(\d{1,2})\s+(?:biggest|largest|highest|most expensive|costliest)\b",
+                             re.IGNORECASE)
 
 
 @dataclass
@@ -48,13 +69,27 @@ class Query:
     # understood, not a neutral choice. See judge().
     range_defaulted: bool
     aggregation_defaulted: bool
+    # Read from the words themselves (_read_words), not by the model: exact
+    # days, amounts, and how many to show.
+    date_from: Optional[date] = None
+    date_to: Optional[date] = None
+    amount_min: Optional[float] = None
+    amount_max: Optional[float] = None
+    top_n: Optional[int] = None
 
     def as_json(self) -> str:
         """Kept with the answer, so a thumbs-down has something to correct."""
         return json.dumps({
             "categories": self.categories, "exclude_categories": self.exclude_categories, "transaction_type": self.transaction_type,
             "range_type": self.range_type, "range_n": self.range_n, "aggregation": self.aggregation, "keyword": self.keyword,
+            "date_from": self.date_from.isoformat() if self.date_from else None,
+            "date_to": self.date_to.isoformat() if self.date_to else None,
+            "amount_min": self.amount_min, "amount_max": self.amount_max, "top_n": self.top_n,
         })
+
+    @property
+    def shown(self) -> int:
+        return self.top_n or (BIGGEST_SHOWN if self.aggregation == "biggest" else GROUPS_SHOWN)
 
     @property
     def scope(self) -> str:
@@ -66,6 +101,15 @@ class Query:
         if self.keyword:
             parts.append(f'matching "{self.keyword}"')
         return " ".join(parts) or "overall"
+
+    def amounts(self, cur: str) -> str:
+        """ over 500, under 1,000, of 500 to 1,000 (in the currency given), or nothing."""
+        low, high = self.amount_min, self.amount_max
+        if low is not None and high is not None:
+            return f" of {cur}{low:,.0f}" if low == high else f" of {cur}{low:,.0f} to {cur}{high:,.0f}"
+        if low is not None:
+            return f" over {cur}{low:,.0f}"
+        return f" under {cur}{high:,.0f}" if high is not None else ""
 
     @property
     def type_label(self) -> str:
@@ -80,7 +124,13 @@ class Result:
     period: str
     rows: list[Transaction]
     value: float
+    # Grouped answers: [{"name", "total", "count"}], the biggest first (by
+    # month: in order of the months). Its top one is the headline.
     breakdown: list[dict] = field(default_factory=list)
+
+    @property
+    def top(self) -> Optional[dict]:
+        return max(self.breakdown, key=lambda g: g["total"]) if self.breakdown else None
 
 
 def answer(session: Session, question: str, thread_id: Optional[int]) -> AskOut:
@@ -123,29 +173,32 @@ def steps(session: Session, question: str, thread_id: Optional[int], *, stream: 
         yield done(f"Couldn't understand that question ({e}).")
         return
     # What it will look for, before looking: a wrong reading shows at once.
-    yield {"step": "understood", "chips": _chips(query), "seconds": round(time.monotonic() - step_started, 1)}
+    yield {"step": "understood", "chips": _chips(query, currency.get(session).in_text),
+           "seconds": round(time.monotonic() - step_started, 1)}
 
     step_started = time.monotonic()
     result = compute(session, query)
     confidence, confidence_reasons = judge(question, query, result, corrections)
-    by_category = query.aggregation == "breakdown"
+    cur = currency.get(session).in_text
     counting = query.aggregation == "count"
-    if by_category:
-        amount = round(result.value, 2) if result.breakdown else None
+    top = result.top
+    if query.aggregation in GROUPED:
+        amount = round(top["total"], 2) if top else None
         count = len(result.breakdown)
-        category = result.breakdown[0]["category"] if result.breakdown else None
+        category = top["name"] if top and query.aggregation == "breakdown" else None
     else:
         amount = None if counting else round(result.value, 2)
         count = len(result.rows)
         category = query.categories[0] if len(query.categories) == 1 else None
-    plain = _plain_sentence(query, result, currency.get(session).in_text)
+    plain = _plain_sentence(query, result, cur)
     found = dict(
         amount=amount, count=count, category=category, transaction_type=query.transaction_type, range=query.range_type,
+        lead=_lead(query, result),
         confidence=confidence, confidence_reasons=confidence_reasons,
         # Every matching transaction, never cut short: this is the evidence.
         rows=[AskRowOut(date=r.date, description=r.description, amount=r.amount,
                         transaction_type=r.transaction_type.value, category=r.category.name) for r in result.rows],
-        plain=plain, aggregation=query.aggregation, chips=_chips(query), chart=_chart(query, result),
+        plain=plain, aggregation=query.aggregation, chips=_chips(query, cur), chart=_chart(query, result),
         search=_search(query, result),
     )
     yield {"step": "found", **found, "seconds": round(time.monotonic() - step_started, 1)}
@@ -187,7 +240,7 @@ def understand(session: Session, question: str, earlier: list[ChatMessage], corr
 
     # The schema guarantees valid values, but never trust it blindly.
     ttype, range_type, range_n, aggregation = (parsed.get(k) for k in ("transaction_type", "range_type", "range_n", "aggregation"))
-    return Query(
+    return _read_words(session, question, earlier, Query(
         categories=[c for c in (parsed.get("categories") or []) if c in names],
         exclude_categories=[c for c in (parsed.get("exclude_categories") or []) if c in names],
         transaction_type=ttype if ttype in ("Income", "Expense") else None,
@@ -197,7 +250,56 @@ def understand(session: Session, question: str, earlier: list[ChatMessage], corr
         keyword=(parsed.get("keyword") or "").strip()[:80],
         range_defaulted=range_type not in RANGE_TYPES,
         aggregation_defaulted=aggregation not in AGGREGATIONS,
-    )
+    ))
+
+
+def _read_words(session: Session, question: str, earlier: list[ChatMessage], query: Query) -> Query:
+    """What plain code reads surely, over what the model made of it: the days
+    ("last 3 months", "in December", "since November"), the amounts ("over
+    500"), how to group ("per month", "which shop", "5 biggest"), spending or
+    income, and the categories and shops the words name (as Transactions
+    search reads them). A small model adds ones nobody asked about: for "how
+    much did I spend in the last 3 months?" it once looked in Income and
+    Savings for "any". A follow-up with none of its own ("by category") keeps
+    the last question's."""
+    today = date.today()
+    texts = [question, *[m.question for m in earlier[-1:]]]
+    words = [search.parse(session, t, today, lambda phrase: None) for t in texts]
+    said = words[0]
+    if said.type:
+        query.transaction_type = said.type
+    if said.category:
+        query.categories, query.exclude_categories = ([], said.category) if said.category_exclude else (said.category, [])
+    elif not any(w.category or w.search or w.account for w in words):  # nothing named: everything
+        query.categories, query.exclude_categories, query.keyword = [], [], ""
+    if query.keyword and not any(query.keyword.lower().split()[0] in t.lower() for t in texts):
+        query.keyword = ""  # a word from nowhere ("any")
+    if query.transaction_type == "Expense":
+        income = {c.name for c in CategoryRepository(session).list() if c.is_income}
+        query.categories = [c for c in query.categories if c not in income]
+    said_days = said_amounts = False
+    for text in texts:
+        rest, low, high = read_amounts(text)
+        if not said_amounts and (low is not None or high is not None):
+            query.amount_min, query.amount_max, said_amounts = low, high, True
+        after, start, end = read_time(rest, today)
+        if not said_days and after != rest:
+            said_days, query.range_defaulted = True, False
+            query.date_from, query.date_to = start, end
+            if not (start or end):
+                query.range_type = "all_time"
+    if _BY_MONTH.search(question):
+        query.aggregation = "by_month"
+    elif _BY_SHOP.search(question):
+        query.aggregation = "by_shop"
+    elif _BIGGEST.search(question):
+        query.aggregation = "biggest"
+    if query.aggregation != "sum":
+        query.aggregation_defaulted = False
+    many = _HOW_MANY_SHOWN.search(question)
+    if many and query.aggregation in (*GROUPED, "biggest"):
+        query.top_n = max(1, min(int(many[1] or many[2]), 20))
+    return query
 
 
 def _question_schema(categories: list[str]) -> dict:
@@ -257,7 +359,8 @@ def _question_system_message(categories: list[str], essential: list[str], discre
         "period is mentioned).\n"
         "range_n: the N for last_n_days/last_n_months (ignored otherwise - just set it to 1).\n"
         'aggregation: "count" for how-many questions, "avg" for average, "breakdown" when the question asks '
-        'WHICH category or categories rather than for one total, otherwise "sum".'
+        'WHICH category or categories rather than for one total, "by_month" for month by month, "by_shop" for '
+        'which shops or merchants, "biggest" for the largest single transactions, otherwise "sum".'
     )
 
 
@@ -271,15 +374,17 @@ def compute(session: Session, query: Query) -> Result:
         category_ids=[ids[n] for n in query.categories or query.exclude_categories] or None,
         category_exclude=bool(query.exclude_categories and not query.categories),
         transaction_type=query.transaction_type, date_from=date_from, date_to=date_to, search=query.keyword or None,
+        amount_min=query.amount_min, amount_max=query.amount_max,
     )
 
     breakdown: list[dict] = []
-    if query.aggregation == "breakdown":
-        totals: dict[str, float] = {}
-        for r in rows:
-            totals[r.category.name] = totals.get(r.category.name, 0.0) + r.amount
-        breakdown = sorted(({"category": name, "total": round(total, 2)} for name, total in totals.items()), key=lambda b: -b["total"])[:8]
-        value = breakdown[0]["total"] if breakdown else 0.0
+    if query.aggregation in GROUPED:
+        breakdown = _groups(query, rows)
+        top = max(breakdown, key=lambda g: g["total"]) if breakdown else None
+        value = top["total"] if top else 0.0
+    elif query.aggregation == "biggest":
+        rows = sorted(rows, key=lambda r: (-r.amount, r.date))[:query.shown]
+        value = rows[0].amount if rows else 0.0
     elif query.aggregation == "count":
         value = float(len(rows))
     else:
@@ -289,39 +394,107 @@ def compute(session: Session, query: Query) -> Result:
     return Result(date_from, date_to, period, rows, value, breakdown)
 
 
+def _groups(query: Query, rows: list[Transaction]) -> list[dict]:
+    """By category or shop, the biggest first, or every month in order."""
+    totals: dict[str, float] = {}
+    counts: Counter = Counter()
+    names: dict[str, Counter] = {}
+    for r in rows:
+        if query.aggregation == "by_month":
+            key = f"{r.date.year:04d}-{r.date.month:02d}"
+        elif query.aggregation == "by_shop":
+            key = merchant_key(r.description)
+            names.setdefault(key, Counter())[r.description.strip()] += 1
+        else:
+            key = r.category.name
+        totals[key] = totals.get(key, 0.0) + r.amount
+        counts[key] += 1
+    if query.aggregation == "by_month":
+        return [{"name": _month_name(k), "key": k, "total": round(totals[k], 2), "count": counts[k]} for k in sorted(totals)]
+    groups = [{"name": merchant_name(k, names[k]) if k in names else k, "total": round(t, 2), "count": counts[k]}
+              for k, t in totals.items()]
+    return sorted(groups, key=lambda g: -g["total"])[:query.shown]
+
+
+def _month_name(key: str) -> str:
+    return date(int(key[:4]), int(key[5:]), 1).strftime("%B %Y")
+
+
+def _days(start: Optional[date], end: Optional[date]) -> str:
+    """The days a question named, as words: "in December 2026", "on 5 Jan 2027"."""
+    def day(d: date) -> str:
+        return f"{d.day} {d.strftime('%b %Y')}"
+    if start and end:
+        if start == end:
+            return f"on {day(start)}"
+        month_end = (date(end.year + end.month // 12, end.month % 12 + 1, 1) - timedelta(days=1))
+        if start.day == 1 and end == month_end:
+            if (start.year, start.month) == (end.year, end.month):
+                return f"in {start.strftime('%B %Y')}"
+            if start.month == 1 and end.month == 12:
+                return f"in {start.year}" if start.year == end.year else f"from {start.year} to {end.year}"
+            return f"from {start.strftime('%B %Y')} to {end.strftime('%B %Y')}"
+        return f"from {day(start)} to {day(end)}"
+    return f"since {day(start)}" if start else f"until {day(end)}" if end else "all time"
+
+
 def _period(query: Query) -> tuple[Optional[date], Optional[date], str]:
     today, n = date.today(), query.range_n
+    if query.date_from or query.date_to:
+        named = next((RANGE_LABELS[r] for r in ("this_week", "this_month", "last_month", "this_year")
+                      if resolve_named_range(r) == (query.date_from, query.date_to)), None)
+        return query.date_from, query.date_to, named or _days(query.date_from, query.date_to)
     if query.range_type in ("last_n_days", "last_n_months"):
         unit, days = ("day", 1) if query.range_type == "last_n_days" else ("month", 30)
         return today - timedelta(days=days * n), today, f"the last {n} {unit}{_s(n)}"
     return *resolve_named_range(query.range_type), RANGE_LABELS[query.range_type]
 
 
-def _chips(query: Query) -> list[str]:
+AGGREGATION_CHIPS = {"sum": "total", "count": "how many", "avg": "average", "breakdown": "by category",
+                     "by_month": "by month", "by_shop": "by shop", "biggest": "biggest"}
+
+
+def _chips(query: Query, cur: str = "") -> list[str]:
     """What the question was read as, in a few words: shown before the answer."""
     chips = [{"Income": "Income", "Expense": "Spending"}.get(query.transaction_type or "", "Income and spending")]
     chips += query.categories or [f"not {c}" for c in query.exclude_categories] or ["All categories"]
     if query.keyword:
         chips.append(f'"{query.keyword}"')
-    chips.append(f"the last {query.range_n} {'day' if query.range_type == 'last_n_days' else 'month'}{_s(query.range_n)}"
-                 if query.range_type in ("last_n_days", "last_n_months") else RANGE_LABELS[query.range_type])
-    chips.append({"sum": "total", "count": "how many", "avg": "average", "breakdown": "by category"}[query.aggregation])
+    if query.amount_min is not None or query.amount_max is not None:
+        chips.append(query.amounts(cur).strip())
+    chips.append(_period(query)[2])
+    label = AGGREGATION_CHIPS[query.aggregation]
+    chips.append(f"{label} {query.top_n}" if query.top_n and query.aggregation == "biggest" else
+                 f"top {query.top_n} {label}" if query.top_n else label)
     return chips
+
+
+def _lead(query: Query, result: Result) -> Optional[str]:
+    """What the headline figure is, under it on the card."""
+    top = result.top
+    if query.aggregation in GROUPED:
+        kind = {"breakdown": "the top category", "by_month": "the highest month", "by_shop": "the top shop"}[query.aggregation]
+        return f"{top['name']}, {kind}" if top else None
+    if query.aggregation == "biggest" and result.rows:
+        first = result.rows[0]
+        return f"{first.description}, {first.date.day} {first.date.strftime('%b %Y')}: the biggest of {len(result.rows)}"
+    return None
 
 
 def _chart(query: Query, result: Result) -> Optional[dict]:
     """The found figure spread out: by category for a breakdown, else by day
     (a month or less) or by month, every day or month in the range up to
     today, empty ones too. None when there'd be one bar or none."""
-    if query.aggregation == "breakdown":
-        points = [{"key": b["category"], "value": b["total"]} for b in result.breakdown]
-        return {"by": "category", "points": points} if len(points) > 1 else None
-    if not result.rows:
+    if query.aggregation in ("breakdown", "by_shop"):
+        points = [{"key": b["name"], "value": b["total"]} for b in result.breakdown]
+        by = "category" if query.aggregation == "breakdown" else "shop"
+        return {"by": by, "points": points} if len(points) > 1 else None
+    if not result.rows or query.aggregation == "biggest":  # the rows are the answer
         return None
     dates = [r.date for r in result.rows]
     start, end = result.date_from or min(dates), result.date_to or max(dates)
     end = max(min(end, date.today()), max(dates))  # "this year" ends in December: no bars for months to come
-    by_day = (end - start).days <= 31
+    by_day = (end - start).days <= 31 and query.aggregation != "by_month"
     keys: list[str] = []
     if by_day:
         keys = [(start + timedelta(days=i)).isoformat() for i in range((end - start).days + 1)]
@@ -352,7 +525,8 @@ def _search(query: Query, result: Result) -> dict:
     return {"from": result.date_from.isoformat() if result.date_from else None,
             "to": result.date_to.isoformat() if result.date_to else None,
             "categories": query.categories, "exclude_categories": query.exclude_categories,
-            "transaction_type": query.transaction_type, "keyword": query.keyword}
+            "transaction_type": query.transaction_type, "keyword": query.keyword,
+            "amount_min": query.amount_min, "amount_max": query.amount_max}
 
 
 def _s(n: float) -> str:
@@ -396,12 +570,17 @@ def _phrase_prompt(session: Session, question: str, query: Query, result: Result
 
 
 def _plain_sentence(query: Query, result: Result, cur: str) -> str:
-    scope, kind, period, value = query.scope, query.type_label, result.period, result.value
-    if query.aggregation == "breakdown":
-        if not result.breakdown:
-            return f"No transactions found {scope}{kind} {period}."
-        top = result.breakdown[0]
-        return f"Your top category {scope} {period} was {top['category']} at {cur}{top['total']:,.0f}."
+    scope, kind, period, value = query.scope + query.amounts(cur), query.type_label, result.period, result.value
+    if query.aggregation in (*GROUPED, "biggest") and not (result.breakdown or result.rows):
+        return f"No transactions found {scope}{kind} {period}."
+    if query.aggregation in GROUPED:
+        top = result.top or {}
+        kind_of = {"breakdown": "top category", "by_month": "highest month", "by_shop": "top shop"}[query.aggregation]
+        return f"Your {kind_of} {scope} {period} was {top['name']} at {cur}{top['total']:,.0f}."
+    if query.aggregation == "biggest":
+        first = result.rows[0]
+        return (f"Your biggest transaction {scope}{kind} {period} was {first.description} at {cur}{first.amount:,.0f}, "
+                f"on {first.date.day} {first.date.strftime('%b %Y')}.")
     if query.aggregation == "count":
         return f"You had {int(value)} transaction{_s(value)} {scope}{kind} {period}."
     if query.aggregation == "avg":
@@ -412,14 +591,18 @@ def _plain_sentence(query: Query, result: Result, cur: str) -> str:
 
 
 def _category_lines(breakdown: list[dict], cur: str) -> str:
-    return "\n".join(f"- {r['category']}: {cur}{r['total']:,.0f}" for r in breakdown)
+    return "\n".join(f"- {r.get('name', r.get('category'))}: {cur}{r['total']:,.0f}" for r in breakdown)
 
 
 def _computed_line(query: Query, result: Result, cur: str) -> str:
-    about, n = f"{query.scope}{query.type_label}, {result.period}", len(result.rows)
-    if query.aggregation == "breakdown":
-        return (f"Computed breakdown ({about}):\n"
+    about, n = f"{query.scope}{query.amounts(cur)}{query.type_label}, {result.period}", len(result.rows)
+    if query.aggregation in GROUPED:
+        by = {"breakdown": "by category", "by_month": "by month", "by_shop": "by shop"}[query.aggregation]
+        return (f"Computed breakdown {by} ({about}):\n"
                 f"{_category_lines(result.breakdown, cur) or '- (none)'}\n")
+    if query.aggregation == "biggest":
+        lines = "\n".join(f"- {r.date.isoformat()} {r.description}: {cur}{r.amount:,.0f}" for r in result.rows)
+        return f"Computed answer: the {n} biggest transaction{_s(n)} ({about}):\n{lines or '- (none)'}\n"
     if query.aggregation == "count":
         return f"Computed answer: {int(result.value)} transaction{_s(result.value)} {about}.\n"
     figure = f"average = {cur}{result.value:,.0f} per transaction" if query.aggregation == "avg" else f"sum = {cur}{result.value:,.0f}"
@@ -447,9 +630,9 @@ def _context_line(session: Session, query: Query, result: Result, cur: str) -> s
 def _keeps_the_figure(text: str, query: Query, result: Result) -> bool:
     """A small model changes numbers while "just" wording them: it once made
     692,075 into 672,312."""
-    if query.aggregation == "breakdown":
-        top = result.breakdown[0] if result.breakdown else None
-        return top is None or (top["category"] in text and f"{top['total']:,.0f}" in text)
+    if query.aggregation in GROUPED:
+        top = result.top
+        return top is None or (top["name"] in text and f"{top['total']:,.0f}" in text)
     return (str(int(result.value)) if query.aggregation == "count" else f"{result.value:,.0f}") in text
 
 
