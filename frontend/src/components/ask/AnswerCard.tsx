@@ -32,10 +32,14 @@ function Headline({ card }: { card: AskCard }) {
   if (card.aggregation === 'count') {
     figure = String(card.count ?? 0);
     under = card.count === 1 ? 'transaction' : 'transactions';
-  } else if (card.aggregation === 'breakdown') {
+  } else if (card.aggregation === 'breakdown' && !card.lead) {  // kept before leads were
     if (!card.category) return null;
     figure = fmtMoney(card.amount);
     under = `${card.category}, the top category`;
+  } else if (card.lead !== undefined && card.aggregation !== 'sum' && card.aggregation !== 'avg') {
+    if (!card.lead) return null;  // nothing found
+    figure = fmtMoney(card.amount);
+    under = card.lead;
   } else {
     figure = fmtMoney(card.amount ?? 0);
     under = card.aggregation === 'avg' ? 'on average' : null;

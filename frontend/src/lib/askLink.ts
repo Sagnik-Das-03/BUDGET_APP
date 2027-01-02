@@ -9,6 +9,8 @@ export function transactionsLink(search: NonNullable<AskCard['search']>): string
   if (!search.categories.length && search.exclude_categories.length) params.set('exclude', '1');
   if (search.transaction_type) params.set('type', search.transaction_type);
   if (search.keyword) params.set('q', search.keyword);
+  if (search.amount_min != null) params.set('min', String(search.amount_min));
+  if (search.amount_max != null) params.set('max', String(search.amount_max));
   if (!params.toString()) params.set('all', '1');
   return `/transactions?${params}`;
 }

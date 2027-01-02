@@ -71,12 +71,13 @@ export function useTransactionFilters() {
 
   // The Dashboard opens a day, week, month or year here, or one category of
   // it; an Ask answer opens its own rows: its categories (or all but them,
-  // exclude=1), type and search word too, or all time (all=1).
+  // exclude=1), type, search word and amounts (min, max) too, or all time (all=1).
   const [params, setParams] = useSearchParams();
   const [from, to] = [params.get('from'), params.get('to')];
   const categories = params.getAll('category');
   const [kind, words] = [params.get('type'), params.get('q')];
-  const linkNarrows = categories.length > 0 || !!kind || !!words;
+  const [least, most] = [params.get('min'), params.get('max')];
+  const linkNarrows = categories.length > 0 || !!kind || !!words || !!least || !!most;
   const opened = linkNarrows || (from && to) || params.get('all') ? params.toString() : '';
   const [taken, setTaken] = useState('');
   if (opened && opened !== taken) {
@@ -86,6 +87,7 @@ export function useTransactionFilters() {
       if (categories.length) { setCategory(categories); setCategoryExclude(params.get('exclude') === '1'); }
       if (kind) setType(kind);
       if (words) setSearch(words);
+      if (least || most) setAmount({ min: least ?? '', max: most ?? '' });
     }
     if (from && to) showPeriod({ date_from: from, date_to: to }); else showAllTime();
   }

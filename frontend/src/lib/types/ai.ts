@@ -31,14 +31,16 @@ export interface AskResponse {
  * straight away. `plain` is the answer in one plain sentence. */
 export type AskFound = Omit<AskResponse, 'answer' | 'thread_id' | 'duration_sec' | 'message_id'> & {
   plain: string;
-  aggregation?: 'sum' | 'count' | 'avg' | 'breakdown';
+  aggregation?: 'sum' | 'count' | 'avg' | 'breakdown' | 'by_month' | 'by_shop' | 'biggest';
+  /** What the headline figure is ("Zomato, the top shop"), for the grouped and biggest answers. */
+  lead?: string | null;
   /** What the question was read as, in a few words ("Spending", "Food", "last month", "total"). */
   chips?: string[];
-  /** The figure spread out: by day or month over the range, or by category. */
-  chart?: { by: 'day' | 'month' | 'category'; points: { key: string; value: number }[] } | null;
+  /** The figure spread out: by day or month over the range, or by category or shop. */
+  chart?: { by: 'day' | 'month' | 'category' | 'shop'; points: { key: string; value: number }[] } | null;
   /** The exact search, with real dates: opens the same rows on the Transactions page. */
   search?: { from: string | null; to: string | null; categories: string[]; exclude_categories: string[];
-    transaction_type: string | null; keyword: string };
+    transaction_type: string | null; keyword: string; amount_min?: number | null; amount_max?: number | null };
 };
 
 /** What is kept with an answer for its card: what was found, without the rows. */

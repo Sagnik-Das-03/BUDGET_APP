@@ -50,7 +50,7 @@ def test_longer_goes_by_month_across_a_new_year_and_all_time_uses_the_rows_own_d
 
 
 def test_a_breakdown_goes_by_category_and_one_bar_is_no_chart():
-    result = asking.Result(None, None, "", [], 0.0, [{"category": "Food", "total": 90.0}, {"category": "Rent", "total": 50.0}])
+    result = asking.Result(None, None, "", [], 0.0, [{"name": "Food", "total": 90.0}, {"name": "Rent", "total": 50.0}])
     assert asking._chart(query(aggregation="breakdown"), result) == {
         "by": "category", "points": [{"key": "Food", "value": 90.0}, {"key": "Rent", "value": 50.0}]}
     one_day = asking.Result(date(2027, 1, 1), date(2027, 1, 1), "", [row(date(2027, 1, 1), 5.0)], 5.0)

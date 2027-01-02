@@ -180,4 +180,28 @@ describe('the Transactions link of an answer', () => {
     expect(transactionsLink({ from: null, to: null, categories: [], exclude_categories: [], transaction_type: null, keyword: '' }))
       .toBe('/transactions?all=1');
   });
+
+  it('carries the amounts asked about', () => {
+    expect(transactionsLink({ ...found.search, categories: [], amount_min: 500, amount_max: null }))
+      .toBe('/transactions?from=2026-12-01&to=2026-12-31&type=Expense&min=500');
+  });
+});
+
+describe('a grouped answer', () => {
+  it('heads the card with its top one and draws the shops across', async () => {
+    open('/chat/1');
+    await ask('which shops last month');
+    const shops = {
+      ...found, aggregation: 'by_shop' as const, category: null, count: 2, amount: 1450, lead: 'Zomato, the top shop',
+      chips: ['Spending', 'All categories', 'last month', 'by shop'],
+      chart: { by: 'shop' as const, points: [{ key: 'Zomato', value: 1450 }, { key: 'Swiggy', value: 250 }] },
+    };
+    act(() => server.step({ step: 'found', seconds: 0.1, ...shops }));
+    expect(await screen.findByText('Zomato, the top shop')).toBeTruthy();
+    expect(screen.getAllByText('₹1,450')[0].className).toContain('text-2xl');
+    expect((server.chart!.yAxis as { data: string[] }).data).toEqual(['Zomato', 'Swiggy']);  // names down the side
+    await act(async () => server.finish({ ...shops, answer: 'Zomato, at ₹1,450.', thread_id: 1, duration_sec: 2, message_id: 12 }));
+    expect(screen.queryByRole('button', { name: 'Which shops?' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Month by month' })).toBeTruthy();
+  });
 });

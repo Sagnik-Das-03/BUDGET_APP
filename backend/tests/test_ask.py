@@ -36,17 +36,17 @@ def ask(session, monkeypatch):
 def test_the_figure_comes_from_the_transactions(ask):
     rows = TransactionRepository(ask.session).filter(search="zomato")
     total = sum(t.amount for t in rows)
-    out = ask(keyword="zomato")
+    out = ask("zomato", keyword="zomato")
     assert out.amount == round(total, 2) and out.count == len(out.rows) == len(rows) and out.confidence == "high"
     assert out.answer == f'You spent Rs {total:,.0f} matching "zomato" all time.'
-    assert ask(keyword="zomato", aggregation="count").count == len(rows)
-    assert ask(keyword="zomato", aggregation="avg").amount == round(total / len(rows), 2)
+    assert ask("zomato", keyword="zomato", aggregation="count").count == len(rows)
+    assert ask("zomato", keyword="zomato", aggregation="avg").amount == round(total / len(rows), 2)
 
 
 def test_the_models_words_count_only_with_the_right_figure(ask):
     n = len(TransactionRepository(ask.session).filter(search="zomato"))
-    assert ask(says=f"That was {n} orders!", keyword="zomato", aggregation="count").answer == f"That was {n} orders!"
-    assert ask(says="About 9999999.", keyword="zomato", aggregation="count").answer == f'You had {n} transactions matching "zomato" all time.'
+    assert ask("zomato orders", says=f"That was {n} orders!", keyword="zomato", aggregation="count").answer == f"That was {n} orders!"
+    assert ask("zomato orders", says="About 9999999.", keyword="zomato", aggregation="count").answer == f'You had {n} transactions matching "zomato" all time.'
 
 
 def test_categories_and_breakdown(ask):
@@ -57,7 +57,7 @@ def test_categories_and_breakdown(ask):
 
 
 def test_says_why_it_is_unsure(ask):
-    nothing = ask(keyword="never bought")
+    nothing = ask("never bought", keyword="never bought")
     assert (nothing.confidence, len(nothing.confidence_reasons)) == ("low", 1)
     odd = ask(range_type="someday", aggregation="guess", keyword="")
     assert (odd.range, odd.confidence, len(odd.confidence_reasons)) == ("this_month", "medium" if odd.rows else "low", 2 if odd.rows else 3)
