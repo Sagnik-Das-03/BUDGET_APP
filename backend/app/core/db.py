@@ -9,7 +9,7 @@ from typing import Optional
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
-from app.core import concurrency, paths  # noqa: F401 - concurrency: WAL on every connection
+from app.core import ai_writes, concurrency, paths  # noqa: F401 - concurrency: WAL on every connection
 from app.core.config import settings
 from app.security import registry_copy
 from app.security.user_registry import ADMIN_USERNAME, registry
