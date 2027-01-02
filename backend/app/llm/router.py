@@ -4,7 +4,7 @@ import re
 import threading
 from typing import Any, Iterator, Optional
 
-from app.core import concurrency, timings
+from app.core import ai_writes, concurrency, timings
 from app.llm import models_store
 from app.llm.config import EAGER_TASKS, TASKS, ModelCantLoad, model_path
 
@@ -220,6 +220,7 @@ class LLMRouter:
         if not self.ready(task):
             raise RuntimeError(f"LLM features unavailable: {self.reason(task)}")
         concurrency.before_model(task)
+        ai_writes.model_answering()
         model_key = self.model_for(task)
         if not model_key:
             raise ValueError(f"No model configured for task {task!r}")
@@ -282,6 +283,7 @@ class LLMRouter:
         if not self.ready(task):
             raise RuntimeError(f"LLM features unavailable: {self.reason(task)}")
         concurrency.before_model(task)
+        ai_writes.model_answering()
         model_key = self.model_for(task)
         if not model_key:
             raise ValueError(f"No model configured for task {task!r}")

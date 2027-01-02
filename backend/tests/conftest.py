@@ -75,3 +75,34 @@ def _timings_apart(tmp_path, monkeypatch):
     from app.phone_link import errors
     from app.phone_link.store import JsonFile
     monkeypatch.setattr(errors, "_file", JsonFile(tmp_path / "phone_errors.json", {"phones": {}}))
+
+
+_MODEL_CALLS = {"complete", "complete_json", "complete_stream", "_raw_complete"}
+
+
+@pytest.fixture(autouse=True)
+def _a_made_up_model_is_still_the_ai(monkeypatch):
+    """Once a model answers, only the AI's own tables are written
+    (app/core/ai_writes.py). Tests put made-up answers in place of the model
+    calls, so those count as the model too: a test of an AI feature that
+    changes a transaction afterwards fails, as the app would refuse it.
+    Nothing it marks outlives the test."""
+    from app.core import ai_writes
+    from app.llm.router import LLMRouter
+
+    token = ai_writes._model_answered.set(False)
+    original = pytest.MonkeyPatch.setattr
+
+    def setattr_(self, target, name, *rest, **kwargs):
+        is_router = isinstance(target, LLMRouter) or target is LLMRouter
+        if is_router and name in _MODEL_CALLS and rest and callable(rest[0]):
+            fake = rest[0]
+
+            def answering(*args, **kw):
+                ai_writes.model_answering()
+                return fake(*args, **kw)
+            rest = (answering, *rest[1:])
+        return original(self, target, name, *rest, **kwargs)
+    monkeypatch.setattr(pytest.MonkeyPatch, "setattr", setattr_)
+    yield
+    ai_writes._model_answered.reset(token)
