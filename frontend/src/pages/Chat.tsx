@@ -32,7 +32,7 @@ const EXAMPLES = [
 /** A few next questions that the last answer makes natural. */
 function followUps(last: StoredMessage | undefined): string[] {
   const card = last?.found;
-  if (!card) return [];
+  if (!card || card.aggregation === 'bills' || card.aggregation === 'goal') return [];  // about everything, not a search
   const out: string[] = [];
   if (card.range !== 'last_month') out.push('And last month?');
   if (card.aggregation !== 'compare' && card.search?.from && card.search.to) out.push('Compared with the period before');

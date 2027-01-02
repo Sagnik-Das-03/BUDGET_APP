@@ -609,8 +609,9 @@ def _named(start: Optional[date], end: Optional[date]) -> str:
 def _period(query: Query) -> tuple[Optional[date], Optional[date], str]:
     today, n = date.today(), query.range_n
     if query.aggregation == "bills" and query.date_from and query.date_to:
-        days = (query.date_to - query.date_from).days
-        return query.date_from, query.date_to, f"in the next {days} day{_s(days)}"
+        days, end = (query.date_to - query.date_from).days, query.date_to
+        label = f"in the next {days} days" if days == BILL_DAYS else f"by {end.day} {end.strftime('%b')}"
+        return query.date_from, query.date_to, label
     if query.date_from or query.date_to:
         return query.date_from, query.date_to, _named(query.date_from, query.date_to)
     if query.range_type in ("last_n_days", "last_n_months"):

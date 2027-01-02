@@ -38,6 +38,8 @@ def test_a_budget_is_a_whole_month_and_bills_the_days_ahead():
     q = read("what bills are due")
     assert (q.date_from, q.date_to) == (today, today + timedelta(days=7))
     assert asking._period(q)[2] == "in the next 7 days"
+    q.date_to = today + timedelta(days=20)
+    assert asking._period(q)[2] == f"by {q.date_to.day} {q.date_to.strftime('%b')}"
 
 
 @pytest.fixture

@@ -235,5 +235,6 @@ describe('a grouped answer', () => {
     await act(async () => server.finish({ ...bills, answer: '2 bills due, ₹1,048 in all.', thread_id: 1, duration_sec: 2, message_id: 14 }));
     expect(screen.getByText('Netflix next, 1 Jan (late)')).toBeTruthy();
     expect(screen.queryByRole('link', { name: /Open these in Transactions/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'By category' })).toBeNull();  // no follow-ups that don't fit
   });
 });
