@@ -19,7 +19,8 @@ export function logTime(timestamp: string, zone: LogZone, locale?: string): stri
 export function localZoneName(locale?: string): string {
   const part = new Intl.DateTimeFormat(locale, { timeZoneName: 'short' })
     .formatToParts(new Date()).find((p) => p.type === 'timeZoneName');
-  return part?.value ?? 'Local';
+  // Already UTC here: "Local", so the two buttons never say the same.
+  return !part?.value || part.value === 'UTC' ? 'Local' : part.value;
 }
 
 export function findLogs(rows: SyncLogEntry[], search: string, sort: LogSort): SyncLogEntry[] {

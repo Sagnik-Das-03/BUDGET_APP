@@ -31,7 +31,11 @@ const messages = () => screen.getAllByRole('row').slice(1).map((r) => within(r).
 describe('the times', () => {
   it('name their zone, in UTC when asked', () => {
     expect(logTime(LOGS[0].timestamp, 'utc', 'en-GB')).toMatch(/2 Jan 2027.*08:30:00.*UTC/);
-    expect(logTime(LOGS[0].timestamp, 'local', 'en-GB')).toContain(localZoneName('en-GB'));
+    const zone = new Intl.DateTimeFormat('en-GB', { timeZoneName: 'short' }).formatToParts(new Date())
+      .find((p) => p.type === 'timeZoneName')?.value ?? '';
+    expect(logTime(LOGS[0].timestamp, 'local', 'en-GB').endsWith(zone)).toBe(true);
+    // The button for your own zone never reads like the UTC one.
+    expect(localZoneName('en-GB')).toBe(zone === 'UTC' ? 'Local' : zone);
   });
 });
 
