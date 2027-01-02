@@ -169,7 +169,7 @@ export function NavBar() {
         <img src={`${import.meta.env.BASE_URL}favicon.svg?v=2`} alt="" className="size-6 shrink-0 rounded-md" />
         <span className="truncate">Budget Tracker</span>
       </header>
-      <aside className={cn('sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r bg-card/80 backdrop-blur supports-backdrop-filter:bg-card/60 md:flex', tinted.className)}
+      <aside aria-label="Menu" className={cn('sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r bg-card/80 backdrop-blur supports-backdrop-filter:bg-card/60 md:flex', tinted.className)}
         style={tinted.style}>
         <div className="flex items-center gap-2 px-5 py-4 text-[15px] font-semibold">{BRAND}</div>
         <NavContent />

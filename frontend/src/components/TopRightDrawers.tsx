@@ -1,15 +1,15 @@
 import { Eye, EyeOff, ScrollText, Sparkles } from 'lucide-react';
 import { setNumbersShown, useNumbersShown } from '@/lib/numbers';
 import { AI_OFF_NOTE, useCapabilities } from '@/lib/useCapabilities';
-import { AskDrawer } from './AskDrawer';
+import { Link } from 'react-router-dom';
 import { LogsDrawer } from './LogsDrawer';
 import { ModeToggle } from './ModeToggle';
 import { Button } from '@/components/ui/button';
 import { IconHint } from './IconHint';
 
 // Fixed to the viewport, rendered once outside <Routes> in App.tsx, so these
-// stay reachable (and Ask's own state stays alive) no matter which left-nav
-// tab is currently showing.
+// stay reachable no matter which left-nav tab is showing. Ask is its own page
+// (pages/Chat.tsx); its question in flight lives in lib/askChat.tsx.
 /** Shows or hides amounts on every page; remembered on this device. */
 function NumbersToggle() {
   const shown = useNumbersShown();
@@ -39,15 +39,13 @@ export function TopRightDrawers() {
           </Button>
         </IconHint>
       )}
-      {ai === 'ready' && <AskDrawer
-        trigger={
-          <IconHint label="Ask your budget">
-            <Button variant="outline" size="icon" aria-label="Ask your budget">
-              <Sparkles className="size-4" />
-            </Button>
-          </IconHint>
-        }
-      />}
+      {ai === 'ready' && (
+        <IconHint label="Ask your budget">
+          <Button variant="outline" size="icon" aria-label="Ask your budget" asChild>
+            <Link to="/chat"><Sparkles className="size-4" /></Link>
+          </Button>
+        </IconHint>
+      )}
       {has('sync_logs') && <LogsDrawer
         trigger={
           <IconHint label="Sync logs">

@@ -104,7 +104,9 @@ def steps(session: Session, question: str, thread_id: Optional[int], *, stream: 
     def done(text: str, query_json: Optional[str] = None, **found) -> dict[str, Any]:
         duration_sec = time.monotonic() - started_at
         chat_thread = thread or chat.create_thread()
-        message = chat.add_message(chat_thread.id, question, text, duration_sec, query_json)
+        kept = {k: v for k, v in found.items() if k != "rows"}  # the card, when the chat is opened again
+        message = chat.add_message(chat_thread.id, question, text, duration_sec, query_json,
+                                   json.dumps(kept, default=str) if kept else None)
         session.commit()
         return {"range": "this_month", **found, "step": "done", "answer": text, "thread_id": chat_thread.id,
                 "duration_sec": duration_sec, "message_id": message.id}
@@ -114,12 +116,16 @@ def steps(session: Session, question: str, thread_id: Optional[int], *, stream: 
         yield done(llm_router.reason("query_parse") or "")
         return
     corrections = chat.recent_corrections(limit=5)
+    step_started = time.monotonic()
     try:
         query = understand(session, question, chat.list_messages(thread.id)[-5:] if thread else [], corrections)
     except Exception as e:  # quiet: the answer says what went wrong
         yield done(f"Couldn't understand that question ({e}).")
         return
+    # What it will look for, before looking: a wrong reading shows at once.
+    yield {"step": "understood", "chips": _chips(query), "seconds": round(time.monotonic() - step_started, 1)}
 
+    step_started = time.monotonic()
     result = compute(session, query)
     confidence, confidence_reasons = judge(question, query, result, corrections)
     by_category = query.aggregation == "breakdown"
@@ -139,8 +145,10 @@ def steps(session: Session, question: str, thread_id: Optional[int], *, stream: 
         # Every matching transaction, never cut short: this is the evidence.
         rows=[AskRowOut(date=r.date, description=r.description, amount=r.amount,
                         transaction_type=r.transaction_type.value, category=r.category.name) for r in result.rows],
+        plain=plain, aggregation=query.aggregation, chips=_chips(query), chart=_chart(query, result),
+        search=_search(query, result),
     )
-    yield {"step": "found", "plain": plain, **found}
+    yield {"step": "found", **found, "seconds": round(time.monotonic() - step_started, 1)}
 
     yield {"step": "writing"}
     if stream:
@@ -287,6 +295,64 @@ def _period(query: Query) -> tuple[Optional[date], Optional[date], str]:
         unit, days = ("day", 1) if query.range_type == "last_n_days" else ("month", 30)
         return today - timedelta(days=days * n), today, f"the last {n} {unit}{_s(n)}"
     return *resolve_named_range(query.range_type), RANGE_LABELS[query.range_type]
+
+
+def _chips(query: Query) -> list[str]:
+    """What the question was read as, in a few words: shown before the answer."""
+    chips = [{"Income": "Income", "Expense": "Spending"}.get(query.transaction_type or "", "Income and spending")]
+    chips += query.categories or [f"not {c}" for c in query.exclude_categories] or ["All categories"]
+    if query.keyword:
+        chips.append(f'"{query.keyword}"')
+    chips.append(f"the last {query.range_n} {'day' if query.range_type == 'last_n_days' else 'month'}{_s(query.range_n)}"
+                 if query.range_type in ("last_n_days", "last_n_months") else RANGE_LABELS[query.range_type])
+    chips.append({"sum": "total", "count": "how many", "avg": "average", "breakdown": "by category"}[query.aggregation])
+    return chips
+
+
+def _chart(query: Query, result: Result) -> Optional[dict]:
+    """The found figure spread out: by category for a breakdown, else by day
+    (a month or less) or by month, every day or month in the range up to
+    today, empty ones too. None when there'd be one bar or none."""
+    if query.aggregation == "breakdown":
+        points = [{"key": b["category"], "value": b["total"]} for b in result.breakdown]
+        return {"by": "category", "points": points} if len(points) > 1 else None
+    if not result.rows:
+        return None
+    dates = [r.date for r in result.rows]
+    start, end = result.date_from or min(dates), result.date_to or max(dates)
+    end = max(min(end, date.today()), max(dates))  # "this year" ends in December: no bars for months to come
+    by_day = (end - start).days <= 31
+    keys: list[str] = []
+    if by_day:
+        keys = [(start + timedelta(days=i)).isoformat() for i in range((end - start).days + 1)]
+    else:
+        y, m = start.year, start.month
+        while (y, m) <= (end.year, end.month):
+            keys.append(f"{y:04d}-{m:02d}")
+            y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    amounts: dict[str, list[float]] = {k: [] for k in keys}
+    for r in result.rows:
+        k = r.date.isoformat() if by_day else f"{r.date.year:04d}-{r.date.month:02d}"
+        if k in amounts:
+            amounts[k].append(r.amount)
+    if len(keys) < 2:
+        return None
+
+    def value(got: list[float]) -> float:
+        if query.aggregation == "count":
+            return float(len(got))
+        if query.aggregation == "avg":
+            return round(sum(got) / len(got), 2) if got else 0.0
+        return round(sum(got), 2)
+    return {"by": "day" if by_day else "month", "points": [{"key": k, "value": value(v)} for k, v in amounts.items()]}
+
+
+def _search(query: Query, result: Result) -> dict:
+    """The exact search, with real dates: opens the same rows on the Transactions page later."""
+    return {"from": result.date_from.isoformat() if result.date_from else None,
+            "to": result.date_to.isoformat() if result.date_to else None,
+            "categories": query.categories, "exclude_categories": query.exclude_categories,
+            "transaction_type": query.transaction_type, "keyword": query.keyword}
 
 
 def _s(n: float) -> str:

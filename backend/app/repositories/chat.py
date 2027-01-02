@@ -37,10 +37,11 @@ class ChatRepository:
         return list(self.session.scalars(stmt))
 
     def add_message(self, thread_id: int, question: str, answer: str,
-                     duration_sec: Optional[float] = None, query_json: Optional[str] = None) -> ChatMessage:
+                     duration_sec: Optional[float] = None, query_json: Optional[str] = None,
+                     found_json: Optional[str] = None) -> ChatMessage:
         message = ChatMessage(
             thread_id=thread_id, question=question, answer=answer,
-            duration_sec=duration_sec, query_json=query_json,
+            duration_sec=duration_sec, query_json=query_json, found_json=found_json,
         )
         self.session.add(message)
         thread = self.get_thread(thread_id)
