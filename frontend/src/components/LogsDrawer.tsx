@@ -1,11 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
-import { ChevronLeft, ChevronRight, ScrollText } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ScrollText, Search } from 'lucide-react';
 import { api } from '../lib/api';
+import { findLogs, localZoneName, logTime, type LogSort, type LogSortKey, type LogZone } from '../lib/syncLogs';
 import { useLocalStorage } from '../lib/useLocalStorage';
 import { useResizableWidth } from '../lib/useResizableWidth';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetTrigger } from '@/components/ui/sheet';
@@ -33,7 +36,7 @@ export function LogsDrawer({ trigger }: { trigger: React.ReactNode }) {
           <SheetTitle className="flex items-center gap-2">
             <ScrollText className="size-4" /> Sync logs
           </SheetTitle>
-          <SheetDescription>Recent sync activity, most recent first.</SheetDescription>
+          <SheetDescription>Recent sync activity. Click a column to sort by it.</SheetDescription>
         </SheetHeader>
         <LogsTable />
       </SheetContent>
@@ -45,26 +48,58 @@ function LogsTable() {
   const logs = useQuery({ queryKey: ['syncLogs'], queryFn: () => api.syncLogs(), refetchInterval: 15000 });
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useLocalStorage('budget_tracker.logsPageSize', 50);
+  const [zone, setZone] = useLocalStorage<LogZone>('budget_tracker.logsZone', 'local');
+  const [sort, setSort] = useLocalStorage<LogSort>('budget_tracker.logsSort', { key: 'time', dir: 'desc' });
+  const [search, setSearch] = useState('');
+  const here = useMemo(() => localZoneName(), []);
 
-  const totalPages = Math.max(1, Math.ceil((logs.data?.length ?? 0) / pageSize));
+  const rows = useMemo(() => findLogs(logs.data ?? [], search, sort), [logs.data, search, sort]);
+  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
   const currentPage = Math.min(page, totalPages);
-  const pagedRows = (logs.data ?? []).slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const pagedRows = rows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
+  const sortBy = (key: LogSortKey) => {
+    setSort(sort.key === key ? { key, dir: sort.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: key === 'message' ? 'asc' : 'desc' });
+    setPage(1);
+  };
+  const header = (key: LogSortKey, label: string) => (
+    <TableHead aria-sort={sort.key === key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+      <button type="button" className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => sortBy(key)}>
+        {label}
+        {sort.key === key && (sort.dir === 'asc' ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)}
+      </button>
+    </TableHead>
+  );
 
   return (
     <>
+      <div className="flex flex-wrap items-center gap-2 px-4">
+        <div className="relative min-w-40 flex-1">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search the logs"
+            aria-label="Search the logs" className="h-8 pl-8 text-sm" />
+        </div>
+        <ToggleGroup type="single" variant="outline" size="sm" value={zone} aria-label="Times in"
+          onValueChange={(v) => { if (v) setZone(v as LogZone); }}>
+          <ToggleGroupItem value="local" className="px-2.5 text-xs">{here}</ToggleGroupItem>
+          <ToggleGroupItem value="utc" className="px-2.5 text-xs">UTC</ToggleGroupItem>
+        </ToggleGroup>
+      </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4">
         <Table>
           <TableHeader>
-            <TableRow><TableHead>Time</TableHead><TableHead>Level</TableHead><TableHead>Message</TableHead></TableRow>
+            <TableRow>{header('time', 'Time')}{header('level', 'Level')}{header('message', 'Message')}</TableRow>
           </TableHeader>
           <TableBody>
             {!pagedRows.length ? (
               <TableRow><TableCell colSpan={3}>
-                <div className="py-8 text-center text-sm text-muted-foreground">No sync activity yet.</div>
+                <div className="py-8 text-center text-sm text-muted-foreground">
+                  {logs.data?.length ? 'No log matches that search.' : 'No sync activity yet.'}
+                </div>
               </TableCell></TableRow>
             ) : pagedRows.map((r, i) => (
-              <TableRow key={i}>
-                <TableCell className="whitespace-nowrap">{new Date(r.timestamp).toLocaleString()}</TableCell>
+              <TableRow key={`${r.timestamp}-${i}`}>
+                <TableCell className="whitespace-nowrap">{logTime(r.timestamp, zone)}</TableCell>
                 <TableCell><Badge variant={LEVEL_VARIANT[r.level] ?? 'secondary'}>{r.level}</Badge></TableCell>
                 <TableCell className="break-words">{r.message}</TableCell>
               </TableRow>
@@ -73,11 +108,11 @@ function LogsTable() {
         </Table>
       </div>
 
-      {!!logs.data?.length && (
+      {!!rows.length && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 text-xs text-muted-foreground">
           <div className="flex items-center gap-2">
             <span>
-              {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, logs.data.length)} of {logs.data.length}
+              {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, rows.length)} of {rows.length}
             </span>
             <Select value={String(pageSize)} onValueChange={(v) => { setPageSize(Number(v)); setPage(1); }}>
               <SelectTrigger size="sm" className="w-[100px] text-xs"><SelectValue /></SelectTrigger>
