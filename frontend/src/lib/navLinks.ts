@@ -1,5 +1,5 @@
 import {
-  AlertTriangle, ArrowLeftRight, GitCompare, GraduationCap, Layers, LayoutDashboard, ListPlus, Repeat, ShieldCheck, Settings, Smartphone, Trash2, Upload, UserCog, type LucideIcon,
+  AlertTriangle, ArrowLeftRight, GitCompare, GraduationCap, Layers, LayoutDashboard, ListPlus, Repeat, ShieldCheck, Settings, Smartphone, Sparkles, Trash2, Upload, UserCog, type LucideIcon,
 } from 'lucide-react';
 import type { Feature } from './types';
 
@@ -17,6 +17,7 @@ export const LINKS: NavItem[] = [
   { to: '/', label: 'Dashboard', end: true, icon: LayoutDashboard },
   { to: '/transactions', label: 'Transactions', icon: ArrowLeftRight },
   { to: '/recurring', label: 'Recurring', icon: Repeat, feature: 'recurring' },
+  { to: '/chat', label: 'Ask', icon: Sparkles, feature: 'ai' },
   { to: '/queue', label: 'Queue', icon: ListPlus, feature: 'phone_queue' },
   { to: '/import', label: 'Import', icon: Upload, feature: 'import', tool: true },
   { to: '/compare', label: 'Compare', icon: GitCompare, feature: 'compare', tool: true },

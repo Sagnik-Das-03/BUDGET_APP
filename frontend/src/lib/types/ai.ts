@@ -29,12 +29,26 @@ export interface AskResponse {
 
 /** What was found, before the answer is written: the figures and rows show
  * straight away. `plain` is the answer in one plain sentence. */
-export type AskFound = Omit<AskResponse, 'answer' | 'thread_id' | 'duration_sec' | 'message_id'> & { plain: string };
+export type AskFound = Omit<AskResponse, 'answer' | 'thread_id' | 'duration_sec' | 'message_id'> & {
+  plain: string;
+  aggregation?: 'sum' | 'count' | 'avg' | 'breakdown';
+  /** What the question was read as, in a few words ("Spending", "Food", "last month", "total"). */
+  chips?: string[];
+  /** The figure spread out: by day or month over the range, or by category. */
+  chart?: { by: 'day' | 'month' | 'category'; points: { key: string; value: number }[] } | null;
+  /** The exact search, with real dates: opens the same rows on the Transactions page. */
+  search?: { from: string | null; to: string | null; categories: string[]; exclude_categories: string[];
+    transaction_type: string | null; keyword: string };
+};
 
-/** One line of /api/llm/ask/stream, in the order they come. */
+/** What is kept with an answer for its card: what was found, without the rows. */
+export type AskCard = Omit<AskFound, 'rows'>;
+
+/** One line of /api/llm/ask/stream, in the order they come. `seconds`: how long that step took. */
 export type AskStep =
   | { step: 'understanding' }
-  | ({ step: 'found' } & AskFound)
+  | { step: 'understood'; chips: string[]; seconds: number }
+  | ({ step: 'found'; seconds: number } & AskFound)
   | { step: 'writing' }
   | { step: 'text'; text: string }
   | ({ step: 'done' } & AskResponse);
@@ -52,6 +66,8 @@ export interface ChatMessage {
   duration_sec: number | null;
   feedback: 'up' | 'down' | null;
   created_at: string;
+  /** The answer's card; null for answers from before cards were kept. */
+  found?: AskCard | null;
 }
 
 /** What another profile did with shared rules: words it lacked were added,

@@ -69,14 +69,24 @@ export function useTransactionFilters() {
     setType(''); setSearch(''); setAmount({ min: '', max: '' });
   }
 
-  // The Dashboard opens a day, week, month or year here, or one category of it.
+  // The Dashboard opens a day, week, month or year here, or one category of
+  // it; an Ask answer opens its own rows: its categories (or all but them,
+  // exclude=1), type and search word too, or all time (all=1).
   const [params, setParams] = useSearchParams();
-  const [from, to, only] = [params.get('from'), params.get('to'), params.get('category')];
-  const opened = only || (from && to) ? params.toString() : '';
+  const [from, to] = [params.get('from'), params.get('to')];
+  const categories = params.getAll('category');
+  const [kind, words] = [params.get('type'), params.get('q')];
+  const linkNarrows = categories.length > 0 || !!kind || !!words;
+  const opened = linkNarrows || (from && to) || params.get('all') ? params.toString() : '';
   const [taken, setTaken] = useState('');
   if (opened && opened !== taken) {
     setTaken(opened);
-    if (only) { clearNarrowing(); setCategory([only]); }
+    if (linkNarrows) {
+      clearNarrowing();
+      if (categories.length) { setCategory(categories); setCategoryExclude(params.get('exclude') === '1'); }
+      if (kind) setType(kind);
+      if (words) setSearch(words);
+    }
     if (from && to) showPeriod({ date_from: from, date_to: to }); else showAllTime();
   }
   useEffect(() => {
