@@ -20,6 +20,7 @@ from app.llm import quick_add as quick_add_rules
 from app.llm import models_store, search
 from app.llm.common import RANGE_LABELS, active_username, resolve_named_range
 from app.llm.config import TASKS
+from app.llm.prompts import prompt as written
 from app.llm.router import llm_router
 from app.llm.rules import Rules
 from app.repositories.accounts import AccountRepository
@@ -210,7 +211,7 @@ def autocomplete(payload: AutocompleteIn, session: Session = Depends(get_session
     try:
         suggestion = llm_router.complete(
             "autocomplete", prompt,
-            system_message="You autocomplete short transaction descriptions for a personal budget tracker app. Be concise.",
+            system_message=written("autocomplete"),
             max_output_tokens=40,
         )
     except Exception:
@@ -264,7 +265,7 @@ def categorize(payload: CategorizeIn, session: Session = Depends(get_session)):
         result = llm_router.complete_json(
             "categorize",
             f'Transaction description: "{description}"\nPick the single best matching category for it.',
-            system_message="You categorize personal-finance transactions into one of a fixed set of categories.",
+            system_message=written("categorize"),
             schema=schema,
             max_output_tokens=64,  # room for a long name written over lines; it stops at the end of the JSON
         )
@@ -340,11 +341,7 @@ def category_for(session: Session, words: str) -> Optional[str]:
     try:
         parsed = llm_router.complete_json(
             "query_parse", f'Words: "{words}"',
-            system_message=(
-                f"Someone searches their own transactions. Their categories:\n{listed}\n"
-                "Say which one category the words are another name for or belong to. Answer none if no category "
-                "clearly fits, or if the words are the name of a shop, a person or a place."
-            ),
+            system_message=written("search_words", categories=listed),
             schema={"type": "object", "properties": {"category": {"type": "string", "enum": [*names, "none"]}},
                     "required": ["category"], "additionalProperties": False},
             max_output_tokens=64,  # room for a long name written over lines; it stops at the end of the JSON
@@ -395,23 +392,12 @@ def insight(range: str = "this_month", date_from: Optional[date_type] = None, da
         f"Savings rate: {totals['savings_rate'] * 100:.1f}%\n"
         f"Top expense categories:\n{category_lines}\n\n"
         f"Unusual transactions flagged this period:\n{anomaly_lines}\n\n"
-        "Write a longer, detailed explanation (7-10 sentences, flowing prose - not a bulleted list) of "
-        "this period's finances for the user. Cover the overall income/spending/savings picture, which "
-        "categories dominated and why that might be, and the savings rate. Then address the unusual "
-        "transactions listed above one by one if there are any - for each, say whether it looks like a "
-        "real spending spike or just a miscategorized one-off (e.g. \"Table and Chair Bought\" filed "
-        "under Utilities is furniture, not a utility bill), or whether an extreme multiple (over 20x) "
-        "just means that category's history is too thin to be a fair baseline. If nothing unusual was "
-        "flagged, say so briefly instead of inventing something. Be specific with the numbers given "
-        "above - do not invent new ones."
+        + written("insight_task")
     )
     try:
         insight_text = llm_router.complete(
             "summarize", prompt,
-            system_message=(
-                f"The user's name is {active_username()}. You are a friendly personal-finance assistant "
-                "writing a detailed, narrative explanation of a spending period - thorough rather than terse."
-            ),
+            system_message=written("insight", name=active_username()),
             max_output_tokens=450,
         )
     except Exception as e:
