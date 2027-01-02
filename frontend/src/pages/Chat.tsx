@@ -23,6 +23,8 @@ const EXAMPLES = [
   'How many times did I order from Zomato this month?',
   'Which shops did I spend the most at in the last 3 months?',
   'My 5 biggest purchases this year',
+  'Did I spend more this month than last month?',
+  'What % of my spending went on food this year?',
 ];
 
 /** A few next questions that the last answer makes natural. */
@@ -31,6 +33,7 @@ function followUps(last: StoredMessage | undefined): string[] {
   if (!card) return [];
   const out: string[] = [];
   if (card.range !== 'last_month') out.push('And last month?');
+  if (card.aggregation !== 'compare' && card.search?.from && card.search.to) out.push('Compared with the period before');
   if (card.aggregation !== 'breakdown') out.push('By category');
   if (card.aggregation !== 'by_month' && card.chart?.by !== 'day') out.push('Month by month');
   if (card.aggregation !== 'by_shop') out.push('Which shops?');

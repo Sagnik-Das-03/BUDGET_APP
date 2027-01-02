@@ -21,9 +21,15 @@ question silently taking up to a minute.
 "Ask your budget" never lets the model do arithmetic: a grammar-constrained
 JSON call turns the question into a structured query (categories, an optional
 keyword search against transaction descriptions, a date range, and an
-aggregation - sum/count/avg/or a category breakdown), Python computes the
-exact answer against `Transaction` directly, and only then does a second,
-short LLM call phrase that already-computed number into a sentence. Each
+aggregation - sum/count/avg, by category, by month, by shop, or the biggest
+few), Python computes the exact answer against `Transaction` directly, and
+only then does a second, short LLM call phrase that already-computed number
+into a sentence. Plain code reads what a small model gets wrong from the words
+themselves and overrides it: exact days, amounts, how to group, and two kinds
+the model is never offered - comparing two periods ("this month vs last
+month"; with one named, the other is the one just before it) and a part of the
+whole ("what % of my spending is food", "how much of my income goes to rent").
+Each
 question and its answer are saved as a `ChatMessage` under a `ChatThread` (the
 Ask page's tabs), so history survives a reload; a thread also includes its
 last few exchanges in the next question's prompt, so follow-ups like "what
