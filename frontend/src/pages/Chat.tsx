@@ -124,7 +124,7 @@ export function Chat() {
         <ModelBadge task="query_parse" />
       </div>
       <div className="flex flex-1 flex-col gap-4 md:grid md:grid-cols-[15rem_1fr] md:gap-6">
-        <aside className="hidden md:block">
+        <aside aria-label="Chats" className="hidden md:block">
           <div className="sticky top-4 max-h-[calc(100dvh-9rem)] overflow-y-auto rounded-lg border bg-card p-1.5">
             <ChatList threads={list} activeId={activeId} busyId={pending?.threadId ?? null} onDelete={setDeleting} />
           </div>
