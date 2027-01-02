@@ -13,6 +13,7 @@ from app.llm.router import llm_router
 from app.llm import rules_share
 from app.llm.rules import Rules
 from app.llm.training import MAX_ROUNDS, overview, trainer
+from app.llm.prompts import prompt as written
 from app.models import AiRule
 from app.repositories.categories import CategoryRepository
 from app.security.user_registry import ADMIN_USERNAME, registry
@@ -46,17 +47,10 @@ def read_words(answer: str) -> list[str]:
 
 
 def write_words(category: str, examples: list[str], known: list[str]) -> list[str]:
-    # Plain text on purpose: forced into JSON, this model wrote "bytes" for rent.
     avoid = f"\nNot these: {', '.join(known[-12:])}" if known else ""
     answer = llm_router.complete(
         "train", f"Category: {category} ({', '.join(examples)}){avoid}\nWords:",
-        system_message=(
-            "You list search words. Someone searches their own spending and types an everyday word. For a category, list "
-            "words that mean it or are things bought in it. One or two plain English words each. No shop names, no "
-            "general words like money, bill or payment.\n"
-            "Example\nCategory: Medical (Pharmacy, Doctor visit)\n"
-            "Words: medicine, hospital, dentist, health checkup, blood test, eye test"
-        ),
+        system_message=written("train_words"),  # plain text on purpose: see the file
         max_output_tokens=48,
     )
     return read_words(answer)

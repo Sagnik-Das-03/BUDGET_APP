@@ -15,6 +15,7 @@ from app.core.descriptions import short as short_description
 from app.imports import drafts, memory
 from app.money import renames
 from app.imports.statements import ParseResult, StatementError, read_statement
+from app.llm.prompts import prompt as written
 from app.llm.router import llm_router
 from app.models import TransactionSource, TransactionType
 from app.repositories.accounts import AccountRepository
@@ -117,7 +118,7 @@ def _ask_categories(descriptions: list[str], categories: list[str]) -> Optional[
     try:
         result = llm_router.complete_json(
             "categorize", prompt,
-            system_message="You categorize personal-finance transactions into one of a fixed set of categories.",
+            system_message=written("categorize"),
             schema=schema,
             max_output_tokens=20 * len(descriptions) + 20,
         )

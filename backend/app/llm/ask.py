@@ -26,6 +26,7 @@ from app.llm.common import RANGE_LABELS, active_username, resolve_named_range
 from app.llm.router import llm_router
 from app.llm.rules import Rules
 from app.llm import search
+from app.llm.prompts import prompt as written
 from app.llm.search import read_time
 from app.money.amounts import read_amounts
 from app.models import AskCorrection, ChatMessage, Transaction
@@ -325,43 +326,16 @@ def _question_prompt(session: Session, question: str, earlier: list[ChatMessage]
         + (f"In this profile: {'; '.join(f'{w} means {c}' for w, c in meanings.items())}.\n" if meanings else "")
         + f"Today's date: {date.today().isoformat()}\n"
         + f'New user question: "{question}"\n'
-        + "Extract this new question as a structured query, resolving it against the conversation above if it "
-        "references something earlier (e.g. a follow-up like \"what about last month?\" or \"and just food?\")."
+        + written("ask_understand_task")
     )
 
 
 def _question_system_message(categories: list[str], essential: list[str], discretionary: list[str]) -> str:
     """The names are spelled out because the schema only says which are valid,
     not that "food" is Food-Order. Dates are worked out in compute(): a small
-    model gets date arithmetic wrong."""
-    return (
-        f"The user's name is {active_username()}.\n"
-        "You convert a personal-finance question into a structured query, using the conversation history (if "
-        "given) to resolve follow-up questions that don't repeat context on their own - e.g. if the previous "
-        "question was about \"Food-Order last month\" and the new one is just \"what about this month?\", carry "
-        "the category over and only change what the new question actually changed.\n"
-        f"Available categories: {', '.join(categories)}.\n"
-        f"Essential (fixed obligation) categories: {', '.join(essential) or '(none)'}.\n"
-        f"Discretionary (flexible spending) categories: {', '.join(discretionary) or '(none)'}.\n"
-        "categories: specific categories the question is about - leave empty for all categories. If the "
-        'question asks about "essential"/"fixed" or "discretionary"/"flexible" spending, put ALL of the '
-        "matching list above into categories.\n"
-        'exclude_categories: categories to leave out, e.g. "...aside from rent" -> exclude_categories=["Rent"]. '
-        "Only set one of categories/exclude_categories, never both.\n"
-        "keyword: a specific merchant, item, or note mentioned in the question that ISN'T one of the categories "
-        'above - e.g. "Zomato", "Uber", "electricity bill" - searched directly against the actual transaction '
-        'descriptions instead of guessing a category for it. Leave as "" when the question is about a whole '
-        "category or is general, not one specific thing.\n"
-        'transaction_type: "Income", "Expense", or "ANY" if unspecified.\n'
-        'range_type: "this_week", "this_month", "last_month" (the previous calendar month), "last_n_days" or '
-        '"last_n_months" (for "last/past N days|weeks|months" phrasing - use range_n for the number, and use '
-        'months for a "weeks" phrasing too), "this_year", or "all_time" (no time limit; use this if no time '
-        "period is mentioned).\n"
-        "range_n: the N for last_n_days/last_n_months (ignored otherwise - just set it to 1).\n"
-        'aggregation: "count" for how-many questions, "avg" for average, "breakdown" when the question asks '
-        'WHICH category or categories rather than for one total, "by_month" for month by month, "by_shop" for '
-        'which shops or merchants, "biggest" for the largest single transactions, otherwise "sum".'
-    )
+    model gets date arithmetic wrong. The words: prompts/ask_understand.md."""
+    return written("ask_understand", name=active_username(), categories=", ".join(categories),
+                   essential=", ".join(essential) or "(none)", discretionary=", ".join(discretionary) or "(none)")
 
 
 # ---------- compute ----------
@@ -554,19 +528,12 @@ def _phrase_prompt(session: Session, question: str, query: Query, result: Result
         f'User question: "{question}"\n'
         f"{_computed_line(query, result, cur)}"
         f"{_context_line(session, query, result, cur)}\n"
-        "Answer the user's question directly in ONE-TWO natural, friendly sentences, using the computed "
-        "answer/breakdown above as the headline and nothing else - do not add income/expense/net totals, a "
-        "category breakdown, or a comparison to any other period unless they were actually given to you "
-        "above. You may reference extra context given above only if the arithmetic is simple and exact - if "
-        "the question asks about something not covered by the numbers given, say you don't have that "
-        "instead of guessing. Never invent a number, category, or percentage that isn't derivable from the "
-        "ones given."
+        + written("ask_answer_task")
     )
     # No earlier exchanges in there, on purpose: the model once copied "last
     # month" from one into an answer about this year, and an earlier answer
     # may itself have been wrong.
-    return prompt, (f"The user's name is {active_username()}. You are a precise personal-finance "
-                    "assistant. Never invent figures - only use the ones given.")
+    return prompt, written("ask_answer", name=active_username())
 
 
 def _plain_sentence(query: Query, result: Result, cur: str) -> str:
